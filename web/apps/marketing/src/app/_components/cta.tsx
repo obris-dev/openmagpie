@@ -1,6 +1,7 @@
 import { Emblem, Mascot } from "@magpie/ui";
 import { WaitlistForm } from "./waitlist-form";
 import { Container, Heading, Lead } from "./section";
+import { GithubLink } from "./github-link";
 
 export function Cta() {
   return (
@@ -22,17 +23,22 @@ export function Cta() {
           </div>
           <div className="relative z-10 max-w-3xl">
             <Emblem size={48} />
-            <Heading>Don&apos;t want to run it yourself?</Heading>
+            <Heading>Want to click instead of type?</Heading>
             <Lead className="mt-4 max-w-xl">
-              You&apos;ve already got enough on your plate, keeping another system
-              up shouldn&apos;t be yet another thing to worry about. We&apos;ll
-              handle it, sign up to get notified when early access opens.
+              We&apos;ll send one email when the UI is ready.
             </Lead>
             <div className="mt-8 max-w-md">
               <WaitlistForm idPrefix="cta" />
             </div>
             <p className="mt-4 text-sm text-ink-subtle dark:text-paper/55">
-              Or self-host it free, CLI today with a web UI on the way.
+              Or{" "}
+              <GithubLink
+                iconClassName="mr-1 inline-block size-3.5 align-[-0.15em]"
+                className="font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline dark:text-paper/70 dark:hover:text-paper"
+              >
+                install it now
+              </GithubLink>{" "}
+              and use the CLI.
             </p>
           </div>
         </div>

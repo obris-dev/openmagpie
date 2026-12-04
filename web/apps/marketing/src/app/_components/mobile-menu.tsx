@@ -59,7 +59,7 @@ export function MobileMenu() {
                 onClick={() => setOpen(false)}
                 className="block rounded-md bg-signal px-3 py-2 text-center text-sm font-semibold text-paper transition-colors hover:bg-signal-600 dark:hover:bg-signal-700"
               >
-                Join the waitlist
+                Notify me
               </a>
             </div>
           </div>

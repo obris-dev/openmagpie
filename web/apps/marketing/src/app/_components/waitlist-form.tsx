@@ -52,7 +52,7 @@ export function WaitlistForm({ idPrefix = "wl" }: { idPrefix?: string }) {
   const fail = () =>
     notify({
       title: "Something went wrong",
-      body: "We had trouble adding you to the list. Please try again.",
+      body: "We couldn't sign you up. Please try again.",
       isError: true,
     });
 
@@ -125,7 +125,7 @@ export function WaitlistForm({ idPrefix = "wl" }: { idPrefix?: string }) {
           className="min-w-0 flex-1"
         />
         <Button type="submit" loading={submitting} className="shrink-0">
-          {submitting ? "Joining…" : "Join the waitlist"}
+          {submitting ? "Signing up…" : "Notify me"}
         </Button>
       </form>
     );
@@ -144,7 +144,7 @@ export function WaitlistForm({ idPrefix = "wl" }: { idPrefix?: string }) {
         </span>
         <div>
           <p className="text-base font-semibold text-ink dark:text-paper">
-            You&apos;re on the list!
+            You&apos;re signed up.
           </p>
           <p className="mt-1 text-sm text-ink/70 dark:text-paper/70">
             We&apos;ll email{" "}
@@ -153,7 +153,7 @@ export function WaitlistForm({ idPrefix = "wl" }: { idPrefix?: string }) {
             >
               {email}
             </span>{" "}
-            when the hosted version opens.
+            when the UI is ready.
           </p>
         </div>
       </div>
