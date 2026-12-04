@@ -4,3 +4,6 @@
 
 export { AuthUserSchema } from "./generated";
 export type { AuthUser } from "./generated";
+
+export { DeploymentModeSchema, InstanceInfoSchema } from "./generated";
+export type { DeploymentMode, InstanceInfo } from "./generated";

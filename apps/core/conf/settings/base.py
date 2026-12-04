@@ -5,7 +5,8 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
-from common.env import env_bool, env_list
+from common.env import env_bool, env_enum, env_list
+from openmagpie_schema.instance import DeploymentMode
 from plugins.db.config import load_db_config
 from plugins.guards import resolve_entrypoint_allow, resolve_extra_apps, resolve_plugin_api_urls
 
@@ -27,6 +28,12 @@ SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 # settings module with the same "cloud" default.
 DJANGO_ENV = os.environ.get("DJANGO_ENV", "cloud")
 IS_CLOUD = DJANGO_ENV == "cloud"
+
+# Who runs this instance, served to clients by `/v1/instance`. Separate from
+# DJANGO_ENV: a self-hoster's production server is `cloud` too, so only the
+# openmagpie.ai deployment sets `hosted`. An unknown value stops boot rather
+# than falling back to a mode the operator didn't pick.
+OPENMAGPIE_DEPLOYMENT = env_enum("OPENMAGPIE_DEPLOYMENT", DeploymentMode, DeploymentMode.SELF_HOSTED)
 
 DJANGO_APPS = [
     "django.contrib.auth",
@@ -283,16 +290,18 @@ CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
-# `auth_token` browser cookie (set by auth_api.cookies). Secure-by-default
-# in base; local.py loosens it for plain-HTTP dev. Domain is unset (host-only)
-# unless an explicit subdomain hand-off is needed.
+# The browser session cookies, `auth_token` and `refresh_token` (set by
+# auth_api.cookies). Secure-by-default in base; local.py loosens it for
+# plain-HTTP dev. Domain is unset (host-only) unless the web app and API are on
+# different hosts, which common/session_scope.py checks at startup.
 AUTH_COOKIE_SECURE = env_bool("AUTH_COOKIE_SECURE", "true")
 AUTH_COOKIE_DOMAIN = os.environ.get("AUTH_COOKIE_DOMAIN") or None
 
 # OAuth Toolkit: minimal config, Bearer tokens via the password-equivalent
 # path is handled by our own /v1/auth/login endpoint (which mints tokens via
-# AccessToken/RefreshToken directly). The OAuth endpoints themselves are only
-# used for refresh_token rotation, proxied through /v1/auth/refresh.
+# AccessToken/RefreshToken directly). Toolkit's HTTP endpoints are not
+# mounted; refresh rotation is our own TokenService.Global.rotate, behind
+# /v1/auth/refresh (browser) and /v1/auth/tokens/refresh (CLI).
 REST_FRAMEWORK = {
     # Our custom auth (Bearer OR auth_token cookie) is the only auth scheme
     # in v0; permission gating is per-view via `IsAuthenticated`. No DRF

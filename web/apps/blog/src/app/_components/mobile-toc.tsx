@@ -16,6 +16,7 @@ export function MobileToc({ sections }: { sections: Section[] }) {
   // lock body scroll. On close: restore focus to the trigger and undo the lock.
   useEffect(() => {
     if (!open) return;
+    const trigger = triggerRef.current;
     panelRef.current?.focus();
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") setOpen(false);
@@ -27,7 +28,7 @@ export function MobileToc({ sections }: { sections: Section[] }) {
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
       // Return focus to the trigger on close (no-op on unmount, button gone).
-      triggerRef.current?.focus();
+      trigger?.focus();
     };
   }, [open]);
 

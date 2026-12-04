@@ -1,4 +1,5 @@
 import { Mascot } from "@magpie/ui";
+import { siteMeta } from "@magpie/api-utils/site";
 import { GithubLink } from "./github-link";
 import { WaitlistForm } from "./waitlist-form";
 import { LiveTicker } from "./live-ticker";
@@ -38,9 +39,9 @@ export function Hero() {
           className="load-in mt-7 max-w-4xl text-5xl font-bold tracking-tight text-balance sm:text-7xl"
           style={{ animationDelay: "80ms" }}
         >
-          Find the conversations that matter.{" "}
+          {siteMeta.pitch.lead}{" "}
           <span className="text-signal [text-shadow:0_0_22px_rgba(0,183,195,0.18)]">
-            Join in while they&apos;re happening.
+            {siteMeta.pitch.follow}
           </span>
         </h1>
 

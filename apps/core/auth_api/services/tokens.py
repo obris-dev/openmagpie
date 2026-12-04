@@ -15,6 +15,7 @@ session credential is user-scoped, not account-scoped), so they live under
 """
 
 import secrets
+import uuid
 from datetime import timedelta
 
 from django.conf import settings
@@ -27,13 +28,30 @@ from oauth2_provider.models import (
     get_application_model,
 )
 
+from common.locks import refresh_token_lock
+
+from ..constants import AuthErrorCode
+
 CLI_APPLICATION_NAME = "magpie-cli"
 
 DEFAULT_ACCESS_TTL_SECONDS = 3600
 
+# How long a rotated-away pair stays usable: requests already in flight with the
+# old access token still land, and the old refresh token presented again (a
+# second tab or request that raced the rotation) is answered "in flight"
+# rather than treated as a replay.
+ROTATION_GRACE_SECONDS = 30
+
 
 def _access_ttl_seconds() -> int:
     return int(settings.OAUTH2_PROVIDER.get("ACCESS_TOKEN_EXPIRES_SECONDS", DEFAULT_ACCESS_TTL_SECONDS))
+
+
+def refresh_ttl_seconds() -> int:
+    """How long a refresh token stays usable after it is issued. Rotation issues
+    a new one, so the window restarts on every refresh; the browser's refresh
+    cookie lives exactly this long too."""
+    return int(settings.OAUTH2_PROVIDER["REFRESH_TOKEN_EXPIRE_SECONDS"])
 
 
 def get_cli_application() -> Application:
@@ -44,6 +62,39 @@ def get_cli_application() -> Application:
     """
     AppModel = get_application_model()
     return AppModel.objects.get(name=CLI_APPLICATION_NAME)
+
+
+class RefreshRefused(Exception):
+    """Why a refresh token can't be rotated: the wire `code` and `detail` the
+    caller returns. Callers map the subclass to a status."""
+
+    def __init__(self, code: AuthErrorCode, detail: str) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+
+
+class RefreshInFlight(RefreshRefused):
+    """The token is mid-rotation or was rotated moments ago: retryable, and the
+    session is intact (the winning rotation holds the new pair)."""
+
+
+class RefreshTokenDead(RefreshRefused):
+    """The token is unknown, revoked, or expired: the session is over."""
+
+
+def _refused_rotated(rt: RefreshToken, now) -> RefreshRefused:
+    """A revoked token presented again. It raced a rotation (retryable, keep the
+    session) only if it was revoked within the grace window AND its family
+    still has a live successor; otherwise it is a replay, or its session was
+    logged out or revoked as a whole."""
+    recent = rt.revoked is not None and now - rt.revoked <= timedelta(seconds=ROTATION_GRACE_SECONDS)
+    succeeded = rt.token_family is None or (
+        RefreshToken.objects.filter(token_family=rt.token_family, revoked__isnull=True).exists()
+    )
+    if recent and succeeded:
+        return RefreshInFlight(AuthErrorCode.REFRESH_IN_FLIGHT, "this refresh token was just rotated")
+    return RefreshTokenDead(AuthErrorCode.REVOKED_REFRESH_TOKEN, "refresh token has been revoked")
 
 
 class TokenService:
@@ -59,7 +110,7 @@ class TokenService:
             """Revoke the named access token + its refresh-token pair.
 
             No-op if the token doesn't exist or is already revoked. Called
-            from /v1/auth/logout so a CLI logout (or a logged-out browser)
+            from the logout views so a CLI logout (or a logged-out browser)
             actually invalidates the credentials server-side, not just
             locally.
 
@@ -84,11 +135,13 @@ class TokenService:
             access.delete()
 
         @staticmethod
-        def mint_pair(user) -> tuple[AccessToken, RefreshToken, int]:
+        def mint_pair(user, family: uuid.UUID | None = None) -> tuple[AccessToken, RefreshToken, int]:
             """Create a fresh (access, refresh) pair against the CLI application.
 
-            Returns the two Toolkit rows plus `expires_in` seconds, sufficient
-            to build the response body the web + CLI clients expect.
+            `family` ties a rotated pair to the session it continues; a sign-in
+            (no family) starts a new one. Returns the two Toolkit rows plus
+            `expires_in` seconds, sufficient to build the response body the web
+            + CLI clients expect.
             """
             application = get_cli_application()
             ttl = _access_ttl_seconds()
@@ -106,5 +159,68 @@ class TokenService:
                 application=application,
                 token=secrets.token_urlsafe(48),
                 access_token=access,
+                token_family=family or uuid.uuid4(),
             )
             return access, refresh, ttl
+
+        @staticmethod
+        def rotate(refresh_token: str) -> tuple[AccessToken, RefreshToken, int]:
+            """Revoke `refresh_token` and mint its replacement pair, the one
+            rotation path for the CLI's bearer refresh and the browser's cookie
+            refresh. Raises RefreshRefused.
+
+            The try-lock fails a concurrent rotation of the same token fast; the
+            conditional revoke inside the transaction is what guarantees one
+            mint per token even if the lock is lost. The old access token is cut
+            to ROTATION_GRACE_SECONDS rather than deleted, so requests already
+            in flight with it still land. Revoke + mint are atomic so a failure
+            midway can't leave the user revoked with nothing re-issued. The new
+            pair joins the old one's family; replaying a rotated-away token after
+            the grace window revokes the whole family (reuse detection)."""
+            with refresh_token_lock(refresh_token) as acquired:
+                if not acquired:
+                    raise RefreshInFlight(
+                        AuthErrorCode.REFRESH_IN_FLIGHT, "another refresh is in flight for this token"
+                    )
+                try:
+                    rt = RefreshToken.objects.select_related("user").get(token=refresh_token)
+                except RefreshToken.DoesNotExist:
+                    raise RefreshTokenDead(AuthErrorCode.INVALID_REFRESH_TOKEN, "refresh token is unknown") from None
+                now = timezone.now()
+                # Before the grace logic: an expired token is dead even if it
+                # was rotated moments ago.
+                if rt.created + timedelta(seconds=refresh_ttl_seconds()) <= now:
+                    raise RefreshTokenDead(AuthErrorCode.EXPIRED_REFRESH_TOKEN, "refresh token expired; sign in again")
+                grace_end = now + timedelta(seconds=ROTATION_GRACE_SECONDS)
+                with transaction.atomic():
+                    # The claim is the fence, not the cache lock: only the
+                    # request whose update flips `revoked` mints a pair.
+                    claimed = RefreshToken.objects.filter(pk=rt.pk, revoked__isnull=True).update(revoked=now)
+                    if claimed:
+                        AccessToken.objects.filter(refresh_token=rt, expires__gt=grace_end).update(expires=grace_end)
+                        # Tokens from before families existed get one now.
+                        return TokenService.Global.mint_pair(rt.user, family=rt.token_family or uuid.uuid4())
+                rt.refresh_from_db(fields=["revoked"])
+                refusal = _refused_rotated(rt, now)
+                if isinstance(refusal, RefreshTokenDead) and rt.token_family is not None:
+                    # A rotated-away token replayed outside the grace window:
+                    # someone holds a copy, so end every session descended from
+                    # it, whoever is using it now.
+                    TokenService.Global.revoke_family(rt.token_family)
+                raise refusal
+
+        @staticmethod
+        @transaction.atomic
+        def revoke_family(family: uuid.UUID) -> None:
+            """Revoke every refresh token in a session's rotation chain and
+            delete all of its access tokens, so each holder is signed out."""
+            AccessToken.objects.filter(refresh_token__token_family=family).delete()
+            RefreshToken.objects.filter(token_family=family, revoked__isnull=True).update(revoked=timezone.now())
+
+        @staticmethod
+        def revoke_refresh(refresh_token: str) -> None:
+            """Revoke a refresh token (and the access token it pairs with), for
+            a logout whose access cookie already expired. No-op when unknown."""
+            rt = RefreshToken.objects.filter(token=refresh_token, revoked__isnull=True).first()
+            if rt is not None:
+                rt.revoke()

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Input, Label, PasswordInput, ThemedLogo } from "@magpie/ui";
 import {
@@ -15,24 +15,36 @@ import { AuthFooter } from "@/app/(auth)/_components/auth-footer";
 
 const REMEMBERED_EMAIL_KEY = "magpie_remembered_email";
 
+function subscribeNever(): () => void {
+  return () => {};
+}
+
+function readRememberedEmail(): string | null {
+  try {
+    return localStorage.getItem(REMEMBERED_EMAIL_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const setUser = useAuthStore((s) => s.setUser);
 
-  const [email, setEmail] = useState("");
+  // The remembered email lives in localStorage, which only the browser has:
+  // the server render and hydration see none, then this re-renders with it.
+  // The form stays mounted throughout (no remount), so input typed or
+  // autofilled before hydration, and focus, survive; what the user has typed
+  // or toggled wins over the remembered value.
+  const remembered = useSyncExternalStore(subscribeNever, readRememberedEmail, () => null);
+  const [typedEmail, setTypedEmail] = useState<string | null>(null);
+  const [rememberToggle, setRememberToggle] = useState<boolean | null>(null);
+  const email = typedEmail ?? remembered ?? "";
+  const rememberMe = rememberToggle ?? Boolean(remembered);
   const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const remembered = localStorage.getItem(REMEMBERED_EMAIL_KEY);
-    if (remembered) {
-      setEmail(remembered);
-      setRememberMe(true);
-    }
-  }, []);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -96,7 +108,7 @@ export function LoginForm() {
                   autoComplete="email"
                   required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => setTypedEmail(e.target.value)}
                 />
               </div>
             </div>
@@ -120,7 +132,7 @@ export function LoginForm() {
                 name="remember-me"
                 type="checkbox"
                 checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
+                onChange={(e) => setRememberToggle(e.target.checked)}
                 className="size-4 rounded border-ink/20 text-signal focus:ring-signal dark:border-paper/20 dark:bg-ink-soft"
               />
               Remember me

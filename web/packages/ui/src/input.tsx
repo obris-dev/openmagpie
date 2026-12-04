@@ -1,4 +1,4 @@
-import clsx from "clsx";
+import { cn } from "./cn";
 import { forwardRef } from "react";
 import type { InputHTMLAttributes } from "react";
 
@@ -20,7 +20,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       ref={ref}
       {...rest}
       aria-invalid={invalid || undefined}
-      className={clsx(
+      className={cn(
         // ring-inset (not border), shadow-sm, sized tight at sm. The input
         // bg matches the card bg in dark mode so the ring is what defines
         // the field's edge.

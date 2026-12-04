@@ -1,7 +1,7 @@
 "use client";
 
-import clsx from "clsx";
-import { useEffect, useState } from "react";
+import { cn } from "./cn";
+import { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { setThemeCookie } from "./theme-provider";
 import { THEME } from "./theme-constants";
@@ -23,11 +23,9 @@ export interface ThemeToggleProps {
  */
 export function ThemeToggle({ className }: ThemeToggleProps) {
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  // False during server render and hydration, true after: the resolved
+  // theme is only known in the browser.
+  const mounted = useSyncExternalStore(subscribeNever, () => true, () => false);
 
   const isDark = mounted && resolvedTheme === THEME.DARK;
 
@@ -41,7 +39,7 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
       }}
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      className={clsx(
+      className={cn(
         "inline-flex size-9 items-center justify-center rounded-md transition-colors",
         "text-ink/60 hover:bg-ink/5 hover:text-ink",
         "dark:text-paper/60 dark:hover:bg-paper/5 dark:hover:text-paper",
@@ -55,6 +53,10 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
       <MoonIcon className="hidden size-5 dark:block" />
     </button>
   );
+}
+
+function subscribeNever(): () => void {
+  return () => {};
 }
 
 function SunIcon({ className }: { className?: string }) {

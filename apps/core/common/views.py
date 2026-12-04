@@ -1,9 +1,9 @@
 """Project-wide HTTP endpoints not tied to any single app.
 
-Currently just `/healthz`, a readiness probe that pings the dependencies
-the server actually needs to serve requests (DB + cache). Returns 200
-when everything is healthy, 503 when any check fails, so an orchestrator
-can route traffic accordingly.
+`/healthz` is a readiness probe that pings the dependencies the server
+actually needs to serve requests (DB + cache). Returns 200 when everything
+is healthy, 503 when any check fails, so an orchestrator can route traffic
+accordingly. `/v1/instance` serves the public instance facts (InstanceView).
 """
 
 from __future__ import annotations
@@ -16,6 +16,11 @@ from django.core.cache import cache
 from django.db import connection
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_http_methods
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from openmagpie_schema.instance import InstanceInfo
 
 
 def _check_database() -> str:
@@ -63,3 +68,17 @@ def healthz(request: HttpRequest) -> JsonResponse:
         {"ok": ok, "version": settings.PRODUCT_VERSION, "checks": checks},
         status=200 if ok else 503,
     )
+
+
+class InstanceView(APIView):
+    """GET /v1/instance: public facts a client branches on (the deployment mode).
+
+    No authentication classes, not just no permissions: a stale session cookie
+    must not turn this into a 401, since the web app reads it before it knows
+    whether anyone is signed in."""
+
+    authentication_classes: list = []
+    permission_classes: list = []
+
+    def get(self, request: Request) -> Response:
+        return Response(InstanceInfo(deployment=settings.OPENMAGPIE_DEPLOYMENT).model_dump(mode="json"))

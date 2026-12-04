@@ -21,3 +21,10 @@ export type {
   DeviceSessionInitiator,
   DeviceSessionPollResponse,
 } from "./types";
+export { http, request, fetchJson, refreshSession, FAILURE, REFRESH, GENERIC_FAILURE, UNREACHABLE_FAILURE } from "./request";
+export type { ApiResult, Failure, RefreshOutcome } from "./request";
+export { buildApiFetchUrl, loginUrl, returnPath } from "./routes";
+export { AUTH_COOKIE_NAME, LEGACY_REFRESH_COOKIE_NAME, SESSION_HINT_COOKIE_NAME, classifyMe } from "./session";
+export type { MeResult } from "./session";
+export { getInstanceInfo, isHosted } from "./instance";
+export { RESULT } from "./result";

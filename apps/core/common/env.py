@@ -10,6 +10,9 @@ comparing.
 from __future__ import annotations
 
 import os
+from enum import StrEnum
+
+from django.core.exceptions import ImproperlyConfigured
 
 
 def env_bool(name: str, default: str = "false") -> bool:
@@ -36,3 +39,15 @@ def env_list(name: str, default: str = "") -> list[str]:
     """Comma-separated env var -> list of stripped, non-empty items (`split_csv`
     of the value). Unset -> `default` -> []."""
     return split_csv(os.environ.get(name, default))
+
+
+def env_enum[E: StrEnum](name: str, enum: type[E], default: E) -> E:
+    """Env var -> a member of `enum` (stripped, lowercased). Unset -> `default`.
+    An unknown value raises ImproperlyConfigured naming the valid choices, so a
+    typo stops boot instead of quietly running in a mode nobody picked."""
+    raw = os.environ.get(name, default.value).strip().lower()
+    try:
+        return enum(raw)
+    except ValueError:
+        choices = ", ".join(member.value for member in enum)
+        raise ImproperlyConfigured(f"{name}={raw!r} is not one of: {choices}.") from None

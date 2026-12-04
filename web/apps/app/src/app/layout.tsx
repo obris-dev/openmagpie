@@ -1,5 +1,5 @@
 import { Poppins, Geist_Mono } from "next/font/google";
-import { ThemeHeadScript } from "@magpie/ui";
+import { SidebarHeadScript, ThemeHeadScript } from "@magpie/ui";
 import { Providers } from "./providers";
 import { buildMetadata } from "@magpie/api-utils/site";
 import "./globals.css";
@@ -34,6 +34,7 @@ export default function RootLayout({
     >
       <body className="bg-paper text-ink antialiased dark:bg-ink dark:text-paper">
         <ThemeHeadScript />
+        <SidebarHeadScript />
         <Providers>{children}</Providers>
       </body>
     </html>

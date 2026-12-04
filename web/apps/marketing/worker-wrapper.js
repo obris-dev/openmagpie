@@ -11,7 +11,7 @@
 // to the Next.js marketing site. Wired in via wrangler's `main`.
 import worker from "./.open-next/worker.js";
 
-export default {
+const handler = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const ua = (request.headers.get("user-agent") || "").toLowerCase();
@@ -29,3 +29,5 @@ export default {
     return worker.fetch(request, env, ctx);
   },
 };
+
+export default handler;

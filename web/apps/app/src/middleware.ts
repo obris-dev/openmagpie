@@ -1,13 +1,46 @@
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import {
+  AUTH_COOKIE_NAME,
+  LEGACY_REFRESH_COOKIE_NAME,
+  SESSION_HINT_COOKIE_NAME,
+  getInstanceInfo,
+  isHosted,
+  loginUrl,
+  webRoutes,
+} from "@magpie/api-utils";
 
-// Placeholder for auth-gating once we have a real protected surface.
-// For now this just passes everything through, the auth pages are public
-// and there are no protected routes yet.
-export function middleware(_request: NextRequest) {
-  return NextResponse.next();
+// Screens a signed-out visitor may open. Matched by whole segment, so
+// `/login-help` is not `/login`.
+const PUBLIC_ROUTES: readonly string[] = [webRoutes.login, webRoutes.signup, webRoutes.logout];
+
+function isPublic(pathname: string): boolean {
+  return PUBLIC_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+}
+
+/** The one per-request routing decision.
+ *
+ * Hosted (the server's `/v1/instance` says so): every page becomes the static
+ * self-host page, with the URL kept, since there are no hosted accounts to
+ * sign in to. An unreachable API counts as self-hosted.
+ *
+ * Self-hosted: a cookie-presence gate. A request with neither session cookie
+ * goes straight to login (no spinner, no flash). The session hint alone
+ * passes: it lives as long as the refresh cookie (which is scoped to the
+ * API's auth routes, so the app can't see it), and the browser resumes the
+ * session from that. Presence only, no validation: a dead cookie
+ * still reaches the layout's server-side /me, which owns that verdict. */
+export async function middleware(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  if (isHosted(await getInstanceInfo())) {
+    return NextResponse.rewrite(new URL(webRoutes.selfHost, request.url));
+  }
+  if (pathname === webRoutes.selfHost || isPublic(pathname)) return NextResponse.next();
+  const session = [AUTH_COOKIE_NAME, SESSION_HINT_COOKIE_NAME, LEGACY_REFRESH_COOKIE_NAME];
+  if (session.some((name) => request.cookies.has(name))) return NextResponse.next();
+  return NextResponse.redirect(new URL(loginUrl(`${pathname}${search}`), request.url));
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon|brand|apple-touch-icon).*)"],
+  // Every page: not Next internals, API proxies, or files (a dot in the last segment).
+  matcher: ["/((?!_next/|api/|.*\\.[^/]+$).*)"],
 };

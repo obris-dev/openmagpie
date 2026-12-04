@@ -2,27 +2,31 @@
 
 import { Suspense, useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { getPostHog, captureEvent, identifyPerson } from "./posthog-client";
+import { getPostHog, captureEvent, identifyPerson, resetPerson } from "./posthog-client";
 
 // Custom event names, a contract with PostHog dashboards, so they live in one
 // typed place. PostHog-reserved names ($pageview, etc.) go through capture
 // directly and never through track().
 export const ANALYTICS_EVENT = {
   WAITLIST_SIGNUP: "waitlist_signup",
+  // The hosted site's install command was copied: did the self-host page work?
+  INSTALL_COMMAND_COPIED: "install_command_copied",
 } as const;
 export type AnalyticsEvent =
   (typeof ANALYTICS_EVENT)[keyof typeof ANALYTICS_EVENT];
 
-// Autocapture masking class: mark any element whose text could be sensitive
-// (account email, IP, hostname) so posthog's autocapture ignores it. A shared
-// constant because a typo silently re-enables capture of that data.
-export const PH_NO_CAPTURE_CLASS = "ph-no-capture";
+export { PH_NO_CAPTURE_CLASS } from "./analytics-constants";
 
 // Fire-and-forget sync wrappers over the async client helpers, so callers don't
 // have to await analytics. This is the seam: swap the backend here and callers
 // stay the same.
 export function identifyUser(user: { id?: string; email?: string }): void {
   void identifyPerson(user);
+}
+
+// The sign-out counterpart of identifyUser.
+export function resetAnalytics(): void {
+  void resetPerson();
 }
 
 export function track(

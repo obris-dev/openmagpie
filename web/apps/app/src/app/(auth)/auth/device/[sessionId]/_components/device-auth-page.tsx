@@ -134,7 +134,7 @@ export function DeviceAuthPage({ sessionId }: { sessionId: string }) {
             // a retry so a flaky connection isn't a dead-end.
             <div className="space-y-5 text-center">
               <p className="text-sm text-ink/70 dark:text-paper/70">
-                Couldn't reach the server to verify your session.
+                Couldn&apos;t reach the server to verify your session.
               </p>
               <Button
                 variant="secondary"

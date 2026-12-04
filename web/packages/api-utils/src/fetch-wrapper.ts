@@ -1,7 +1,7 @@
 /**
  * Tiny fetch wrapper with consistent error handling + credential semantics.
  *
- * - `credentials: "include"` so the auth_token cookie is sent on every API
+ * - `credentials: "include"` so the session cookies are sent on every API
  *   call. CLI usage routes through a different client entirely
  *   (cli/src/openmagpie/http.py uses Bearer).
  * - JSON in, JSON out. Throws `ApiError` (carrying status + parsed body)

@@ -1,16 +1,20 @@
 """HTTP entry points for signup / login / logout / me / tokens.
 
 Surface split:
-  - signup / login / logout / me, BROWSER. Cookie-based auth lifecycle.
-    `logout` also revokes the cookie's underlying token.
+  - signup / login / refresh / logout / me, BROWSER. Cookie-based auth
+    lifecycle: an access cookie for requests and a refresh cookie that
+    `refresh` rotates once the access token lapses. `logout` revokes both.
   - tokens/refresh / tokens/revoke, CLI. Stateless Bearer rotation +
     revocation; the bearer equivalent of "log out". No cookies touched.
   - device-sessions/*, the CLI ↔ browser handshake (see device_sessions.py).
 
-Auth: every APIView uses the project-wide BearerOrCookieAuthentication
-class registered in REST_FRAMEWORK settings. Permission gating is
-per-view; endpoints that require an authenticated user list
-`IsAuthenticated`, public ones leave `permission_classes` empty.
+Auth: APIViews use the project-wide authentication classes registered in
+REST_FRAMEWORK settings, except refresh and logout, which set
+`authentication_classes = []` (they must work while the access cookie is
+dead) and run the cookie Origin check themselves. Permission gating is
+per-view: `IsAuthenticated` where a user is required, `AccountsOffered` on
+signup and login (a hosted deployment refuses them), and an empty list on
+the other public endpoints.
 """
 
 from __future__ import annotations
@@ -19,20 +23,19 @@ from typing import cast
 
 from django.contrib.auth import authenticate
 from django.db import transaction
-from oauth2_provider.models import RefreshToken
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models.user import User
 from accounts.services import UserService
-from common.locks import refresh_token_lock
 
 from .auth_backends import extract_request_token
-from .authentication import request_is_cli_token
-from .constants import AuthErrorCode
-from .cookies import delete_auth_cookie, set_auth_cookie
+from .authentication import enforce_cookie_origin, request_is_cli_token
+from .constants import AuthErrorCode, error_body
+from .cookies import access_cookie, delete_session_cookies, refresh_cookie, set_session_cookies
 from .operations import EmailAlreadyExists, SignupOperation
+from .permissions import AccountsOffered
 from .serializers import (
     CliTokenCreateSerializer,
     CliTokenSerializer,
@@ -43,30 +46,45 @@ from .serializers import (
     auth_user_wire,
 )
 from .services.cli_tokens import CliTokenService
-from .services.tokens import TokenService
+from .services.tokens import RefreshInFlight, RefreshRefused, TokenService
 
 
 def _err(code: AuthErrorCode, detail: str, status_code: int) -> Response:
-    return Response({"error": str(code), "detail": detail}, status=status_code)
+    return Response(error_body(code, detail), status=status_code)
+
+
+def _refusal(refused: RefreshRefused) -> Response:
+    """A refused rotation on the wire: 409 when it is retryable (the session is
+    intact), 401 when the token is dead."""
+    status_code = status.HTTP_409_CONFLICT if isinstance(refused, RefreshInFlight) else status.HTTP_401_UNAUTHORIZED
+    return _err(refused.code, refused.detail, status_code)
 
 
 def _browser_auth_response(user: User, *, status_code: int = status.HTTP_200_OK) -> Response:
-    """Mint a fresh token pair, return `{user}` + the auth_token cookie.
+    """Mint a fresh token pair, return `{user}` + both session cookies.
 
-    Refresh token is intentionally NOT echoed back to the browser; the
-    cookie carries the access token and the browser doesn't need raw
-    rotation material.
+    Neither token is in the body: both ride HttpOnly cookies, so page script
+    never holds rotation material.
     """
-    access, _refresh, ttl = TokenService.Global.mint_pair(user)
+    access, refresh, ttl = TokenService.Global.mint_pair(user)
+    return _session_response(user, access.token, ttl, refresh.token, status_code=status_code)
+
+
+def _session_response(
+    user: User, access_token: str, ttl: int, refresh_token: str, *, status_code: int = status.HTTP_200_OK
+) -> Response:
     response = Response({"user": auth_user_wire(user).model_dump(mode="json")}, status=status_code)
-    set_auth_cookie(response, access.token, max_age=ttl)
+    set_session_cookies(response, access_token, ttl, refresh_token)
     return response
 
 
 class SignupView(APIView):
     """POST /v1/auth/signup, create user + sign in via cookie."""
 
-    permission_classes: list = []
+    # No authentication: this view never reads request.user, and a dead
+    # session cookie must not turn a sign-in into a 401.
+    authentication_classes: list = []
+    permission_classes = [AccountsOffered]
 
     def post(self, request):
         serializer = SignupSerializer(data=request.data)
@@ -104,7 +122,10 @@ class SignupView(APIView):
 class LoginView(APIView):
     """POST /v1/auth/login, verify credentials + sign in via cookie."""
 
-    permission_classes: list = []
+    # No authentication: this view never reads request.user, and a dead
+    # session cookie must not turn a sign-in into a 401.
+    authentication_classes: list = []
+    permission_classes = [AccountsOffered]
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
@@ -124,33 +145,67 @@ class LoginView(APIView):
 
 
 class LogoutView(APIView):
-    """POST /v1/auth/logout, clear cookie + revoke its underlying token.
+    """POST /v1/auth/session/logout (and /v1/auth/logout), revoke the session's
+    tokens + clear its cookies. Only the session route receives the refresh
+    cookie; /v1/auth/logout serves bearer logout.
 
-    Browser endpoint. CSRF defense: we force `BearerOrCookieAuthentication`
-    to resolve by touching `request.user` before doing anything else.
-    For the cookie path, that triggers the Origin allowlist check on
-    this non-safe method, blocking cross-site form POSTs that would
-    otherwise force-logout a logged-in user (the cookie ships
-    automatically). For the Bearer path the auth class exempts CSRF,
-    so the CLI's bearer-logout still works.
-
-    When no credential is presented at all, `request.user` is the
-    project's `UNAUTHENTICATED_USER` (None) and we no-op the revoke
-    while still clearing whatever cookie might be lying around.
+    Runs without the auth class: an expired access cookie must not stop a
+    logout from revoking the refresh token behind it. A bearer logout (the
+    CLI) revokes its token and is CSRF-exempt, since no browser attaches it.
+    A cookie logout runs the Origin check first, so a cross-site form POST
+    can't force-logout a signed-in user. No credential at all still clears
+    whatever cookies are lying around.
     """
 
+    authentication_classes: list = []
     permission_classes: list = []
 
     def post(self, request):
-        # Force auth resolution so the cookie-path Origin check runs.
-        # AuthenticationFailed / PermissionDenied propagate as 401/403.
-        _ = request.user
-        token_value = extract_request_token(request._request)
-        if token_value:
+        django_request = request._request
+        access = access_cookie(django_request)
+        refresh = refresh_cookie(django_request)
+        token_value = extract_request_token(django_request)
+        if token_value and token_value != access:
             TokenService.Global.revoke(token_value)
+        elif access or refresh:
+            enforce_cookie_origin(django_request)
+            if access:
+                TokenService.Global.revoke(access)
+            if refresh:
+                TokenService.Global.revoke_refresh(refresh)
         response = Response({"detail": "logged out"})
-        delete_auth_cookie(response)
+        delete_session_cookies(response)
         return response
+
+
+class SessionRefreshView(APIView):
+    """POST /v1/auth/session/refresh, the browser's rotation: the refresh cookie for a
+    new pair, both cookies re-set, `{user}` back.
+
+    Runs without the auth class, which would refuse the very request this
+    exists for (an access cookie that just lapsed), so the cookie Origin check
+    runs here. A dead refresh token clears both cookies (the session is over);
+    a rotation already in flight answers 409 and leaves them, since the
+    winning request is about to set the new pair.
+    """
+
+    authentication_classes: list = []
+    permission_classes = [AccountsOffered]
+
+    def post(self, request):
+        django_request = request._request
+        enforce_cookie_origin(django_request)
+        presented = refresh_cookie(django_request)
+        if not presented:
+            return _err(AuthErrorCode.MISSING_REFRESH_TOKEN, "no refresh cookie", status.HTTP_401_UNAUTHORIZED)
+        try:
+            access, refresh, ttl = TokenService.Global.rotate(presented)
+        except RefreshRefused as refused:
+            response = _refusal(refused)
+            if not isinstance(refused, RefreshInFlight):
+                delete_session_cookies(response)
+            return response
+        return _session_response(cast(User, access.user), access.token, ttl, refresh.token)
 
 
 class MeView(APIView):
@@ -171,55 +226,25 @@ class TokensRefreshView(APIView):
     ROTATE_REFRESH_TOKEN semantics).
     """
 
-    permission_classes: list = []
+    permission_classes = [AccountsOffered]
 
     def post(self, request):
         serializer = RefreshSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         refresh_token = serializer.validated_data["refresh_token"]
-
-        # Serialize concurrent rotations of the same refresh token. Without
-        # this lock, two parallel requests could both pass the rt.revoked
-        # check and both mint new pairs (a replay attack window). The
-        # cache-backed try-lock fails fast on contention because a second
-        # in-flight rotation for the same token is either a bug or replay.
-        with refresh_token_lock(refresh_token) as acquired:
-            if not acquired:
-                return _err(
-                    AuthErrorCode.REVOKED_REFRESH_TOKEN,
-                    "another refresh is in flight for this token",
-                    status.HTTP_409_CONFLICT,
-                )
-            try:
-                rt = RefreshToken.objects.select_related("user").get(token=refresh_token)
-            except RefreshToken.DoesNotExist:
-                return _err(
-                    AuthErrorCode.INVALID_REFRESH_TOKEN,
-                    "refresh token is unknown",
-                    status.HTTP_401_UNAUTHORIZED,
-                )
-            if rt.revoked is not None:
-                return _err(
-                    AuthErrorCode.REVOKED_REFRESH_TOKEN,
-                    "refresh token has been revoked",
-                    status.HTTP_401_UNAUTHORIZED,
-                )
-
-            # Atomic: revoke + mint together so a failure midway can't
-            # leave the user "revoked but not re-issued" (silently
-            # logged out with no recovery path). Either both happen or
-            # neither does.
-            with transaction.atomic():
-                rt.revoke()
-                access, new_refresh, ttl = TokenService.Global.mint_pair(rt.user)
-            return Response(TokenPairSerializer.build(rt.user, access, new_refresh, ttl).data)
+        try:
+            access, new_refresh, ttl = TokenService.Global.rotate(refresh_token)
+        except RefreshRefused as refused:
+            return _refusal(refused)
+        user = cast(User, access.user)
+        return Response(TokenPairSerializer.build(user, access, new_refresh, ttl).data)
 
 
 class TokensRevokeView(APIView):
     """POST /v1/auth/tokens/revoke, bearer "logout".
 
     Revokes the access token carried in the Authorization header. Doesn't
-    touch cookies (callers using cookies should use /v1/auth/logout).
+    touch cookies (callers using cookies should use /v1/auth/session/logout).
     """
 
     permission_classes: list = []
@@ -244,7 +269,7 @@ class CliTokensView(APIView):
     PAT->PAT creation for the same reason).
     """
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, AccountsOffered]
 
     def post(self, request):
         if request_is_cli_token(request):

@@ -3,7 +3,7 @@
 // compiled (this package standalone, or an app that re-typechecks it), without
 // depending on a build-generated next-env.d.ts. Same reference next-env.d.ts
 // uses, so TS dedupes it when both are present.
-import clsx from "clsx";
+import { cn } from "./cn";
 import Image from "next/image";
 import emblemSrc from "./brand/emblem.svg";
 import wordmarkOnLight from "./brand/wordmark-on-light.svg";
@@ -70,7 +70,7 @@ export function Logo({
       height={height}
       alt="OpenMagpie"
       priority={priority}
-      className={clsx("h-auto", className)}
+      className={cn("h-auto", className)}
     />
   );
 }

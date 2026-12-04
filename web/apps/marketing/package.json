@@ -10,7 +10,7 @@
     "prebuild": "pnpm run copy-installer && pnpm run gen-llms-full",
     "build": "NEXT_PUBLIC_GITHUB_STARS=\"$(node scripts/fetch-github-stars.mjs)\" next build",
     "start": "next start -p 3000",
-    "lint": "next lint",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf .next",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
@@ -28,12 +28,12 @@
     "react-dom": "^19.2.4"
   },
   "devDependencies": {
+    "@magpie/eslint-config": "workspace:*",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.16.0",
-    "eslint-config-next": "^16.1.6",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.6.3",
     "wrangler": "^4.98.0"

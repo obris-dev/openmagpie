@@ -41,6 +41,7 @@ from common.web_urls import AUTH_DEVICE, app_url
 
 from .constants import AuthErrorCode, DeviceSessionStatus
 from .device_session_store import DeviceSessionClient, DeviceSessionState, Store
+from .permissions import AccountsOffered
 from .serializers import TokenPairSerializer
 from .services.tokens import TokenService
 
@@ -110,7 +111,10 @@ def _device_secret_matches(presented: str, stored_hash: str) -> bool:
 class DeviceSessionsCreateView(APIView):
     """POST /v1/auth/device-sessions, CLI starts the handshake."""
 
-    permission_classes: list = []
+    # No authentication: this view never reads request.user, and a dead
+    # session cookie must not turn the handshake into a 401.
+    authentication_classes: list = []
+    permission_classes = [AccountsOffered]
 
     def post(self, request):
         session_id = secrets.token_hex(16)

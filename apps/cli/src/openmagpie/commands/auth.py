@@ -16,7 +16,7 @@ from ..api.auth import DeviceSessionCompleted, DeviceSessionExpired
 from ..constants import TOKEN_ENV_VAR, is_personal_access_token
 from ..context import app_config, app_ctx
 from ..http import ApiError, AuthError
-from ._shared import _abort_contract_mismatch, _read_secret, _unreachable_message
+from ._shared import _abort_contract_mismatch, _print_api_error, _read_secret, _unreachable_message
 from .auth_token import token_app
 from .telemetry import notice_after_login
 
@@ -159,7 +159,8 @@ def login(
     try:
         created = ac.api.auth.create_device_session()
     except ApiError as e:
-        console.error(f"Server returned an error (HTTP {e.status}).")
+        # The server's detail says why (e.g. a hosted deployment, which points to self-hosting).
+        _print_api_error(e)
         raise typer.Exit(code=1) from None
     except ValidationError:
         _abort_contract_mismatch()

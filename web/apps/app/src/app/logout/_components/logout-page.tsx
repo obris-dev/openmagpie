@@ -4,12 +4,12 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, apiRoutes, webRoutes } from "@magpie/api-utils";
 import { useAuthStore } from "@magpie/auth";
+import { resetAnalytics } from "@magpie/ui/analytics";
 
 /**
- * Hit POST /v1/auth/logout to clear the `auth_token` cookie server-side,
- * clear the in-memory Zustand store, and bounce to /login. Used as a
- * dev escape hatch ("how do I reset auth without DevTools?") and as the
- * eventual destination for a user-visible "Sign out" button.
+ * Hit POST /v1/auth/session/logout (revokes the session server-side and clears both
+ * session cookies), forget the analytics identity, clear the in-memory
+ * Zustand store, and bounce to /login. The shell's Sign out links here.
  */
 export function LogoutPage() {
   const router = useRouter();
@@ -17,22 +17,22 @@ export function LogoutPage() {
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch(apiRoutes.auth.logout, { method: "POST" })
-      .catch(() => {
-        // Server unreachable / already logged out, local cleanup still
+    async function signOut() {
+      try {
+        await apiFetch(apiRoutes.auth.logout, { method: "POST" });
+      } catch {
+        // Server unreachable / already logged out: local cleanup still
         // matters, so don't bail.
-      })
-      .finally(() => {
-        // Local store cleanup runs unconditionally, if the user
-        // navigated away mid-logout we still don't want a stale `user`
-        // sitting in the Zustand store next time another component
-        // reads it. Only the navigation is gated on `cancelled`, since
-        // routing to /login when the user already left would be rude.
-        clear();
-        if (!cancelled) {
-          router.replace(webRoutes.login);
-        }
-      });
+      }
+      // Local cleanup runs unconditionally: if the user navigated away
+      // mid-logout we still don't want a stale `user` in the store or their
+      // identity on later analytics events. Only the navigation is gated on
+      // `cancelled`, since routing to /login after they left would be rude.
+      resetAnalytics();
+      clear();
+      if (!cancelled) router.replace(webRoutes.login);
+    }
+    void signOut();
     return () => {
       cancelled = true;
     };

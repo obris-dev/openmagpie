@@ -19,7 +19,7 @@ from typing import Any
 from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated
 from rest_framework.views import exception_handler as drf_exception_handler
 
-from .cookies import AUTH_COOKIE_NAME, delete_auth_cookie
+from .cookies import access_cookie, delete_auth_cookie
 
 
 def auth_aware_exception_handler(exc: Exception, context: dict[str, Any]):
@@ -28,6 +28,6 @@ def auth_aware_exception_handler(exc: Exception, context: dict[str, Any]):
         return None
     if isinstance(exc, (AuthenticationFailed, NotAuthenticated)):
         request = context.get("request")
-        if request is not None and AUTH_COOKIE_NAME in request.COOKIES:
+        if request is not None and access_cookie(request):
             delete_auth_cookie(response)
     return response

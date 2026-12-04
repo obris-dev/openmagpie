@@ -791,6 +791,15 @@
       "title": "DeliveryCadence",
       "type": "string"
     },
+    "DeploymentMode": {
+      "description": "Who runs this instance, which decides what the web app offers.\n\n- SELF_HOSTED: the default. Someone runs Magpie for themselves (quick\n  install, Docker Compose, their own server); the full work UI is on.\n- HOSTED: the openmagpie.ai deployment. People collect with their own\n  accounts on their own machines, so the web app points them to the\n  self-host install instead of offering the work UI.",
+      "enum": [
+        "self_hosted",
+        "hosted"
+      ],
+      "title": "DeploymentMode",
+      "type": "string"
+    },
     "EngineListResponse": {
       "description": "`GET /v1/engines` envelope. One entry per registered engine kind.",
       "properties": {
@@ -1912,6 +1921,19 @@
         }
       },
       "title": "HackerNewsFeedSourceSpec",
+      "type": "object"
+    },
+    "InstanceInfo": {
+      "description": "`GET /v1/instance`: public facts about this server, no sign-in needed.",
+      "properties": {
+        "deployment": {
+          "$ref": "#/$defs/DeploymentMode"
+        }
+      },
+      "required": [
+        "deployment"
+      ],
+      "title": "InstanceInfo",
       "type": "object"
     },
     "LogActionInput": {
@@ -5007,6 +5029,9 @@
     },
     {
       "$ref": "#/$defs/AuthUser"
+    },
+    {
+      "$ref": "#/$defs/InstanceInfo"
     }
   ]
 }

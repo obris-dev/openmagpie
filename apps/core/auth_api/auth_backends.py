@@ -12,7 +12,7 @@ from oauth2_provider.models import AccessToken
 from accounts.models.user import User
 
 from .constants import AUTHORIZATION_META_KEY, BEARER_SCHEME
-from .cookies import AUTH_COOKIE_NAME
+from .cookies import access_cookie
 
 _BEARER_PREFIX = f"{BEARER_SCHEME} "
 
@@ -46,5 +46,4 @@ def extract_request_token(request: HttpRequest) -> str | None:
         if value:
             return value
 
-    cookie_value = request.COOKIES.get(AUTH_COOKIE_NAME)
-    return cookie_value or None
+    return access_cookie(request)
