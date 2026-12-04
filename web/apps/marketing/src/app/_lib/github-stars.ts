@@ -1,27 +1,9 @@
-import { links } from "./constants";
-
-// Bounds the build when GitHub is slow; on any failure the nav shows no count.
-const STARS_TIMEOUT_MS = 5_000;
-
-/** The repo's star count, fetched when the page is built (it is static, so the
- * number is as fresh as the last deploy and no visitor ever calls GitHub).
- * Null when GitHub can't be reached or answers off shape. */
-export async function getStarCount(): Promise<number | null> {
-  const repo = new URL(links.github).pathname.replace(/^\/|\/$/g, "");
-  try {
-    const res = await fetch(`https://api.github.com/repos/${repo}`, {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "openmagpie-marketing-build" },
-      cache: "force-cache",
-      signal: AbortSignal.timeout(STARS_TIMEOUT_MS),
-    });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    const count = (body as { stargazers_count?: unknown }).stargazers_count;
-    return typeof count === "number" && Number.isFinite(count) ? count : null;
-  } catch {
-    return null;
-  }
-}
+/** The repo's star count, fetched once per build by
+ * scripts/fetch-github-stars.mjs and baked in as NEXT_PUBLIC_GITHUB_STARS.
+ * Null when the build couldn't get it (and in `next dev`), so the nav shows the
+ * plain "GitHub" label instead of a stale number. */
+const raw = process.env.NEXT_PUBLIC_GITHUB_STARS;
+export const STAR_COUNT: number | null = raw && /^\d+$/.test(raw) ? Number(raw) : null;
 
 /** 118 -> "118", 1234 -> "1.2k", 12000 -> "12k": the compact form other
  * open-source sites use next to the GitHub mark. */

@@ -2,10 +2,9 @@ import { ThemedLogo, ThemeToggle } from "@magpie/ui";
 import { GithubLink } from "./github-link";
 import { MobileMenu } from "./mobile-menu";
 import { links } from "../_lib/constants";
-import { formatStarCount, getStarCount } from "../_lib/github-stars";
+import { STAR_COUNT, formatStarCount } from "../_lib/github-stars";
 
-export async function Nav() {
-  const stars = await getStarCount();
+export function Nav() {
   return (
     <header className="fixed inset-x-0 top-0 z-50 border-b border-ink/10 bg-paper/70 backdrop-blur-xl dark:border-paper/10 dark:bg-ink/70">
       <div
@@ -35,16 +34,16 @@ export async function Nav() {
             Blog
           </a>
           <GithubLink
-            aria-label={stars === null ? "OpenMagpie on GitHub" : `OpenMagpie on GitHub, ${stars} stars`}
+            aria-label={STAR_COUNT === null ? "OpenMagpie on GitHub" : `OpenMagpie on GitHub, ${STAR_COUNT} stars`}
             className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-ink-muted hover:text-ink dark:text-paper/70 dark:hover:text-paper"
           >
-            {stars === null ? (
+            {STAR_COUNT === null ? (
               /* Icon-only in the tight band just above the 880px nav reveal, so
                  the section links don't wrap; the label appears once there's room. */
               <span className="hidden min-[960px]:inline">GitHub</span>
             ) : (
               // The star count stands in for the label, at every width.
-              <span className="font-medium tabular-nums">{formatStarCount(stars)}</span>
+              <span className="font-medium tabular-nums">{formatStarCount(STAR_COUNT)}</span>
             )}
           </GithubLink>
           <a
