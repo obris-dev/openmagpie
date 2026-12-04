@@ -24,7 +24,7 @@
 </p>
 
 > [!TIP]
-> **CLI not for you?** A UI / hosted version is on the way. Star the repo for updates, or join the waitlist at [openmagpie.ai](https://www.openmagpie.ai/).
+> **CLI not for you?** A UI is on the way. Star the repo for updates, or sign up at [openmagpie.ai](https://www.openmagpie.ai/) and we'll email you once when it's ready.
 
 ## What it does
 
@@ -259,12 +259,6 @@ X/Twitter and YouTube ride an unofficial route; [apps/core/credentials/README.md
 - **Run-history in the payload**: the upstream filter score and chain provenance as an opt-in webhook field.
 - **Branching and parallel chains**: the data model already carries `WatchPath` and dense action ranks; multi-path and DAG branching are post-v1.
 - **Retention**: pruning for `WatchActionRun` and `WatchActionDelivery` history.
-
-## Hosted version
-
-Self-hosting is free and stays free. A managed hosted version (no infrastructure to run) is in the works as the paid tier.
-
-Join the waitlist at [openmagpie.ai](https://www.openmagpie.ai/).
 
 ## Project structure
 

@@ -61,22 +61,22 @@ export function Hero() {
             >
               <div className="mb-3">
                 <p className="text-sm font-semibold text-ink dark:text-paper">
-                  Don&apos;t want to run it yourself?
+                  Want to click instead of type?
                 </p>
                 <p className="text-sm text-ink-muted dark:text-paper/70">
-                  Sign up for early access to our hosted version.
+                  Sign up and we&apos;ll email you when the UI is ready.
                 </p>
               </div>
               <WaitlistForm idPrefix="hero" />
               <p className="mt-3 text-sm text-ink-subtle dark:text-paper/55">
-                One email, at launch. Or self-host free, CLI today with a web UI
-                on the way.{" "}
+                One email, when it ships. Want to get going today?{" "}
                 <GithubLink
                   iconClassName="mr-1 inline-block size-3.5 align-[-0.15em]"
                   className="font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline dark:text-paper/70 dark:hover:text-paper"
                 >
-                  Self-host it free
+                  Start with the CLI on GitHub
                 </GithubLink>
+                .
               </p>
             </div>
           </div>
