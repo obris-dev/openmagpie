@@ -48,10 +48,12 @@ export async function Nav() {
             )}
           </GithubLink>
           <a
-            href="#waitlist"
+            href={links.quickstart}
+            target="_blank"
+            rel="noreferrer noopener"
             className="hidden items-center rounded-md bg-signal px-4 py-2 text-sm font-medium text-paper transition-colors hover:bg-signal-600 min-[880px]:inline-flex dark:hover:bg-signal-700"
           >
-            Notify me
+            Get started
           </a>
           <ThemeToggle />
           <MobileMenu />

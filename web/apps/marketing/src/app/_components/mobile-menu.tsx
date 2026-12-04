@@ -55,11 +55,13 @@ export function MobileMenu() {
                 Blog
               </a>
               <a
-                href={links.waitlist}
+                href={links.quickstart}
+                target="_blank"
+                rel="noreferrer noopener"
                 onClick={() => setOpen(false)}
                 className="block rounded-md bg-signal px-3 py-2 text-center text-sm font-semibold text-paper transition-colors hover:bg-signal-600 dark:hover:bg-signal-700"
               >
-                Notify me
+                Get started
               </a>
             </div>
           </div>
