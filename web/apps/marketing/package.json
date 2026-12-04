@@ -8,7 +8,7 @@
     "copy-installer": "cp \"$(git rev-parse --show-toplevel)/scripts/quickstart/bootstrap.sh\" public/install.sh",
     "gen-llms-full": "node scripts/gen-llms-full.mjs",
     "prebuild": "pnpm run copy-installer && pnpm run gen-llms-full",
-    "build": "next build",
+    "build": "NEXT_PUBLIC_GITHUB_STARS=\"$(node scripts/fetch-github-stars.mjs)\" next build",
     "start": "next start -p 3000",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
