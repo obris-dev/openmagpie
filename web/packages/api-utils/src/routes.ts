@@ -31,6 +31,12 @@ export const apiRoutes = {
     deviceSessionDeny: (sessionId: string) =>
       `/${VERSION}/auth/device-sessions/${sessionId}/deny`,
   },
+  feeds: {
+    index: `/${VERSION}/feeds`,
+    detail: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}`,
+    items: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/items`,
+    sources: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/sources`,
+  },
   // Public instance facts (deployment mode), read by the app middleware before any page.
   instance: `/${VERSION}/instance`,
   // Public, unauthenticated waitlist signup (called from the marketing site).
@@ -91,6 +97,8 @@ export const webRoutes = {
   login: "/login",
   logout: "/logout",
   feeds: "/feeds",
+  feed: (id: string) => `/feeds/${encodeURIComponent(id)}`,
+  feedSources: (id: string) => `/feeds/${encodeURIComponent(id)}/sources`,
   watches: "/watches",
   settings: "/settings",
   // A hosted deployment's only page (the middleware rewrites every route to it).
@@ -140,6 +148,16 @@ export function safeNext(
     return fallback;
   }
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/** A keyset page of `path`: the first page with no cursor, the next with
+ * `?after=<cursor>` (the API's `next_cursor`, opaque). `params` adds the
+ * list's own query (a page size, an order). */
+export function pageAfter(path: string, after?: string | null, params: Record<string, string> = {}): string {
+  const query = new URLSearchParams(params);
+  if (after) query.set("after", after);
+  const text = query.toString();
+  return text ? `${path}?${text}` : path;
 }
 
 /** Where a signed-out browser is sent, carrying the page to return to. */

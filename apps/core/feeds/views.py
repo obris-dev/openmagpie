@@ -22,8 +22,13 @@ from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_limit, wants_dry_run
+from common.keyset import decode_cursor, encode_cursor
 from common.pydantic_errors import pydantic_errors_to_drf
-from openmagpie_schema.feed import FeedItemListResponse, FeedListResponse
+from openmagpie_schema.feed import (
+    FeedItemListResponse,
+    FeedListResponse,
+    SourceListResponse,
+)
 from telemetry import events as telemetry_events
 from telemetry.constants import Surface
 
@@ -42,9 +47,9 @@ from .serializers import (
     FeedCreateSerializer,
     FeedSetActiveSerializer,
     feed_item_wire,
+    feed_list_item,
     feed_mutation,
     feed_view,
-    feed_wire,
     source_wire,
 )
 from .services.sources import ConcurrentSetSourcesError
@@ -117,7 +122,7 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
         # and the last row's id is the cursor for the next page.
         next_cursor = str(feeds[-1].id) if len(feeds) == limit else None
         return Response(
-            FeedListResponse(items=[feed_wire(o) for o in feeds], next_cursor=next_cursor).model_dump(mode="json")
+            FeedListResponse(items=[feed_list_item(o) for o in feeds], next_cursor=next_cursor).model_dump(mode="json")
         )
 
 
@@ -127,8 +132,11 @@ class FeedDetailView(FeedScopedAPIView):
     paginated route (`GET /v1/feeds/<id>/items`)."""
 
     def get(self, request, feed_id: str):
+        # `?sources=none`: the count without the rows (the web app pages
+        # sources on their own tab); the default keeps every source inline.
+        with_sources = request.query_params.get(SOURCES_PARAM) != SOURCES_NONE
         return Response(
-            feed_view(self.feed).model_dump(mode="json"),
+            feed_view(self.feed, with_sources=with_sources).model_dump(mode="json"),
             status=status.HTTP_200_OK,
         )
 
@@ -184,10 +192,16 @@ class FeedDetailView(FeedScopedAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+# `GET /v1/feeds/<id>?sources=none` leaves the source rows out of the detail.
+SOURCES_PARAM = "sources"
+SOURCES_NONE = "none"
+
+
 class FeedSourcesView(SourceSvcMixin, FeedScopedAPIView):
     """Sources sub-router on `/v1/feeds/<id>/sources`.
 
-      GET  list the feed's sources
+      GET  list the feed's sources in configured order: all of them, or a
+           page with `?limit=` (and `?after=<last id>`)
       PUT  set/replace the whole list (body = {sources: [SourceInput], dry_run?})
 
     Per-row DELETE lives on `SourceDetailView` so the URL keys the
@@ -196,9 +210,19 @@ class FeedSourcesView(SourceSvcMixin, FeedScopedAPIView):
     and ongoing mutation is `feed source export -> edit -> feed source set`."""
 
     def get(self, request, feed_id: str):
+        params = request.query_params
+        # Paging is opt-in: without `limit` / `after` this is every source in
+        # configured order, which `feed source export` -> `set` relies on (a
+        # client that saw one page would replace the set with it).
+        if "limit" not in params and "after" not in params:
+            sources = self.source_svc.list(self.feed)
+            return Response(SourceListResponse(items=[source_wire(s) for s in sources]).model_dump(mode="json"))
+        limit = parse_limit(request)
+        sources = self.source_svc.page(self.feed, after=params.get("after") or None, limit=limit)
+        # A full page may have more behind it; the cursor is its last source's id.
+        next_cursor = str(sources[-1].id) if len(sources) == limit else None
         return Response(
-            {"items": [source_wire(s).model_dump(mode="json") for s in self.source_svc.list(self.feed)]},
-            status=status.HTTP_200_OK,
+            SourceListResponse(items=[source_wire(s) for s in sources], next_cursor=next_cursor).model_dump(mode="json")
         )
 
     def put(self, request, feed_id: str):
@@ -240,16 +264,22 @@ class FeedSourcesView(SourceSvcMixin, FeedScopedAPIView):
 
 
 class FeedItemsView(FeedItemSvcMixin, FeedScopedAPIView):
-    """GET /v1/feeds/<id>/items: the feed's item log, newest-first, cursor-
-    paginated (`?after=`, `?limit=`). The feed-scoped list complement to the
+    """GET /v1/feeds/<id>/items: the feed's item log, newest published first,
+    cursor-paginated (`?after=<next_cursor>`, `?limit=`). The feed-scoped list complement to the
     by-own-id detail at /v1/feed-items/<id> ; items are read-only (no write
     verbs), so this is the only mutation-free sub-router on a feed."""
 
     def get(self, request, feed_id: str):
         limit = parse_limit(request)
-        after = request.query_params.get("after") or None
+        raw_after = request.query_params.get("after") or None
+        after = decode_cursor(raw_after) if raw_after else None
         items = self.feed_item_svc.list_for_feed(self.feed, after=after, limit=limit)
-        next_cursor = str(items[-1].id) if len(items) == limit else None
+        # A full page may have more behind it; the cursor is its last row's
+        # sort time and id (opaque to clients).
+        next_cursor = None
+        if len(items) == limit:
+            edge = items[-1]
+            next_cursor = encode_cursor(edge.occurred_at, str(edge.id))
         return Response(
             FeedItemListResponse(items=[feed_item_wire(i) for i in items], next_cursor=next_cursor).model_dump(
                 mode="json"

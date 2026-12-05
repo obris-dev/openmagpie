@@ -249,6 +249,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 - A first-class entity (a hub other resources are addressed relative to) is a bare collection: `/v1/feeds`, `/v1/watches`, `/v1/actions`. Address one by its own globally-unique ULID at the flat collection (`/v1/actions/<id>`), even when it is created under a parent (`POST /v1/watches/<id>/actions`).
 - A dependent record/component (no value apart from its parent) is parent-qualified, kebab-case, for its by-own-id detail route: `/v1/feed-items/<id>`, `/v1/feed-sources/<id>`, `/v1/action-activity/<id>`, `/v1/action-deliveries/<id>`.
 - A child LIST stays nested under the parent; the sub-collection segment is bare, since the parent id is already in the path: `/v1/feeds/<id>/items`, `/v1/actions/<id>/activity`.
+- A list ordered by a time pages with an opaque `(time, id)` keyset cursor (`common/keyset.py`: `encode_cursor` / `decode_cursor`, a bare id accepted as a legacy cursor, anything else a 400 `invalid_cursor`), backed by a plain index on `(account_id, parent_id, -time, -id)` over a NOT NULL time column (a feed's items: `occurred_at`). A list a client must read whole (the source set behind export / set) pages only when asked (`?limit=`).
 - Multi-word path segments are kebab-case (`feed-items`, never `feed_items` or `feeditems`).
 
 ### URL surface
@@ -256,11 +257,11 @@ When list rows reference a related entity, **don't embed that entity on every ro
 ```
 /v1/auth/...                                       (see Auth section)
 
-/v1/feeds                                          GET/POST   feeds in account
-/v1/feeds/<id>                                     GET/PUT/DELETE
-/v1/feeds/<id>/sources                             GET/PUT    source set (list / replace)
+/v1/feeds                                          GET/POST   feeds in account (rows carry source_count)
+/v1/feeds/<id>                                     GET/PUT/DELETE   (?sources=none: source_count without the rows)
+/v1/feeds/<id>/sources                             GET/PUT    source set (list / replace), configured order; GET pages only with ?limit= (?after=<last id>)
 /v1/feeds/<id>/sources/seek                        POST       move every source watermark on the feed (body {to, dry_run?})
-/v1/feeds/<id>/items                               GET        item log (cursor)
+/v1/feeds/<id>/items                               GET        item log, newest published first (cursor)
 /v1/feed-sources/<id>                              GET/DELETE one source by own id
 /v1/feed-sources/<id>/seek                         POST       move one source's watermark (body {to, dry_run?})
 /v1/feed-items/<id>                                GET        one item by own id

@@ -14,9 +14,11 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
+from django.db.models import Count, IntegerField, OuterRef, Subquery
+from django.db.models.functions import Coalesce
 
 from common.db import ID_IN_CHUNK
-from feeds.models import Feed, FeedItem
+from feeds.models import Feed, FeedItem, Source
 from feeds.policy import PolicyError, enforce_policy
 from feeds.registry import load_config, parse_config, validate_config
 from openmagpie_schema.feed import SourceInput
@@ -85,8 +87,21 @@ class FeedService:
 
         Cursor-paginated: pass `after=<id>` to fetch rows whose id is
         strictly less than that (ULIDs sort by creation, so "less than"
-        = "older than"). `limit` caps the page size."""
-        qs = Feed.objects.filter(account_id=self.account_id)
+        = "older than"). `limit` caps the page size.
+
+        Each feed carries `source_count`, counted by a correlated subquery in
+        the same statement (answered from the (account_id, feed_id, id) source
+        index), so a page is one query however many feeds it holds."""
+        sources = (
+            Source.objects.filter(account_id=OuterRef("account_id"), feed_id=OuterRef("id"))
+            .order_by()
+            .values("feed_id")
+            .annotate(n=Count("id"))
+            .values("n")
+        )
+        qs = Feed.objects.filter(account_id=self.account_id).annotate(
+            source_count=Coalesce(Subquery(sources, output_field=IntegerField()), 0)
+        )
         if after:
             qs = qs.filter(id__lt=after)
         return list(qs.order_by("-id")[:limit])

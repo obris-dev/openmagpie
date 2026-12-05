@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { MagpieThemeProvider } from "@magpie/ui";
+import { MagpieThemeProvider, NotificationProvider } from "@magpie/ui";
 import { AnalyticsInitializer } from "@magpie/ui/analytics";
 
 /**
@@ -13,11 +13,13 @@ import { AnalyticsInitializer } from "@magpie/ui/analytics";
  * autocapture (no-op without a key); this app deploys as its own Worker, so set
  * its own NEXT_PUBLIC_POSTHOG_KEY. To tie events to a logged-in account, call
  * identifyUser(user) on session load.
+ * NotificationProvider hosts the toasts client actions report failures with
+ * (see _lib/ensure-ok.ts).
  */
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <MagpieThemeProvider>
-      {children}
+      <NotificationProvider>{children}</NotificationProvider>
       <AnalyticsInitializer />
     </MagpieThemeProvider>
   );

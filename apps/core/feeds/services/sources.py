@@ -40,6 +40,7 @@ from feeds.policy import PolicyError, default_and_enforce_source_watermark, vali
 from openmagpie_schema.configs import SourceSpec, canonical_spec
 from openmagpie_schema.feed import SourceInput, SourceSetResult
 
+from ._sources_page import SourcePageMixin
 from ._sources_seek import SourceSeekMixin
 
 
@@ -74,7 +75,7 @@ class SourceGlobal:
         return {row["kind"]: row["n"] for row in rows}
 
 
-class SourceService(SourceSeekMixin):
+class SourceService(SourcePageMixin, SourceSeekMixin):
     """Account-scoped service for Source CRUD bound to a Feed. The watermark
     seek (`seek` / `seek_by_id`) lives on `SourceSeekMixin` (`_sources_seek.py`)."""
 

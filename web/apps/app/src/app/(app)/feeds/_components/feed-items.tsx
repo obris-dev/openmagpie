@@ -1,0 +1,67 @@
+"use client";
+
+import { feedActions } from "@magpie/api-utils";
+import type { FeedItemListResponse, FeedItemWire } from "@magpie/schema";
+import { EmptyState, RelativeTime, Skeleton } from "@magpie/ui";
+
+import { useKeysetList } from "@/app/_lib/use-keyset-list";
+import { itemHeadline } from "../_lib/format";
+import { ListFooter } from "./list-footer";
+
+/** The Items tab: what polling produced, newest published first, each
+ * linking out to its page on the source. */
+export function FeedItems({ feedId, initialItems }: { feedId: string; initialItems: FeedItemListResponse | null }) {
+  const list = useKeysetList<FeedItemWire>(initialItems, (after) => feedActions.items(feedId, after));
+  const { items, failed } = list;
+
+  return (
+    <div>
+      {items === null && !failed && (
+        <div className="space-y-3 pt-4" role="status">
+          <span className="sr-only">Loading items…</span>
+          <Skeleton className="h-5 w-full" />
+          <Skeleton className="h-5 w-2/3" />
+        </div>
+      )}
+      {items !== null && items.length === 0 && (
+        <div className="pt-4">
+          <EmptyState title="Nothing yet" subtitle="Items appear after the feed's next poll." />
+        </div>
+      )}
+      {items !== null && items.length > 0 && (
+        <ul className="divide-y divide-hairline">
+          {items.map((item) => {
+            const headline = itemHeadline(item);
+            const url = item.data?.url;
+            return (
+              <li key={item.id} className="min-w-0 py-3">
+                {url ? (
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere] hover:underline"
+                  >
+                    {headline}
+                  </a>
+                ) : (
+                  <p className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{headline}</p>
+                )}
+                <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted">
+                  <span className="[overflow-wrap:anywhere]">{item.source_label}</span>
+                  {item.occurred_at && (
+                    <>
+                      <span aria-hidden>|</span>
+                      <RelativeTime iso={item.occurred_at} />
+                    </>
+                  )}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <ListFooter noun="Items" {...list} />
+    </div>
+  );
+}

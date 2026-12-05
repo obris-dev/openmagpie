@@ -27,7 +27,7 @@ Packages:
 
 ## Tests
 
-`pnpm -r test` runs vitest in packages that have tests (today `@magpie/api-utils`: the request funnel's session refresh and `safeNext`). Tests sit next to the code as `*.test.ts`. CI runs them after typecheck.
+`pnpm -r test` runs vitest in packages that have tests (today `@magpie/api-utils`: the request funnel's session refresh, the server-side read, the feed actions and `safeNext`; `@magpie/ui`: relative-time formatting). Tests sit next to the code as `*.test.ts`. CI runs them after typecheck.
 
 ## App-local code
 
@@ -116,6 +116,15 @@ When you add a new endpoint, add an action. Don't call `http.*` (or the legacy `
 - On a 401 the funnel calls `refreshSession()` and replays the request once, so `unauthenticated` means the session is really over. Only a 401 from the refresh endpoint signs out; any other refresh failure is an `error`. Refreshes are single-flight in a tab and serialized across tabs by a Web Lock (`navigator.locks`). Refresh runs in the browser only: a server component can't set cookies, so a rotation there would lose the new pair.
 - Every funnel request has a 10s default timeout (a caller can pass its own `signal`); a timeout is `reason: unreachable`. The server-side `/me` gives up after 3s and the middleware's instance lookup after 2s.
 - The funnel joins base + path with `buildApiFetchUrl(path)`: on the server it uses `API_INTERNAL_URL` when set, otherwise the public origin from `resolveApiBase()`. URLs a browser follows use `buildApiUrl(path)`. In production `resolveApiBase()` throws if `NEXT_PUBLIC_API_URL` is missing (no silent localhost), and the throw surfaces on the first request instead of reading as "unreachable". Resolution is lazy, so importers stay side-effect-free.
+
+### Data pages (the Feeds screens are the reference)
+
+- **First paint on the server.** A page reads with the session cookie through `@magpie/api-utils/server` (`fetchParsedWithCookie` and one wrapper per resource, e.g. `fetchFeedWithCookie`). It returns a `ServerFetchResult`: `ok` renders, `missing` (a real 404 only) calls `notFound()`, `error` throws to the group's `error.tsx` (a down API never reads as "not found" or "empty").
+- **`unauthenticated` renders the page's skeleton, never `redirect(login)`.** Layout and page render in parallel, so a lapsed access cookie refuses the page's read too; the layout's `ClientGuard` refreshes the session and then calls `router.refresh()`, which re-renders the page with the new cookie (or the guard sends a dead session to login itself).
+- **Then the client.** The server passes `initial*` props to a client component that owns paging and mutations. Paged lists use `useKeysetList(initial, fetchPage)` (`apps/app/src/app/_lib/use-keyset-list.ts`): `next_cursor` is opaque and goes back as `after` via `pageAfter(path, after, params)`; `items === null` means not loaded (never shown as empty), and a failed read retries inline. A record with several lists (a feed's Items and Sources) shares a `layout.tsx` that reads the record once, with a tab per list (`(app)/_components/tabs.tsx`).
+- **Mutations** go through an action and `ensureOk(res, notify, title)` (`apps/app/src/app/_lib/ensure-ok.ts`): an ended session goes to login, a failure toasts (the app mounts `NotificationProvider`), ok proceeds; update state from the response.
+- **Times** render with `@magpie/ui`'s `RelativeTime` ("3m ago", refreshed each minute) or `LocalTime`; both render UTC on the server and switch to the reader's zone after hydration, so never hand-format a time in a component.
+- **Look and layout** follow `packages/ui/DESIGN.md` (measured from Stripe, PostHog and Clay): list, detail and analytic views, no shadows on content, status as a dot and a word. Shared pieces: `Table`, `StatusDot`, `DescriptionList`, `EmptyState`, `buttonClasses` (`@magpie/ui`); `LinkButton` (`src/app/_components`); `PageFrame`, `PageHeader`, `Section` (`(app)/_components`); `(app)/not-found.tsx`.
 
 ## `@magpie/auth`
 
