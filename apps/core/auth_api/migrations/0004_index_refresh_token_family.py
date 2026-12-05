@@ -9,7 +9,9 @@ it from this app; it is raw SQL instead.
 
 CONCURRENTLY builds it without locking the table, so an upgrade doesn't block
 sign-ins; that needs a non-atomic migration. IF NOT EXISTS keeps it safe if a
-later library release adds its own.
+later library release adds its own. A concurrent build that was interrupted
+leaves an INVALID index behind, which IF NOT EXISTS would then skip, so a
+leftover invalid copy is dropped first and the build runs again.
 """
 
 from django.db import migrations
@@ -25,6 +27,20 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RunSQL(
+            sql=f"""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+                    WHERE c.relname = '{_INDEX}' AND NOT i.indisvalid
+                ) THEN
+                    DROP INDEX {_INDEX};
+                END IF;
+            END $$;
+            """,
+            reverse_sql=migrations.RunSQL.noop,
+        ),
         migrations.RunSQL(
             sql=f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {_INDEX} ON oauth2_provider_refreshtoken (token_family);",
             reverse_sql=f"DROP INDEX CONCURRENTLY IF EXISTS {_INDEX};",

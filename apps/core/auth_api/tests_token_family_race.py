@@ -16,12 +16,12 @@ from io import StringIO
 from unittest import mock
 
 from django.core.management import call_command
-from django.db import connection
+from django.db import connection, transaction
 from django.test import TransactionTestCase
 from oauth2_provider.models import AccessToken, RefreshToken
 
 from auth_api.operations.signup import SignupOperation
-from auth_api.services.tokens import TokenService
+from auth_api.services.tokens import RefreshRefused, TokenService
 
 _WAIT_S = 10
 
@@ -88,3 +88,35 @@ class RevokeFamilyRaceTests(TransactionTestCase):
         self.assertEqual(RefreshToken.objects.filter(token_family=family).count(), 2)
         self.assertFalse(RefreshToken.objects.filter(token_family=family, revoked__isnull=True).exists())
         self.assertFalse(AccessToken.objects.filter(refresh_token__token_family=family).exists())
+
+    def test_a_rotation_starting_mid_revoke_waits_then_refuses(self) -> None:
+        _, live, _ = TokenService.Global.mint_pair(self.user)
+        family = live.token_family
+        locked = threading.Event()
+        release = threading.Event()
+        errors: list[BaseException] = []
+
+        def revoke_holding_the_lock() -> None:
+            with transaction.atomic():
+                list(RefreshToken.objects.select_for_update().filter(token_family=family))
+                locked.set()
+                release.wait(_WAIT_S)
+                TokenService.Global.revoke_family(family)
+
+        revoke = _in_thread(revoke_holding_the_lock, errors)
+        try:
+            self.assertTrue(locked.wait(_WAIT_S), "the revoke never took the family lock")
+            rotation = _in_thread(lambda: TokenService.Global.rotate(live.token), errors)
+            deadline = time.monotonic() + _WAIT_S
+            while not _waiting_on_a_lock() and time.monotonic() < deadline:
+                time.sleep(0.05)
+        finally:
+            release.set()
+        revoke.join(_WAIT_S)
+        rotation.join(_WAIT_S)
+
+        self.assertFalse(revoke.is_alive() or rotation.is_alive(), "a thread is stuck: deadlock")
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], RefreshRefused)
+        self.assertEqual(RefreshToken.objects.filter(token_family=family).count(), 1)
+        self.assertFalse(RefreshToken.objects.filter(token_family=family, revoked__isnull=True).exists())

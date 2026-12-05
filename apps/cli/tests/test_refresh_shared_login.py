@@ -116,6 +116,42 @@ class SharedLoginRefreshTests(unittest.TestCase):
 
         self.assertIsNone(load().refresh_token)
 
+    def test_a_login_stored_for_another_server_is_not_adopted(self) -> None:
+        # Switching environments in another terminal isn't a rotation.
+        mine = _login("a1", "r1", expires_in=timedelta(seconds=-1))
+        other = _login("a2", "r2", expires_in=timedelta(hours=1))
+        other.server_url = "http://elsewhere.test"
+        save(other)
+        client = self._client(
+            mine,
+            lambda _: httpx.Response(200, json={"access_token": "a3", "refresh_token": "r3", "expires_in": 3600}),
+        )
+
+        client._refresh()
+
+        self.assertEqual(self.presented, ["r1"])
+        self.assertEqual(mine.refresh_token, "r3")
+
+    def test_a_request_refused_mid_race_retries_with_the_adopted_login(self) -> None:
+        mine = _login("a1", "r1", expires_in=timedelta(hours=1))
+        save(mine)
+        seen: list[str | None] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/tokens/refresh"):
+                save(_login("a2", "r2", expires_in=timedelta(hours=1)))
+                return httpx.Response(401, json={"error": "revoked_refresh_token"})
+            seen.append(request.headers.get("Authorization"))
+            ok = request.headers.get("Authorization") == "Bearer a2"
+            return httpx.Response(200 if ok else 401, json={"ok": ok})
+
+        client = MagpieClient(mine)
+        client._client = httpx.Client(base_url=_SERVER, transport=httpx.MockTransport(handler))
+        self.addCleanup(client.close)
+
+        self.assertEqual(client.get("/v1/auth/me"), {"ok": True})
+        self.assertEqual(seen, ["Bearer a1", "Bearer a2"])
+
 
 if __name__ == "__main__":
     unittest.main()
