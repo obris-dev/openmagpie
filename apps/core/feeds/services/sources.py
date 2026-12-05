@@ -26,7 +26,7 @@ the hash ; it's pure dedup plumbing.
 import builtins
 import hashlib
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import datetime
 
 import ulid
@@ -40,6 +40,7 @@ from feeds.policy import PolicyError, default_and_enforce_source_watermark, vali
 from openmagpie_schema.configs import SourceSpec, canonical_spec
 from openmagpie_schema.feed import SourceInput, SourceSetResult
 
+from ._sources_page import SourcePageMixin
 from ._sources_seek import SourceSeekMixin
 
 
@@ -74,7 +75,7 @@ class SourceGlobal:
         return {row["kind"]: row["n"] for row in rows}
 
 
-class SourceService(SourceSeekMixin):
+class SourceService(SourcePageMixin, SourceSeekMixin):
     """Account-scoped service for Source CRUD bound to a Feed. The watermark
     seek (`seek` / `seek_by_id`) lives on `SourceSeekMixin` (`_sources_seek.py`)."""
 
@@ -106,6 +107,23 @@ class SourceService(SourceSeekMixin):
     def count(self, feed: Feed) -> int:
         self._assert_scope(str(feed.account_id), "feed")
         return self._scoped(feed).count()
+
+    def counts(self, feeds: Iterable[Feed]) -> builtins.dict[str, int]:
+        """How many sources each of these feeds has, as {feed id: count}, in
+        one grouped query (feeds with none are absent; read them as 0). The
+        feed list's batch twin of `count`: two queries a page, however many
+        feeds it holds."""
+        feed_ids = []
+        for feed in feeds:
+            self._assert_scope(str(feed.account_id), "feed")
+            feed_ids.append(str(feed.id))
+        rows = (
+            Source.objects.filter(account_id=self.account_id, feed_id__in=feed_ids)
+            .values("feed_id")
+            .annotate(n=Count("id"))
+            .values_list("feed_id", "n")
+        )
+        return builtins.dict(rows)
 
     def iter_for_poll(self, feed: Feed, *, exclude_kinds: tuple[str, ...] = ()) -> Iterator[Source]:
         """Stream this feed's sources in RANDOM order for one poll cycle,

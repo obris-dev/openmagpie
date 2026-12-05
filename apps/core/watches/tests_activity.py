@@ -205,6 +205,7 @@ class ActionRunFeedItemTests(TestCase):
             source_kind="rss",
             external_id="ext-1",
             source_label="Example U",
+            occurred_at=timezone.now(),
             data={"title": "Coach hired", "url": "https://x.test/a", "kind": "rss"},
         )
         self._run(str(item.id))  # item present
@@ -309,6 +310,7 @@ class ActionActivityDetailTests(TestCase):
             source_kind="rss",
             external_id="ext-1",
             source_label="Example U",
+            occurred_at=timezone.now(),
             data={"title": "Coach hired", "url": "https://x.test/a"},
         )
         run = self._run(str(item.id))

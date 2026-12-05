@@ -95,10 +95,14 @@ class WatchActionDeliveryService:
         state: str | None = None,
     ) -> builtins.list[WatchActionDelivery]:
         """This account's deliveries for one action, newest-first (ULID pk).
-        Cursor-paginated for the audit CLI ; `state` filters by delivery state."""
+        Cursor-paginated for the audit CLI ; `state` filters by delivery state.
+
+        Lean rows: `request_payload` (the full outbound body) is deferred, since
+        the list wire never carries it (only the detail view does). Reading it
+        off a row here would cost a query per row, so don't."""
         qs = WatchActionDelivery.objects.filter(account_id=self.account_id, action_id=action_id)
         if state:
             qs = qs.filter(state=state)
         if after:
             qs = qs.filter(id__lt=after)
-        return builtins.list(qs.order_by("-id")[:limit])
+        return builtins.list(qs.defer("request_payload").order_by("-id")[:limit])

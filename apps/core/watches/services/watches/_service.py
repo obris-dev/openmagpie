@@ -10,6 +10,7 @@ cursor-paginated list, build/create transaction.
 """
 
 import builtins
+from collections.abc import Iterable
 from functools import cached_property
 
 from django.db import transaction
@@ -73,6 +74,21 @@ class WatchService:
             .order_by("id")
             .values_list("feed_id", flat=True)
         )
+
+    def feed_ids_by_watch(self, watches: Iterable[Watch], /) -> builtins.dict[str, builtins.list[str]]:
+        """Each watch's feed ids (creation order), for a whole page in ONE query:
+        the list's batch twin of `feed_ids`, so a page's cost doesn't grow with
+        its size. Every given watch has a key; one with no feeds maps to []."""
+        ids = [str(w.id) for w in watches]
+        result: builtins.dict[str, builtins.list[str]] = {watch_id: [] for watch_id in ids}
+        rows = (
+            WatchFeed.objects.filter(account_id=self.account_id, watch_id__in=ids)
+            .order_by("watch_id", "id")
+            .values_list("watch_id", "feed_id")
+        )
+        for watch_id, feed_id in rows:
+            result[str(watch_id)].append(str(feed_id))
+        return result
 
     def watch_feeds(self, watch: Watch, /) -> builtins.list[WatchFeed]:
         """The watch's WatchFeed rows (subscription + per-feed watermark),

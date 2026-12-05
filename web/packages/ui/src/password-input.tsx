@@ -27,7 +27,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           type={revealed ? "text" : "password"}
           aria-invalid={invalid || undefined}
           className={cn(
-            "block w-full rounded-md border-0 px-3 py-1.5 pr-10 shadow-sm",
+            "block w-full rounded-sm border-0 px-3 py-1.5 pr-10 shadow-sm",
             "bg-paper text-ink ring-1 ring-inset ring-ink/15",
             "placeholder:text-ink/40",
             "focus:outline-none focus:ring-2 focus:ring-inset focus:ring-signal",

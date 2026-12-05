@@ -58,7 +58,9 @@ def _item_title(item: FeedItemWire) -> str:
 @_handle_api_errors
 def list_(
     feed_id: str = typer.Option(..., "--feed", help="Feed id whose items to list."),
-    after: str | None = typer.Option(None, "--after", help="Cursor (item id) to page after."),
+    after: str | None = typer.Option(
+        None, "--after", help="Continue from the cursor printed on the previous page's 'Next page' line."
+    ),
     limit: int | None = typer.Option(None, "--limit", "-l", help="Rows per page."),
     columns: str | None = _columns_option(),
     transpose: bool = _transpose_option("item"),

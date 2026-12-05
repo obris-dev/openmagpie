@@ -10,6 +10,26 @@
  * (next-themes adds the class to <html>) instead of `prefers-color-scheme`. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* The app's UI face is Inter (a UI typeface, dense at 14px); Poppins stays the
+ * brand face for the wordmark (`font-brand`) and the marketing site. */
+@theme {
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-brand: var(--font-poppins), var(--font-inter), system-ui, sans-serif;
+}
+
+/* The app's grounds (see web/packages/ui/DESIGN.md): the page, sidebar and
+ * header are one plain ground (white / ink) with hairlines doing the
+ * separating; `surface` is for what floats or holds input (menus, popovers,
+ * fields, analytic tiles). Scoped to the app so marketing keeps its paper. */
+:root {
+  --role-canvas: #ffffff;
+  --role-surface: #ffffff;
+}
+.dark {
+  --role-canvas: var(--color-ink);
+  --role-surface: var(--color-ink-soft);
+}
+
 /* Tailwind v4's preflight resets `cursor: default` on <button>; restore the
  * intuitive pointer for every interactive element so we don't have to sprinkle
  * `cursor-pointer` everywhere. Disabled state stays default. Labels for
@@ -27,7 +47,7 @@
 
 html {
   font-family: var(--font-sans);
-  background: var(--color-paper);
+  background: var(--role-canvas);
   color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

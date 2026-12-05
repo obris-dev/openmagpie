@@ -11,9 +11,12 @@ from rest_framework.request import Request
 _TRUTHY = {"1", "true", "yes", "on"}
 
 # List-endpoint page-size bounds. A request may ask for fewer; anything
-# above the max is clamped (a client can't force an unbounded page).
+# above the max is clamped (a client can't force an unbounded page). The max
+# is sized for the heaviest rows (a feed item with its full payload, ~1-2 KB):
+# a full page stays a response of a few MB, while a client walking a whole
+# list (the CLI's source read, an activity export) needs few round trips.
 DEFAULT_LIMIT = 50
-MAX_LIMIT = 200
+MAX_LIMIT = 1000
 
 
 def is_truthy(value: str | None) -> bool:

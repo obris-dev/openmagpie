@@ -50,12 +50,13 @@ from ._shared import (
 )
 from .activity import _run_record, activity_app
 
-# Rows requested per page: chosen to match the server's pagination cap so the drain
-# fetches full pages. NOT an enforced shared constant -- it's just a request size,
-# and paging is cursor-driven, so if the server caps lower it returns fewer + a
-# cursor and the loop continues (no correctness risk). _MAX_PAGES bounds the drain
-# so a runaway feed can't spin forever; if hit, we warn rather than silently truncate.
-_PAGE_LIMIT = 200
+# Rows requested per page: chosen to match the server's pagination cap (MAX_LIMIT in
+# apps/core/common/api_params.py) so the drain fetches full pages. NOT an enforced
+# shared constant -- it's just a request size, and paging is cursor-driven, so if the
+# server caps lower it returns fewer + a cursor and the loop continues (no correctness
+# risk). _MAX_PAGES bounds the drain so a runaway feed can't spin forever; if hit, we
+# warn rather than silently truncate.
+_PAGE_LIMIT = 1000
 _MAX_PAGES = 500
 
 # The fixed report columns; the run's `result.*` keys expand in between (see

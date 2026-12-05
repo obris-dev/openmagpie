@@ -26,6 +26,7 @@ from openmagpie_schema.feed import (
     CuratedFeedConfig,
     FeedConfigSummary,
     FeedItemWire,
+    FeedListItem,
     FeedMutationResponse,
     FeedView,
     FeedWire,
@@ -185,6 +186,12 @@ def feed_wire(feed: Feed) -> FeedWire:
     )
 
 
+def feed_list_item(feed: Feed, *, source_count: int) -> FeedListItem:
+    """A `GET /v1/feeds` row: the envelope plus how many sources the feed has
+    (from `SourceService.counts`, one query for the whole page)."""
+    return FeedListItem(**dict(feed_wire(feed)), source_count=source_count)
+
+
 def _feed_sources(feed: Feed) -> list[Source]:
     """Service-mediated source-row read for the wire builders. Unsaved
     feeds (create dry-run) return an empty list ; the rows don't exist
@@ -194,10 +201,18 @@ def _feed_sources(feed: Feed) -> list[Source]:
     return SourceService(account_id=str(feed.account_id)).list(feed)
 
 
-def feed_view(feed: Feed) -> FeedView:
+def feed_view(feed: Feed, *, with_sources: bool = True) -> FeedView:
     """GET-detail (CONFIG) response: envelope + summary + the feed's
     currently-attached Source rows. The item log is NOT here ; it has its own
-    paginated route (`GET /v1/feeds/<id>/items`)."""
+    paginated route (`GET /v1/feeds/<id>/items`). `with_sources=False` keeps
+    only `source_count` (a COUNT, no rows) for a caller that pages sources
+    itself, so a feed with thousands of sources stays a small response."""
+    if not with_sources:
+        return FeedView(
+            **feed_wire(feed).model_dump(),
+            summary=_feed_summary(feed),
+            source_count=SourceService(account_id=str(feed.account_id)).count(feed),
+        )
     sources_qs = _feed_sources(feed)
     return FeedView(
         **feed_wire(feed).model_dump(),

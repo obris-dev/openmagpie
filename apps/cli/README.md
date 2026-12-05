@@ -45,7 +45,7 @@ Create a feed of sources to watch, then a watch that subscribes to it and runs a
 | `magpie upgrade` | Self-update the CLI to the latest release on PyPI (`--check` to only report; `--yes` off a TTY). Upgrades the CLI, not the server |
 | `magpie telemetry status` / `enable` / `disable` | Read or set this instance's anonymous-telemetry mode |
 
-Observability views (`activity`, `delivery`) render a human table. On a terminal it is **prompt-paged**: each page prints under a `Page: <n>` marker, then `Fetch next page? [Y/n]` (Enter advances) until you decline or run out, with earlier pages in your terminal's scrollback. Piped or redirected, it prints one page plus a `Next page: --after <id>` hint. `--jsonl` emits newline-delimited JSON (one object per row) for `jq` / piping — also prompt-paged at a terminal, one page when piped. It pairs with `-o <file>` to dump a page to the file while the next cursor prints to stdout (a bare id, empty when done) — so a script loops on the cursor and passes `--after`:
+Observability views (`activity`, `delivery`) render a human table. On a terminal it is **prompt-paged**: each page prints under a `Page: <n>` marker, then `Fetch next page? [Y/n]` (Enter advances) until you decline or run out, with earlier pages in your terminal's scrollback. Piped or redirected, it prints one page plus a `Next page: --after <cursor>` hint. `--jsonl` emits newline-delimited JSON (one object per row) for `jq` / piping — also prompt-paged at a terminal, one page when piped. It pairs with `-o <file>` to dump a page to the file while the next cursor prints to stdout (an opaque value to pass back as-is, empty when done) — so a script loops on the cursor and passes `--after`:
 
 ```bash
 next=""

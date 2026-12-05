@@ -17,6 +17,7 @@ _FEED_COLUMNS = [
     col("ID:id"),
     col("NAME:name"),
     col("KIND:kind"),
+    col("SOURCES:source_count"),
     col("POLL:poll_interval_seconds", fmt=lambda v: f"{v}s"),
     col("ACTIVE:is_active", fmt=console.active_or_paused),
 ]

@@ -193,23 +193,44 @@ class FeedWire(BaseModel):
     created_at: datetime | None = None
 
 
+class FeedListItem(FeedWire):
+    """One `GET /v1/feeds` row: the envelope plus how many sources the feed
+    has (counted for the whole page in one grouped query)."""
+
+    source_count: int = 0
+
+
 class FeedListResponse(BaseModel):
-    """`GET /v1/feeds` -> `{"items": [...], "next_cursor": <id>|None}`.
+    """`GET /v1/feeds` -> `{"items": [...], "next_cursor": ...}`, newest first.
 
-    Cursor-paginated by ULID pk, newest-first. Pass `?after=<id>` to fetch
-    the next page; `next_cursor` is the id to send back, or null when the
-    page wasn't full (= no more rows)."""
+    `next_cursor` is opaque: send it back verbatim as `?after=` for the next
+    page. It is null exactly when no more rows exist (the server reads one row
+    past the page), so a client never asks for an empty page."""
 
-    items: list[FeedWire] = Field(default_factory=list)
+    items: list[FeedListItem] = Field(default_factory=list)
+    next_cursor: str | None = None
+
+
+class SourceListResponse(BaseModel):
+    """`GET /v1/feeds/<id>/sources` -> `{"items": [...], "next_cursor": ...}`,
+    in configured order (the order sources were added).
+
+    Without `?limit=` / `?after=` it is every source (what export and set rely
+    on) and `next_cursor` is null. With either it pages: `next_cursor` is
+    opaque, sent back verbatim as `?after=`, and null exactly when no more
+    sources exist."""
+
+    items: list[SourceWire] = Field(default_factory=list)
     next_cursor: str | None = None
 
 
 class FeedItemListResponse(BaseModel):
-    """`GET /v1/feeds/<id>/items` -> `{"items": [...], "next_cursor": <id>|None}`.
+    """`GET /v1/feeds/<id>/items` -> `{"items": [...], "next_cursor": ...}`,
+    newest published first (`occurred_at`, ties by id).
 
-    Cursor-paginated by ULID pk, newest-first. Pass `?after=<id>` to fetch the
-    next page; `next_cursor` is the id to send back, or null when the page wasn't
-    full (= no more rows)."""
+    `next_cursor` is opaque: send it back verbatim as `?after=`; anything else,
+    an item id included, is a 400 `invalid_cursor`. It is null exactly when no
+    more items exist."""
 
     items: list[FeedItemWire] = Field(default_factory=list)
     next_cursor: str | None = None
@@ -224,7 +245,7 @@ class FeedView(FeedWire):
     summary: FeedConfigSummary = Field(default_factory=FeedConfigSummary)
     # The feed's currently-attached Source rows. Populated on GET-detail
     # so a single call shows everything the operator wants to see; list
-    # pages keep their bare wire to avoid per-row joins.
+    # rows carry only the count (FeedListItem).
     sources: list[SourceWire] = Field(default_factory=list)
     source_count: int = 0
 

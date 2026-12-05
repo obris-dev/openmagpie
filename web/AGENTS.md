@@ -27,7 +27,7 @@ Packages:
 
 ## Tests
 
-`pnpm -r test` runs vitest in packages that have tests (today `@magpie/api-utils`: the request funnel's session refresh and `safeNext`). Tests sit next to the code as `*.test.ts`. CI runs them after typecheck.
+`pnpm -r test` runs vitest in packages that have tests (today `@magpie/api-utils`: the request funnel's session refresh, the server-side read, the feed actions and `safeNext`; `@magpie/ui`: relative-time formatting). Tests sit next to the code as `*.test.ts`. CI runs them after typecheck.
 
 ## App-local code
 
@@ -37,7 +37,7 @@ Per-app non-component helpers (data registries, constants, URL/format utils) liv
 
 Source scanning is driven by `@source` globs in `packages/tailwind-config/theme.css`, which covers every package + every app under the workspace. Don't add per-package globs; the shared theme glob picks them up.
 
-Theme tokens (Ink / Paper / Signal / Glow scales, fonts) live in the same file. Components color through the semantic roles defined there (`bg-canvas`, `bg-surface`, `text-foreground`, `text-muted`, `text-faint`, `border-hairline`, ...), which carry their own light/dark pair, rather than palette classes plus `dark:` variants. The one exception is chrome that is dark in both themes (the sidebar): it uses `ink` / `paper` / `signal` directly, since there is no light/dark pair to define. Apps import it by package specifier (`@import "@magpie/tailwind-config"`); the package declares a `style` export so Tailwind v4's CSS resolver finds `theme.css` (no deep relative path).
+Theme tokens (Ink / Paper / Signal / Glow scales, fonts) live in the same file. Components color through the semantic roles defined there (`bg-canvas`, `bg-surface`, `text-foreground`, `text-muted`, `text-faint`, `border-hairline`, ...), which carry their own light/dark pair, rather than palette classes plus `dark:` variants. The signed-in app overrides two of them in its own `globals.css`: `--font-sans` (Inter; Poppins stays `font-brand`, the wordmark) and the ground roles (`canvas` / `surface`), so page, sidebar and header share one ground (see `packages/ui/DESIGN.md`). Apps import it by package specifier (`@import "@magpie/tailwind-config"`); the package declares a `style` export so Tailwind v4's CSS resolver finds `theme.css` (no deep relative path).
 
 ## Dark mode
 
@@ -116,6 +116,15 @@ When you add a new endpoint, add an action. Don't call `http.*` (or the legacy `
 - On a 401 the funnel calls `refreshSession()` and replays the request once, so `unauthenticated` means the session is really over. Only a 401 from the refresh endpoint signs out; any other refresh failure is an `error`. Refreshes are single-flight in a tab and serialized across tabs by a Web Lock (`navigator.locks`). Refresh runs in the browser only: a server component can't set cookies, so a rotation there would lose the new pair.
 - Every funnel request has a 10s default timeout (a caller can pass its own `signal`); a timeout is `reason: unreachable`. The server-side `/me` gives up after 3s and the middleware's instance lookup after 2s.
 - The funnel joins base + path with `buildApiFetchUrl(path)`: on the server it uses `API_INTERNAL_URL` when set, otherwise the public origin from `resolveApiBase()`. URLs a browser follows use `buildApiUrl(path)`. In production `resolveApiBase()` throws if `NEXT_PUBLIC_API_URL` is missing (no silent localhost), and the throw surfaces on the first request instead of reading as "unreachable". Resolution is lazy, so importers stay side-effect-free.
+
+### Data pages (the Feeds screens are the reference)
+
+- **First paint on the server.** A page reads with the session cookie through `@magpie/api-utils/server` (`fetchParsedWithCookie` and one wrapper per resource, e.g. `fetchFeedWithCookie`). It returns a `ServerFetchResult`: `ok` renders, `missing` (a real 404 only) calls `notFound()`, `error` throws to the group's `error.tsx` (a down API never reads as "not found" or "empty").
+- **A refused session throws; pages never handle it.** On a 401/403 the server read throws `SessionLapsedError` (digest `SESSION_LAPSED_DIGEST`; Next keeps a thrown error's own digest in production). `(app)/error.tsx` sees the digest, resumes the session in the browser (`/me` through the funnel refreshes a lapsed access cookie; the server can't, the refresh cookie is scoped to the API's auth routes), then `unstable_retry()` re-renders the segment with the new cookie; a session that's really over goes to login. This must not live in a layout: a click inside the app keeps the layout as it was, so only the page's own read sees the lapse. Never `redirect(login)` from a server read.
+- **Then the client.** The server passes `initial*` props to a client component that owns paging and mutations. Paged lists use `useKeysetList(initial, fetchPage)` (`apps/app/src/app/_lib/use-keyset-list.ts`): `next_cursor` is opaque and goes back as `after` via `pageAfter(path, after, params)`; `items === null` means not loaded (never shown as empty), and a failed read retries inline. A record with several lists (a feed's Items and Sources) shares a `layout.tsx` that reads the record once, with a tab per list (`(app)/_components/tabs.tsx`). The layout's client shell holds the record and provides it through a context (`FeedContext` / `useFeed`, `feeds/_lib/feed-context.ts`); a tab page reads only its own list and takes anything else about the record (a total, a retention) from the context, never by reading the record again, so the page shows one copy and a mutation (Pause) reaches every part.
+- **Mutations** go through an action and `ensureOk(res, notify, title)` (`apps/app/src/app/_lib/ensure-ok.ts`): an ended session goes to login, a failure toasts (the app mounts `NotificationProvider`), ok proceeds; update state from the response.
+- **Times** render with `@magpie/ui`'s `RelativeTime` ("3m ago", refreshed each minute; `pastLabel` for a moment expected ahead, e.g. "Due now") or `LocalTime`; both render UTC on the server and switch to the reader's zone after hydration, so never hand-format a time in a component. **Counts** go through `formatCount` (pinned to one locale), never a bare `toLocaleString()`.
+- **Look and layout** follow `packages/ui/DESIGN.md` (measured from Stripe, PostHog and Clay): list, detail and analytic views, no shadows on content, status as a dot and a word. Shared pieces: `Table`, `StatusDot`, `DescriptionList`, `EmptyState`, `RelativeTime`, `LocalTime`, `formatCount`, `buttonClasses` (`@magpie/ui`); `LinkButton` (`src/app/_components`); `PageFrame`, `PageHeader`, `Section`, `Tabs`, `ListFooter` (`(app)/_components`); `(app)/not-found.tsx`.
 
 ## `@magpie/auth`
 
