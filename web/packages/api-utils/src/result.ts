@@ -5,4 +5,7 @@ export const RESULT = {
   // The session is over: a 401/403 that a refresh could not resume.
   UNAUTHENTICATED: "unauthenticated",
   ERROR: "error",
+  // A server-side read whose resource doesn't exist (a 404): the page renders
+  // notFound(). Only server fetches produce it; the client funnel can't tell.
+  MISSING: "missing",
 } as const;

@@ -286,10 +286,10 @@ class WatchActionRunService(DigestBatchMixin, BackfillSelectMixin):
             `-id` (the cursor), so it rides the `(account_id, action_id, id)` index
             and `completed_at` is a residual filter on that bounded scope.
           - `occurred_*` filters the FEED ITEM's source time
-            (`FeedItem.occurred_at`) via a `feed_item_id` subquery. NOTE
-            `occurred_at` is unindexed + nullable: items lacking it are excluded
-            from an occurred-window, and a wide window does a residual scan over
-            the account's items (bounded by retention)."""
+            (`FeedItem.occurred_at`, always set) via a `feed_item_id` subquery.
+            NOTE `occurred_at` is only indexed behind (account_id, feed_id), so
+            this account-wide window does a residual scan over the account's
+            items (bounded by retention)."""
         qs = WatchActionRun.objects.filter(account_id=self.account_id, action_id=action_id)
         if watch_id:
             qs = qs.filter(watch_id=watch_id)

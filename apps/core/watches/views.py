@@ -124,7 +124,8 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
         after = request.query_params.get("after") or None
         watches = self.watch_svc.list(after=after, limit=limit)
         next_cursor = str(watches[-1].id) if len(watches) == limit else None
-        items = [watch_wire(w, feed_ids=self.watch_svc.feed_ids(w)) for w in watches]
+        feed_ids = self.watch_svc.feed_ids_by_watch(watches)
+        items = [watch_wire(w, feed_ids=feed_ids[str(w.id)]) for w in watches]
         return Response(WatchListResponse(items=items, next_cursor=next_cursor).model_dump(mode="json"))
 
 

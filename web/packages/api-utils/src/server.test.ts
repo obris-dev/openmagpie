@@ -1,0 +1,74 @@
+// The server-side read every page's first paint goes through: which
+// response means notFound(), which a session resume, which the error boundary.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+vi.mock("server-only", () => ({}));
+
+const Feed = z.object({ id: z.string() });
+
+function answer(status: number, body?: unknown) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status })),
+  );
+}
+
+async function read() {
+  const { fetchParsedWithCookie } = await import("./server");
+  return fetchParsedWithCookie("/v1/feeds/f1", "auth_token=t", Feed);
+}
+
+beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_API_URL", "http://api.test");
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("fetchParsedWithCookie", () => {
+  it("parses a good body", async () => {
+    answer(200, { id: "f1" });
+    expect(await read()).toEqual({ status: "ok", data: { id: "f1" } });
+  });
+
+  it("forwards the cookie and never caches", async () => {
+    answer(200, { id: "f1" });
+    await read();
+    const init = vi.mocked(fetch).mock.calls[0]?.[1];
+    expect(init?.headers).toEqual({ cookie: "auth_token=t" });
+    expect(init?.cache).toBe("no-store");
+  });
+
+  it("reads only a 404 as missing", async () => {
+    answer(404, { error: "not_found" });
+    expect(await read()).toEqual({ status: "missing" });
+  });
+
+  it.each([401, 403])("throws on %i with the digest the error boundary resumes on", async (status) => {
+    answer(status);
+    const { isSessionLapsed } = await import("./session-lapse");
+    const thrown = await read().catch((error: unknown) => error);
+    expect(thrown).toBeInstanceOf(Error);
+    expect(isSessionLapsed(thrown as Error & { digest?: string })).toBe(true);
+  });
+
+  it("reads a server failure as an error, not missing", async () => {
+    answer(503);
+    expect(await read()).toMatchObject({ status: "error" });
+  });
+
+  it("reads an off-contract body as an error", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    answer(200, { name: "no id" });
+    expect(await read()).toMatchObject({ status: "error" });
+  });
+
+  it("reads an unreachable API as an error", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("fetch failed"))));
+    expect(await read()).toMatchObject({ status: "error" });
+  });
+});

@@ -13,6 +13,7 @@ a silent hash drift would break re-imports.
 
 import ulid
 from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
@@ -115,6 +116,7 @@ class FeedItemAndSourceRouteTests(TestCase):
             source_kind="rss",
             external_id=external_id,
             source_label="A",
+            occurred_at=timezone.now(),
             data={"title": f"t-{external_id}", "url": "https://a.test/x"},
         )
 

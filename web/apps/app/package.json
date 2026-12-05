@@ -17,6 +17,7 @@
     "@heroicons/react": "^2.1.5",
     "@magpie/api-utils": "workspace:*",
     "@magpie/auth": "workspace:*",
+    "@magpie/schema": "workspace:*",
     "@magpie/tailwind-config": "workspace:*",
     "@magpie/ui": "workspace:*",
     "@opennextjs/cloudflare": "^1.19.11",

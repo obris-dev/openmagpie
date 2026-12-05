@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
-import { RssIcon } from "@heroicons/react/24/outline";
-import { PageState } from "@magpie/ui";
+import { cookies } from "next/headers";
+import { RESULT } from "@magpie/api-utils";
+import { fetchFeedsPageWithCookie } from "@magpie/api-utils/server";
+
+import { FeedsList } from "./_components/feeds-list";
 
 export const metadata: Metadata = { title: "Feeds | OpenMagpie" };
 
-export default function FeedsPage() {
-  return <PageState icon={RssIcon} title="Feeds" subtitle="Your feeds and their sources. Until this screen lands, magpie feed list in the CLI shows them." />;
+/** The first page loads on the server with the session cookie (a lapsed
+ * session throws, and the error boundary resumes it). */
+export default async function FeedsPage() {
+  const page = await fetchFeedsPageWithCookie((await cookies()).toString());
+  if (page.status !== RESULT.OK) throw new Error("Feeds could not be loaded.");
+  return <FeedsList initialPage={page.data} />;
 }

@@ -11,7 +11,9 @@ import { ServerUnavailable } from "./server-unavailable";
  * an unreachable or failing API). useRequireAuth bounces a definite "signed
  * out" to login; a `failure` means /me could not answer, which must never
  * bounce a signed-in user, so it gets its own state instead of a spinner
- * forever. */
+ * forever. A page whose own server read was refused is the error boundary's
+ * job ((app)/error.tsx resumes the session and re-renders), so the guard
+ * only gates the shell. */
 export function ClientGuard({ children }: { children: ReactNode }) {
   const { user, loading, failure } = useRequireAuth();
 

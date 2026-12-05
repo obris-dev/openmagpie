@@ -69,12 +69,11 @@ class ActionRunWindowFilterTests(TestCase):
         ids, _ = self._item_ids(completed_since=(now - timedelta(days=2)).isoformat())
         self.assertEqual(ids, {str(recent.feed_item_id)})
 
-    def test_occurred_window_bounds_rows_and_excludes_null(self) -> None:
+    def test_occurred_window_bounds_rows(self) -> None:
         now = timezone.now()
         in_item = self._item(occurred_at=now - timedelta(hours=1))
         out_item = self._item(occurred_at=now - timedelta(days=10))
-        null_item = self._item(occurred_at=None)  # no source time -> excluded from an occurred window
-        for it in (in_item, out_item, null_item):
+        for it in (in_item, out_item):
             self._run(feed_item_id=str(it.id), completed_at=now)
         ids, _ = self._item_ids(occurred_since=(now - timedelta(days=2)).isoformat())
         self.assertEqual(ids, {str(in_item.id)})

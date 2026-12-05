@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
 from watches.models import WatchAction, WatchActionDelivery
+from watches.services.deliveries import WatchActionDeliveryService
 
 
 class ActionDeliveriesRouteTests(TestCase):
@@ -62,6 +63,15 @@ class ActionDeliveriesRouteTests(TestCase):
         self.assertEqual(item["method"], "POST")
         self.assertEqual(item["item_count"], 1)
         self.assertNotIn("request_payload", item)  # lean list ; payload is on the detail only
+
+    def test_list_rows_never_load_the_payload(self) -> None:
+        # The list reads no payload column at all (it can be large), and a row of
+        # it would cost a query per row if anything read the field.
+        watch_id, action_id = self._webhook_action()
+        self._make_delivery(watch_id, action_id)
+        account_id = WatchAction.objects.get(id=action_id).account_id
+        (row,) = WatchActionDeliveryService(account_id=account_id).list_for_action(action_id)
+        self.assertIn("request_payload", row.get_deferred_fields())
 
     def _make_delivery(self, watch_id: str, action_id: str) -> str:
         action = WatchAction.objects.get(id=action_id)

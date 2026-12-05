@@ -97,7 +97,7 @@ export function ServerUnavailable({ reason }: { reason: Failure }) {
   const Icon = unreachable ? CloudIcon : ExclamationTriangleIcon;
   return (
     <main className="grid min-h-dvh place-items-center bg-canvas p-6">
-      <div className="w-full max-w-sm rounded-lg bg-surface p-8 text-center shadow">
+      <div className="w-full max-w-sm rounded-sm border border-hairline bg-surface p-8 text-center">
         <Icon aria-hidden className="mx-auto h-10 w-10 text-faint" />
         <h1 role="alert" className="mt-4 text-lg font-semibold text-foreground">
           {HEADLINE[reason]}

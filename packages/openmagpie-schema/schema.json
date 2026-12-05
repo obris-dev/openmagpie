@@ -1225,7 +1225,7 @@
       "type": "object"
     },
     "FeedItemListResponse": {
-      "description": "`GET /v1/feeds/<id>/items` -> `{\"items\": [...], \"next_cursor\": <id>|None}`.\n\nCursor-paginated by ULID pk, newest-first. Pass `?after=<id>` to fetch the\nnext page; `next_cursor` is the id to send back, or null when the page wasn't\nfull (= no more rows).",
+      "description": "`GET /v1/feeds/<id>/items` -> `{\"items\": [...], \"next_cursor\": ...}`,\nnewest published first (`occurred_at`, ties by id).\n\n`next_cursor` is opaque: send it back verbatim as `?after=`; anything else,\nan item id included, is a 400 `invalid_cursor`. It is null exactly when no\nmore items exist.",
       "properties": {
         "items": {
           "items": {
@@ -1382,12 +1382,98 @@
       "title": "FeedItemWire",
       "type": "object"
     },
+    "FeedListItem": {
+      "description": "One `GET /v1/feeds` row: the envelope plus how many sources the feed\nhas (counted for the whole page in one grouped query).",
+      "properties": {
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "data": {
+          "$ref": "#/$defs/CuratedFeedConfig"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "last_polled_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Polled At"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "next_poll_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Poll At"
+        },
+        "poll_interval_seconds": {
+          "title": "Poll Interval Seconds",
+          "type": "integer"
+        },
+        "source_count": {
+          "default": 0,
+          "title": "Source Count",
+          "type": "integer"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "is_active",
+        "poll_interval_seconds",
+        "user_id"
+      ],
+      "title": "FeedListItem",
+      "type": "object"
+    },
     "FeedListResponse": {
-      "description": "`GET /v1/feeds` -> `{\"items\": [...], \"next_cursor\": <id>|None}`.\n\nCursor-paginated by ULID pk, newest-first. Pass `?after=<id>` to fetch\nthe next page; `next_cursor` is the id to send back, or null when the\npage wasn't full (= no more rows).",
+      "description": "`GET /v1/feeds` -> `{\"items\": [...], \"next_cursor\": ...}`, newest first.\n\n`next_cursor` is opaque: send it back verbatim as `?after=` for the next\npage. It is null exactly when no more rows exist (the server reads one row\npast the page), so a client never asks for an empty page.",
       "properties": {
         "items": {
           "items": {
-            "$ref": "#/$defs/FeedWire"
+            "$ref": "#/$defs/FeedListItem"
           },
           "title": "Items",
           "type": "array"
@@ -3342,6 +3428,32 @@
       "title": "SourceInput",
       "type": "object"
     },
+    "SourceListResponse": {
+      "description": "`GET /v1/feeds/<id>/sources` -> `{\"items\": [...], \"next_cursor\": ...}`,\nin configured order (the order sources were added).\n\nWithout `?limit=` / `?after=` it is every source (what export and set rely\non) and `next_cursor` is null. With either it pages: `next_cursor` is\nopaque, sent back verbatim as `?after=`, and null exactly when no more\nsources exist.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/SourceWire"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        }
+      },
+      "title": "SourceListResponse",
+      "type": "object"
+    },
     "SourceSeekResult": {
       "description": "`POST /v1/feeds/{id}/sources/seek` / `POST /v1/feed-sources/{id}/seek` result\n(`magpie feed source seek`): the per-direction tally of a watermark seek over\nthe rows in scope (one source by own id, or a feed's whole set).\n\n`advanced` rows moved FORWARD to `to` (the next poll starts there; a poll\nalready in flight may record the skipped window once; a NULL watermark\nbootstraps here). `rewound` rows moved BACKWARD (the next poll re-fetches from\n`to`; items still in the log dedup on external id, unseen ones record as new;\n`to` may not predate the feed's retention window). `unchanged` is the remainder\nof `source_count` (rows already at `to`); it is only stable for a FIXED target\n(an ISO instant, a day keyword): `oldest`, `now` and a duration resolve to a\nfresh instant on every call, so a repeat seek reports those rows `advanced`\n(by the time between the two calls) rather than `unchanged`.\n`source_count` is the rows IN SCOPE\n(1 on the by-own-id route). `to` is the resolved absolute target (server\nclock); `dry_run` echoes the request so a preview can't be mistaken for an\napply.",
       "properties": {
@@ -4902,6 +5014,9 @@
       "$ref": "#/$defs/FeedListResponse"
     },
     {
+      "$ref": "#/$defs/FeedWire"
+    },
+    {
       "$ref": "#/$defs/FeedItemWire"
     },
     {
@@ -4918,6 +5033,9 @@
     },
     {
       "$ref": "#/$defs/SourceWire"
+    },
+    {
+      "$ref": "#/$defs/SourceListResponse"
     },
     {
       "$ref": "#/$defs/SourceSetPayload"

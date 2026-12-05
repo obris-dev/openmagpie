@@ -1,0 +1,103 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import Link from "next/link";
+import { feedActions, webRoutes } from "@magpie/api-utils";
+import type { FeedView } from "@magpie/schema";
+import {
+  Button,
+  DescriptionList,
+  LocalTime,
+  RelativeTime,
+  StatusDot,
+  TIME_FORMAT,
+  formatCount,
+  useNotification,
+} from "@magpie/ui";
+
+import { ensureOk } from "@/app/_lib/ensure-ok";
+import { PageFrame } from "../../_components/page-frame";
+import { PageHeader } from "../../_components/page-header";
+import { Tabs } from "../../_components/tabs";
+import { FeedContext } from "../_lib/feed-context";
+import { formatInterval } from "../_lib/format";
+import { feedStatus } from "../_lib/status";
+
+/** One feed's frame (see DESIGN.md, "Detail"): the header with Pause /
+ * Resume, the Details column, and the Items / Sources tabs over the current
+ * tab's list. Kept mounted while the tabs change, and the one holder of the
+ * feed: the tabs read it through FeedContext (useFeed) instead of reading it
+ * again, so Pause / Resume reaches them too. */
+export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; children: ReactNode }) {
+  const notify = useNotification();
+  const [feed, setFeed] = useState(initialFeed);
+  const [switching, setSwitching] = useState(false);
+  const status = feedStatus(feed.is_active);
+  const sourceCount = feed.source_count;
+
+  async function setActive(active: boolean) {
+    setSwitching(true);
+    const res = await feedActions.setActive(feed.id, active);
+    setSwitching(false);
+    if (!ensureOk(res, notify, active ? "Couldn't resume the feed" : "Couldn't pause the feed")) return;
+    setFeed(res.data);
+  }
+
+  const details = [
+    { label: "Status", value: <StatusDot label={status.label} tone={status.tone} /> },
+    {
+      label: "Sources",
+      value: (
+        <Link href={webRoutes.feedSources(feed.id)} className="text-accent hover:underline">
+          {formatCount(sourceCount)}
+        </Link>
+      ),
+    },
+    { label: "Polls every", value: formatInterval(feed.poll_interval_seconds) },
+    {
+      label: "Last polled",
+      value: feed.last_polled_at ? <RelativeTime iso={feed.last_polled_at} /> : "Not yet",
+    },
+    ...(feed.is_active && feed.next_poll_at ? [{ label: "Next poll", value: <RelativeTime iso={feed.next_poll_at} pastLabel="Due now" /> }] : []),
+    ...(feed.data?.retention_days !== undefined
+      ? [{ label: "Keeps items for", value: `${feed.data.retention_days} days` }]
+      : []),
+    ...(feed.created_at ? [{ label: "Created", value: <LocalTime iso={feed.created_at} format={TIME_FORMAT.DAY} /> }] : []),
+  ];
+
+  return (
+    <FeedContext value={feed}>
+      <PageFrame>
+        <PageHeader
+          parent={{ label: "Feeds", href: webRoutes.feeds }}
+          title={feed.name}
+          actions={
+            <Button variant="outline" size="sm" loading={switching} onClick={() => void setActive(!feed.is_active)}>
+              {feed.is_active ? "Pause" : "Resume"}
+            </Button>
+          }
+        />
+        {/* Details comes first in the document, so a narrow screen reads the
+            feed's facts before its lists; from lg it moves to the right column. */}
+        <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
+          <aside aria-labelledby="feed-details" className="lg:col-start-2 lg:row-start-1">
+            <h2 id="feed-details" className="border-b border-hairline pb-2 text-base font-semibold text-foreground">
+              Details
+            </h2>
+            <DescriptionList items={details} className="grid-cols-2 pt-4 sm:grid-cols-3 lg:grid-cols-1" />
+          </aside>
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            <Tabs
+              label="Feed"
+              tabs={[
+                { label: "Items", href: webRoutes.feed(feed.id) },
+                { label: "Sources", href: webRoutes.feedSources(feed.id), count: sourceCount },
+              ]}
+            />
+            {children}
+          </div>
+        </div>
+      </PageFrame>
+    </FeedContext>
+  );
+}

@@ -24,7 +24,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         // ring-inset (not border), shadow-sm, sized tight at sm. The input
         // bg matches the card bg in dark mode so the ring is what defines
         // the field's edge.
-        "block w-full rounded-md border-0 px-3 py-1.5 shadow-sm",
+        "block w-full rounded-sm border-0 px-3 py-1.5 shadow-sm",
         "bg-paper text-ink ring-1 ring-inset ring-ink/15",
         "placeholder:text-ink/40",
         "focus:outline-none focus:ring-2 focus:ring-inset focus:ring-signal",

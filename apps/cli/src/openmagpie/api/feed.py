@@ -18,6 +18,7 @@ from openmagpie_schema.feed import (
     FeedMutationResponse,
     FeedView,
     FeedWire,
+    SourceListResponse,
     SourceSeekResult,
     SourceSetResult,
     SourceWire,
@@ -25,6 +26,11 @@ from openmagpie_schema.feed import (
 
 from .. import routes
 from ..http import MagpieClient
+
+# Sources per request when reading a feed's whole source list: the server's
+# page-size cap (`MAX_LIMIT` in apps/core/common/api_params.py); asking for
+# more is clamped to it.
+SOURCES_PAGE_SIZE = 1000
 
 __all__ = [
     "FeedApi",
@@ -90,8 +96,8 @@ class FeedApi:
     # ── Items sub-resource (read-only) ─────────────────────────────────
 
     def list_items(self, feed_id: str, *, after: str | None = None, limit: int | None = None) -> FeedItemListResponse:
-        """One page of the feed's items (cursor-paginated, newest-first by ULID
-        pk). `after` = id of the last item from the previous page; the returned
+        """One page of the feed's items, newest published first. `after` is the
+        previous page's `next_cursor` (opaque: pass it back as-is); the returned
         `next_cursor` is None when there are no more rows."""
         params: dict[str, Any] = {}
         if after:
@@ -109,9 +115,20 @@ class FeedApi:
     # ── Sources sub-resource ───────────────────────────────────────────
 
     def list_sources(self, feed_id: str) -> list[SourceWire]:
-        raw = self._http.get(routes.feeds.sources(feed_id))
-        items = (raw or {}).get("items") or []
-        return [SourceWire.model_validate(it) for it in items]
+        """Every source on the feed, in configured order, read a page at a
+        time. Always the WHOLE list: `feed source export` -> `set` replaces the
+        set with what it read, so stopping at one page would drop the rest."""
+        sources: list[SourceWire] = []
+        after: str | None = None
+        while True:
+            params: dict[str, Any] = {"limit": SOURCES_PAGE_SIZE}
+            if after:
+                params["after"] = after
+            page = SourceListResponse.model_validate(self._http.get(routes.feeds.sources(feed_id), params=params))
+            sources.extend(page.items)
+            if not page.next_cursor:
+                return sources
+            after = page.next_cursor
 
     def get_source(self, source_id: str) -> SourceWire:
         """GET one source by its own (globally unique) ULID; the server resolves

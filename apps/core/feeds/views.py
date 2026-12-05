@@ -22,8 +22,13 @@ from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_limit, wants_dry_run
+from common.keyset import decode_cursor, encode_cursor
 from common.pydantic_errors import pydantic_errors_to_drf
-from openmagpie_schema.feed import FeedItemListResponse, FeedListResponse
+from openmagpie_schema.feed import (
+    FeedItemListResponse,
+    FeedListResponse,
+    SourceListResponse,
+)
 from telemetry import events as telemetry_events
 from telemetry.constants import Surface
 
@@ -42,9 +47,9 @@ from .serializers import (
     FeedCreateSerializer,
     FeedSetActiveSerializer,
     feed_item_wire,
+    feed_list_item,
     feed_mutation,
     feed_view,
-    feed_wire,
     source_wire,
 )
 from .services.sources import ConcurrentSetSourcesError
@@ -112,13 +117,30 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
     def get(self, request):
         limit = parse_limit(request)
         after = request.query_params.get("after") or None
-        feeds = self.feed_svc.list(after=after, limit=limit)
-        # Page is "full" iff we got `limit` rows; if so, more pages may exist
-        # and the last row's id is the cursor for the next page.
-        next_cursor = str(feeds[-1].id) if len(feeds) == limit else None
+        # One row past the page proves there is a next one, so a cursor is
+        # only ever sent when more rows exist (never an empty last page).
+        feeds = self.feed_svc.list(after=after, limit=limit + 1)
+        has_more = len(feeds) > limit
+        feeds = feeds[:limit]
+        source_counts = self.feed_svc.source_svc.counts(feeds)
+        next_cursor = str(feeds[-1].id) if has_more else None
         return Response(
-            FeedListResponse(items=[feed_wire(o) for o in feeds], next_cursor=next_cursor).model_dump(mode="json")
+            FeedListResponse(
+                items=[feed_list_item(o, source_count=source_counts.get(str(o.id), 0)) for o in feeds],
+                next_cursor=next_cursor,
+            ).model_dump(mode="json")
         )
+
+
+# `?sources=none` on the feed detail (GET, and PATCH's answer) leaves the source
+# rows out: the count without the rows (the web app pages sources on their own
+# tab); the default keeps every source inline for `magpie feed get`.
+SOURCES_PARAM = "sources"
+SOURCES_NONE = "none"
+
+
+def _with_sources(request) -> bool:
+    return request.query_params.get(SOURCES_PARAM) != SOURCES_NONE
 
 
 class FeedDetailView(FeedScopedAPIView):
@@ -128,7 +150,7 @@ class FeedDetailView(FeedScopedAPIView):
 
     def get(self, request, feed_id: str):
         return Response(
-            feed_view(self.feed).model_dump(mode="json"),
+            feed_view(self.feed, with_sources=_with_sources(request)).model_dump(mode="json"),
             status=status.HTTP_200_OK,
         )
 
@@ -173,11 +195,15 @@ class FeedDetailView(FeedScopedAPIView):
         """Pause/resume: flip is_active only (the poll pass skips inactive feeds).
         Distinct from PUT, which full-replaces the config. Deliberately returns the
         detail view (feed_view), NOT the *_mutation envelope POST/PUT use: a one-bit
-        toggle has no dry-run, so the mutation/dry_run wrapper doesn't apply."""
+        toggle has no dry-run, so the mutation/dry_run wrapper doesn't apply.
+        Takes `?sources=none` like GET, so the web header gets its lean shape back."""
         serializer = FeedSetActiveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         self.feed_svc.set_active(self.feed, is_active=serializer.validated_data["is_active"])
-        return Response(feed_view(self.feed).model_dump(mode="json"), status=status.HTTP_200_OK)
+        return Response(
+            feed_view(self.feed, with_sources=_with_sources(request)).model_dump(mode="json"),
+            status=status.HTTP_200_OK,
+        )
 
     def delete(self, request, feed_id: str):
         self.feed_svc.delete(self.feed)
@@ -187,7 +213,8 @@ class FeedDetailView(FeedScopedAPIView):
 class FeedSourcesView(SourceSvcMixin, FeedScopedAPIView):
     """Sources sub-router on `/v1/feeds/<id>/sources`.
 
-      GET  list the feed's sources
+      GET  list the feed's sources in configured order: all of them, or a
+           page with `?limit=` (and `?after=<last id>`)
       PUT  set/replace the whole list (body = {sources: [SourceInput], dry_run?})
 
     Per-row DELETE lives on `SourceDetailView` so the URL keys the
@@ -196,9 +223,21 @@ class FeedSourcesView(SourceSvcMixin, FeedScopedAPIView):
     and ongoing mutation is `feed source export -> edit -> feed source set`."""
 
     def get(self, request, feed_id: str):
+        params = request.query_params
+        # Paging is opt-in: without `limit` / `after` this is every source in
+        # configured order, which `feed source export` -> `set` relies on (a
+        # client that saw one page would replace the set with it).
+        if "limit" not in params and "after" not in params:
+            sources = self.source_svc.list(self.feed)
+            return Response(SourceListResponse(items=[source_wire(s) for s in sources]).model_dump(mode="json"))
+        limit = parse_limit(request)
+        # One row past the page proves there is a next one (see the feed list).
+        sources = self.source_svc.page(self.feed, after=params.get("after") or None, limit=limit + 1)
+        has_more = len(sources) > limit
+        sources = sources[:limit]
+        next_cursor = str(sources[-1].id) if has_more else None
         return Response(
-            {"items": [source_wire(s).model_dump(mode="json") for s in self.source_svc.list(self.feed)]},
-            status=status.HTTP_200_OK,
+            SourceListResponse(items=[source_wire(s) for s in sources], next_cursor=next_cursor).model_dump(mode="json")
         )
 
     def put(self, request, feed_id: str):
@@ -240,16 +279,21 @@ class FeedSourcesView(SourceSvcMixin, FeedScopedAPIView):
 
 
 class FeedItemsView(FeedItemSvcMixin, FeedScopedAPIView):
-    """GET /v1/feeds/<id>/items: the feed's item log, newest-first, cursor-
-    paginated (`?after=`, `?limit=`). The feed-scoped list complement to the
+    """GET /v1/feeds/<id>/items: the feed's item log, newest published first,
+    cursor-paginated (`?after=<next_cursor>`, `?limit=`). The feed-scoped list complement to the
     by-own-id detail at /v1/feed-items/<id> ; items are read-only (no write
     verbs), so this is the only mutation-free sub-router on a feed."""
 
     def get(self, request, feed_id: str):
         limit = parse_limit(request)
-        after = request.query_params.get("after") or None
-        items = self.feed_item_svc.list_for_feed(self.feed, after=after, limit=limit)
-        next_cursor = str(items[-1].id) if len(items) == limit else None
+        raw_after = request.query_params.get("after") or None
+        after = decode_cursor(raw_after) if raw_after else None
+        # One row past the page proves there is a next one (see the feed list);
+        # the cursor is the last shown row's time and id (opaque to clients).
+        items = self.feed_item_svc.list_for_feed(self.feed, after=after, limit=limit + 1)
+        has_more = len(items) > limit
+        items = items[:limit]
+        next_cursor = encode_cursor(items[-1].occurred_at, str(items[-1].id)) if has_more else None
         return Response(
             FeedItemListResponse(items=[feed_item_wire(i) for i in items], next_cursor=next_cursor).model_dump(
                 mode="json"
