@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/obris-dev/openmagpie/compare/cli-v0.10.0...cli-v0.11.0) (2026-12-05)
+
+
+### ✨ Features
+
+* **web:** an app shell with self-renewing sessions ([#201](https://github.com/obris-dev/openmagpie/issues/201)) ([03db0dc](https://github.com/obris-dev/openmagpie/commit/03db0dc0648463d9c167a60697709e2cc53a1d5e))
+
 ## [0.10.0](https://github.com/obris-dev/openmagpie/compare/cli-v0.9.0...cli-v0.10.0) (2026-11-17)
 
 
