@@ -220,6 +220,17 @@ class SessionRefreshTests(TestCase):
         self.assertEqual(self.browser.post("/v1/auth/session/logout").status_code, 403)
         self.assertIsNone(RefreshToken.objects.get(token=refresh).revoked)
 
+    def test_a_cross_site_logout_without_cookies_clears_nothing(self) -> None:
+        # A cross-site form POST carries no SameSite=Lax cookies. It must not
+        # get cookie deletes back, or it signs the victim out of this browser.
+        cross_site = APIClient(HTTP_ORIGIN="https://attacker.example")
+
+        response = cross_site.post("/v1/auth/session/logout")
+
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn(AUTH_COOKIE_NAME, response.cookies)
+        self.assertNotIn(REFRESH_COOKIE_NAME, response.cookies)
+
     def test_bearer_logout_needs_no_origin(self) -> None:
         refresh = self._cookie(REFRESH_COOKIE_NAME)
         access = RefreshToken.objects.get(token=refresh).access_token.token

@@ -1,7 +1,7 @@
 import { AuthUserSchema } from "@magpie/schema";
 
 import { apiFetch, apiFetchParsed } from "../fetch-wrapper";
-import { http } from "../request";
+import { fetchJson, http, request } from "../request";
 import { apiRoutes } from "../routes";
 import { BrowserAuthResponseSchema, DeviceSessionInfoSchema } from "../types";
 import type { AuthLoginBody, AuthSignupBody } from "../types";
@@ -18,8 +18,28 @@ import type { AuthLoginBody, AuthSignupBody } from "../types";
  * throws instead of silently flowing into the auth store. Write endpoints with no body of interest (`deny`,
  * `complete`) skip parsing since callers only care about success/error.
  */
+// A logout that hangs this long is treated as failed, so the user gets the
+// retry instead of a spinner.
+const LOGOUT_TIMEOUT_MS = 10_000;
+
 export const authActions = {
-  me: () => http.get(apiRoutes.auth.me, AuthUserSchema),
+  // `init` lets a caller bound or uncache the check (the retry page's probe).
+  me: (init?: RequestInit) =>
+    init ? request(apiRoutes.auth.me, AuthUserSchema, init) : http.get(apiRoutes.auth.me, AuthUserSchema),
+
+  /** End the session on the server. True once the server confirmed it (its
+   * response also clears the session cookies); false when it couldn't be
+   * reached or refused, since the session is then still live. Not on the
+   * funnel: a logout never wants a refresh first, and a 403 here is a refusal,
+   * not a signed-out user. */
+  logout: async (): Promise<boolean> => {
+    const fetched = await fetchJson(apiRoutes.auth.logout, {
+      method: "POST",
+      credentials: "include",
+      signal: AbortSignal.timeout(LOGOUT_TIMEOUT_MS),
+    });
+    return fetched?.res.ok ?? false;
+  },
 
   signup: (body: AuthSignupBody) =>
     apiFetchParsed(BrowserAuthResponseSchema, apiRoutes.auth.signup, {

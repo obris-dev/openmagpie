@@ -9,11 +9,11 @@ from django.core.management import call_command
 from django.http import HttpResponse
 from django.test import TestCase
 from django.urls import get_resolver
+from oauth2_provider.models import RefreshToken
 from rest_framework.test import APIClient
 
 from auth_api.cookies import (
     AUTH_COOKIE_NAME,
-    LEGACY_REFRESH_COOKIE_NAME,
     REFRESH_COOKIE_NAME,
     SESSION_HINT_COOKIE_NAME,
     SESSION_HINT_VALUE,
@@ -65,32 +65,26 @@ class SessionCookieLayoutTests(TestCase):
         self.assertEqual(hint["max-age"], refresh_ttl_seconds())
         self.assertTrue(hint["httponly"])
 
-    def test_logout_clears_the_refresh_cookie_hint_and_legacy_cookie(self) -> None:
+    def test_logout_clears_the_refresh_cookie_and_hint(self) -> None:
         browser, _ = self._login()
 
         response = browser.post("/v1/auth/session/logout")
 
-        for name in (REFRESH_COOKIE_NAME, SESSION_HINT_COOKIE_NAME, LEGACY_REFRESH_COOKIE_NAME):
+        for name in (REFRESH_COOKIE_NAME, SESSION_HINT_COOKIE_NAME):
             self.assertEqual(response.cookies[name].value, "")
             self.assertEqual(response.cookies[name]["max-age"], 0)
         self.assertEqual(response.cookies[REFRESH_COOKIE_NAME]["path"], "/v1/auth/session")
-        self.assertEqual(response.cookies[LEGACY_REFRESH_COOKIE_NAME]["path"], "/")
+        self.assertEqual(response.cookies[SESSION_HINT_COOKIE_NAME]["path"], "/")
 
-    def test_a_legacy_refresh_cookie_still_resumes_the_session_and_is_migrated(self) -> None:
+    def test_another_apps_refresh_token_cookie_is_neither_read_nor_cleared(self) -> None:
+        # `refresh_token` is a common name; on localhost (ports don't separate
+        # cookies) or a shared AUTH_COOKIE_DOMAIN it can belong to another app.
         _, refresh, _ = TokenService.Global.mint_pair(self.user)
         browser = APIClient(HTTP_ORIGIN=self.origin)
-        browser.cookies[LEGACY_REFRESH_COOKIE_NAME] = refresh.token
+        browser.cookies["refresh_token"] = refresh.token
 
         response = browser.post("/v1/auth/session/refresh")
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.cookies[REFRESH_COOKIE_NAME]["path"], "/v1/auth/session")
-        self.assertEqual(response.cookies[LEGACY_REFRESH_COOKIE_NAME].value, "")
-        self.assertEqual(response.cookies[SESSION_HINT_COOKIE_NAME].value, SESSION_HINT_VALUE)
-        self.assertEqual(browser.get("/v1/auth/me").status_code, 200)
-
-    def test_the_new_refresh_cookie_wins_over_a_legacy_one(self) -> None:
-        browser, _ = self._login()
-        browser.cookies[LEGACY_REFRESH_COOKIE_NAME] = "a-stale-rotated-away-token"
-
-        self.assertEqual(browser.post("/v1/auth/session/refresh").status_code, 200)
+        self.assertEqual(response.status_code, 401)
+        self.assertIsNone(RefreshToken.objects.get(pk=refresh.pk).revoked)
+        self.assertNotIn("refresh_token", response.cookies)

@@ -115,7 +115,7 @@ Full command list: the [magpie CLI reference](apps/cli/README.md). The dev loop 
 
 ### Running it continuously
 
-`make local-tick` runs one pass by hand. For ongoing operation, start the background scheduler. The four pipeline stages each tick on their own cadence (poll feeds, trigger watches, drain runs, flush digests):
+`make local-tick` runs one pass by hand. For ongoing operation, start the background scheduler. The four pipeline stages each tick on their own cadence (poll feeds, trigger watches, drain runs, flush digests), and a daily sweep deletes expired sign-in tokens:
 
 ```bash
 make up-jobs                  # start the tickers (a pid + log per stage under .jobs/)

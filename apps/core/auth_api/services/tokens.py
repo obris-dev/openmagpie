@@ -16,7 +16,7 @@ session credential is user-scoped, not account-scoped), so they live under
 
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
@@ -83,15 +83,13 @@ class RefreshTokenDead(RefreshRefused):
     """The token is unknown, revoked, or expired: the session is over."""
 
 
-def _refused_rotated(rt: RefreshToken, now) -> RefreshRefused:
+def _refused_rotated(rt: RefreshToken, now: datetime) -> RefreshRefused:
     """A revoked token presented again. It raced a rotation (retryable, keep the
     session) only if it was revoked within the grace window AND its family
     still has a live successor; otherwise it is a replay, or its session was
     logged out or revoked as a whole."""
     recent = rt.revoked is not None and now - rt.revoked <= timedelta(seconds=ROTATION_GRACE_SECONDS)
-    succeeded = rt.token_family is None or (
-        RefreshToken.objects.filter(token_family=rt.token_family, revoked__isnull=True).exists()
-    )
+    succeeded = RefreshToken.objects.filter(token_family=rt.token_family, revoked__isnull=True).exists()
     if recent and succeeded:
         return RefreshInFlight(AuthErrorCode.REFRESH_IN_FLIGHT, "this refresh token was just rotated")
     return RefreshTokenDead(AuthErrorCode.REVOKED_REFRESH_TOKEN, "refresh token has been revoked")
@@ -163,8 +161,8 @@ class TokenService:
             )
             return access, refresh, ttl
 
-        @staticmethod
-        def rotate(refresh_token: str) -> tuple[AccessToken, RefreshToken, int]:
+        @classmethod
+        def rotate(cls, refresh_token: str) -> tuple[AccessToken, RefreshToken, int]:
             """Revoke `refresh_token` and mint its replacement pair, the one
             rotation path for the CLI's bearer refresh and the browser's cookie
             refresh. Raises RefreshRefused.
@@ -198,24 +196,36 @@ class TokenService:
                     claimed = RefreshToken.objects.filter(pk=rt.pk, revoked__isnull=True).update(revoked=now)
                     if claimed:
                         AccessToken.objects.filter(refresh_token=rt, expires__gt=grace_end).update(expires=grace_end)
-                        # Tokens from before families existed get one now.
-                        return TokenService.Global.mint_pair(rt.user, family=rt.token_family or uuid.uuid4())
+                        return cls.mint_pair(rt.user, family=rt.token_family)
                 rt.refresh_from_db(fields=["revoked"])
                 refusal = _refused_rotated(rt, now)
-                if isinstance(refusal, RefreshTokenDead) and rt.token_family is not None:
+                if isinstance(refusal, RefreshTokenDead):
                     # A rotated-away token replayed outside the grace window:
                     # someone holds a copy, so end every session descended from
                     # it, whoever is using it now.
-                    TokenService.Global.revoke_family(rt.token_family)
+                    cls.revoke_family(rt.token_family)
                 raise refusal
 
         @staticmethod
         @transaction.atomic
         def revoke_family(family: uuid.UUID) -> None:
             """Revoke every refresh token in a session's rotation chain and
-            delete all of its access tokens, so each holder is signed out."""
-            AccessToken.objects.filter(refresh_token__token_family=family).delete()
+            delete all of its access tokens, so each holder is signed out.
+
+            Every refresh token has a family (migration 0003 backfilled the old
+            ones; `mint_pair` sets one on every new row). A None here would read
+            as `IS NULL` and sign out every family-less session, so it refuses."""
+            if family is None:
+                raise ValueError("revoke_family needs a family; got None")
+            # Lock the family first, then act. A rotation of a member that is
+            # mid-commit holds that row, so this waits for it; the statements
+            # after it start fresh snapshots that include its new successor. A
+            # rotation that starts later blocks on these locks, then finds its
+            # token revoked and refuses. Acting in one statement instead would
+            # miss a successor committed after that statement began.
+            list(RefreshToken.objects.select_for_update().filter(token_family=family).values_list("pk", flat=True))
             RefreshToken.objects.filter(token_family=family, revoked__isnull=True).update(revoked=timezone.now())
+            AccessToken.objects.filter(refresh_token__token_family=family).delete()
 
         @staticmethod
         def revoke_refresh(refresh_token: str) -> None:

@@ -25,6 +25,10 @@ Packages:
 
 `pnpm lint` runs `eslint .` in every project (Next 16 removed `next lint`). Each project's `eslint.config.mjs` only re-exports a preset from `@magpie/eslint-config`, so rule changes happen in one place. CI fails on any warning (`--max-warnings=0`); fix the cause rather than adding a disable comment.
 
+## Tests
+
+`pnpm -r test` runs vitest in packages that have tests (today `@magpie/api-utils`: the request funnel's session refresh and `safeNext`). Tests sit next to the code as `*.test.ts`. CI runs them after typecheck.
+
 ## App-local code
 
 Per-app non-component helpers (data registries, constants, URL/format utils) live in `src/app/_lib/`; `src/app/_components/` holds only React components.
@@ -55,7 +59,7 @@ Two namespaces in `src/routes.ts`:
 - `apiRoutes` mirrors the Django URL surface (`apiRoutes.auth.me`, `apiRoutes.auth.deviceSessionInfo(id)`).
 - `webRoutes` mirrors the Next.js page surface (`webRoutes.login`).
 
-`withNext(path, next)` / `safeNext(next, fallback)` standardize post-login redirect threading. `safeNext` rejects cross-origin paths, protocol-relative URLs, backslash-paths, and `/logout`.
+`withNext(path, next)` / `safeNext(next, fallback)` standardize post-login redirect threading; `loginUrl(next)` and `returnPath()` build the login redirect and the current page as a `next`. `safeNext` resolves the value the way the browser will (`new URL` against a placeholder origin) and keeps it only if it stays on that origin and isn't `/logout`, so tab/newline/backslash tricks can't reach another host. Server-only helpers (the layout's `/me`) live at `@magpie/api-utils/server`, guarded by `server-only`.
 
 When a route changes in Django, update `routes.ts` and `types.ts` together. TypeScript is the single source of truth on the client side.
 

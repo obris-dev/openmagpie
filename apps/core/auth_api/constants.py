@@ -45,7 +45,8 @@ class AuthErrorCode(StrEnum):
     REFRESH_IN_FLIGHT = "refresh_in_flight"
     # The refresh token outlived REFRESH_TOKEN_EXPIRE_SECONDS since it was issued.
     EXPIRED_REFRESH_TOKEN = "expired_refresh_token"
-    # Signup, login and the CLI handshake on a hosted deployment (no hosted accounts).
+    # Any way to obtain or extend a session on a hosted deployment (no hosted
+    # accounts): signup, login, the CLI handshake, both refreshes, minting a CLI token.
     HOSTED_DEPLOYMENT = "hosted_deployment"
     # Note: device-session "expired" is represented by DeviceSessionStatus.EXPIRED
     # , same wire string, different enum because it doubles as a status value.

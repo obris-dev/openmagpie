@@ -167,6 +167,11 @@ jobs:
       - name: generated.ts runtime smoke
         working-directory: web
         run: pnpm --filter @magpie/schema smoke
+      # Unit tests (vitest) for packages that have them: the request funnel's
+      # session refresh and the `?next=` guard.
+      - name: web unit tests
+        working-directory: web
+        run: pnpm -r test
       # ESLint 9 in every web project (the shared @magpie/eslint-config presets):
       # warnings and errors both fail, so the workspace stays at zero. Last, so a
       # lint finding never hides the contract checks above.

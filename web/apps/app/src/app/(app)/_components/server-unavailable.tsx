@@ -3,13 +3,14 @@
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { CloudIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { Button } from "@magpie/ui";
-import { FAILURE, RESULT, apiRoutes, classifyMe, fetchJson, type Failure } from "@magpie/api-utils";
+import { FAILURE, RESULT, authActions, type Failure } from "@magpie/api-utils";
 
 /** The full-page state for /me failing for a non-auth reason: the server
  * unreachable, or reachable but failing (an error status, a body off
  * contract). Icon, a headline naming which, and AUTO-retry on a backoff
- * (blips self-heal; the button is the manual override). A probe reloads
- * only once /me answers for real (the user, or a definite 401/403), and one
+ * (blips self-heal; the button is the manual override). A probe repeats the
+ * check that failed (/me, refreshing on a lapsed access token) and reloads
+ * only once it answers for real (the user, or the session is over), and one
  * reload then routes through the guard (signed in -> shell, session gone ->
  * login); a failing server keeps backing off instead of reloading.
  * Deliberately not a redirect: a blip must never bounce a signed-in user to
@@ -55,12 +56,11 @@ export function ServerUnavailable({ reason }: { reason: Failure }) {
 
   async function probe() {
     setProbing(true);
-    const fetched = await fetchJson(apiRoutes.auth.me, {
-      credentials: "include",
-      cache: "no-store",
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    });
-    if (fetched && classifyMe(fetched.res, fetched.body).status !== RESULT.ERROR) {
+    // The same check that failed, refresh included: a probe of /me alone
+    // would read a lapsed access cookie's 401 as "answered" and reload into
+    // the same failing refresh, every few seconds, forever.
+    const result = await authActions.me({ cache: "no-store", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    if (result.status !== RESULT.ERROR) {
       window.location.reload();
       return;
     }

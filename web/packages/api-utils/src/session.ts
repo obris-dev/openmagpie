@@ -7,11 +7,8 @@ import { RESULT } from "./result";
 export const AUTH_COOKIE_NAME = "auth_token";
 // Mirror of SESSION_HINT_COOKIE_NAME (same module): present while a session can
 // still be resumed after the access cookie lapses. The refresh cookie itself is
-// scoped to the API's auth routes, so the app never sees it.
+// scoped to the API's session routes, so the app never sees it.
 export const SESSION_HINT_COOKIE_NAME = "auth_session";
-// Mirror of LEGACY_REFRESH_COOKIE_NAME: the refresh cookie's old path-`/` name,
-// which a browser may still hold until its next refresh clears it.
-export const LEGACY_REFRESH_COOKIE_NAME = "refresh_token";
 
 /** "Definitely signed out" (401/403) apart from "we don't know" (network,
  * 5xx, a body off contract), so a blip never bounces a user to login. */

@@ -21,10 +21,12 @@
     "@types/node": "^22.10.0",
     "eslint": "^9.16.0",
     "next": "^16.1.6",
-    "typescript": "^5.6.3"
+    "typescript": "^5.6.3",
+    "vitest": "^3.2.4"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "vitest run"
   }
 }

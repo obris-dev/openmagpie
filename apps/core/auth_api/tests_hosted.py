@@ -69,6 +69,14 @@ class HostedDeploymentTests(TestCase):
 
         self._assert_refused("/v1/auth/cli-tokens", {"name": "laptop"}, client=bearer)
 
+    def test_an_existing_session_can_still_list_its_cli_tokens(self) -> None:
+        # Cleanup stays open: listing is how a user finds a token to revoke.
+        access, _ = self._existing_session()
+        bearer = APIClient()
+        bearer.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
+
+        self.assertEqual(bearer.get("/v1/auth/cli-tokens").status_code, 200)
+
     def test_signup_works_when_self_hosted(self) -> None:
         call_command("bootstrap_oauth_app", stdout=StringIO())
         with override_settings(OPENMAGPIE_DEPLOYMENT=DeploymentMode.SELF_HOSTED):

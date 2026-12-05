@@ -5,7 +5,6 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable
 from typing import Any, NoReturn
-from urllib.parse import urlparse
 
 import httpx
 import typer
@@ -85,34 +84,20 @@ def _handle_api_errors[T](fn: Callable[..., T]) -> Callable[..., T]:
             # A transport-OK response the CLI can't parse against its own schema:
             # the server + CLI are on incompatible contract versions.
             _abort_contract_mismatch()
-        except httpx.HTTPError as e:
-            console.error(_unreachable_message(e))
+        except httpx.HTTPError:
+            console.error(_unreachable_message())
             raise typer.Exit(code=1) from None
 
     return wrapper
 
 
-def _unreachable_message(exc: httpx.HTTPError) -> str:
-    """One clean 'can't reach the server' line, tailored to where the CLI points:
-    a self-hoster gets 'is the server running?', the hosted service gets 'try
-    again shortly'. Shared by this command-boundary handler and the login flow."""
+def _unreachable_message() -> str:
+    """One clean 'can't reach the server' line, naming where the CLI points so
+    a wrong URL is obvious. Shared by this command-boundary handler and the
+    login flow."""
     server = _server_url()
     where = f" at {server}" if server else ""
-    head = f"Couldn't reach the OpenMagpie server{where} ({type(exc).__name__})."
-    if server and _is_hosted(server):
-        return f"{head} The hosted service may be temporarily unavailable -- try again shortly."
-    return f"{head} If you're self-hosting, check the server is running and the server URL is correct."
-
-
-# OpenMagpie's hosted service lives under openmagpie.ai; anything else is a
-# self-hosted box.
-_HOSTED_DOMAIN = "openmagpie.ai"
-
-
-def _is_hosted(server: str) -> bool:
-    """True if the URL points at OpenMagpie's hosted service (vs a self-hosted box)."""
-    host = (urlparse(server).hostname or "").lower()
-    return host == _HOSTED_DOMAIN or host.endswith(f".{_HOSTED_DOMAIN}")
+    return f"Couldn't reach the OpenMagpie server{where}. Check the server is running and the URL is correct."
 
 
 def _server_url() -> str | None:

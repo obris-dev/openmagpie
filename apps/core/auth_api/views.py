@@ -1,20 +1,23 @@
 """HTTP entry points for signup / login / logout / me / tokens.
 
 Surface split:
-  - signup / login / refresh / logout / me, BROWSER. Cookie-based auth
-    lifecycle: an access cookie for requests and a refresh cookie that
-    `refresh` rotates once the access token lapses. `logout` revokes both.
+  - signup / login / session/refresh / session/logout / me, BROWSER.
+    Cookie-based auth lifecycle: an access cookie for requests and a refresh
+    cookie that `session/refresh` rotates once the access token lapses.
+    `session/logout` revokes both.
   - tokens/refresh / tokens/revoke, CLI. Stateless Bearer rotation +
     revocation; the bearer equivalent of "log out". No cookies touched.
   - device-sessions/*, the CLI ↔ browser handshake (see device_sessions.py).
 
 Auth: APIViews use the project-wide authentication classes registered in
-REST_FRAMEWORK settings, except refresh and logout, which set
-`authentication_classes = []` (they must work while the access cookie is
-dead) and run the cookie Origin check themselves. Permission gating is
-per-view: `IsAuthenticated` where a user is required, `AccountsOffered` on
-signup and login (a hosted deployment refuses them), and an empty list on
-the other public endpoints.
+REST_FRAMEWORK settings, except signup, login, session refresh and logout
+(and device-session create), which set `authentication_classes = []` so a
+dead session cookie can't turn them into a 401; refresh and logout run the
+cookie Origin check themselves. Permission gating is per-view:
+`IsAuthenticated` where a user is required, `AccountsOffered` on every way to
+obtain or extend a session (signup, login, both refreshes, minting a CLI
+token; a hosted deployment refuses them), and an empty list on the other
+public endpoints.
 """
 
 from __future__ import annotations
@@ -152,9 +155,10 @@ class LogoutView(APIView):
     Runs without the auth class: an expired access cookie must not stop a
     logout from revoking the refresh token behind it. A bearer logout (the
     CLI) revokes its token and is CSRF-exempt, since no browser attaches it.
-    A cookie logout runs the Origin check first, so a cross-site form POST
-    can't force-logout a signed-in user. No credential at all still clears
-    whatever cookies are lying around.
+    Every other logout runs the Origin check first, with or without cookies,
+    so a cross-site form POST can't force-logout a signed-in user (its
+    response would otherwise delete the session cookies). From an allowed
+    Origin, no credential at all still clears whatever cookies are left.
     """
 
     authentication_classes: list = []
@@ -167,7 +171,10 @@ class LogoutView(APIView):
         token_value = extract_request_token(django_request)
         if token_value and token_value != access:
             TokenService.Global.revoke(token_value)
-        elif access or refresh:
+        else:
+            # Every non-bearer logout, cookies or not: the response deletes
+            # the session cookies, and a cross-site form POST (which carries
+            # no Lax cookies) must not be able to trigger that.
             enforce_cookie_origin(django_request)
             if access:
                 TokenService.Global.revoke(access)
@@ -222,8 +229,9 @@ class TokensRefreshView(APIView):
 
     Stateless: accepts the refresh token in the body, returns a fresh
     `{access_token, refresh_token, expires_in, token_type, user}` pair.
-    The old refresh token is revoked atomically (OAuth Toolkit's
-    ROTATE_REFRESH_TOKEN semantics).
+    Rotation is `TokenService.Global.rotate`, shared with the browser:
+    the old refresh token is revoked as the new pair is minted, with the
+    same grace window, 409 and reuse detection.
     """
 
     permission_classes = [AccountsOffered]
@@ -269,7 +277,15 @@ class CliTokensView(APIView):
     PAT->PAT creation for the same reason).
     """
 
-    permission_classes = [permissions.IsAuthenticated, AccountsOffered]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_permissions(self):
+        # Minting is a way to obtain a credential, so a hosted deployment
+        # refuses it (checked first, so the refusal names the reason). Listing
+        # stays open: it is how a user finds a token to revoke.
+        if self.request.method == "POST":
+            return [AccountsOffered(), *super().get_permissions()]
+        return super().get_permissions()
 
     def post(self, request):
         if request_is_cli_token(request):

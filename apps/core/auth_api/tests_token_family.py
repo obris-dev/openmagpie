@@ -3,8 +3,10 @@ keeps it, and replaying a rotated-away refresh token after the grace window
 revokes the whole family (every holder is signed out)."""
 
 from datetime import timedelta
+from importlib import import_module
 from io import StringIO
 
+from django.apps import apps
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
@@ -15,6 +17,8 @@ from auth_api.constants import AuthErrorCode
 from auth_api.cookies import REFRESH_COOKIE_NAME
 from auth_api.operations.signup import SignupOperation
 from auth_api.services.tokens import ROTATION_GRACE_SECONDS, TokenService
+
+_backfill = import_module("auth_api.migrations.0003_backfill_refresh_token_family").backfill_token_families
 
 _EMAIL = "family@example.com"
 _PASSWORD = "Str0ng-Passw0rd!"
@@ -101,13 +105,38 @@ class TokenFamilyTests(TestCase):
         self.assertIsNone(self._refresh_token(phone).revoked)
         self.assertEqual(phone.get("/v1/auth/me").status_code, 200)
 
-    def test_a_token_from_before_families_rotates_into_a_new_one(self) -> None:
+    def test_the_backfill_gives_each_old_token_its_own_family(self) -> None:
+        user = SignupOperation(email="old@example.com", password=_PASSWORD).run()
+        _, first, _ = TokenService.Global.mint_pair(user)
+        _, second, _ = TokenService.Global.mint_pair(user)
+        RefreshToken.objects.filter(pk__in=[first.pk, second.pk]).update(token_family=None)
+
+        _backfill(apps, None)
+
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertIsNotNone(first.token_family)
+        self.assertIsNotNone(second.token_family)
+        self.assertNotEqual(first.token_family, second.token_family)
+
+    def test_a_backfilled_token_replayed_after_rotation_revokes_its_successor(self) -> None:
         browser = self._sign_in()
-        RefreshToken.objects.filter(token=browser.cookies[REFRESH_COOKIE_NAME].value).update(token_family=None)
-
+        old = browser.cookies[REFRESH_COOKIE_NAME].value
+        RefreshToken.objects.filter(token=old).update(token_family=None)
+        _backfill(apps, None)
         self.assertEqual(browser.post(_REFRESH).status_code, 200)
+        successor = self._refresh_token(browser)
 
-        self.assertIsNotNone(self._refresh_token(browser).token_family)
+        replay = self._replay_after_grace(old).post(_REFRESH)
+
+        self.assertEqual(replay.status_code, 401)
+        successor.refresh_from_db()
+        self.assertIsNotNone(successor.revoked)
+
+    def test_revoke_family_refuses_none(self) -> None:
+        # None would filter `IS NULL` and sign out every family-less session.
+        with self.assertRaises(ValueError):
+            TokenService.Global.revoke_family(None)  # ty: ignore[invalid-argument-type]
 
     def test_the_cli_refresh_detects_reuse_too(self) -> None:
         user = SignupOperation(email="cli@example.com", password=_PASSWORD).run()

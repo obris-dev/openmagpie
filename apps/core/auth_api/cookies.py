@@ -27,12 +27,6 @@ AUTH_COOKIE_NAME = "auth_token"
 REFRESH_COOKIE_NAME = "auth_refresh"
 SESSION_HINT_COOKIE_NAME = "auth_session"
 SESSION_HINT_VALUE = "1"
-# The refresh cookie's name when it lived on path `/`. A browser still holding
-# one is read as a fallback and has it cleared the next time the session's
-# cookies are set or removed. A new name (not just a new path) keeps the two
-# from ever arriving together, where the stale rotated-away one could win and
-# read as a replay.
-LEGACY_REFRESH_COOKIE_NAME = "refresh_token"
 AUTH_COOKIE_PATH = "/"
 AUTH_COOKIE_SAMESITE = "Lax"
 
@@ -49,9 +43,8 @@ def access_cookie(request: HttpRequest | Request) -> str | None:
 
 
 def refresh_cookie(request: HttpRequest | Request) -> str | None:
-    """The browser's refresh token, or None when absent or empty: `auth_refresh`,
-    else the legacy `refresh_token` from before the cookie was path-scoped."""
-    return request.COOKIES.get(REFRESH_COOKIE_NAME) or request.COOKIES.get(LEGACY_REFRESH_COOKIE_NAME) or None
+    """The browser's refresh token from `auth_refresh`, or None when absent or empty."""
+    return request.COOKIES.get(REFRESH_COOKIE_NAME) or None
 
 
 def _cookie_domain() -> str | None:
@@ -90,19 +83,16 @@ def delete_auth_cookie(response: HttpResponse) -> HttpResponse:
 
 def set_refresh_cookie(response: HttpResponse, token_value: str) -> HttpResponse:
     """Attach `auth_refresh=<token>` on the session routes and the `auth_session`
-    hint on `/`, both kept for the refresh token's lifetime; clear any legacy
-    `refresh_token`."""
+    hint on `/`, both kept for the refresh token's lifetime."""
     ttl = refresh_ttl_seconds()
     _set(response, REFRESH_COOKIE_NAME, token_value, ttl, path=refresh_cookie_path())
     _set(response, SESSION_HINT_COOKIE_NAME, SESSION_HINT_VALUE, ttl)
-    _delete(response, LEGACY_REFRESH_COOKIE_NAME)
     return response
 
 
 def delete_refresh_cookie(response: HttpResponse) -> HttpResponse:
     _delete(response, REFRESH_COOKIE_NAME, path=refresh_cookie_path())
     _delete(response, SESSION_HINT_COOKIE_NAME)
-    _delete(response, LEGACY_REFRESH_COOKIE_NAME)
     return response
 
 

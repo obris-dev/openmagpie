@@ -290,8 +290,8 @@ CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
-# The browser session cookies, `auth_token` and `refresh_token` (set by
-# auth_api.cookies). Secure-by-default in base; local.py loosens it for
+# The browser session cookies, `auth_token`, `auth_refresh` and the
+# `auth_session` hint (set by auth_api.cookies). Secure-by-default in base; local.py loosens it for
 # plain-HTTP dev. Domain is unset (host-only) unless the web app and API are on
 # different hosts, which common/session_scope.py checks at startup.
 AUTH_COOKIE_SECURE = env_bool("AUTH_COOKIE_SECURE", "true")
@@ -301,7 +301,7 @@ AUTH_COOKIE_DOMAIN = os.environ.get("AUTH_COOKIE_DOMAIN") or None
 # path is handled by our own /v1/auth/login endpoint (which mints tokens via
 # AccessToken/RefreshToken directly). Toolkit's HTTP endpoints are not
 # mounted; refresh rotation is our own TokenService.Global.rotate, behind
-# /v1/auth/refresh (browser) and /v1/auth/tokens/refresh (CLI).
+# /v1/auth/session/refresh (browser) and /v1/auth/tokens/refresh (CLI).
 REST_FRAMEWORK = {
     # Our custom auth (Bearer OR auth_token cookie) is the only auth scheme
     # in v0; permission gating is per-view via `IsAuthenticated`. No DRF
