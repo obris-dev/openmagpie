@@ -8,12 +8,15 @@ import {
   FeedItemListResponseSchema,
   FeedListResponseSchema,
   FeedViewSchema,
+  SourceListResponseSchema,
   type FeedItemListResponse,
   type FeedListResponse,
   type FeedView,
+  type SourceListResponse,
 } from "@magpie/schema";
 import type { ZodType } from "zod";
 
+import { SOURCES_PAGE } from "./actions/feeds";
 import { GENERIC_FAILURE, UNREACHABLE_FAILURE, fetchJson, refusalOf } from "./request";
 import { RESULT } from "./result";
 import { apiRoutes, pageAfter } from "./routes";
@@ -78,9 +81,23 @@ export async function fetchFeedsPageWithCookie(cookieHeader: string): Promise<Se
   return fetchParsedWithCookie(apiRoutes.feeds.index, cookieHeader, FeedListResponseSchema);
 }
 
-/** One feed's detail (config + sources), the detail page's first paint. */
+/** One feed's detail for its page header: the config and the source COUNT,
+ * not the rows (`?sources=none`; the Sources tab pages them). */
 export async function fetchFeedWithCookie(cookieHeader: string, id: string): Promise<ServerFetchResult<FeedView>> {
-  return fetchParsedWithCookie(apiRoutes.feeds.detail(id), cookieHeader, FeedViewSchema);
+  return fetchParsedWithCookie(pageAfter(apiRoutes.feeds.detail(id), null, { sources: "none" }), cookieHeader, FeedViewSchema);
+}
+
+/** A feed's sources, most recently active first; `after` continues a page. */
+export async function fetchFeedSourcesWithCookie(
+  cookieHeader: string,
+  id: string,
+  after?: string | null,
+): Promise<ServerFetchResult<SourceListResponse>> {
+  return fetchParsedWithCookie(
+    pageAfter(apiRoutes.feeds.sources(id), after, SOURCES_PAGE),
+    cookieHeader,
+    SourceListResponseSchema,
+  );
 }
 
 /** A feed's items, newest first; `after` continues from a `next_cursor`. */

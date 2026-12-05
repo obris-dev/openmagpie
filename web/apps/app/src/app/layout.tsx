@@ -1,9 +1,16 @@
-import { Poppins, Geist_Mono } from "next/font/google";
+import { Geist_Mono, Inter, Poppins } from "next/font/google";
 import { SidebarHeadScript, ThemeHeadScript } from "@magpie/ui";
 import { Providers } from "./providers";
 import { buildMetadata } from "@magpie/api-utils/site";
 import "./globals.css";
 
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+// The brand face, for the wordmark only.
 const poppins = Poppins({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
@@ -30,9 +37,9 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${poppins.variable} ${geistMono.variable}`}
+      className={`${inter.variable} ${poppins.variable} ${geistMono.variable}`}
     >
-      <body className="bg-paper text-ink antialiased dark:bg-ink dark:text-paper">
+      <body className="bg-canvas text-foreground antialiased">
         <ThemeHeadScript />
         <SidebarHeadScript />
         <Providers>{children}</Providers>

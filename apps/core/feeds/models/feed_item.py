@@ -1,4 +1,6 @@
 from django.db import models
+from django.db.models import F
+from django.db.models.functions import Coalesce
 from django.utils.translation import gettext_lazy as _
 
 from common.models import BaseModel
@@ -11,11 +13,12 @@ class FeedItem(BaseModel):
     go" surface and the input Watches judge. `data` is the connector
     SourcePayload's dump. Retention-windowed (pruned in the poll cycle).
 
-    Ordering is by the ULID pk (`-id` = ingestion order). Hot queries
-    (judgment scan, retention prune, recent-items listing) all share the
-    shape `account_id= + feed_id= + id-range`, so a `(account_id, feed_id,
-    id)` index covers them; prune uses `min_ulid_at(cutoff)` instead of a
-    `created_at` filter.
+    The ULID pk orders by ingestion. The pipeline's hot queries (judgment
+    scan, retention prune) share the shape `account_id= + feed_id= +
+    id-range`, so a `(account_id, feed_id, id)` index covers them; prune uses
+    `min_ulid_at(cutoff)` instead of a `created_at` filter. The item LIST
+    people read is ordered by publish time instead (ingest time when there
+    is none), on its own `feeditem_acct_feed_sortat_idx`.
 
     `account_id` is denormalized from Feed so every read query filters at
     the DB on the account explicitly ; no trusting "feed_id implies
@@ -55,6 +58,16 @@ class FeedItem(BaseModel):
         ]
         indexes = [
             models.Index(fields=["account_id", "feed_id", "id"], name="feeditem_acct_feed_id_idx"),
+            # The item list's order: newest published first (ingest time when
+            # there's no publish time), ties by id. Must match ITEM_SORT_AT in
+            # feeds/services/feeds/_items.py exactly, or the planner can't use it.
+            models.Index(
+                F("account_id"),
+                F("feed_id"),
+                Coalesce("occurred_at", "created_at").desc(),
+                F("id").desc(),
+                name="feeditem_acct_feed_sortat_idx",
+            ),
         ]
 
     def __str__(self) -> str:

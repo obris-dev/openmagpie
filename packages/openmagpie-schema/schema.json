@@ -3428,6 +3428,45 @@
       "title": "SourceInput",
       "type": "object"
     },
+    "SourceListResponse": {
+      "description": "`GET /v1/feeds/<id>/sources` -> `{\"items\": [...], \"next_cursor\": ...}`.\n\nWithout `?limit=` / `?after=` it is every source in configured order (what\nexport and set rely on) and `next_cursor` is null. With `?limit=` it pages:\n`?order=` picks the order and `next_cursor` (opaque) continues it.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/SourceWire"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "order": {
+          "$ref": "#/$defs/SourceOrder",
+          "default": "configured"
+        }
+      },
+      "title": "SourceListResponse",
+      "type": "object"
+    },
+    "SourceOrder": {
+      "description": "How `GET /v1/feeds/<id>/sources` orders a page: as configured (the\norder sources were added, the default) or most recently active first\n(newest post first, sources that never posted last).",
+      "enum": [
+        "configured",
+        "recent"
+      ],
+      "title": "SourceOrder",
+      "type": "string"
+    },
     "SourceSeekResult": {
       "description": "`POST /v1/feeds/{id}/sources/seek` / `POST /v1/feed-sources/{id}/seek` result\n(`magpie feed source seek`): the per-direction tally of a watermark seek over\nthe rows in scope (one source by own id, or a feed's whole set).\n\n`advanced` rows moved FORWARD to `to` (the next poll starts there; a poll\nalready in flight may record the skipped window once; a NULL watermark\nbootstraps here). `rewound` rows moved BACKWARD (the next poll re-fetches from\n`to`; items still in the log dedup on external id, unseen ones record as new;\n`to` may not predate the feed's retention window). `unchanged` is the remainder\nof `source_count` (rows already at `to`); it is only stable for a FIXED target\n(an ISO instant, a day keyword): `oldest`, `now` and a duration resolve to a\nfresh instant on every call, so a repeat seek reports those rows `advanced`\n(by the time between the two calls) rather than `unchanged`.\n`source_count` is the rows IN SCOPE\n(1 on the by-own-id route). `to` is the resolved absolute target (server\nclock); `dry_run` echoes the request so a preview can't be mistaken for an\napply.",
       "properties": {
@@ -5007,6 +5046,9 @@
     },
     {
       "$ref": "#/$defs/SourceWire"
+    },
+    {
+      "$ref": "#/$defs/SourceListResponse"
     },
     {
       "$ref": "#/$defs/SourceSetPayload"

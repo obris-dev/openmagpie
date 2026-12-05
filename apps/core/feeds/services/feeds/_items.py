@@ -12,15 +12,21 @@ import logging
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 
-from django.db.models import Subquery
+from django.db.models import Q, Subquery
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from common.db import ID_IN_CHUNK
 from common.fields import min_ulid_at
+from common.keyset import Cursor, InvalidCursor, LegacyId
 from feeds.models import Feed, FeedItem
 from sources.payloads import SourcePayload
 
 from ._backfill_select import FeedBackfillSelectMixin
+
+# What an item list sorts by: when it was published at its source, else when
+# it was ingested. Mirrored by FeedItem's `feeditem_acct_feed_sortat_idx`.
+ITEM_SORT_AT = Coalesce("occurred_at", "created_at")
 
 logger = logging.getLogger("feeds")
 
@@ -289,13 +295,27 @@ class FeedItemService(FeedBackfillSelectMixin):
             if len(chunk) < chunk_size:
                 return
 
-    def list_for_feed(self, feed: Feed, /, *, after: str | None = None, limit: int = 50) -> builtins.list[FeedItem]:
-        """This account's items for one feed, newest-first (ULID pk),
-        cursor-paginated for the audit CLI (`feed item list --feed`): pass
-        `after=<id>` to fetch rows whose id is strictly less (older), omit for the
-        newest page. Scoped by (account, feed)."""
+    def list_for_feed(
+        self, feed: Feed, /, *, after: Cursor | LegacyId | None = None, limit: int = 50
+    ) -> builtins.list[FeedItem]:
+        """This account's items for one feed, newest published first (an item
+        with no publish time sorts by when it was ingested), ties broken by id.
+        Each row carries `sort_at`, the value it sorted by, so the caller can
+        build the next page's cursor. `after` continues from a page edge; a
+        bare id (a cursor from before this ordering) continues from that
+        item's own position. Scoped by (account, feed); answered from the
+        (account_id, feed_id, sort time, id) index."""
         self._assert_scope(str(feed.account_id), "feed")
-        qs = FeedItem.objects.filter(account_id=self.account_id, feed_id=feed.id)
-        if after:
-            qs = qs.filter(id__lt=after)
-        return builtins.list(qs.order_by("-id")[:limit])
+        qs = FeedItem.objects.filter(account_id=self.account_id, feed_id=feed.id).annotate(sort_at=ITEM_SORT_AT)
+        if isinstance(after, LegacyId):
+            at = qs.filter(id=after.id).values_list("sort_at", flat=True).first()
+            if at is None:
+                raise InvalidCursor()
+            after = Cursor(at=at, id=after.id)
+        if after is not None:
+            if after.at is None:
+                raise InvalidCursor()
+            # The leading `sort_at <= at` bounds the index range; the OR then
+            # drops the rows at the edge time up to and including the edge id.
+            qs = qs.filter(sort_at__lte=after.at).filter(Q(sort_at__lt=after.at) | Q(id__lt=after.id))
+        return builtins.list(qs.order_by("-sort_at", "-id")[:limit])

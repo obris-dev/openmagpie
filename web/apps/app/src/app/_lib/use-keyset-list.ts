@@ -1,27 +1,28 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { feedActions, RESULT, type ApiResult } from "@magpie/api-utils";
-import type { FeedItemListResponse, FeedItemWire } from "@magpie/schema";
+import { RESULT, type ApiResult } from "@magpie/api-utils";
 
-import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { redirectIfUnauthenticated } from "./ensure-ok";
 
-/** A feed's items: the server's first page, then more by keyset. `items` is
- * null when no page has landed yet (a failed first read must not look like
- * an empty feed); `failed` after any read that didn't land, and `retry`
- * repeats whichever it was. */
-export function useFeedItems(
-  feedId: string,
-  initial: FeedItemListResponse | null,
+type Page<T> = { items?: T[]; next_cursor?: string | null };
+
+/** A keyset-paged list that starts from the server's first page. `items` is
+ * null when no page has landed yet (a failed first read must not look like an
+ * empty list); `failed` after any read that didn't land, and `retry` repeats
+ * whichever it was. `fetchPage(after)` reads one page through an action. */
+export function useKeysetList<T>(
+  initial: Page<T> | null,
+  fetchPage: (after: string | null) => Promise<ApiResult<Page<T>>>,
 ): {
-  items: FeedItemWire[] | null;
+  items: T[] | null;
   failed: boolean;
   hasMore: boolean;
   loading: boolean;
   retry: () => void;
   loadMore: () => void;
 } {
-  const [items, setItems] = useState<FeedItemWire[] | null>(initial ? (initial.items ?? []) : null);
+  const [items, setItems] = useState<T[] | null>(initial ? (initial.items ?? []) : null);
   const [cursor, setCursor] = useState<string | null>(initial?.next_cursor || null);
   const [failed, setFailed] = useState(initial === null);
   const [loading, setLoading] = useState(false);
@@ -31,7 +32,7 @@ export function useFeedItems(
   async function read(after: string | null) {
     const mine = ++generation.current;
     setLoading(true);
-    const res: ApiResult<FeedItemListResponse> = await feedActions.items(feedId, after);
+    const res = await fetchPage(after);
     setLoading(false);
     if (mine !== generation.current) return;
     if (redirectIfUnauthenticated(res)) return;

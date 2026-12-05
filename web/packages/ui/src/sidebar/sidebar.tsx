@@ -52,12 +52,14 @@ function NavItems({
             aria-current={item.current ? "page" : undefined}
             title={collapsible ? item.name : undefined}
             className={cn(
-              item.current ? "bg-paper/10 text-paper" : "text-paper/60 hover:bg-paper/10 hover:text-paper",
-              "flex items-center gap-x-3 rounded-md p-2 text-sm font-semibold",
+              item.current
+                ? "bg-wash text-foreground [&>svg]:text-accent"
+                : "text-muted hover:bg-wash hover:text-foreground",
+              "flex items-center gap-x-3 rounded-md px-2 py-1.5 text-sm font-medium",
               collapsible && "[[data-sidebar=collapsed]_&]:justify-center",
             )}
           >
-            <item.icon aria-hidden className="h-5 w-5 shrink-0" />
+            <item.icon aria-hidden className="h-[18px] w-[18px] shrink-0" />
             {collapsible ? <span className="[[data-sidebar=collapsed]_&]:hidden">{item.name}</span> : item.name}
           </Link>
         </li>
@@ -110,9 +112,9 @@ export function Sidebar({
     <Link
       href={homeHref}
       onClick={onNavigate}
-      className="flex min-w-0 items-center gap-2 text-lg font-bold text-paper"
+      className="flex min-w-0 items-center gap-2 font-brand text-base font-semibold text-foreground"
     >
-      <Emblem size={28} />
+      <Emblem size={24} />
       <span className="truncate">{brand}</span>
     </Link>
   );
@@ -129,16 +131,16 @@ export function Sidebar({
       <Dialog open={drawerOpen} onClose={setDrawerOpen} className="relative z-50 lg:hidden">
         <DialogBackdrop
           transition
-          className="fixed inset-0 bg-ink/80 transition-opacity duration-200 data-closed:opacity-0"
+          className="fixed inset-0 bg-ink/40 transition-opacity duration-200 data-closed:opacity-0"
         />
         <DialogPanel
           transition
           aria-label="Navigation"
-          className="fixed inset-y-0 left-0 flex w-72 flex-col gap-y-5 overflow-y-auto bg-ink px-6 pb-4 ring-1 ring-paper/10 transition duration-200 data-closed:-translate-x-full"
+          className="fixed inset-y-0 left-0 flex w-72 flex-col gap-y-5 overflow-y-auto border-r border-hairline bg-canvas px-4 pb-4 transition duration-200 data-closed:-translate-x-full"
         >
-          <div className="flex h-16 shrink-0 items-center justify-between">
+          <div className="flex h-14 shrink-0 items-center justify-between">
             {brandMark(closeDrawer)}
-            <button type="button" onClick={closeDrawer} className="p-2 text-paper/70 hover:text-paper">
+            <button type="button" onClick={closeDrawer} className="p-2 text-muted hover:text-foreground">
               <span className="sr-only">Close sidebar</span>
               <XMarkIcon aria-hidden className="h-5 w-5" />
             </button>
@@ -149,10 +151,11 @@ export function Sidebar({
         </DialogPanel>
       </Dialog>
 
-      {/* Desktop sidebar (dark in both themes, like the reference):
-          icon rail when collapsed, full when expanded; content reflows. */}
+      {/* Desktop sidebar: the page's own ground with a hairline edge (it
+          follows the theme); icon rail when collapsed, full when expanded;
+          content reflows. */}
       <div className="hidden transition-[width] duration-200 lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:w-[var(--sidebar-w)] lg:flex-col">
-        <div className="flex grow flex-col gap-y-5 overflow-y-auto bg-ink px-6 pb-4 dark:border-r dark:border-hairline [[data-sidebar=collapsed]_&]:px-2">
+        <div className="flex grow flex-col gap-y-5 overflow-y-auto border-r border-hairline bg-canvas px-4 pb-4 [[data-sidebar=collapsed]_&]:px-2">
           {/* Rail top, the reference affordance: the monogram at rest,
               the panel icon on hover; one click expands. Both tops are in
               the DOM; the html attribute picks one. */}
@@ -160,20 +163,20 @@ export function Sidebar({
             type="button"
             onClick={toggleCollapsed}
             title="Expand sidebar"
-            className="group/rail hidden h-16 shrink-0 items-center justify-center [[data-sidebar=collapsed]_&]:flex"
+            className="group/rail hidden h-14 shrink-0 items-center justify-center [[data-sidebar=collapsed]_&]:flex"
           >
             <span className="group-hover/rail:hidden">
-              <Emblem size={28} />
+              <Emblem size={24} />
             </span>
-            <PanelLeftIcon aria-hidden className="hidden h-5 w-5 text-paper/80 group-hover/rail:block" />
+            <PanelLeftIcon aria-hidden className="hidden h-5 w-5 text-muted group-hover/rail:block" />
           </button>
-          <div className="flex h-16 shrink-0 items-center justify-between [[data-sidebar=collapsed]_&]:hidden">
+          <div className="flex h-14 shrink-0 items-center justify-between [[data-sidebar=collapsed]_&]:hidden">
             {brandMark()}
             <button
               type="button"
               onClick={toggleCollapsed}
               title="Collapse sidebar"
-              className="rounded-md p-1.5 text-paper/50 hover:bg-paper/10 hover:text-paper"
+              className="rounded-md p-1.5 text-muted hover:bg-wash hover:text-foreground"
             >
               <PanelLeftIcon aria-hidden className="h-5 w-5" />
             </button>
@@ -186,7 +189,7 @@ export function Sidebar({
 
       {/* Header + content */}
       <div className="transition-[padding] duration-200 lg:pl-[var(--sidebar-w)]">
-        <div className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-x-4 border-b border-hairline bg-surface px-4 sm:px-6 lg:px-8">
+        <div className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-x-4 border-b border-hairline bg-canvas px-4 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
@@ -234,7 +237,7 @@ export function Sidebar({
           </div>
         </div>
 
-        <main className="min-h-[calc(100dvh-4rem)]">{children}</main>
+        <main className="min-h-[calc(100dvh-3.5rem)]">{children}</main>
       </div>
     </div>
   );

@@ -15,3 +15,19 @@ export function itemHeadline(item: FeedItemWire): string {
   const firstLine = item.data?.content?.trim().split("\n")[0]?.trim();
   return firstLine || item.external_id;
 }
+
+// The built-in source kinds as people name them; a plugin kind shows as-is.
+const SOURCE_KIND_LABEL: Record<string, string> = {
+  reddit_subreddit: "Reddit",
+  rss: "RSS",
+  hn_feed: "Hacker News",
+  hn_comment: "Hacker News comments",
+  twitter_search: "X search",
+  youtube_search: "YouTube search",
+  producthunt_launches: "Product Hunt",
+};
+
+/** A source kind as the UI names it. */
+export function sourceKindLabel(kind: string): string {
+  return SOURCE_KIND_LABEL[kind] ?? kind;
+}

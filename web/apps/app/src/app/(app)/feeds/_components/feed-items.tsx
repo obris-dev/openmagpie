@@ -1,30 +1,32 @@
 "use client";
 
-import type { FeedItemListResponse } from "@magpie/schema";
-import { Button, RelativeTime, Skeleton } from "@magpie/ui";
+import { feedActions } from "@magpie/api-utils";
+import type { FeedItemListResponse, FeedItemWire } from "@magpie/schema";
+import { EmptyState, RelativeTime, Skeleton } from "@magpie/ui";
 
+import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { itemHeadline } from "../_lib/format";
-import { useFeedItems } from "./use-feed-items";
+import { ListFooter } from "./list-footer";
 
-/** What polling produced, newest first, each linking out to its page on the
- * source. */
+/** The Items tab: what polling produced, newest published first, each
+ * linking out to its page on the source. */
 export function FeedItems({ feedId, initialItems }: { feedId: string; initialItems: FeedItemListResponse | null }) {
-  const { items, failed, hasMore, loading, retry, loadMore } = useFeedItems(feedId, initialItems);
+  const list = useKeysetList<FeedItemWire>(initialItems, (after) => feedActions.items(feedId, after));
+  const { items, failed } = list;
 
   return (
-    <section aria-labelledby="feed-items" className="rounded-lg bg-surface shadow">
-      <h2 id="feed-items" className="border-b border-hairline px-4 py-3 text-sm font-semibold text-foreground">
-        Recent items
-      </h2>
+    <div>
       {items === null && !failed && (
-        <div className="space-y-3 p-4" role="status">
+        <div className="space-y-3 pt-4" role="status">
           <span className="sr-only">Loading items…</span>
           <Skeleton className="h-5 w-full" />
           <Skeleton className="h-5 w-2/3" />
         </div>
       )}
       {items !== null && items.length === 0 && (
-        <p className="px-4 py-6 text-sm text-muted">Nothing yet. Items appear after the feed&apos;s next poll.</p>
+        <div className="pt-4">
+          <EmptyState title="Nothing yet" subtitle="Items appear after the feed's next poll." />
+        </div>
       )}
       {items !== null && items.length > 0 && (
         <ul className="divide-y divide-hairline">
@@ -32,18 +34,18 @@ export function FeedItems({ feedId, initialItems }: { feedId: string; initialIte
             const headline = itemHeadline(item);
             const url = item.data?.url;
             return (
-              <li key={item.id} className="min-w-0 px-4 py-3">
+              <li key={item.id} className="min-w-0 py-3">
                 {url ? (
                   <a
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="line-clamp-2 font-medium text-foreground [overflow-wrap:anywhere] hover:text-signal"
+                    className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere] hover:underline"
                   >
                     {headline}
                   </a>
                 ) : (
-                  <p className="line-clamp-2 font-medium text-foreground [overflow-wrap:anywhere]">{headline}</p>
+                  <p className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{headline}</p>
                 )}
                 <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted">
                   <span className="[overflow-wrap:anywhere]">{item.source_label}</span>
@@ -59,21 +61,7 @@ export function FeedItems({ feedId, initialItems }: { feedId: string; initialIte
           })}
         </ul>
       )}
-      {failed && (
-        <div className="flex items-center justify-between gap-3 border-t border-hairline px-4 py-3 text-sm">
-          <p className="text-danger">Items couldn&apos;t be loaded.</p>
-          <Button variant="ghost" size="sm" loading={loading} onClick={retry}>
-            Retry
-          </Button>
-        </div>
-      )}
-      {!failed && hasMore && (
-        <div className="border-t border-hairline p-3 text-center">
-          <Button variant="ghost" size="sm" loading={loading} onClick={loadMore}>
-            {loading ? "Loading…" : "Load more"}
-          </Button>
-        </div>
-      )}
-    </section>
+      <ListFooter noun="Items" {...list} />
+    </div>
   );
 }

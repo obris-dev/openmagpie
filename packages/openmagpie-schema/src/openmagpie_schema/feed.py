@@ -10,6 +10,7 @@ bounds) lives in core `feeds.policy`.
 """
 
 from datetime import datetime
+from enum import StrEnum
 from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field, computed_field
@@ -209,6 +210,27 @@ class FeedListResponse(BaseModel):
 
     items: list[FeedListItem] = Field(default_factory=list)
     next_cursor: str | None = None
+
+
+class SourceOrder(StrEnum):
+    """How `GET /v1/feeds/<id>/sources` orders a page: as configured (the
+    order sources were added, the default) or most recently active first
+    (newest post first, sources that never posted last)."""
+
+    CONFIGURED = "configured"
+    RECENT = "recent"
+
+
+class SourceListResponse(BaseModel):
+    """`GET /v1/feeds/<id>/sources` -> `{"items": [...], "next_cursor": ...}`.
+
+    Without `?limit=` / `?after=` it is every source in configured order (what
+    export and set rely on) and `next_cursor` is null. With `?limit=` it pages:
+    `?order=` picks the order and `next_cursor` (opaque) continues it."""
+
+    items: list[SourceWire] = Field(default_factory=list)
+    next_cursor: str | None = None
+    order: SourceOrder = SourceOrder.CONFIGURED
 
 
 class FeedItemListResponse(BaseModel):
