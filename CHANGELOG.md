@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0](https://github.com/obris-dev/openmagpie/compare/v0.13.0...v0.14.0) (2026-12-05)
+
+
+### ✨ Features
+
+* **web:** an app shell with self-renewing sessions ([#201](https://github.com/obris-dev/openmagpie/issues/201)) ([03db0dc](https://github.com/obris-dev/openmagpie/commit/03db0dc0648463d9c167a60697709e2cc53a1d5e))
+
+
+### 🐛 Bug Fixes
+
+* **marketing:** offer a UI notification instead of a hosted version ([#202](https://github.com/obris-dev/openmagpie/issues/202)) ([aeed273](https://github.com/obris-dev/openmagpie/commit/aeed27397be002fe8165f12b3deb817e64b8fe1f))
+
 ## [0.13.0](https://github.com/obris-dev/openmagpie/compare/v0.12.2...v0.13.0) (2026-11-20)
 
 
