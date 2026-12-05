@@ -1,10 +1,9 @@
-"""The feed detail's two time-ordered lists and their keyset cursors.
+"""The feed detail's two lists and their cursors.
 
-Items: newest published first (ingest time when there's no publish time), ties
-by id. Sources: unpaged = every source in configured order (what export / set
-rely on); paged = `?order=configured|recent`, recent being newest post first,
-never-posted last. Every walk below pages with a small limit and checks each
-row arrives exactly once, in order.
+Items: newest published first (`occurred_at`), ties by id, paged by an opaque
+(time, id) cursor. Sources: configured order; unpaged = every source (what
+export / set rely on), `?limit=` pages by id. Every walk below pages with a
+small limit and checks each row arrives exactly once, in order.
 """
 
 from datetime import timedelta
@@ -74,22 +73,20 @@ class ItemOrderTests(ListOrderBase):
 
         self.assertEqual([i.id for i in page.items], [new, middle, old])
 
-    def test_an_item_without_a_publish_time_sorts_by_when_it_was_ingested(self) -> None:
-        older = self._item("older", NOW - timedelta(days=2))
-        undated = self._item("undated", None)  # ingested now
-
-        page = FeedItemListResponse.model_validate(self.client.get(f"/v1/feeds/{self.feed_id}/items").json())
-
-        self.assertEqual([i.id for i in page.items], [undated, older])
-
-    def test_paging_yields_every_item_once_across_tied_times(self) -> None:
+    def test_paging_yields_every_item_once_in_order_across_tied_times(self) -> None:
         tied = NOW - timedelta(hours=3)
-        ids = [self._item(f"tie{n}", tied) for n in range(4)] + [self._item("first", NOW), self._item("last", None)]
+        ids = [self._item(f"tie{n}", tied) for n in range(4)] + [
+            self._item("first", NOW),
+            self._item("last", NOW - timedelta(days=1)),
+        ]
 
         walked = self._walk(f"/v1/feeds/{self.feed_id}/items", FeedItemListResponse, limit=2)
 
         self.assertEqual(sorted(walked), sorted(ids))
         self.assertEqual(len(walked), len(set(walked)))
+        times = list(FeedItem.objects.filter(id__in=walked).values_list("id", "occurred_at"))
+        by_id = dict(times)
+        self.assertEqual([by_id[i] for i in walked], sorted(by_id.values(), reverse=True))
 
     def test_a_bare_item_id_continues_from_that_item(self) -> None:
         first = self._item("a", NOW - timedelta(hours=1))
@@ -107,7 +104,7 @@ class ItemOrderTests(ListOrderBase):
         self.assertEqual(response.json()["error"], "invalid_cursor")
 
 
-class SourceOrderTests(ListOrderBase):
+class SourcePagingTests(ListOrderBase):
     def _sources(self) -> list[Source]:
         return list(Source.objects.filter(feed_id=self.feed_id).order_by("id"))
 
@@ -127,23 +124,6 @@ class SourceOrderTests(ListOrderBase):
         walked = self._walk(f"/v1/feeds/{self.feed_id}/sources", SourceListResponse, limit=2)
 
         self.assertEqual(walked, expected)
-
-    def test_recent_is_newest_post_first_and_never_posted_last(self) -> None:
-        a, b, c, d, e = self._sources()
-        Source.objects.filter(pk=a.pk).update(last_event_at=NOW - timedelta(days=3))
-        Source.objects.filter(pk=b.pk).update(last_event_at=NOW - timedelta(hours=1))
-        Source.objects.filter(pk=c.pk).update(last_event_at=NOW - timedelta(hours=1))  # tie with b
-        # d and e never posted (creation seeds a watermark, so clear it)
-        Source.objects.filter(pk__in=[d.pk, e.pk]).update(last_event_at=None)
-
-        walked = self._walk(f"/v1/feeds/{self.feed_id}/sources", SourceListResponse, limit=2, order="recent")
-
-        self.assertEqual(walked, [str(c.id), str(b.id), str(a.id), str(e.id), str(d.id)])
-
-    def test_an_unknown_order_is_a_400(self) -> None:
-        response = self.client.get(f"/v1/feeds/{self.feed_id}/sources", {"limit": 2, "order": "popular"})
-
-        self.assertEqual(response.status_code, 400)
 
     def test_the_detail_can_leave_the_source_rows_out(self) -> None:
         full = FeedView.model_validate(self.client.get(f"/v1/feeds/{self.feed_id}").json())

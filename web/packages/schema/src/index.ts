@@ -16,7 +16,6 @@ export {
   FeedViewSchema,
   FeedWireSchema,
   SourceListResponseSchema,
-  SourceOrderSchema,
   SourceWireSchema,
 } from "./generated";
 export type {
@@ -27,6 +26,5 @@ export type {
   FeedView,
   FeedWire,
   SourceListResponse,
-  SourceOrder,
   SourceWire,
 } from "./generated";

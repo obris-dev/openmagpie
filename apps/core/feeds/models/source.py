@@ -1,5 +1,4 @@
 from django.db import models
-from django.db.models import F
 from django.utils.translation import gettext_lazy as _
 
 from common.models import KIND_MAX_LENGTH, BaseModel
@@ -70,15 +69,6 @@ class Source(BaseModel):
             # name Django auto-generates a per-model hash that drifts
             # from migration history on any subsequent run.
             models.Index(fields=["account_id", "feed_id", "id"], name="feeds_sourc_acct_feed_id_idx"),
-            # The sources list's "most recently active" order: newest post
-            # first, never-posted last, ties by id (SourceService.page).
-            models.Index(
-                F("account_id"),
-                F("feed_id"),
-                F("last_event_at").desc(nulls_last=True),
-                F("id").desc(),
-                name="feeds_src_acct_feed_recent_idx",
-            ),
             # No standalone `kind` index: the per-feed kind queries (poll's
             # `iter_by_kind` / `iter_for_poll`) ride the (account_id, feed_id)
             # prefix above and filter `kind` on that already-narrow per-feed set.

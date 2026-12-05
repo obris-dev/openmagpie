@@ -3,14 +3,14 @@ import {
   FeedListResponseSchema,
   FeedViewSchema,
   SourceListResponseSchema,
-  SourceOrderSchema,
 } from "@magpie/schema";
 
 import { http } from "../request";
 import { apiRoutes, pageAfter } from "../routes";
 
-// A feed's sources as the web pages them: most recently active first.
-export const SOURCES_PAGE = { limit: "50", order: SourceOrderSchema.enum.recent } as const;
+// A feed's sources as the web reads them: pages of 50, in configured order.
+// (Without a limit the API answers every source, which export / set rely on.)
+export const SOURCES_PAGE = { limit: "50" } as const;
 
 /** One function per feed endpoint, all on the request funnel (an ApiResult,
  * a refresh on a lapsed session). Lists are keyset pages: pass the previous

@@ -4,7 +4,6 @@ import { feedActions } from "@magpie/api-utils";
 import type { SourceListResponse, SourceWire } from "@magpie/schema";
 import {
   EmptyState,
-  RelativeTime,
   Skeleton,
   Table,
   TableBody,
@@ -17,10 +16,6 @@ import {
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { sourceKindLabel } from "../_lib/format";
 import { ListFooter } from "./list-footer";
-
-function NewestPost({ source }: { source: SourceWire }) {
-  return source.last_event_at ? <RelativeTime iso={source.last_event_at} /> : <span>No posts yet</span>;
-}
 
 function Tags({ source }: { source: SourceWire }) {
   const tags = Object.entries(source.meta ?? {});
@@ -36,8 +31,8 @@ function Tags({ source }: { source: SourceWire }) {
   );
 }
 
-/** The Sources tab: where the feed polls, most recently active first (the
- * sources that never posted last), paged. */
+/** The Sources tab: where the feed polls, in the order the sources were
+ * added, a page at a time. */
 export function FeedSourcesList({ feedId, initialSources }: { feedId: string; initialSources: SourceListResponse | null }) {
   const list = useKeysetList<SourceWire>(initialSources, (after) => feedActions.sources(feedId, after));
   const { items: sources, failed } = list;
@@ -71,7 +66,6 @@ export function FeedSourcesList({ feedId, initialSources }: { feedId: string; in
             <TableRow>
               <TableHeader>Source</TableHeader>
               <TableHeader className="hidden md:table-cell">Kind</TableHeader>
-              <TableHeader className="hidden md:table-cell">Newest post</TableHeader>
               {anyTags && <TableHeader className="hidden md:table-cell">Tags</TableHeader>}
             </TableRow>
           </TableHead>
@@ -84,16 +78,11 @@ export function FeedSourcesList({ feedId, initialSources }: { feedId: string; in
                       phone sees everything a desktop row shows. */}
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted md:hidden">
                     <span>{sourceKindLabel(source.spec.kind)}</span>
-                    <span aria-hidden>|</span>
-                    <NewestPost source={source} />
                     <Tags source={source} />
                   </div>
                 </TableCell>
                 <TableCell className="hidden whitespace-nowrap md:table-cell">
                   {sourceKindLabel(source.spec.kind)}
-                </TableCell>
-                <TableCell className="hidden whitespace-nowrap md:table-cell">
-                  <NewestPost source={source} />
                 </TableCell>
                 {anyTags && (
                   <TableCell className="hidden md:table-cell">

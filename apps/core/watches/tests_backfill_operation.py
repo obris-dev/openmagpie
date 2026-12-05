@@ -32,6 +32,7 @@ class BackfillOperationTests(TestCase):
         self.feed = Feed.objects.create(account_id=self.account_id, user_id=ulid.ulid(), kind="rss", name="F")
 
     def _item(self, *, occurred_at=None) -> str:
+        # Every item has a source time; "now" when the test doesn't care which.
         item = FeedItem.objects.create(
             account_id=self.account_id,
             feed_id=self.feed.id,
@@ -39,7 +40,7 @@ class BackfillOperationTests(TestCase):
             external_id=ulid.ulid(),
             source_label="X",
             data={"title": "t", "url": "https://x.test/a", "kind": "rss"},
-            occurred_at=occurred_at,
+            occurred_at=occurred_at or timezone.now(),
         )
         return str(item.id)
 

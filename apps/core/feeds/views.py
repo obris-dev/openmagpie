@@ -28,7 +28,6 @@ from openmagpie_schema.feed import (
     FeedItemListResponse,
     FeedListResponse,
     SourceListResponse,
-    SourceOrder,
 )
 from telemetry import events as telemetry_events
 from telemetry.constants import Surface
@@ -201,8 +200,8 @@ SOURCES_NONE = "none"
 class FeedSourcesView(SourceSvcMixin, FeedScopedAPIView):
     """Sources sub-router on `/v1/feeds/<id>/sources`.
 
-      GET  list the feed's sources: all of them in configured order, or a
-           page with `?limit=` (`?order=configured|recent`, `?after=`)
+      GET  list the feed's sources in configured order: all of them, or a
+           page with `?limit=` (and `?after=<last id>`)
       PUT  set/replace the whole list (body = {sources: [SourceInput], dry_run?})
 
     Per-row DELETE lives on `SourceDetailView` so the URL keys the
@@ -218,23 +217,12 @@ class FeedSourcesView(SourceSvcMixin, FeedScopedAPIView):
         if "limit" not in params and "after" not in params:
             sources = self.source_svc.list(self.feed)
             return Response(SourceListResponse(items=[source_wire(s) for s in sources]).model_dump(mode="json"))
-        try:
-            order = SourceOrder(params.get("order") or SourceOrder.CONFIGURED)
-        except ValueError:
-            allowed = ", ".join(o.value for o in SourceOrder)
-            return Response({"order": [f"must be one of: {allowed}"]}, status=status.HTTP_400_BAD_REQUEST)
         limit = parse_limit(request)
-        raw_after = params.get("after") or None
-        after = decode_cursor(raw_after) if raw_after else None
-        sources = self.source_svc.page(self.feed, order=order, after=after, limit=limit)
-        next_cursor = None
-        if len(sources) == limit:
-            edge = sources[-1]
-            next_cursor = encode_cursor(edge.last_event_at if order == SourceOrder.RECENT else None, str(edge.id))
+        sources = self.source_svc.page(self.feed, after=params.get("after") or None, limit=limit)
+        # A full page may have more behind it; the cursor is its last source's id.
+        next_cursor = str(sources[-1].id) if len(sources) == limit else None
         return Response(
-            SourceListResponse(
-                items=[source_wire(s) for s in sources], next_cursor=next_cursor, order=order
-            ).model_dump(mode="json")
+            SourceListResponse(items=[source_wire(s) for s in sources], next_cursor=next_cursor).model_dump(mode="json")
         )
 
     def put(self, request, feed_id: str):
@@ -291,8 +279,7 @@ class FeedItemsView(FeedItemSvcMixin, FeedScopedAPIView):
         next_cursor = None
         if len(items) == limit:
             edge = items[-1]
-            # The value the list sorted by (ITEM_SORT_AT): publish time, else ingest time.
-            next_cursor = encode_cursor(edge.occurred_at or edge.created_at, str(edge.id))
+            next_cursor = encode_cursor(edge.occurred_at, str(edge.id))
         return Response(
             FeedItemListResponse(items=[feed_item_wire(i) for i in items], next_cursor=next_cursor).model_dump(
                 mode="json"

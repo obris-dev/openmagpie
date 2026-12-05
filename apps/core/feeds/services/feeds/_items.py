@@ -13,7 +13,6 @@ from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 
 from django.db.models import Q, Subquery
-from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from common.db import ID_IN_CHUNK
@@ -23,10 +22,6 @@ from feeds.models import Feed, FeedItem
 from sources.payloads import SourcePayload
 
 from ._backfill_select import FeedBackfillSelectMixin
-
-# What an item list sorts by: when it was published at its source, else when
-# it was ingested. Mirrored by FeedItem's `feeditem_acct_feed_sortat_idx`.
-ITEM_SORT_AT = Coalesce("occurred_at", "created_at")
 
 logger = logging.getLogger("feeds")
 
@@ -207,9 +202,10 @@ class FeedItemService(FeedBackfillSelectMixin):
         caller can't iterate or re-evaluate it. Account-scoped, NOT feed-scoped (the
         report spans the action's items across feeds).
 
-        NULL `occurred_at` rows are excluded by the bound comparisons. `occurred_at`
-        is unindexed (see feed_item.py), so a wide window is a residual scan over
-        the account's items - retention-bounded, acceptable for the export."""
+        `occurred_at` is only indexed behind (account_id, feed_id) (the item
+        list's index, see feed_item.py), so this account-wide window is a
+        residual scan over the account's items - retention-bounded, acceptable
+        for the export."""
         # At least one bound is required: both-None would match every item the
         # account has (an unbounded subquery), which no caller wants -- harden the
         # seam rather than trust each future caller to pre-check.
@@ -298,24 +294,23 @@ class FeedItemService(FeedBackfillSelectMixin):
     def list_for_feed(
         self, feed: Feed, /, *, after: Cursor | LegacyId | None = None, limit: int = 50
     ) -> builtins.list[FeedItem]:
-        """This account's items for one feed, newest published first (an item
-        with no publish time sorts by when it was ingested), ties broken by id.
-        Each row carries `sort_at`, the value it sorted by, so the caller can
-        build the next page's cursor. `after` continues from a page edge; a
-        bare id (a cursor from before this ordering) continues from that
-        item's own position. Scoped by (account, feed); answered from the
-        (account_id, feed_id, sort time, id) index."""
+        """This account's items for one feed, newest published first
+        (`occurred_at`, the source's own timestamp), ties broken by id (the
+        ULID, so the item ingested later wins). `after` continues from a page
+        edge; a bare id (a cursor from before this ordering) continues from
+        that item's own position. Scoped by (account, feed); answered from the
+        (account_id, feed_id, -occurred_at, -id) index."""
         self._assert_scope(str(feed.account_id), "feed")
-        qs = FeedItem.objects.filter(account_id=self.account_id, feed_id=feed.id).annotate(sort_at=ITEM_SORT_AT)
+        qs = FeedItem.objects.filter(account_id=self.account_id, feed_id=feed.id)
         if isinstance(after, LegacyId):
-            at = qs.filter(id=after.id).values_list("sort_at", flat=True).first()
+            at = qs.filter(id=after.id).values_list("occurred_at", flat=True).first()
             if at is None:
                 raise InvalidCursor()
             after = Cursor(at=at, id=after.id)
         if after is not None:
             if after.at is None:
                 raise InvalidCursor()
-            # The leading `sort_at <= at` bounds the index range; the OR then
+            # The leading `occurred_at <= at` bounds the index range; the OR then
             # drops the rows at the edge time up to and including the edge id.
-            qs = qs.filter(sort_at__lte=after.at).filter(Q(sort_at__lt=after.at) | Q(id__lt=after.id))
-        return builtins.list(qs.order_by("-sort_at", "-id")[:limit])
+            qs = qs.filter(occurred_at__lte=after.at).filter(Q(occurred_at__lt=after.at) | Q(id__lt=after.id))
+        return builtins.list(qs.order_by("-occurred_at", "-id")[:limit])

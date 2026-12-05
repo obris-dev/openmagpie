@@ -87,7 +87,7 @@ export async function fetchFeedWithCookie(cookieHeader: string, id: string): Pro
   return fetchParsedWithCookie(pageAfter(apiRoutes.feeds.detail(id), null, { sources: "none" }), cookieHeader, FeedViewSchema);
 }
 
-/** A feed's sources, most recently active first; `after` continues a page. */
+/** A feed's sources in configured order, a page at a time; `after` continues. */
 export async function fetchFeedSourcesWithCookie(
   cookieHeader: string,
   id: string,
