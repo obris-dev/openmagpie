@@ -92,11 +92,31 @@ refresh) over a grid of tiles. A tile is a 1px hairline box, 6px radius, no
 shadow, with a 16px semibold title, a one-line muted description, then the
 chart or number.
 
+## Forms and dialogs
+
+- **Creating something with parts** (a feed and its sources) is a page
+  (`/feeds/new`): the fields, then the parts, then Cancel and the one primary
+  action at the bottom right, named for what it does ("Create feed with 7
+  sources").
+- **A short edit** (a feed's settings) and **anything that needs a yes** open
+  a `Dialog` over the page. `ConfirmDialog` says plainly what happens and what
+  can't be undone; a destructive action is the red button and keeps its verb
+  ("Delete", busy: "Deleting…"). When the server refuses, the dialog says why
+  and what to do (a feed in use names its watches) instead of a toast.
+- **Fields** are `md` controls with their label above (`FormField`),
+  `Select` for a short fixed list, `Textarea` for pastes. Errors sit under
+  the field they belong to (the form checks what it can; the server's refusal
+  is mapped back by `fieldErrors`); only an error that belongs to no field
+  goes above the buttons.
+- **Batches** (sources) preview before saving: each row with its verdict as a
+  status dot ("New", "Already on this feed", "Can't add" + why), a tally
+  ("28 to add | 2 already on this feed"), and per-row remove.
+
 ## Empty states
 
 - **Inside a section or list:** `EmptyState`, a dashed 1px outline with one
-  line saying what's missing and, when there is one, how to add it (the CLI
-  command until the form exists).
+  line saying what's missing and, when there is one, the action that adds it
+  (a button once the form exists; until then, the CLI command).
 - **A whole page:** `PageState` (icon, title, one sentence, one action).
 
 ## Times

@@ -23,7 +23,7 @@ export type Failure = (typeof FAILURE)[keyof typeof FAILURE];
 export type ApiResult<T> =
   | { status: typeof RESULT.OK; data: T }
   | { status: typeof RESULT.UNAUTHENTICATED }
-  | { status: typeof RESULT.ERROR; reason: Failure; message: string; code?: string };
+  | { status: typeof RESULT.ERROR; reason: Failure; message: string; code?: string; body?: unknown };
 
 export const GENERIC_FAILURE = "Something went wrong. Please try again.";
 
@@ -70,13 +70,15 @@ export const UNREACHABLE_FAILURE = "Could not reach the server.";
 
 /** A refusal's message and code, by the one rule every request follows:
  * only a 400's or 409's detail is user copy (the request was wrong, or
- * lost a race the user should hear about), and only they carry a code;
+ * lost a race the user should hear about), and only they carry a code and
+ * their body (a form's field errors, the watches a delete was refused for);
  * other statuses' bodies are internals, so they read as the general line. */
-export function refusalOf(status: number, body: unknown): { message: string; code?: string } {
+export function refusalOf(status: number, body: unknown): { message: string; code?: string; body?: unknown } {
   const classified = status === 400 || status === 409;
   return {
     message: (classified ? errorDetail(body) : "") || GENERIC_FAILURE,
     code: (classified ? errorCode(body) : "") || undefined,
+    body: classified ? body : undefined,
   };
 }
 
@@ -188,6 +190,9 @@ export const http = {
   },
   post<T>(path: string, schema: ZodType<T>, body?: FormData | Record<string, unknown>): Promise<ApiResult<T>> {
     return request(path, schema, bodyInit("POST", body));
+  },
+  put<T>(path: string, schema: ZodType<T>, body: Record<string, unknown>): Promise<ApiResult<T>> {
+    return request(path, schema, bodyInit("PUT", body));
   },
   patch<T>(path: string, schema: ZodType<T>, body: Record<string, unknown>): Promise<ApiResult<T>> {
     return request(path, schema, bodyInit("PATCH", body));

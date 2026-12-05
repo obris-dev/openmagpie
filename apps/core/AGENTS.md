@@ -258,10 +258,11 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/auth/...                                       (see Auth section)
 
 /v1/feeds                                          GET/POST   feeds in account (rows carry source_count)
-/v1/feeds/<id>                                     GET/PUT/DELETE   (?sources=none: source_count without the rows)
-/v1/feeds/<id>/sources                             GET/PUT    source set (list / replace), configured order; GET pages only with ?limit= (?after=<last id>)
+/v1/feeds/<id>                                     GET/PUT/PATCH/DELETE   (?sources=none: source_count without the rows; DELETE is 409 feed_in_use while a watch subscribes)
+/v1/feeds/<id>/sources                             GET/PUT/POST/DELETE  source set: list (configured order; pages only with ?limit= / ?after=), replace (PUT), add a batch (POST, ?dry_run=, per-row verdicts), remove some (DELETE {ids})
 /v1/feeds/<id>/sources/seek                        POST       move every source watermark on the feed (body {to, dry_run?})
 /v1/feeds/<id>/items                               GET        item log, newest published first (cursor)
+/v1/feed-sources/check                             POST       check a batch of sources before any feed exists (per-row verdicts)
 /v1/feed-sources/<id>                              GET/DELETE one source by own id
 /v1/feed-sources/<id>/seek                         POST       move one source's watermark (body {to, dry_run?})
 /v1/feed-items/<id>                                GET        one item by own id

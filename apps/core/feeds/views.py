@@ -3,9 +3,8 @@
 `FeedListCreateView` handles POST (create) + GET (list). `FeedDetailView`
 handles GET / PUT / DELETE on `/v1/feeds/<id>`; its GET is the "sort
 by new and go" reader (returns the feed + its recent items, with
-optional ?limit). `FeedSourcesView` + `SourceDetailView` cover the
-`/sources` sub-router. The watermark seek views (`POST .../seek`) live in
-`views_seek.py`.
+optional ?limit). The source views live in `views_sources.py`, the
+watermark seek views (`POST .../seek`) in `views_seek.py`.
 
 The `/v1/feeds/<id>/...` views inherit `FeedScopedAPIView` and read
 `self.feed` directly ; a missing feed raises `FeedNotFound`, DRF
@@ -16,43 +15,38 @@ from __future__ import annotations
 
 import logging
 
-from pydantic import ValidationError as PydanticValidationError
 from rest_framework import status
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_limit, wants_dry_run
 from common.keyset import decode_cursor, encode_cursor
-from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.feed import (
     FeedItemListResponse,
     FeedListResponse,
-    SourceListResponse,
 )
+from openmagpie_schema.feed_sources import FeedInUseWatch
 from telemetry import events as telemetry_events
 from telemetry.constants import Surface
 
 from .api import (
+    FeedInUse,
     FeedItemNotFound,
     FeedItemSvcMixin,
     FeedScopedAPIView,
     FeedSvcMixin,
-    SourceNotFound,
-    SourceSvcMixin,
 )
-from .models import FeedItem, Source
+from .models import FeedItem
+from .operations.delete import FeedDeleteOperation, FeedInUseError
 from .policy import PolicyError, validate_source_specs
 from .serializers import (
-    SOURCE_INPUT_LIST_ADAPTER,
     FeedCreateSerializer,
     FeedSetActiveSerializer,
     feed_item_wire,
     feed_list_item,
     feed_mutation,
     feed_view,
-    source_wire,
 )
-from .services.sources import ConcurrentSetSourcesError
 
 logger = logging.getLogger("feeds")
 
@@ -206,76 +200,12 @@ class FeedDetailView(FeedScopedAPIView):
         )
 
     def delete(self, request, feed_id: str):
-        self.feed_svc.delete(self.feed)
+        try:
+            FeedDeleteOperation(self.feed).run()
+        except FeedInUseError as exc:
+            watches = [FeedInUseWatch(id=str(w.id), name=w.name).model_dump() for w in exc.watches]
+            raise FeedInUse(str(exc), watches) from exc
         return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class FeedSourcesView(SourceSvcMixin, FeedScopedAPIView):
-    """Sources sub-router on `/v1/feeds/<id>/sources`.
-
-      GET  list the feed's sources in configured order: all of them, or a
-           page with `?limit=` (and `?after=<last id>`)
-      PUT  set/replace the whole list (body = {sources: [SourceInput], dry_run?})
-
-    Per-row DELETE lives on `SourceDetailView` so the URL keys the
-    target row directly. Single-row add is intentionally absent ; the
-    create-time path is the inline `sources:` block on `feed create`,
-    and ongoing mutation is `feed source export -> edit -> feed source set`."""
-
-    def get(self, request, feed_id: str):
-        params = request.query_params
-        # Paging is opt-in: without `limit` / `after` this is every source in
-        # configured order, which `feed source export` -> `set` relies on (a
-        # client that saw one page would replace the set with it).
-        if "limit" not in params and "after" not in params:
-            sources = self.source_svc.list(self.feed)
-            return Response(SourceListResponse(items=[source_wire(s) for s in sources]).model_dump(mode="json"))
-        limit = parse_limit(request)
-        # One row past the page proves there is a next one (see the feed list).
-        sources = self.source_svc.page(self.feed, after=params.get("after") or None, limit=limit + 1)
-        has_more = len(sources) > limit
-        sources = sources[:limit]
-        next_cursor = str(sources[-1].id) if has_more else None
-        return Response(
-            SourceListResponse(items=[source_wire(s) for s in sources], next_cursor=next_cursor).model_dump(mode="json")
-        )
-
-    def put(self, request, feed_id: str):
-        # DRF happily parses a bare top-level JSON array (CLI's own
-        # `_parse_set_payload` accepts that shape, so a hand-rolled
-        # client easily sends it). `.get(...)` on a list raises
-        # AttributeError -> 500. Reject up front with a 400 naming the
-        # required shape.
-        body = request.data
-        if not isinstance(body, dict):
-            return Response(
-                {"detail": "request body must be a JSON object with a `sources` array"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            items = SOURCE_INPUT_LIST_ADAPTER.validate_python(body.get("sources") or [])
-        except PydanticValidationError as exc:
-            return Response({"sources": pydantic_errors_to_drf(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        # `dry_run` is a JSON bool. Reject anything else: `bool("false")`
-        # is True (non-empty string), so a hand-rolled client sending
-        # the string `"false"` would silently flip to dry-run and the
-        # operator would see "would: ..." instead of the real apply.
-        # Accept only a real bool (or absent, defaults to False).
-        raw_dry_run = body.get("dry_run", False)
-        if not isinstance(raw_dry_run, bool):
-            return Response(
-                {"detail": "`dry_run` must be a JSON boolean (true or false)"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        dry_run = raw_dry_run
-        try:
-            result = self.source_svc.set_sources(self.feed, items, dry_run=dry_run)
-        except PolicyError as exc:
-            # Keyed by the field it is about, the same shape feed create gives.
-            return Response({"sources": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
-        except ConcurrentSetSourcesError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
-        return Response(result.model_dump(mode="json"), status=status.HTTP_200_OK)
 
 
 class FeedItemsView(FeedItemSvcMixin, FeedScopedAPIView):
@@ -313,25 +243,3 @@ class FeedItemDetailView(FeedItemSvcMixin, AccountScopedAPIView):
         except FeedItem.DoesNotExist as exc:
             raise FeedItemNotFound(item_id) from exc
         return Response(feed_item_wire(item).model_dump(mode="json"))
-
-
-class SourceDetailView(SourceSvcMixin, AccountScopedAPIView):
-    """GET / DELETE /v1/feed-sources/<source_id>: one source by its own (globally
-    unique) ULID, account-scoped ; the feed it belongs to is resolved server-side,
-    not supplied by the caller. The feed-scoped set lives at /v1/feeds/<id>/sources."""
-
-    def get(self, request, source_id: str):
-        try:
-            source = self.source_svc.get_by_id(source_id)
-        except Source.DoesNotExist as exc:
-            raise SourceNotFound(source_id) from exc
-        return Response(source_wire(source).model_dump(mode="json"))
-
-    def delete(self, request, source_id: str):
-        try:
-            self.source_svc.remove_by_id(source_id)
-        except Source.DoesNotExist as exc:
-            raise SourceNotFound(source_id) from exc
-        except PolicyError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(status=status.HTTP_204_NO_CONTENT)

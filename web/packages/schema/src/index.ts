@@ -28,3 +28,33 @@ export type {
   SourceListResponse,
   SourceWire,
 } from "./generated";
+
+// Feed writes: create / edit, and a feed's sources added, removed and moved.
+export {
+  CuratedFeedConfigSchema,
+  FeedInputSchema,
+  FeedInUseErrorSchema,
+  FeedMutationResponseSchema,
+  SourceAddResultSchema,
+  SourceBatchInputSchema,
+  SourceCheckResponseSchema,
+  SourceCheckRowSchema,
+  SourceCheckStatusSchema,
+  SourceInputSchema,
+  SourceRemoveResultSchema,
+  SourceSeekResultSchema,
+} from "./generated";
+export type {
+  CuratedFeedConfig,
+  FeedInput,
+  FeedInUseError,
+  FeedMutationResponse,
+  SourceAddResult,
+  SourceBatchInput,
+  SourceCheckResponse,
+  SourceCheckRow,
+  SourceCheckStatus,
+  SourceInput,
+  SourceRemoveResult,
+  SourceSeekResult,
+} from "./generated";

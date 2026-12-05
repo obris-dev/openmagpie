@@ -75,6 +75,13 @@ class WatchService:
             .values_list("feed_id", flat=True)
         )
 
+    def subscribers(self, feed_id: str, /) -> builtins.list[Watch]:
+        """This account's watches subscribed to `feed_id`, oldest first. One
+        query: the WatchFeed rows for the feed (the `(account_id, feed_id)`
+        index) as a subquery of the watch ids. A feed delete asks this first."""
+        watch_ids = WatchFeed.objects.filter(account_id=self.account_id, feed_id=feed_id).values("watch_id")
+        return builtins.list(Watch.objects.filter(account_id=self.account_id, id__in=watch_ids).order_by("id"))
+
     def feed_ids_by_watch(self, watches: Iterable[Watch], /) -> builtins.dict[str, builtins.list[str]]:
         """Each watch's feed ids (creation order), for a whole page in ONE query:
         the list's batch twin of `feed_ids`, so a page's cost doesn't grow with

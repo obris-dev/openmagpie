@@ -35,7 +35,7 @@ def _seek_or_400(run: Callable[[str], SourceSeekResult], raw_to: str) -> Respons
 
     Both views hand `request.data` straight to the serializer: a non-object JSON
     body (a bare array, a string) is a serializer-level 400, so no hand-rolled
-    `isinstance` guard is needed, unlike `FeedSourcesView.put` in `views.py`,
+    `isinstance` guard is needed, unlike `FeedSourcesView.put` in `views_sources.py`,
     which reads its body by hand."""
     try:
         result = run(raw_to)

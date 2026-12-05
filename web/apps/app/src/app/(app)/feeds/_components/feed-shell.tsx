@@ -22,16 +22,19 @@ import { Tabs } from "../../_components/tabs";
 import { FeedContext } from "../_lib/feed-context";
 import { formatInterval } from "../_lib/format";
 import { feedStatus } from "../_lib/status";
+import { DeleteFeedDialog } from "./delete-feed-dialog";
+import { EditFeedDialog } from "./edit-feed-dialog";
 
 /** One feed's frame (see DESIGN.md, "Detail"): the header with Pause /
  * Resume, the Details column, and the Items / Sources tabs over the current
  * tab's list. Kept mounted while the tabs change, and the one holder of the
  * feed: the tabs read it through FeedContext (useFeed) instead of reading it
- * again, so Pause / Resume reaches them too. */
+ * again, so Pause / Resume, an edit, and source changes reach every part. */
 export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; children: ReactNode }) {
   const notify = useNotification();
   const [feed, setFeed] = useState(initialFeed);
   const [switching, setSwitching] = useState(false);
+  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const status = feedStatus(feed.is_active);
   const sourceCount = feed.source_count;
 
@@ -66,15 +69,23 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
   ];
 
   return (
-    <FeedContext value={feed}>
+    <FeedContext value={{ feed, update: setFeed }}>
       <PageFrame>
         <PageHeader
           parent={{ label: "Feeds", href: webRoutes.feeds }}
           title={feed.name}
           actions={
-            <Button variant="outline" size="sm" loading={switching} onClick={() => void setActive(!feed.is_active)}>
-              {feed.is_active ? "Pause" : "Resume"}
-            </Button>
+            <>
+              <Button variant="outline" size="sm" onClick={() => setDialog("edit")}>
+                Edit
+              </Button>
+              <Button variant="outline" size="sm" loading={switching} onClick={() => void setActive(!feed.is_active)}>
+                {feed.is_active ? "Pause" : "Resume"}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setDialog("delete")}>
+                Delete
+              </Button>
+            </>
           }
         />
         {/* Details comes first in the document, so a narrow screen reads the
@@ -98,6 +109,8 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
           </div>
         </div>
       </PageFrame>
+      <EditFeedDialog feed={feed} open={dialog === "edit"} onClose={() => setDialog(null)} onSaved={setFeed} />
+      <DeleteFeedDialog feed={feed} open={dialog === "delete"} onClose={() => setDialog(null)} />
     </FeedContext>
   );
 }

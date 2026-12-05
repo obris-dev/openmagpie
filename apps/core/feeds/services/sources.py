@@ -24,45 +24,25 @@ the hash ; it's pure dedup plumbing.
 """
 
 import builtins
-import hashlib
 import logging
 from collections.abc import Iterable, Iterator
 from datetime import datetime
 
-import ulid
 from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 
 from common.locks import feed_set_lock
 from feeds.configs import CuratedFeedConfig
 from feeds.models import Feed, Source
-from feeds.policy import PolicyError, default_and_enforce_source_watermark, validate_source_specs
-from openmagpie_schema.configs import SourceSpec, canonical_spec
+from feeds.policy import PolicyError, validate_source_specs
 from openmagpie_schema.feed import SourceInput, SourceSetResult
 
+from ._source_rows import ConcurrentSetSourcesError, _hash_spec, new_source_row
+from ._sources_batch import SourceBatchMixin
 from ._sources_page import SourcePageMixin
 from ._sources_seek import SourceSeekMixin
 
-
-class ConcurrentSetSourcesError(Exception):
-    """Another `set_sources` is already running on the same feed.
-    Raised by `SourceService.set_sources` when the per-feed try-lock
-    fails. View layer maps to 409; the operator retries."""
-
-
 logger = logging.getLogger("feeds")
-
-
-def _hash_spec(spec: SourceSpec) -> str:
-    """sha256 of the spec's canonical identity.
-
-    Routes through `openmagpie_schema.configs.canonical_spec` - the ONE definition of a
-    source's identity, shared with the magpie CLI's source-diff - so the hash and
-    the CLI's comparison can't drift. That canonicalizer uses sorted-key JSON over
-    `model_dump`, NOT declaration-order `model_dump_json`, so a field reorder /
-    alias on a SourceSpec subclass can't silently change every hash and break
-    dedup. Pinned by a regression test in `feeds/tests.py::SpecHashCanonicalTests`."""
-    return hashlib.sha256(canonical_spec(spec).encode("utf-8")).hexdigest()
 
 
 class SourceGlobal:
@@ -75,9 +55,11 @@ class SourceGlobal:
         return {row["kind"]: row["n"] for row in rows}
 
 
-class SourceService(SourcePageMixin, SourceSeekMixin):
-    """Account-scoped service for Source CRUD bound to a Feed. The watermark
-    seek (`seek` / `seek_by_id`) lives on `SourceSeekMixin` (`_sources_seek.py`)."""
+class SourceService(SourceBatchMixin, SourcePageMixin, SourceSeekMixin):
+    """Account-scoped service for Source CRUD bound to a Feed. Batch check / add /
+    remove live on `SourceBatchMixin` (`_sources_batch.py`), paging on
+    `SourcePageMixin`, the watermark seek (`seek` / `seek_by_id`) on
+    `SourceSeekMixin` (`_sources_seek.py`)."""
 
     Global = SourceGlobal
 
@@ -200,13 +182,20 @@ class SourceService(SourcePageMixin, SourceSeekMixin):
         """Delete one source by its OWN id (account-scoped). Resolves the source
         + verifies its owning feed is curated (`_resolve_owned_source`), then
         deletes. Raises
-        `Source.DoesNotExist` if absent / another account's (HTTP -> 404) and
+        `Source.DoesNotExist` if absent / another account's (HTTP -> 404),
+        `ConcurrentSetSourcesError` while another change holds the feed (409) and
         `PolicyError` if the feed isn't curated (HTTP -> 400), the same guard the
         feed-scoped set path runs, checked here rather than assumed. Returns the
         delete count (1 ; 0 only if a concurrent delete won the race). Backs
         `DELETE /v1/feed-sources/<id>`."""
-        source, _feed = self._resolve_owned_source(source_id)
-        deleted, _ = source.delete()
+        source, feed = self._resolve_owned_source(source_id)
+        # Under the feed's set lock, like every other change to its source set.
+        with feed_set_lock(str(feed.id)) as acquired:
+            if not acquired:
+                raise ConcurrentSetSourcesError(
+                    f"another source change is in progress for feed {feed.id}; retry in a moment"
+                )
+            deleted, _ = source.delete()
         return deleted
 
     def set_sources(
@@ -298,20 +287,7 @@ class SourceService(SourcePageMixin, SourceSeekMixin):
                     # happy path ; it only matters when the TTL gave
                     # up before we did.
                     Source.objects.bulk_create(
-                        [
-                            Source(
-                                id=str(ulid.ulid()),
-                                account_id=self.account_id,
-                                feed_id=str(feed.id),
-                                kind=new_by_hash[h].spec.kind,
-                                spec=new_by_hash[h].spec.model_dump(mode="json"),
-                                spec_hash=h,
-                                last_event_at=default_and_enforce_source_watermark(new_by_hash[h].last_event_at),
-                                meta=new_by_hash[h].meta,
-                                field_map=new_by_hash[h].field_map,
-                            )
-                            for h in added_hashes
-                        ],
+                        [new_source_row(self.account_id, feed, h, new_by_hash[h]) for h in added_hashes],
                         ignore_conflicts=True,
                     )
                 # Persisted rows: refresh meta + field_map ONLY where
