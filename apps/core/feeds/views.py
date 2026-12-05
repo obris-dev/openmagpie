@@ -42,9 +42,9 @@ from .serializers import (
     FeedCreateSerializer,
     FeedSetActiveSerializer,
     feed_item_wire,
+    feed_list_item,
     feed_mutation,
     feed_view,
-    feed_wire,
     source_wire,
 )
 from .services.sources import ConcurrentSetSourcesError
@@ -117,7 +117,7 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
         # and the last row's id is the cursor for the next page.
         next_cursor = str(feeds[-1].id) if len(feeds) == limit else None
         return Response(
-            FeedListResponse(items=[feed_wire(o) for o in feeds], next_cursor=next_cursor).model_dump(mode="json")
+            FeedListResponse(items=[feed_list_item(o) for o in feeds], next_cursor=next_cursor).model_dump(mode="json")
         )
 
 

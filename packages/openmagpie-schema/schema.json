@@ -1382,12 +1382,98 @@
       "title": "FeedItemWire",
       "type": "object"
     },
+    "FeedListItem": {
+      "description": "One `GET /v1/feeds` row: the envelope plus how many sources the feed\nhas, counted in the list query itself (one statement per page).",
+      "properties": {
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "data": {
+          "$ref": "#/$defs/CuratedFeedConfig"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "last_polled_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Polled At"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "next_poll_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Poll At"
+        },
+        "poll_interval_seconds": {
+          "title": "Poll Interval Seconds",
+          "type": "integer"
+        },
+        "source_count": {
+          "default": 0,
+          "title": "Source Count",
+          "type": "integer"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "is_active",
+        "poll_interval_seconds",
+        "user_id"
+      ],
+      "title": "FeedListItem",
+      "type": "object"
+    },
     "FeedListResponse": {
       "description": "`GET /v1/feeds` -> `{\"items\": [...], \"next_cursor\": <id>|None}`.\n\nCursor-paginated by ULID pk, newest-first. Pass `?after=<id>` to fetch\nthe next page; `next_cursor` is the id to send back, or null when the\npage wasn't full (= no more rows).",
       "properties": {
         "items": {
           "items": {
-            "$ref": "#/$defs/FeedWire"
+            "$ref": "#/$defs/FeedListItem"
           },
           "title": "Items",
           "type": "array"
@@ -4900,6 +4986,9 @@
     },
     {
       "$ref": "#/$defs/FeedListResponse"
+    },
+    {
+      "$ref": "#/$defs/FeedWire"
     },
     {
       "$ref": "#/$defs/FeedItemWire"

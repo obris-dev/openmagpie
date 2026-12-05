@@ -193,6 +193,13 @@ class FeedWire(BaseModel):
     created_at: datetime | None = None
 
 
+class FeedListItem(FeedWire):
+    """One `GET /v1/feeds` row: the envelope plus how many sources the feed
+    has, counted in the list query itself (one statement per page)."""
+
+    source_count: int = 0
+
+
 class FeedListResponse(BaseModel):
     """`GET /v1/feeds` -> `{"items": [...], "next_cursor": <id>|None}`.
 
@@ -200,7 +207,7 @@ class FeedListResponse(BaseModel):
     the next page; `next_cursor` is the id to send back, or null when the
     page wasn't full (= no more rows)."""
 
-    items: list[FeedWire] = Field(default_factory=list)
+    items: list[FeedListItem] = Field(default_factory=list)
     next_cursor: str | None = None
 
 
@@ -224,7 +231,7 @@ class FeedView(FeedWire):
     summary: FeedConfigSummary = Field(default_factory=FeedConfigSummary)
     # The feed's currently-attached Source rows. Populated on GET-detail
     # so a single call shows everything the operator wants to see; list
-    # pages keep their bare wire to avoid per-row joins.
+    # rows carry only the count (FeedListItem).
     sources: list[SourceWire] = Field(default_factory=list)
     source_count: int = 0
 

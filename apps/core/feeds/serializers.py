@@ -26,6 +26,7 @@ from openmagpie_schema.feed import (
     CuratedFeedConfig,
     FeedConfigSummary,
     FeedItemWire,
+    FeedListItem,
     FeedMutationResponse,
     FeedView,
     FeedWire,
@@ -183,6 +184,12 @@ def feed_wire(feed: Feed) -> FeedWire:
         data=CuratedFeedConfig.model_validate(_redacted_data(feed)),
         created_at=feed.created_at,
     )
+
+
+def feed_list_item(feed: Feed) -> FeedListItem:
+    """A `GET /v1/feeds` row: the envelope plus `source_count`, which
+    `FeedService.list` annotates onto each feed in the page's one query."""
+    return FeedListItem(**dict(feed_wire(feed)), source_count=getattr(feed, "source_count", 0))
 
 
 def _feed_sources(feed: Feed) -> list[Source]:

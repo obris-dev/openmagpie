@@ -43,6 +43,15 @@ const sizes = {
   lg: "px-5 py-2.5 text-base",
 };
 
+/** Button's classes, for an element that must look like one without being a
+ * `<button>` (an in-app `next/link`, see the app's LinkButton). */
+export function buttonClasses(
+  { variant = "primary", size = "md", fullWidth = false }: { variant?: ButtonVariant; size?: keyof typeof sizes; fullWidth?: boolean },
+  className?: string,
+): string {
+  return cn(base, variants[variant], sizes[size], fullWidth && "w-full", className);
+}
+
 export function Button({
   variant = "primary",
   size = "md",
@@ -58,13 +67,7 @@ export function Button({
       {...rest}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={cn(
-        base,
-        variants[variant],
-        sizes[size],
-        fullWidth && "w-full",
-        className,
-      )}
+      className={buttonClasses({ variant, size, fullWidth }, className)}
     >
       {children}
     </button>

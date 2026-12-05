@@ -1,7 +1,7 @@
 export { apiFetch, apiFetchParsed, ApiError } from "./fetch-wrapper";
 export type { ApiFetchOptions } from "./fetch-wrapper";
 export { apiRoutes, webRoutes, withNext, safeNext } from "./routes";
-export { authActions, waitlistActions, WAITLIST_SOURCE } from "./actions";
+export { authActions, feedActions, waitlistActions, WAITLIST_SOURCE } from "./actions";
 export type { WaitlistResult, WaitlistSource } from "./actions";
 export { AuthUserSchema } from "@magpie/schema";
 export type { AuthUser } from "@magpie/schema";
@@ -23,7 +23,7 @@ export type {
 } from "./types";
 export { http, request, fetchJson, refreshSession, FAILURE, REFRESH, GENERIC_FAILURE, UNREACHABLE_FAILURE } from "./request";
 export type { ApiResult, Failure, RefreshOutcome } from "./request";
-export { buildApiFetchUrl, loginUrl, returnPath } from "./routes";
+export { buildApiFetchUrl, loginUrl, pageAfter, returnPath } from "./routes";
 export { AUTH_COOKIE_NAME, SESSION_HINT_COOKIE_NAME, classifyMe } from "./session";
 export type { MeResult } from "./session";
 export { getInstanceInfo, isHosted } from "./instance";

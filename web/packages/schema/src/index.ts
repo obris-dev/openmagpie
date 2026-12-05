@@ -7,3 +7,22 @@ export type { AuthUser } from "./generated";
 
 export { DeploymentModeSchema, InstanceInfoSchema } from "./generated";
 export type { DeploymentMode, InstanceInfo } from "./generated";
+
+export {
+  FeedItemListResponseSchema,
+  FeedItemWireSchema,
+  FeedListItemSchema,
+  FeedListResponseSchema,
+  FeedViewSchema,
+  FeedWireSchema,
+  SourceWireSchema,
+} from "./generated";
+export type {
+  FeedItemListResponse,
+  FeedItemWire,
+  FeedListItem,
+  FeedListResponse,
+  FeedView,
+  FeedWire,
+  SourceWire,
+} from "./generated";

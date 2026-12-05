@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Spinner } from "@magpie/ui";
 import { useRequireAuth } from "@magpie/auth";
 
@@ -11,9 +12,19 @@ import { ServerUnavailable } from "./server-unavailable";
  * an unreachable or failing API). useRequireAuth bounces a definite "signed
  * out" to login; a `failure` means /me could not answer, which must never
  * bounce a signed-in user, so it gets its own state instead of a spinner
- * forever. */
+ * forever. Once the browser resumes the session (a lapsed access cookie
+ * refreshed), the server components re-render with the new cookie, so a page
+ * whose first read was refused gets its data. */
 export function ClientGuard({ children }: { children: ReactNode }) {
   const { user, loading, failure } = useRequireAuth();
+  const router = useRouter();
+  const resumed = useRef(false);
+
+  useEffect(() => {
+    if (!user || resumed.current) return;
+    resumed.current = true;
+    router.refresh();
+  }, [user, router]);
 
   if (failure && !user) return <ServerUnavailable reason={failure} />;
 
