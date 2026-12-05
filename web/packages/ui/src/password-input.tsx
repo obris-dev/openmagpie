@@ -1,6 +1,6 @@
 "use client";
 
-import clsx from "clsx";
+import { cn } from "./cn";
 import { forwardRef, useState } from "react";
 import type { InputHTMLAttributes } from "react";
 
@@ -26,7 +26,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           {...rest}
           type={revealed ? "text" : "password"}
           aria-invalid={invalid || undefined}
-          className={clsx(
+          className={cn(
             "block w-full rounded-md border-0 px-3 py-1.5 pr-10 shadow-sm",
             "bg-paper text-ink ring-1 ring-inset ring-ink/15",
             "placeholder:text-ink/40",
@@ -43,7 +43,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           onClick={() => setRevealed((v) => !v)}
           aria-label={revealed ? "Hide password" : "Show password"}
           aria-pressed={revealed}
-          className={clsx(
+          className={cn(
             "absolute inset-y-0 right-0 flex items-center px-2.5",
             "text-ink/50 hover:text-ink dark:text-paper/50 dark:hover:text-paper",
             "focus:outline-none focus-visible:text-signal",

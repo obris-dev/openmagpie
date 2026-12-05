@@ -19,6 +19,15 @@ Packages:
 - `@magpie/api-utils`, route registry + fetch wrapper + zod schemas + one action per endpoint
 - `@magpie/auth`, Zustand store + auth hooks
 - `@magpie/tailwind-config`, Tailwind theme + source globs
+- `@magpie/eslint-config`, the ESLint 9 flat configs: `./next` for the Next apps, the default (library) preset for everything else
+
+## Lint
+
+`pnpm lint` runs `eslint .` in every project (Next 16 removed `next lint`). Each project's `eslint.config.mjs` only re-exports a preset from `@magpie/eslint-config`, so rule changes happen in one place. CI fails on any warning (`--max-warnings=0`); fix the cause rather than adding a disable comment.
+
+## Tests
+
+`pnpm -r test` runs vitest in packages that have tests (today `@magpie/api-utils`: the request funnel's session refresh and `safeNext`). Tests sit next to the code as `*.test.ts`. CI runs them after typecheck.
 
 ## App-local code
 
@@ -28,7 +37,7 @@ Per-app non-component helpers (data registries, constants, URL/format utils) liv
 
 Source scanning is driven by `@source` globs in `packages/tailwind-config/theme.css`, which covers every package + every app under the workspace. Don't add per-package globs; the shared theme glob picks them up.
 
-Theme tokens (Ink / Paper / Signal / Glow scales, fonts) live in the same file. Apps import it by package specifier (`@import "@magpie/tailwind-config"`); the package declares a `style` export so Tailwind v4's CSS resolver finds `theme.css` (no deep relative path).
+Theme tokens (Ink / Paper / Signal / Glow scales, fonts) live in the same file. Components color through the semantic roles defined there (`bg-canvas`, `bg-surface`, `text-foreground`, `text-muted`, `text-faint`, `border-hairline`, ...), which carry their own light/dark pair, rather than palette classes plus `dark:` variants. The one exception is chrome that is dark in both themes (the sidebar): it uses `ink` / `paper` / `signal` directly, since there is no light/dark pair to define. Apps import it by package specifier (`@import "@magpie/tailwind-config"`); the package declares a `style` export so Tailwind v4's CSS resolver finds `theme.css` (no deep relative path).
 
 ## Dark mode
 
@@ -50,7 +59,7 @@ Two namespaces in `src/routes.ts`:
 - `apiRoutes` mirrors the Django URL surface (`apiRoutes.auth.me`, `apiRoutes.auth.deviceSessionInfo(id)`).
 - `webRoutes` mirrors the Next.js page surface (`webRoutes.login`).
 
-`withNext(path, next)` / `safeNext(next, fallback)` standardize post-login redirect threading. `safeNext` rejects cross-origin paths, protocol-relative URLs, backslash-paths, and `/logout`.
+`withNext(path, next)` / `safeNext(next, fallback)` standardize post-login redirect threading; `loginUrl(next)` and `returnPath()` build the login redirect and the current page as a `next`. `safeNext` resolves the value the way the browser will (`new URL` against a placeholder origin) and keeps it only if it stays on that origin and isn't `/logout`, so tab/newline/backslash tricks can't reach another host. Server-only helpers (the layout's `/me`) live at `@magpie/api-utils/server`, guarded by `server-only`.
 
 When a route changes in Django, update `routes.ts` and `types.ts` together. TypeScript is the single source of truth on the client side.
 
@@ -73,11 +82,11 @@ export type SomeClientBody = z.infer<typeof SomeClientBodySchema>;
 
 Either way: one declaration, two outputs (a TypeScript type AND a runtime `.parse(...)` validator) that can't drift, and server shapes stay anchored to the shared contract.
 
-### `apiFetchParsed` over `apiFetch<T>`
+### The request funnel (current) and `apiFetch` (legacy)
 
-`apiFetch<T>` is a compile-time cast; it trusts the server. Use it only for write endpoints whose response body the caller ignores.
+New code calls `request()` / `http.*` (`src/request.ts`). It returns an `ApiResult` (`ok` | `unauthenticated` | `error`) instead of throwing and validates the body against the schema it is given. An `error` carries a typed `reason` (`FAILURE`: `unreachable` | `refused` | `contract`) to branch on, and a `message` that is user copy only, never compared.
 
-`apiFetchParsed(schema, path, opts)` runs the schema at runtime. A malformed body throws `ZodError` instead of silently flowing into the auth store. Use this for **every** auth-shaped response.
+`apiFetch` / `apiFetchParsed` (`src/fetch-wrapper.ts`) are the legacy wrapper the auth forms still use until they move over. They throw `ApiError` on non-2xx; `apiFetchParsed` runs a zod schema, `apiFetch<T>` is an unchecked cast for write endpoints whose body the caller ignores. Don't add new callers.
 
 ### One action per endpoint
 
@@ -86,7 +95,7 @@ Call sites don't thread `(schema, route, method, body)`. They call a named actio
 ```ts
 // in src/actions/auth.ts
 export const authActions = {
-  me: () => apiFetchParsed(AuthUserSchema, apiRoutes.auth.me),
+  me: () => http.get(apiRoutes.auth.me, AuthUserSchema),
   signup: (body: AuthSignupBody) =>
     apiFetchParsed(BrowserAuthResponseSchema, apiRoutes.auth.signup, {
       method: "POST",
@@ -99,22 +108,23 @@ export const authActions = {
 const result = await authActions.signup({ email, password });
 ```
 
-When you add a new endpoint, add an action. Don't sprinkle `apiFetchParsed(...)` directly across UI components.
+When you add a new endpoint, add an action. Don't call `http.*` (or the legacy `apiFetchParsed`) directly from UI components.
 
-### Fetch wrapper invariants
+### Fetch invariants
 
-- `credentials: "include"` on every API call so the `auth_token` cookie ships.
-- JSON in, JSON out. Throws `ApiError` (carrying `status` + parsed `body`) on non-2xx.
-- Base + path are joined by `buildApiUrl(path)` (in `routes.ts`), which resolves the API origin lazily via `resolveApiBase()`. In production `resolveApiBase()` throws if `NEXT_PUBLIC_API_URL` is missing (no silent localhost); the localhost fallback applies only in dev. Resolution is lazy, so the throw surfaces on the first request, not at module load — keeping importers side-effect-free.
+- `credentials: "include"` on every API call so the session cookies ship.
+- On a 401 the funnel calls `refreshSession()` and replays the request once, so `unauthenticated` means the session is really over. Only a 401 from the refresh endpoint signs out; any other refresh failure is an `error`. Refreshes are single-flight in a tab and serialized across tabs by a Web Lock (`navigator.locks`). Refresh runs in the browser only: a server component can't set cookies, so a rotation there would lose the new pair.
+- Every funnel request has a 10s default timeout (a caller can pass its own `signal`); a timeout is `reason: unreachable`. The server-side `/me` gives up after 3s and the middleware's instance lookup after 2s.
+- The funnel joins base + path with `buildApiFetchUrl(path)`: on the server it uses `API_INTERNAL_URL` when set, otherwise the public origin from `resolveApiBase()`. URLs a browser follows use `buildApiUrl(path)`. In production `resolveApiBase()` throws if `NEXT_PUBLIC_API_URL` is missing (no silent localhost), and the throw surfaces on the first request instead of reading as "unreachable". Resolution is lazy, so importers stay side-effect-free.
 
 ## `@magpie/auth`
 
 Zustand store + two hooks:
 
-- `useUser()` runs the `/v1/auth/me` check once per hook instance via a `phase` state machine. Returns `{ user, loading, error }`. Distinguishes 401 ("logged out") from transient failure ("don't know").
-- `useRequireAuth(redirectTo)` waits for `loading=false`, only redirects on confirmed 401, never on network errors. Preserves the current URL as `?next=...`.
+- `useUser()` runs the `/v1/auth/me` check once per hook instance via a `phase` state machine, through the request funnel (so a lapsed access token is refreshed first). Returns `{ user, loading, error, failure }` (`failure` is the funnel's `reason` when the check errored). Distinguishes `unauthenticated` ("logged out") from transient failure ("don't know").
+- `useRequireAuth(redirectTo)` waits for `loading=false` and redirects only when the funnel says `unauthenticated` (a 401 or 403 that a refresh could not resume), never on a failure. Preserves the current URL as `?next=...`.
 
-Cross-tab is intentionally not handled. Refresh re-runs the `/me` check.
+Cross-tab sign-out is not propagated; a page reload re-runs the `/me` check.
 
 ## Async/await over promise chains
 
@@ -155,9 +165,11 @@ type Phase = (typeof PHASE)[keyof typeof PHASE];
 ## Env
 
 - `NEXT_PUBLIC_API_URL` is **required in production**. `resolveApiBase()` throws if missing.
+- `API_INTERNAL_URL` (server-side only, read at runtime) is how the Next server itself reaches the API when the public origin doesn't work from inside its network, e.g. `http://core:8000` in Docker Compose. Unset, server-side fetches use `NEXT_PUBLIC_API_URL`. Never handed to the browser.
 - `NEXT_PUBLIC_API_VERSION` is the prefix string (default `"v1"`); keep in lockstep with Django's `API_VERSION_PREFIX`.
 - `NEXT_PUBLIC_SITE_URL` is the CURRENT app's own origin, **bare (scheme + host, no path)**, used for canonical / OG / sitemap / feed (`siteMeta.url`). For the blog set it to the bare apex (`https://openmagpie.ai`), NOT `.../blog`: the blog composes its `/blog` URLs in code via `blogBaseUrl` (which prepends `BLOG_BASE_PATH`), so a value carrying `/blog` would double-prefix. It's stripped defensively, but keep it bare.
 - `NEXT_PUBLIC_MARKETING_URL` / `NEXT_PUBLIC_APP_URL` / `NEXT_PUBLIC_BLOG_URL` are the **bare origins** of the sibling apps, for cross-app links (`origins` in `api-utils/src/site.ts`). Each are **required in production** for the origins an app actually links to: `resolveOrigin()` throws at build if one is missing (the same fail-loud contract as `NEXT_PUBLIC_API_URL`), rather than baking in localhost. Dev falls back to the ports (3000 / 3001 / 3002). In prod marketing + blog share the apex (`https://openmagpie.ai`) and the app is on its subdomain (`https://app.openmagpie.ai`); the blog's `/blog` segment is appended by `BLOG_BASE_PATH` (see `blogLinkUrl`), so keep these bare origins and never bake `/blog` into `NEXT_PUBLIC_BLOG_URL`.
+- **No deployment-mode build var.** Hosted vs self-hosted is the server's `OPENMAGPIE_DEPLOYMENT` setting, read at runtime from the public `GET /v1/instance` by the app's middleware (`getInstanceInfo()` in `@magpie/api-utils`: held in module memory for 60s per worker, 2s timeout, an unreachable API counts as self-hosted; branch with `isHosted()`, never the raw value). When hosted, the middleware rewrites every page to the static `/self-host` page (URL kept), so no page fetches the mode itself and the auth pages stay static. Self-hosted: the middleware gates on the session cookie, so a self-host with the app and API on sibling subdomains needs core's `AUTH_COOKIE_DOMAIN` set to the parent domain, or page requests never carry the cookie to the app (core refuses to start without it; see `common/session_scope.py`).
 - `ASSETS_URL` (used by `apps/email-render`) is the public base for brand image URLs baked into emails — the recipient's mail client fetches them, so it must be publicly reachable. Defaults to the marketing site; dev sets it to `http://localhost:3000` (see the `web` service in `docker-compose.yml`). Set it in prod to wherever `/brand/*` is served.
 - `NEXT_PUBLIC_POSTHOG_KEY` enables PostHog analytics in **all three apps (marketing, blog, app)**. Public / build-time (inlined into the client bundle), so it's a plain build var, not a secret. **Optional**: without the key, analytics is a complete no-op (posthog-js never loads and nothing is tracked). posthog-js lives in `@magpie/ui` (lazy-loaded, code-split); each app renders `<AnalyticsInitializer />` in its `Providers`, which captures **pageviews** (on load + App Router client nav) and **autocapture** (clicks / inputs) for anonymous visitors, powering Web Analytics + trends + paths. Use `track(event, props)` for custom events (e.g. marketing's `waitlist_signup`) and `identifyUser(user)` on session load in the app to tie events to a logged-in account. NOTE: the three apps deploy as **separate Workers**, so set the key on **each** build, else that app tracks nothing. (This is the client-side product/marketing analytics; it's independent of core's server-side opt-in telemetry.)
   - `NEXT_PUBLIC_POSTHOG_HOST` (default `https://us.i.posthog.com`) is the ingestion host. Point it at a **first-party reverse proxy** (e.g. `https://a.openmagpie.ai`, a `DNS-only` CNAME to PostHog's managed-proxy target) to serve analytics from your own domain.

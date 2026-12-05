@@ -28,7 +28,10 @@ every DatabaseCache: the default `openmagpie_cache` scheduler-lock/session/throt
 cache AND the shortener's dedicated `openmagpie_clickdedup` table). Without it the
 click dedup fails open and every hit writes a ClickEvent row.
 
-Optional overrides: DEFAULT_FROM_EMAIL, EMAIL_HOST/PORT (non-Brevo relay),
+Optional overrides: OPENMAGPIE_DEPLOYMENT (self_hosted by default; only the
+openmagpie.ai deployment sets `hosted`), AUTH_COOKIE_DOMAIN (the parent domain
+when the app and API sit on sibling subdomains, so the app sees the session),
+DEFAULT_FROM_EMAIL, EMAIL_HOST/PORT (non-Brevo relay),
 SECURE_SSL_REDIRECT (on by default), SECURE_HSTS_SECONDS (off; enable once TLS
 is stable), SHORTLINK_IP_HASH_SALT (defaults to SECRET_KEY), SHORTLINK_TRUST_CF_HEADERS
 (ON here since the origin is CF-tunnel-fronted), the WEBHOOK_*/SOURCE_* SSRF gates

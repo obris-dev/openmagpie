@@ -41,6 +41,18 @@ class AuthErrorCode(StrEnum):
     MISSING_REFRESH_TOKEN = "missing_refresh_token"
     INVALID_REFRESH_TOKEN = "invalid_refresh_token"
     REVOKED_REFRESH_TOKEN = "revoked_refresh_token"
+    # The refresh token is mid-rotation or was just rotated: retry, the session is intact.
+    REFRESH_IN_FLIGHT = "refresh_in_flight"
+    # The refresh token outlived REFRESH_TOKEN_EXPIRE_SECONDS since it was issued.
+    EXPIRED_REFRESH_TOKEN = "expired_refresh_token"
+    # Any way to obtain or extend a session on a hosted deployment (no hosted
+    # accounts): signup, login, the CLI handshake, both refreshes, minting a CLI token.
+    HOSTED_DEPLOYMENT = "hosted_deployment"
     # Note: device-session "expired" is represented by DeviceSessionStatus.EXPIRED
     # , same wire string, different enum because it doubles as a status value.
     SESSION_ALREADY_COMPLETED = "already_completed"
+
+
+def error_body(code: AuthErrorCode, detail: str) -> dict[str, str]:
+    """The auth error envelope every auth refusal carries on the wire."""
+    return {"error": str(code), "detail": detail}

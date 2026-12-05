@@ -157,6 +157,13 @@ async function loadPostHog(): Promise<PostHog | null> {
 
 // PostHog only needs the distinct id; email is optional (a session without one
 // still identifies rather than staying permanently anonymous).
+// Forget the identified person on sign-out, so later events (and a second
+// account in the same browser) are not attributed to them.
+export async function resetPerson(): Promise<void> {
+  const posthog = await getPostHog();
+  posthog?.reset();
+}
+
 export async function identifyPerson(user: {
   id?: string;
   email?: string;

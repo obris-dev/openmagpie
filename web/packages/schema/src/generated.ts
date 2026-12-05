@@ -20,6 +20,9 @@ export type CuratedFeedConfig = z.infer<typeof CuratedFeedConfigSchema>;
 export const DeliveryCadenceSchema = z.enum(["instant","digest"]).describe("Cadence of a DELIVERY action (webhook / bower / log): emit per item, or\nbatch a window into one emission. A field in the action's config, not\na separate kind.");
 export type DeliveryCadence = z.infer<typeof DeliveryCadenceSchema>;
 
+export const DeploymentModeSchema = z.enum(["self_hosted","hosted"]).describe("Who runs this instance, which decides what the web app offers.\n\n- SELF_HOSTED: the default. Someone runs Magpie for themselves (quick\n  install, Docker Compose, their own server); the full work UI is on.\n- HOSTED: the openmagpie.ai deployment. People collect with their own\n  accounts on their own machines, so the web app points them to the\n  self-host install instead of offering the work UI.");
+export type DeploymentMode = z.infer<typeof DeploymentModeSchema>;
+
 export const EngineSpecSchema = z.object({ "kind": z.string().default(""), "model": z.string().default("") }).describe("Which engine + model an LLM-backed action uses.\n\n`kind == \"\"` means \"use the server default\" ; the server fills it\nfrom settings and rejects an unregistered kind (policy ; the pure\npackage can't know the registry). `model`, when non-empty, is the\nper-call model override the engine runs with (else the engine's\nserver-side default).");
 export type EngineSpec = z.infer<typeof EngineSpecSchema>;
 
@@ -55,6 +58,9 @@ export type HackerNewsFeedPayload = z.infer<typeof HackerNewsFeedPayloadSchema>;
 
 export const HackerNewsFeedSourceSpecSchema = z.object({ "feed": z.enum(["new","show","ask"]).default("new"), "kind": z.literal("hn_feed").default("hn_feed"), "match": z.enum(["all","any"]).default("all"), "query": z.string().default("") }).describe("Identity of one Hacker News story feed. Bound to HackerNewsFeedConnector.\n\n`feed` selects which posts the connector pulls; it maps to an Algolia\nHN Search `tags` value (new -> story, show -> show_hn, ask -> ask_hn).\nThe set is closed to the feeds that map to a single Algolia tag and a\nnewest-first date order; the ranked Firebase feeds (top / best) have no\nAlgolia equivalent and are intentionally out of scope here.");
 export type HackerNewsFeedSourceSpec = z.infer<typeof HackerNewsFeedSourceSpecSchema>;
+
+export const InstanceInfoSchema = z.object({ "deployment": DeploymentModeSchema }).describe("`GET /v1/instance`: public facts about this server, no sign-in needed.");
+export type InstanceInfo = z.infer<typeof InstanceInfoSchema>;
 
 export const LogConfigSchema = z.object({ "delivery": DeliveryCadenceSchema, "digest_interval_seconds": z.number().int().gte(0).default(0), "include_fields": z.array(z.string()).optional(), "prefix": z.string().default("[watch]") }).describe("Config for a WatchAction with kind == 'log'.\n\nWrites the item to the server log under `prefix`. `include_fields`\nwhitelists item fields (empty = all). `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched. No\nsecrets, so the dump is plain and an edit replaces wholesale.\n\nDigest log delivery is best-effort AT-LEAST-ONCE: a crash after the batch\nis logged but before it's marked done re-logs the line on the next flush\n(a log line carries no idempotency key to dedup on, unlike webhook). A\nduplicate log line is harmless ; don't treat the log as an exactly-once\nrecord.");
 export type LogConfig = z.infer<typeof LogConfigSchema>;

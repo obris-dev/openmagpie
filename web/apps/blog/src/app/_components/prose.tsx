@@ -1,4 +1,4 @@
-import clsx from "clsx";
+import { cn } from "@magpie/ui";
 import type { ElementType, ComponentPropsWithoutRef } from "react";
 
 type ProseProps<T extends ElementType> = {
@@ -14,7 +14,7 @@ export function Prose<T extends ElementType = "div">({
   const Component = as ?? "div";
   return (
     <Component
-      className={clsx(
+      className={cn(
         className,
         // Neutral zinc/invert theme; links re-tinted to the brand accent in globals.css.
         "prose prose-zinc max-w-none dark:prose-invert",

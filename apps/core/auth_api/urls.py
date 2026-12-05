@@ -6,6 +6,12 @@ urlpatterns = [
     # Browser session lifecycle.
     api_path("signup", views.SignupView.as_view(), name="auth_signup"),
     api_path("login", views.LoginView.as_view(), name="auth_login"),
+    # The cookie session's own routes share a prefix nothing else uses, so the
+    # refresh cookie (path-scoped to it) travels only to these two.
+    api_path("session/refresh", views.SessionRefreshView.as_view(), name="auth_session_refresh"),
+    api_path("session/logout", views.LogoutView.as_view(), name="auth_session_logout"),
+    # Bearer logout, and the cookie logout from before the session prefix (it
+    # no longer receives the refresh cookie).
     api_path("logout", views.LogoutView.as_view(), name="auth_logout"),
     api_path("me", views.MeView.as_view(), name="auth_me"),
     # CLI bearer-token lifecycle.

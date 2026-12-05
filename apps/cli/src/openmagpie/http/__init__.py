@@ -10,89 +10,38 @@ ask the user to re-run `magpie auth login`.
 
 from __future__ import annotations
 
-import json
 import os
-import platform
-import socket
+import time
 from typing import Any
 
 import httpx
 
 from openmagpie_schema.telemetry import SURFACE_HEADER, Surface
 
-from . import __version__, routes
-from .config import Config, UserInfo, save
-from .constants import AUTHORIZATION_HEADER, BEARER_SCHEME, TOKEN_ENV_VAR
+from .. import routes
+from ..config import Config, UserInfo, load, save
+from ..constants import AUTHORIZATION_HEADER, BEARER_SCHEME, TOKEN_ENV_VAR
+from .errors import ApiError, AuthError, _handle, _safe_json
+from .identity import _VERIFY_TLS, _user_agent, client_info
+
+__all__ = [
+    "REFRESH_LEEWAY_SECONDS",
+    "REFRESH_RACE_SETTLE_SECONDS",
+    "_VERIFY_TLS",
+    "ApiError",
+    "AuthError",
+    "MagpieClient",
+    "client_info",
+]
 
 REFRESH_LEEWAY_SECONDS = 5 * 60
+# How long a refresh that lost a rotation race (409: another magpie process is
+# rotating the same token) waits for the winner to save its pair before
+# reading it back.
+REFRESH_RACE_SETTLE_SECONDS = 0.5
 
-# Explicit verify on the httpx.Client. httpx defaults to True; we name
-# it in code so it's never silently downgraded by a future library
-# default change. Set MAGPIE_INSECURE_SKIP_TLS_VERIFY=1 to opt out
-# (corporate-MITM proxy scenarios only).
-_VERIFY_TLS = os.environ.get("MAGPIE_INSECURE_SKIP_TLS_VERIFY") != "1"
-
-
-def _hostname() -> str:
-    """Best-effort hostname; falls back to 'unknown' rather than raising.
-
-    `socket.gethostname()` raises `OSError` (gaierror is a subclass) on
-    DNS / name-resolution failure ; nothing else is a normal outcome."""
-    try:
-        return socket.gethostname() or "unknown"
-    except OSError:
-        return "unknown"
-
-
-def client_info() -> dict[str, str]:
-    """Structured identity payload sent to the device-flow authorize
-    endpoint. Just enough for a human to answer "is this my CLI on my
-    machine?":
-
-      - `name` + `version`: which product is asking
-      - `hostname`: which machine it's running on
-
-    OS / Python runtime details are intentionally left out, they're
-    debug noise on a security UI, and we don't audit them anyway.
-    """
-    return {
-        "name": "magpie-cli",
-        "version": __version__,
-        "hostname": _hostname(),
-    }
-
-
-def _user_agent() -> str:
-    """HTTP User-Agent for log / debugging visibility only.
-
-    NOT the source of truth for the authorize page, that uses the
-    structured `client_info` in the request body. The UA exists so
-    server logs say something more useful than `python-httpx/0.28.x`.
-    """
-    return f"magpie-cli/{__version__} ({platform.system()}; Python/{platform.python_version()})"
-
-
-class ApiError(Exception):
-    """HTTP error from the API.
-
-    `status` is the response code; `body` is the parsed response payload
-    kept as an attribute for callers that want to introspect.
-
-    `body` is intentionally OMITTED from str(). Response bodies can
-    contain tokens (the refresh-rotation path echoes them on success,
-    and a misbehaving server might echo them on failure too); bare
-    tracebacks / log lines would leak them. Callers that want body info
-    access `e.body` explicitly and own the decision to print or redact.
-    """
-
-    def __init__(self, status: int, body: Any):
-        self.status = status
-        self.body = body
-        super().__init__(f"HTTP {status}")
-
-
-class AuthError(ApiError):
-    """401 or refresh failure. The user needs to log in again."""
+_READ_TIMEOUT_S = 30.0
+_CONNECT_TIMEOUT_S = 5.0
 
 
 class MagpieClient:
@@ -100,7 +49,11 @@ class MagpieClient:
         self.config = config
         self._client = httpx.Client(
             base_url=config.server_url,
-            timeout=30.0,
+            # Connecting gets its own, shorter limit: a host that silently drops
+            # packets is tried once per resolved address, each with the full
+            # connect timeout, so a flat 30s became 2 minutes against a 4-address
+            # host. Reads keep 30s for slow responses (exports, big pages).
+            timeout=httpx.Timeout(_READ_TIMEOUT_S, connect=_CONNECT_TIMEOUT_S),
             # X-Magpie-Surface tags server-side telemetry with the client surface
             # (the server allowlists it; see telemetry.middleware.SurfaceMiddleware).
             headers={"User-Agent": _user_agent(), SURFACE_HEADER: Surface.CLI.value},
@@ -152,32 +105,73 @@ class MagpieClient:
             return
         self._refresh()
 
+    def _adopt_stored_login(self) -> bool:
+        """Take the stored login if another magpie process rotated it since
+        this one loaded the config. True when it did.
+
+        Every process loads the config once, but they share one login on disk.
+        Refreshing with a token another process already rotated would present
+        a rotated-away token, which the server treats as a stolen copy: it
+        signs out the whole login, every process included."""
+        stored = load()
+        if stored.server_url != self.config.server_url or not stored.refresh_token:
+            return False
+        if stored.refresh_token == self.config.refresh_token:
+            return False
+        self.config.access_token = stored.access_token
+        self.config.refresh_token = stored.refresh_token
+        self.config.token_expires_at = stored.token_expires_at
+        self.config.user = stored.user
+        return True
+
+    def _adopted_a_fresh_login(self) -> bool:
+        return self._adopt_stored_login() and not self.config.access_token_expired(
+            leeway_seconds=REFRESH_LEEWAY_SECONDS
+        )
+
+    def _post_refresh(self) -> httpx.Response:
+        assert self.config.refresh_token
+        return self._client.post(
+            routes.auth.tokens.refresh,
+            json={"refresh_token": self.config.refresh_token},
+        )
+
     def _refresh(self) -> None:
         """Internal: rotate tokens via /v1/auth/tokens/refresh. Lives here
         (not in api/auth.py) because it's transport-level. Public-API
         refreshes go through `api.auth` for consistency.
 
+        Another process may share this login, so the stored one is checked
+        first and whenever the server's answer suggests a race.
+
         Failure modes:
           - Transport error (httpx raises): propagates as-is. Credentials
             are NOT cleared, the network might be back next call.
-          - Non-2xx from the server: token is dead; clear local creds +
-            save before raising AuthError so the next command sees "not
-            authenticated" instead of looping on the same dead token.
+          - 409: another process is rotating this same token. Wait for it
+            to save, use its pair, else refresh once more from the store.
+          - 401: the token is dead. Clear local creds + save before raising
+            AuthError so the next command sees "not authenticated" instead
+            of looping, unless another process has stored a newer login.
+          - Any other non-2xx: surfaced, credentials kept.
         """
-        assert self.config.refresh_token
-        resp = self._client.post(
-            routes.auth.tokens.refresh,
-            json={"refresh_token": self.config.refresh_token},
-        )
+        if self._adopted_a_fresh_login():
+            return
+        resp = self._post_refresh()
+        if resp.status_code == 409:
+            time.sleep(REFRESH_RACE_SETTLE_SECONDS)
+            if self._adopted_a_fresh_login():
+                return
+            resp = self._post_refresh()
         if resp.status_code == 401:
-            # Server explicitly rejected the refresh token (unknown or
-            # revoked). The local pair is dead; wipe so the next command
-            # sees "not authenticated" rather than looping.
+            # Only wipe the login this process presented: if another process
+            # stored a different one meanwhile, it isn't ours to clear.
+            if self._adopt_stored_login():
+                return
             self.config.clear_credentials()
             save(self.config)
             raise AuthError(resp.status_code, _safe_json(resp))
         if resp.status_code != 200:
-            # 4xx (other than 401), 5xx, or unfollowed 3xx, none of
+            # 4xx (other than 401/409), 5xx, or unfollowed 3xx: none of
             # these mean "your token is bad." Surface the failure but
             # leave local creds intact so the next attempt can succeed.
             raise ApiError(resp.status_code, _safe_json(resp))
@@ -302,24 +296,3 @@ class MagpieClient:
             self._refresh()
             resp = issue()
         return _handle(resp)
-
-
-def _safe_json(resp: httpx.Response) -> Any:
-    """Used to format error payloads ; some servers return text/plain
-    on errors. Narrow to the json-decode paths so unrelated bugs (e.g.
-    a programming error in `resp`) propagate instead of being papered
-    over with the raw response text."""
-    try:
-        return resp.json()
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return resp.text
-
-
-def _handle(resp: httpx.Response) -> Any:
-    if 200 <= resp.status_code < 300:
-        if resp.headers.get("content-type", "").startswith("application/json"):
-            return resp.json()
-        return resp.text
-    if resp.status_code == 401:
-        raise AuthError(resp.status_code, _safe_json(resp))
-    raise ApiError(resp.status_code, _safe_json(resp))

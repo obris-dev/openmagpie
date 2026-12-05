@@ -6,7 +6,7 @@
     "dev": "next dev -p 3001",
     "build": "next build",
     "start": "next start -p 3001",
-    "lint": "next lint",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf .next",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
@@ -14,6 +14,7 @@
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
+    "@heroicons/react": "^2.1.5",
     "@magpie/api-utils": "workspace:*",
     "@magpie/auth": "workspace:*",
     "@magpie/tailwind-config": "workspace:*",
@@ -25,12 +26,12 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@magpie/eslint-config": "workspace:*",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.16.0",
-    "eslint-config-next": "^16.1.6",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.6.3",
     "wrangler": "^4.98.0"

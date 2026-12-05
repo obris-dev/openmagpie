@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ApiError, authActions, webRoutes, withNext } from "@magpie/api-utils";
+import { RESULT, authActions, webRoutes, withNext, type Failure } from "@magpie/api-utils";
 import { useAuthStore } from "./store";
 
 const CHECK = {
@@ -15,19 +15,21 @@ const CHECK = {
 type CheckState = (typeof CHECK)[keyof typeof CHECK];
 
 /**
- * Fetch the current user via GET /v1/auth/me (cookie auth) and put them
+ * Fetch the current user via GET /v1/auth/me (cookie auth, refreshed on a
+ * lapsed access token) and put them
  * in the store. Returns `{ user, loading, error }`:
  *
  *  - `loading=true` means: we haven't completed an auth check yet, so
  *    callers must NOT assume `user === null` implies "not logged in."
  *  - `loading=false, error=false`: the check completed. `user` is either
- *    populated (logged in) or `null` (server explicitly said 401, i.e.
- *    definitively not logged in).
+ *    populated (logged in) or `null` (a 401/403 that a refresh could not
+ *    resume, i.e. definitively not logged in).
  *  - `loading=false, error=true`: the check failed for a non-auth
  *    reason (network blip, CORS, server 5xx). `user` is left as-is;
  *    we don't know if they're logged in, so the consumer should NOT
  *    treat them as logged out. `useRequireAuth` declines to redirect
- *    in this state for the same reason.
+ *    in this state for the same reason. `failure` says which kind
+ *    (unreachable, refused, off contract), null otherwise.
  *
  * The check fires at most once per hook instance. Once it's `done` or
  * `error`, no retry. After login the form sets the store user directly
@@ -43,6 +45,7 @@ export function useUser() {
   const [phase, setPhase] = useState<CheckState>(
     user !== null ? CHECK.DONE : CHECK.IDLE,
   );
+  const [failure, setFailure] = useState<Failure | null>(null);
   const startedRef = useRef(false);
 
   useEffect(() => {
@@ -51,23 +54,23 @@ export function useUser() {
     startedRef.current = true;
     setPhase(CHECK.CHECKING);
     async function check() {
-      try {
-        const u = await authActions.me();
-        setUser(u);
+      // Through the request funnel, so a lapsed access token is refreshed
+      // before this decides anything.
+      const result = await authActions.me();
+      if (result.status === RESULT.OK) {
+        setUser(result.data);
         setPhase(CHECK.DONE);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          // Server definitively said "no valid credential". Logged out.
-          setUser(null);
-          setPhase(CHECK.DONE);
-        } else {
-          // Network / CORS / 5xx / malformed body (ZodError). We don't
-          // actually know whether the user is logged in. Leave `user`
-          // alone (don't clobber any prior value) and surface `error`
-          // so consumers can avoid taking destructive actions (like
-          // bouncing to /login).
-          setPhase(CHECK.ERROR);
-        }
+      } else if (result.status === RESULT.UNAUTHENTICATED) {
+        // The session is over (no refresh could resume it). Logged out.
+        setUser(null);
+        setPhase(CHECK.DONE);
+      } else {
+        // Network / 5xx / a body off contract. We don't know whether the
+        // user is logged in, so leave `user` alone and surface `error`:
+        // consumers must not take destructive actions (like bouncing to
+        // /login) on a blip.
+        setFailure(result.reason);
+        setPhase(CHECK.ERROR);
       }
     }
     check();
@@ -77,6 +80,7 @@ export function useUser() {
     user,
     loading: phase === CHECK.IDLE || phase === CHECK.CHECKING,
     error: phase === CHECK.ERROR,
+    failure,
   };
 }
 
@@ -94,7 +98,7 @@ export function useUser() {
  * a retry / offline message if desired.
  */
 export function useRequireAuth(redirectTo: string = webRoutes.login) {
-  const { user, loading, error } = useUser();
+  const { user, loading, error, failure } = useUser();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -108,5 +112,5 @@ export function useRequireAuth(redirectTo: string = webRoutes.login) {
     router.replace(withNext(redirectTo, here));
   }, [user, loading, error, router, redirectTo, pathname, searchParams]);
 
-  return { user, loading, error };
+  return { user, loading, error, failure };
 }

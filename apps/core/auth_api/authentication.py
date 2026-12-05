@@ -22,7 +22,7 @@ from rest_framework.request import Request
 
 from .auth_backends import _user_from_access_token
 from .constants import AUTHORIZATION_META_KEY, BEARER_SCHEME
-from .cookies import AUTH_COOKIE_NAME
+from .cookies import access_cookie
 from .services.cli_tokens import TOKEN_PREFIX as PAT_PREFIX
 from .services.cli_tokens import CliTokenService
 
@@ -100,6 +100,17 @@ class PersonalAccessTokenAuthentication(BaseAuthentication):
         return f'{BEARER_SCHEME} realm="api"'
 
 
+def enforce_cookie_origin(django_request) -> None:
+    """The CSRF check for a cookie-authenticated request: a mutating method
+    must come from an allowed Origin. For views that read a session cookie
+    without this auth class (the cookie refresh, logout)."""
+    if django_request.method in _SAFE_METHODS:
+        return
+    origin = (django_request.META.get("HTTP_ORIGIN") or "").rstrip("/")
+    if not origin or origin not in _allowed_origins():
+        raise exceptions.PermissionDenied("request Origin not in the allowed list")
+
+
 class BearerOrCookieAuthentication(BaseAuthentication):
     def authenticate(self, request):
         django_request = request._request
@@ -122,7 +133,7 @@ class BearerOrCookieAuthentication(BaseAuthentication):
         # before returning the user, so a forged cross-site POST that
         # somehow carries our cookie (legacy browsers, Chrome's old
         # Lax-allowing-unsafe window) still gets rejected.
-        cookie_value = django_request.COOKIES.get(AUTH_COOKIE_NAME)
+        cookie_value = access_cookie(django_request)
         if not cookie_value:
             return None
         user = _user_from_access_token(cookie_value)
@@ -133,11 +144,7 @@ class BearerOrCookieAuthentication(BaseAuthentication):
             # the browser stops sending the dead credential.
             raise exceptions.AuthenticationFailed("invalid auth cookie")
 
-        if django_request.method not in _SAFE_METHODS:
-            origin = (django_request.META.get("HTTP_ORIGIN") or "").rstrip("/")
-            if not origin or origin not in _allowed_origins():
-                raise exceptions.PermissionDenied("request Origin not in the allowed list")
-
+        enforce_cookie_origin(django_request)
         return (user, None)
 
     def authenticate_header(self, request):

@@ -30,6 +30,11 @@ export const siteMeta = {
   description:
     "Open-source, self-hostable social listening for Reddit, Hacker News, and your feeds. Describe what you care about in natural language and OpenMagpie surfaces the threads worth your reply.",
   tagline: "Open source social listening",
+  // The product's headline in two beats (the marketing hero styles the second).
+  pitch: {
+    lead: "Find the conversations that matter.",
+    follow: "Join in while they're happening.",
+  },
 } as const;
 
 // Brand palette for OG / share cards. Satori inlines these as plain color

@@ -1,4 +1,4 @@
-import clsx from "clsx";
+import { cn } from "./cn";
 import type { ReactNode } from "react";
 
 export interface FormFieldProps {
@@ -19,7 +19,7 @@ export function FormField({
   className,
 }: FormFieldProps) {
   return (
-    <div className={clsx("space-y-1.5", className)}>
+    <div className={cn("space-y-1.5", className)}>
       <label
         htmlFor={htmlFor}
         className="block text-sm font-medium text-ink dark:text-paper"

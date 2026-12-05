@@ -1,0 +1,241 @@
+"use client";
+
+import { useState, type ComponentType, type ReactNode } from "react";
+import Link from "next/link";
+import { Dialog, DialogBackdrop, DialogPanel } from "@headlessui/react";
+import {
+  Bars3Icon,
+  ChevronDownIcon,
+  UserCircleIcon,
+  XMarkIcon,
+} from "@heroicons/react/24/outline";
+import { PH_NO_CAPTURE_CLASS } from "../analytics-constants";
+import { cn } from "../cn";
+import { Emblem } from "../logo";
+import { Dropdown, DropdownButton, DropdownItem, DropdownMenu } from "../dropdown";
+import { SIDEBAR_ATTRIBUTE, SIDEBAR_COLLAPSE_KEY, SIDEBAR_COLLAPSED, SIDEBAR_STORED } from "./constants";
+import { PanelLeftIcon } from "./panel-left-icon";
+
+/** The app shell: fixed dark sidebar (nav) + sticky top header (actions +
+ * profile menu) + content area, ported from OpenBower's. The mobile drawer
+ * is a Headless UI Dialog; the profile menu is the Headless UI Dropdown.
+ * Links are next/link, so moving between sections is a client-side
+ * transition that keeps the shell mounted. Navigation/userNavigation are
+ * data, so screens stay declarative. */
+
+export type SidebarNavItem = {
+  name: string;
+  href: string;
+  icon: ComponentType<{ className?: string }>;
+  current?: boolean;
+};
+
+// A menu entry either navigates (href, a client-side transition) or acts (onClick).
+export type SidebarUserNavItem = { name: string; href: string } | { name: string; onClick: () => void };
+
+function NavItems({
+  navigation,
+  collapsible = false,
+  onNavigate,
+}: {
+  navigation: SidebarNavItem[];
+  collapsible?: boolean;
+  onNavigate?: () => void;
+}) {
+  return (
+    <ul role="list" className="-mx-2 space-y-1">
+      {navigation.map((item) => (
+        <li key={item.name}>
+          <Link
+            href={item.href}
+            onClick={onNavigate}
+            aria-current={item.current ? "page" : undefined}
+            title={collapsible ? item.name : undefined}
+            className={cn(
+              item.current ? "bg-paper/10 text-paper" : "text-paper/60 hover:bg-paper/10 hover:text-paper",
+              "flex items-center gap-x-3 rounded-md p-2 text-sm font-semibold",
+              collapsible && "[[data-sidebar=collapsed]_&]:justify-center",
+            )}
+          >
+            <item.icon aria-hidden className="h-5 w-5 shrink-0" />
+            {collapsible ? <span className="[[data-sidebar=collapsed]_&]:hidden">{item.name}</span> : item.name}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Sidebar({
+  children,
+  brand = "OpenMagpie",
+  homeHref = "/",
+  navigation = [],
+  userNavigation = [],
+  account = {},
+  headerActions,
+}: {
+  children: ReactNode;
+  brand?: string;
+  homeHref?: string;
+  navigation?: SidebarNavItem[];
+  userNavigation?: SidebarUserNavItem[];
+  account?: { email?: string };
+  headerActions?: ReactNode;
+}) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Collapse is NOT React state: SidebarHeadScript stamps data-sidebar on
+  // <html> before first paint and every variant difference below is CSS
+  // keyed off that attribute, so server HTML (which cannot know the
+  // preference) never paints the wrong variant. State here would flash:
+  // SSR always renders the default, hydration is after first paint.
+  function toggleCollapsed() {
+    const root = document.documentElement;
+    const wasCollapsed = root.getAttribute(SIDEBAR_ATTRIBUTE) === SIDEBAR_COLLAPSED;
+    if (wasCollapsed) root.removeAttribute(SIDEBAR_ATTRIBUTE);
+    else root.setAttribute(SIDEBAR_ATTRIBUTE, SIDEBAR_COLLAPSED);
+    try {
+      window.localStorage.setItem(SIDEBAR_COLLAPSE_KEY, wasCollapsed ? SIDEBAR_STORED.EXPANDED : SIDEBAR_STORED.COLLAPSED);
+    } catch {
+      // Preference just doesn't persist (private mode etc.).
+    }
+  }
+
+  const closeDrawer = () => setDrawerOpen(false);
+
+  // A function, not one element: inside the drawer the link must also close
+  // it, since navigation is client-side and the shell stays mounted.
+  const brandMark = (onNavigate?: () => void) => (
+    <Link
+      href={homeHref}
+      onClick={onNavigate}
+      className="flex min-w-0 items-center gap-2 text-lg font-bold text-paper"
+    >
+      <Emblem size={28} />
+      <span className="truncate">{brand}</span>
+    </Link>
+  );
+
+  return (
+    // Content and any fixed page chrome (e.g. an action footer) share the
+    // sidebar's width through --sidebar-w, so the reflow is one number:
+    // push, never overlay.
+    <div className="min-h-dvh bg-canvas [--sidebar-w:18rem] [[data-sidebar=collapsed]_&]:[--sidebar-w:4rem]">
+      {/* Mobile drawer: a Headless UI Dialog, so it is a real modal (role,
+          aria-modal, focus trap, Escape, focus return, scroll lock, the page
+          behind inert). The backdrop is decorative; Dialog closes on an
+          outside click itself. */}
+      <Dialog open={drawerOpen} onClose={setDrawerOpen} className="relative z-50 lg:hidden">
+        <DialogBackdrop
+          transition
+          className="fixed inset-0 bg-ink/80 transition-opacity duration-200 data-closed:opacity-0"
+        />
+        <DialogPanel
+          transition
+          aria-label="Navigation"
+          className="fixed inset-y-0 left-0 flex w-72 flex-col gap-y-5 overflow-y-auto bg-ink px-6 pb-4 ring-1 ring-paper/10 transition duration-200 data-closed:-translate-x-full"
+        >
+          <div className="flex h-16 shrink-0 items-center justify-between">
+            {brandMark(closeDrawer)}
+            <button type="button" onClick={closeDrawer} className="p-2 text-paper/70 hover:text-paper">
+              <span className="sr-only">Close sidebar</span>
+              <XMarkIcon aria-hidden className="h-5 w-5" />
+            </button>
+          </div>
+          <nav className="flex flex-1 flex-col">
+            <NavItems navigation={navigation} onNavigate={closeDrawer} />
+          </nav>
+        </DialogPanel>
+      </Dialog>
+
+      {/* Desktop sidebar (dark in both themes, like the reference):
+          icon rail when collapsed, full when expanded; content reflows. */}
+      <div className="hidden transition-[width] duration-200 lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:w-[var(--sidebar-w)] lg:flex-col">
+        <div className="flex grow flex-col gap-y-5 overflow-y-auto bg-ink px-6 pb-4 dark:border-r dark:border-hairline [[data-sidebar=collapsed]_&]:px-2">
+          {/* Rail top, the reference affordance: the monogram at rest,
+              the panel icon on hover; one click expands. Both tops are in
+              the DOM; the html attribute picks one. */}
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            title="Expand sidebar"
+            className="group/rail hidden h-16 shrink-0 items-center justify-center [[data-sidebar=collapsed]_&]:flex"
+          >
+            <span className="group-hover/rail:hidden">
+              <Emblem size={28} />
+            </span>
+            <PanelLeftIcon aria-hidden className="hidden h-5 w-5 text-paper/80 group-hover/rail:block" />
+          </button>
+          <div className="flex h-16 shrink-0 items-center justify-between [[data-sidebar=collapsed]_&]:hidden">
+            {brandMark()}
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              title="Collapse sidebar"
+              className="rounded-md p-1.5 text-paper/50 hover:bg-paper/10 hover:text-paper"
+            >
+              <PanelLeftIcon aria-hidden className="h-5 w-5" />
+            </button>
+          </div>
+          <nav className="flex flex-1 flex-col">
+            <NavItems navigation={navigation} collapsible />
+          </nav>
+        </div>
+      </div>
+
+      {/* Header + content */}
+      <div className="transition-[padding] duration-200 lg:pl-[var(--sidebar-w)]">
+        <div className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-x-4 border-b border-hairline bg-surface px-4 sm:px-6 lg:px-8">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="-m-2.5 p-2.5 text-foreground lg:hidden"
+          >
+            <span className="sr-only">Open sidebar</span>
+            <Bars3Icon aria-hidden className="h-5 w-5" />
+          </button>
+          <div aria-hidden className="h-6 w-px bg-hairline lg:hidden" />
+
+          <div className="flex flex-1 items-center justify-end gap-x-4 lg:gap-x-6">
+            {headerActions}
+            <div aria-hidden className="hidden lg:block lg:h-6 lg:w-px lg:bg-hairline" />
+
+            {/* Profile dropdown (the behavior layer owns focus + dismiss) */}
+            <Dropdown>
+              <DropdownButton className="flex items-center gap-x-1 rounded-lg p-1.5 hover:bg-wash">
+                <span className="sr-only">Open user menu</span>
+                <UserCircleIcon aria-hidden className="h-6 w-6 text-muted" />
+                <ChevronDownIcon aria-hidden className="h-4 w-4 text-muted" />
+              </DropdownButton>
+              <DropdownMenu anchor="bottom end" className="w-64 py-0">
+                {account.email && (
+                  // The account email must never reach analytics autocapture.
+                  <div className={cn(PH_NO_CAPTURE_CLASS, "flex items-center gap-x-3 border-b border-hairline px-4 py-3")}>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-signal text-sm font-medium text-ink">
+                      {account.email.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="truncate text-sm text-foreground">{account.email}</span>
+                  </div>
+                )}
+                {userNavigation.map((item) =>
+                  "onClick" in item ? (
+                    <DropdownItem key={item.name} onClick={item.onClick}>
+                      {item.name}
+                    </DropdownItem>
+                  ) : (
+                    <DropdownItem key={item.name} href={item.href}>
+                      {item.name}
+                    </DropdownItem>
+                  ),
+                )}
+              </DropdownMenu>
+            </Dropdown>
+          </div>
+        </div>
+
+        <main className="min-h-[calc(100dvh-4rem)]">{children}</main>
+      </div>
+    </div>
+  );
+}

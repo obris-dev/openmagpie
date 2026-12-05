@@ -6,6 +6,7 @@
 
 import * as http from "http";
 import * as React from "react";
+import type { FC } from "react";
 import { render } from "@react-email/render";
 import { emailTemplates } from "./templates/index";
 
@@ -29,9 +30,11 @@ class PayloadTooLargeError extends Error {}
 /** Look up a template by name using OWN keys only, so a prototype key
  * ("__proto__", "constructor", ...) can't resolve to an Object.prototype
  * member (truthy) and blow up rendering — it returns undefined -> a clean 404. */
-function getTemplate(name: string | undefined) {
+// The request's props are not checked against the template's prop types: a
+// template renders whatever the caller (core's EmailService) sends.
+function getTemplate(name: string | undefined): FC<Record<string, unknown>> | undefined {
   if (!name || !Object.hasOwn(emailTemplates, name)) return undefined;
-  return emailTemplates[name];
+  return emailTemplates[name] as FC<Record<string, unknown>>;
 }
 
 async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {

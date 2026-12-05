@@ -1,4 +1,4 @@
-import clsx from "clsx";
+import { cn } from "./cn";
 import type { ButtonHTMLAttributes } from "react";
 
 export type ButtonVariant =
@@ -58,7 +58,7 @@ export function Button({
       {...rest}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={clsx(
+      className={cn(
         base,
         variants[variant],
         sizes[size],

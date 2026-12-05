@@ -48,6 +48,8 @@ urlpatterns = [
     api_include(f"{_V1}/waitlist", "waitlist.urls"),
     # Anonymous, opt-out product telemetry mode (read by any user; set by an account owner).
     api_include(f"{_V1}/telemetry", "telemetry.urls"),
+    # Public instance facts (deployment mode) the web app branches on before sign-in.
+    api_include(f"{_V1}/instance", "common.instance_urls"),
 ]
 
 

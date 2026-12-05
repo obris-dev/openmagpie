@@ -130,6 +130,7 @@ jobs:
         working-directory: apps/core
         run: uv run --package openmagpie-core python manage.py test --noinput
 
+  # The web workspace's checks: the schema contract's hop 2, typecheck, and lint.
   # Backstop for hop 2 of the schema contract (schema.json -> web zod). The `lint`
   # job's "schema.json is fresh" step guards hop 1 (Pydantic -> schema.json); this
   # guards that the committed web validators (packages/schema/src/generated.ts)
@@ -166,3 +167,14 @@ jobs:
       - name: generated.ts runtime smoke
         working-directory: web
         run: pnpm --filter @magpie/schema smoke
+      # Unit tests (vitest) for packages that have them: the request funnel's
+      # session refresh and the `?next=` guard.
+      - name: web unit tests
+        working-directory: web
+        run: pnpm -r test
+      # ESLint 9 in every web project (the shared @magpie/eslint-config presets):
+      # warnings and errors both fail, so the workspace stays at zero. Last, so a
+      # lint finding never hides the contract checks above.
+      - name: web lint
+        working-directory: web
+        run: pnpm -r lint --max-warnings=0

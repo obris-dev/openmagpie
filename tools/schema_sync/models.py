@@ -36,6 +36,7 @@ from openmagpie_schema.feed import (
     SourceSetResult,
     SourceWire,
 )
+from openmagpie_schema.instance import InstanceInfo
 from openmagpie_schema.telemetry import TelemetryState
 from openmagpie_schema.watch import (
     BowerActionInput,
@@ -128,6 +129,8 @@ CONTRACT_MODELS = [
     TelemetryState,
     # Auth identity (the shared user shape; token/device shapes stay client-specific)
     AuthUser,
+    # Public instance facts (deployment mode)
+    InstanceInfo,
 ]
 
 # Models DELIBERATELY left out of the schema. The completeness guard fails on

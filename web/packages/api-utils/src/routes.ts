@@ -20,7 +20,9 @@ export const apiRoutes = {
   auth: {
     signup: `/${VERSION}/auth/signup`,
     login: `/${VERSION}/auth/login`,
-    logout: `/${VERSION}/auth/logout`,
+    // The cookie session's routes: the only ones the refresh cookie is sent to.
+    logout: `/${VERSION}/auth/session/logout`,
+    refresh: `/${VERSION}/auth/session/refresh`,
     me: `/${VERSION}/auth/me`,
     deviceSessionInfo: (sessionId: string) =>
       `/${VERSION}/auth/device-sessions/${sessionId}/info`,
@@ -29,6 +31,8 @@ export const apiRoutes = {
     deviceSessionDeny: (sessionId: string) =>
       `/${VERSION}/auth/device-sessions/${sessionId}/deny`,
   },
+  // Public instance facts (deployment mode), read by the app middleware before any page.
+  instance: `/${VERSION}/instance`,
   // Public, unauthenticated waitlist signup (called from the marketing site).
   waitlist: `/${VERSION}/waitlist`,
 } as const;
@@ -61,11 +65,36 @@ export function buildApiUrl(path: string): string {
   return path.startsWith("http") ? path : `${resolveApiBase()}${path}`;
 }
 
+/** TRANSPORT for fetches this PROCESS makes, a different fact from the
+ * identity above: inside a container, localhost is the container itself, so
+ * compose supplies API_INTERNAL_URL as the sibling-service route. Server-only
+ * and read at runtime; unset, it falls back to the identity, so host runs and
+ * hosted deploys configure nothing. Never hand it to a browser: a compose
+ * service name resolves nowhere outside the network. */
+function resolveApiInternalBase(): string {
+  if (typeof window === "undefined") {
+    const internal = process.env.API_INTERNAL_URL?.replace(/\/$/, "");
+    if (internal) return internal;
+  }
+  return resolveApiBase();
+}
+
+/** Join the TRANSPORT base with an `apiRoutes` path, for the request funnel
+ * only (see resolveApiInternalBase). URLs a browser follows use buildApiUrl. */
+export function buildApiFetchUrl(path: string): string {
+  return path.startsWith("http") ? path : `${resolveApiInternalBase()}${path}`;
+}
+
 export const webRoutes = {
   home: "/",
   signup: "/signup",
   login: "/login",
   logout: "/logout",
+  feeds: "/feeds",
+  watches: "/watches",
+  settings: "/settings",
+  // A hosted deployment's only page (the middleware rewrites every route to it).
+  selfHost: "/self-host",
 } as const;
 
 /**
@@ -79,32 +108,46 @@ export function withNext(path: string, next: string | null | undefined): string 
   return `${path}${sep}next=${encodeURIComponent(next)}`;
 }
 
+// A placeholder origin to resolve `next` against: what matters is whether
+// the result stays on it, not what it is.
+const NEXT_BASE = "http://next.invalid";
+
 /**
- * Validate a `?next=` value before navigating to it. Same-origin paths only:
- * must start with "/", must not start with "//" or "/\\" (both forms can
- * resolve to protocol-relative attacker URLs in some browsers), and must
- * not route the user straight into logout. Returns `fallback` for invalid
- * input.
+ * Validate a `?next=` value before navigating to it: a same-origin path only,
+ * and never straight into logout. Returns `fallback` otherwise.
+ *
+ * Resolved the way the browser will resolve it rather than pattern-matched:
+ * URL parsing drops tabs and newlines and turns `\` into `/`, so strings like
+ * "/\t/evil.com" or "/\\evil.com" pass naive prefix checks and still land on
+ * another host. Whatever survives parsing on the placeholder origin is
+ * returned in its normalized form, which is exactly where the router will go.
  */
 export function safeNext(
   next: string | null | undefined,
   fallback: string = webRoutes.home,
 ): string {
-  if (!next) return fallback;
-  if (!next.startsWith("/")) return fallback;
-  if (next.startsWith("//")) return fallback;
-  // Backslashes get normalized to "/" by some browser URL parsers, so
-  // "/\\example.com" can land at "//example.com" (protocol-relative,
-  // attacker-controlled host). Reject any path containing backslashes.
-  if (next.includes("\\")) return fallback;
-  // Redirecting a freshly-signed-in user straight to /logout is at best
-  // a denial-of-UX, at worst a flow hijack. Treat as invalid `next`.
-  if (
-    next === webRoutes.logout ||
-    next.startsWith(`${webRoutes.logout}?`) ||
-    next.startsWith(`${webRoutes.logout}/`)
-  ) {
+  if (!next || !next.startsWith("/")) return fallback;
+  let url: URL;
+  try {
+    url = new URL(next, NEXT_BASE);
+  } catch {
     return fallback;
   }
-  return next;
+  if (url.origin !== NEXT_BASE) return fallback;
+  // Redirecting a freshly-signed-in user straight to /logout is at best
+  // a denial-of-UX, at worst a flow hijack. Treat as invalid `next`.
+  if (url.pathname === webRoutes.logout || url.pathname.startsWith(`${webRoutes.logout}/`)) {
+    return fallback;
+  }
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/** Where a signed-out browser is sent, carrying the page to return to. */
+export function loginUrl(next?: string): string {
+  return withNext(webRoutes.login, next);
+}
+
+/** The current page as a `next` value (path + query), browser-only. */
+export function returnPath(): string {
+  return `${window.location.pathname}${window.location.search}`;
 }

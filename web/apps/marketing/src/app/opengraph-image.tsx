@@ -40,7 +40,6 @@ export default async function OpengraphImage() {
         }}
       >
         {/* Mascot peek, bottom-right, bleeding off the edge (cropped by bounds). */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={mascotSrc}
           width={520}
@@ -60,7 +59,6 @@ export default async function OpengraphImage() {
             textTransform: "uppercase",
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={emblemSrc} width={40} height={40} alt="" />
           OpenMagpie
         </div>
