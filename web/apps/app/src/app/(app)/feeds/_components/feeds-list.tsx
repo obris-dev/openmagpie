@@ -16,6 +16,7 @@ import {
   formatCount,
 } from "@magpie/ui";
 
+import { LinkButton } from "@/app/_components/link-button";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
 import { PageFrame } from "../../_components/page-frame";
@@ -33,17 +34,24 @@ export function FeedsList({ initialPage }: { initialPage: FeedListResponse }) {
 
   return (
     <PageFrame>
-      <PageHeader title="Feeds" description="The places Magpie polls for new posts." />
+      <PageHeader
+        title="Feeds"
+        description="The places Magpie polls for new posts."
+        actions={
+          <LinkButton href={webRoutes.feedNew} size="sm">
+            New feed
+          </LinkButton>
+        }
+      />
       {feeds.length === 0 ? (
         <EmptyState
           title="No feeds yet"
-          subtitle={
-            <>
-              A feed polls the places you follow, like subreddits, Hacker News, RSS, X and YouTube. Create one with{" "}
-              <code className="font-mono text-foreground">magpie feed create</code>.
-            </>
-          }
-        />
+          subtitle="A feed polls the places you follow, like subreddits, Hacker News, RSS, X and YouTube."
+        >
+          <LinkButton href={webRoutes.feedNew} size="sm">
+            New feed
+          </LinkButton>
+        </EmptyState>
       ) : (
         <div>
           <Table>

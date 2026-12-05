@@ -50,6 +50,20 @@ class FeedNotFound(APIException):
         )
 
 
+class FeedInUse(APIException):
+    """409 for deleting a feed watches still subscribe to: the body names them
+    (`FeedInUseError` in the shared schema) so a client can say which."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "feed_in_use"
+
+    def __init__(self, detail: str, watches: list[dict[str, str]]) -> None:
+        super().__init__(
+            detail={"error": "feed_in_use", "detail": detail, "watches": watches},
+            code=self.default_code,
+        )
+
+
 class SourceNotFound(APIException):
     """404 for a Source row absent from the (account, feed) it's
     scoped to. Account scoping is again opaque ; the body looks the

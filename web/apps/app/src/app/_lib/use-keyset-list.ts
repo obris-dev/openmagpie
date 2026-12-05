@@ -21,6 +21,7 @@ export function useKeysetList<T>(
   loading: boolean;
   retry: () => void;
   loadMore: () => void;
+  reload: () => void;
 } {
   const [items, setItems] = useState<T[] | null>(initial ? (initial.items ?? []) : null);
   const [cursor, setCursor] = useState<string | null>(initial?.next_cursor || null);
@@ -58,5 +59,7 @@ export function useKeysetList<T>(
     loadMore: () => {
       if (cursor && !loading) void read(cursor);
     },
+    // From the first page again, after a change to the list (rows added or removed).
+    reload: () => void read(null),
   };
 }

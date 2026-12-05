@@ -36,6 +36,12 @@ export const apiRoutes = {
     detail: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}`,
     items: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/items`,
     sources: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/sources`,
+    sourcesSeek: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/sources/seek`,
+  },
+  // One source by its own id, and checking a batch before any feed exists.
+  feedSources: {
+    check: `/${VERSION}/feed-sources/check`,
+    seek: (id: string) => `/${VERSION}/feed-sources/${encodeURIComponent(id)}/seek`,
   },
   // Public instance facts (deployment mode), read by the app middleware before any page.
   instance: `/${VERSION}/instance`,
@@ -97,6 +103,7 @@ export const webRoutes = {
   login: "/login",
   logout: "/logout",
   feeds: "/feeds",
+  feedNew: "/feeds/new",
   feed: (id: string) => `/feeds/${encodeURIComponent(id)}`,
   feedSources: (id: string) => `/feeds/${encodeURIComponent(id)}/sources`,
   watches: "/watches",
