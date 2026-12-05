@@ -64,7 +64,9 @@ const noMinuteOnServer = () => null;
 export function RelativeTime({ iso, className }: { iso: string; className?: string }) {
   const minute = useSyncExternalStore(subscribeMinute, currentMinute, noMinuteOnServer);
   const exact = formatMoment(iso, TIME_FORMAT.STAMP, minute === null ? "UTC" : undefined);
-  const text = minute === null ? exact : formatRelative(iso, Date.now());
+  // "Now" is the clock's minute (the store's snapshot), not a fresh
+  // Date.now(): render stays pure, and the reading moves once a minute.
+  const text = minute === null ? exact : formatRelative(iso, minute * MINUTE_MS);
   return (
     <time dateTime={iso} className={className} title={exact}>
       {text}
