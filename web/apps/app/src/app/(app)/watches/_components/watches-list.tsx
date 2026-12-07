@@ -1,8 +1,15 @@
 "use client";
 
-import { watchActions } from "@magpie/api-utils";
+import { useState } from "react";
+import Link from "next/link";
+import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
+import { watchActions, webRoutes } from "@magpie/api-utils";
 import type { WatchListResponse, WatchWire } from "@magpie/schema";
 import {
+  Dropdown,
+  DropdownButton,
+  DropdownItem,
+  DropdownMenu,
   EmptyState,
   StatusDot,
   Table,
@@ -18,15 +25,18 @@ import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
 import { PAGE_WIDTH, PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
+import { DeleteWatchDialog } from "./delete-watch-dialog";
 
 const WATCH_NOUN = { one: "watch", many: "watches" };
 
 /** The account's watches, newest first: the server's first page, then more by
  * keyset. A row is for finding a watch and seeing whether it's on; what it
- * reads and does lives one click in. */
+ * reads and does lives one click in, on its page. */
 export function WatchesList({ initialPage }: { initialPage: WatchListResponse }) {
   const list = useKeysetList<WatchWire>(initialPage, (after) => watchActions.list(after));
   const watches = list.items ?? [];
+  // The watch a row's menu is deleting (asked first).
+  const [deleting, setDeleting] = useState<WatchWire | null>(null);
 
   return (
     <PageFrame width={PAGE_WIDTH.LIST}>
@@ -47,6 +57,9 @@ export function WatchesList({ initialPage }: { initialPage: WatchListResponse })
               <TableRow>
                 <TableHeader>Name</TableHeader>
                 <TableHeader>Status</TableHeader>
+                <TableHeader>
+                  <span className="sr-only">Actions</span>
+                </TableHeader>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -55,10 +68,28 @@ export function WatchesList({ initialPage }: { initialPage: WatchListResponse })
                 return (
                   <TableRow key={watch.id}>
                     <TableCell className="w-full max-w-0">
-                      <p className="truncate font-medium text-foreground">{watch.name}</p>
+                      <Link
+                        href={webRoutes.watch(watch.id)}
+                        className="block truncate font-medium text-foreground hover:underline"
+                      >
+                        {watch.name}
+                      </Link>
                     </TableCell>
                     <TableCell>
                       <StatusDot label={status.label} tone={status.tone} />
+                    </TableCell>
+                    <TableCell className="w-0">
+                      <Dropdown>
+                        <DropdownButton className="-my-1 rounded-sm p-1 text-muted hover:bg-wash hover:text-foreground">
+                          <span className="sr-only">Actions for {watch.name}</span>
+                          <EllipsisHorizontalIcon aria-hidden className="size-5" />
+                        </DropdownButton>
+                        <DropdownMenu className="w-40">
+                          <DropdownItem onClick={() => setDeleting(watch)} className="text-danger">
+                            Delete
+                          </DropdownItem>
+                        </DropdownMenu>
+                      </Dropdown>
                     </TableCell>
                   </TableRow>
                 );
@@ -67,6 +98,14 @@ export function WatchesList({ initialPage }: { initialPage: WatchListResponse })
           </Table>
           <ListFooter shown={watches.length} noun={WATCH_NOUN} {...list} />
         </div>
+      )}
+      {deleting && (
+        <DeleteWatchDialog
+          watch={deleting}
+          open
+          onClose={() => setDeleting(null)}
+          onDeleted={() => list.reload()}
+        />
       )}
     </PageFrame>
   );

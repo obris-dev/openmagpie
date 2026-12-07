@@ -16,13 +16,13 @@ import {
 } from "@magpie/ui";
 
 import { ensureOk } from "@/app/_lib/ensure-ok";
+import { formatInterval } from "@/app/_lib/interval";
 import { activeStatus } from "@/app/_lib/status";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
-import { Tabs } from "../../_components/tabs";
+import { TAB_ROW_HEADING, Tabs } from "../../_components/tabs";
 import { FeedContext } from "../_lib/feed-context";
-import { formatInterval } from "../_lib/format";
 import { DeleteFeedDialog } from "./delete-feed-dialog";
 import { FeedDrawer } from "./feed-drawer";
 
@@ -95,7 +95,7 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
             feed's facts before its lists; from lg it moves to the right column. */}
         <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
           <aside aria-labelledby="feed-details" className="lg:col-start-2 lg:row-start-1">
-            <h2 id="feed-details" className="border-b border-hairline pb-2 text-base font-semibold text-foreground">
+            <h2 id="feed-details" className={TAB_ROW_HEADING}>
               Details
             </h2>
             <DescriptionList items={details} className="grid-cols-2 pt-4 sm:grid-cols-3 lg:grid-cols-1" />

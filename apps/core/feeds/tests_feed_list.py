@@ -67,15 +67,13 @@ class FeedListSourceCountTests(TestCase):
 
     def test_counts_read_only_this_accounts_sources(self) -> None:
         # Direct at the service: another account's sources under the SAME feed
-        # id must not count, and another account's feed is refused outright.
+        # id must not count, so another account's feed counts nothing.
         mine = Feed.objects.get(id=self._create("mine", 2))
         Source.objects.create(account_id="0" * 26, feed_id=mine.id, kind="rss", spec={}, spec_hash="x")
-        svc = SourceService(account_id=str(mine.account_id))
 
-        self.assertEqual(svc.counts([mine]), {str(mine.id): 2})
-        foreign = Feed(id=mine.id, account_id="0" * 26)
-        with self.assertRaises(ValueError):
-            svc.counts([foreign])
+        self.assertEqual(SourceService(account_id=str(mine.account_id)).counts([str(mine.id)]), {str(mine.id): 2})
+        self.assertEqual(SourceService(account_id="0" * 26).counts([str(mine.id)]), {str(mine.id): 1})
+        self.assertEqual(SourceService(account_id="1" * 26).counts([str(mine.id)]), {})
 
     def test_a_page_costs_the_same_queries_for_one_feed_or_twenty(self) -> None:
         # The N+1 check: the count rides the list query, so more feeds on

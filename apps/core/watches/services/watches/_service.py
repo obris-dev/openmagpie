@@ -22,6 +22,7 @@ from watches.models import Watch, WatchAction, WatchActionDigestWindow, WatchAct
 
 from ._actions import WatchActionService
 from ._cursors import WatchCursorsMixin
+from ._feeds import WatchFeedsMixin
 from ._global import WatchGlobal
 
 
@@ -40,7 +41,7 @@ class TooManyFeedsError(ValueError):
     own check, so a caller that skips the serializer can't exceed it."""
 
 
-class WatchService(WatchCursorsMixin):
+class WatchService(WatchCursorsMixin, WatchFeedsMixin):
     """Account-scoped service for Watch aggregate reads + writes."""
 
     Global = WatchGlobal
@@ -261,8 +262,8 @@ class WatchService(WatchCursorsMixin):
 
     def set_active(self, watch: Watch, /, *, is_active: bool) -> Watch:
         """Pause/resume, leaving the name, feeds and chain alone. Deliberately NOT
-        update(), which full-replaces the chain (recreating action rows +
-        disconnecting run history). The trigger pass (`iter_active`) only iterates
+        update(), which replaces the feed set and the chain (it keeps the steps
+        whose ids it is sent, with their run history, and deletes the rest). The trigger pass (`iter_active`) only iterates
         active watches, so a paused watch simply stops triggering. A resume also
         moves the cursors past what was collected while it was paused, in the same
         transaction (catching up is a backfill)."""

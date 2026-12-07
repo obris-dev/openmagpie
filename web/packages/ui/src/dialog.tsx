@@ -122,3 +122,35 @@ export function ConfirmDialog({
     </Dialog>
   );
 }
+
+export interface DeleteDialogProps {
+  open: boolean;
+  onClose: () => void;
+  /** What kind of record, lower case ("feed", "watch"): the title says "Delete feed". */
+  noun: string;
+  /** Which one: named in the body, so a long name never crowds the title. */
+  name: string;
+  busy?: boolean;
+  onConfirm: () => void;
+}
+
+/** Every delete's confirm, worded one way (the Stripe model): the title names
+ * the kind of record, the body names which one and that it is permanent.
+ * Deleting a record takes its parts with it, so the body doesn't list them. */
+export function DeleteDialog({ open, onClose, noun, name, busy = false, onConfirm }: DeleteDialogProps) {
+  return (
+    <ConfirmDialog
+      open={open}
+      onClose={onClose}
+      title={`Delete ${noun}`}
+      confirmLabel="Delete"
+      busyLabel="Deleting…"
+      busy={busy}
+      onConfirm={onConfirm}
+    >
+      <p>
+        Are you sure you want to delete <strong className="font-semibold">{name}</strong>? This can&apos;t be undone.
+      </p>
+    </ConfirmDialog>
+  );
+}

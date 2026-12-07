@@ -128,6 +128,31 @@ hairlines), separated by space, never boxed; the right column is "Details", a
 Below `lg` the columns stack with Details first (it comes first in the
 document), its pairs spread two or three across so they stay short.
 
+The header's actions sit level with the title, not the parent link: the
+parent link is its own line above, and the buttons' tops meet the title's,
+so a line appearing under the title (a description) never moves them. The
+"Details" heading and the tab bar share one height (`TAB_ROW_HEADING`), so
+their hairlines meet in one line. Every tab's content starts 16px under the
+tab bar (`Tabs` keeps the gap, the same Details leaves under its heading); a
+tab adds no top space of its own, so a list's first row and a table's header
+row drop their top padding (`first:pt-0`, `pt-0`) and line up with the
+first Details label.
+
+**A chain** (a watch's steps) is a numbered list, the numbers being the
+order each post runs through it: per step its label, a muted meta line of
+facts (`|` between), and its body (a filter's criteria, a delivery's target,
+extract's fields as chips). How each kind of step reads comes from one
+registry (`watches/_lib/steps.ts`), typed over the contract's kinds, so a
+new kind can't ship without saying how it reads; a plugin's step shows its
+kind and the server's summary.
+
+**Copy describes data, not the page.** No muted line explaining what a page
+or list is ("Each new post runs through these in order", "Newest first"):
+the layout, labels and counts carry that. Detail a compact control has to
+drop (the exact times of a range shown as "Dec 1 to 7") is data, and does
+get a line. No CLI commands standing in for an action the page doesn't
+have yet.
+
 **Analytic** (Activity): a toolbar (time range, filters, "Updated 3m ago",
 refresh) over a grid of tiles. A tile is a 1px hairline box, 6px radius, no
 shadow, with a 16px semibold title, a one-line muted description, then the
@@ -149,8 +174,12 @@ chart or number.
   for what it does ("Create feed", "Save changes"). Its label stays put while
   the form changes (no live counts in it). On a phone the note sits on its
   own line and the buttons stack full width, the main action on top.
-- **Modals are for a yes or no**, `ConfirmDialog`: it says plainly what
-  happens and what can't be undone; a destructive action is the red button
+- **Modals are for a yes or no**, `ConfirmDialog`. Deleting one named
+  record (a feed, a watch) uses `DeleteDialog` (the Stripe model): the
+  title names the kind of record ("Delete feed"), the body names which one
+  and that it's permanent ("Are you sure you want to delete **Quickstart
+  feed**? This can't be undone."). Deleting a record takes its parts with
+  it, so the body doesn't list them; a destructive action is the red button
   and keeps its verb ("Delete", busy: "Deleting…"). When the server refuses,
   it says why and what to do instead of a toast: a refusal the user can act
   on stays in `ConfirmDialog`'s body; one that leaves nothing to confirm (a

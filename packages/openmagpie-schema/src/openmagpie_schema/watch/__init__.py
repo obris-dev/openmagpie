@@ -118,6 +118,7 @@ __all__ = [
     "WatchActionRunWire",
     "WatchActionWire",
     "WatchActionWireFields",
+    "WatchFeedSummary",
     "WatchInput",
     "WatchListResponse",
     "WatchMutationResponse",
@@ -168,24 +169,39 @@ class WatchListResponse(BaseModel):
     next_cursor: str | None = None
 
 
+class WatchFeedSummary(BaseModel):
+    """One feed a watch reads, as its detail view shows it: enough to list
+    and link it without a request per feed."""
+
+    id: str
+    name: str
+    is_active: bool
+    source_count: int
+
+
 class WatchView(WatchWire):
     """`GET /v1/watches/<id>`, the read view: the envelope plus the
-    ordered action chain of the watch's initial path. v1 has exactly one
-    path, so `actions` is that path's actions by `rank` ; the path layer
-    stays hidden on the wire until multi-path ships."""
+    ordered action chain of the watch's initial path, and the feeds it
+    reads (`feeds`, in `feed_ids` order; a feed that is gone is left out).
+    v1 has exactly one path, so `actions` is that path's actions by
+    `rank` ; the path layer stays hidden on the wire until multi-path
+    ships."""
 
     actions: list[WatchActionWire] = Field(default_factory=list)
+    feeds: list[WatchFeedSummary] = Field(default_factory=list)
 
 
 class WatchMutationResponse(WatchWire):
     """Create / edit response (POST + PUT, real and `?dry_run=true`).
     `id` is absent on a create dry-run preview (server omits the pre-save
     placeholder), hence `str | None`. `dry_run` is True for a
-    validation-only preview. Carries the same `actions` enrichment as
-    WatchView so the CLI's confirm-preview shows the resulting chain."""
+    validation-only preview. Carries the same `actions` and `feeds`
+    enrichment as WatchView, so every answer about a watch shows the same
+    detail (a preview's `feeds` are the ones the request names)."""
 
     id: str | None = None
     actions: list[WatchActionWire] = Field(default_factory=list)
+    feeds: list[WatchFeedSummary] = Field(default_factory=list)
     dry_run: bool
 
 
