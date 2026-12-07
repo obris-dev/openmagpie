@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
-import { EyeIcon } from "@heroicons/react/24/outline";
-import { PageState } from "@magpie/ui";
+import { cookies } from "next/headers";
+import { RESULT } from "@magpie/api-utils";
+import { fetchWatchesPageWithCookie } from "@magpie/api-utils/server";
+
+import { WatchesList } from "./_components/watches-list";
 
 export const metadata: Metadata = { title: "Watches | OpenMagpie" };
 
-export default function WatchesPage() {
-  return <PageState icon={EyeIcon} title="Watches" subtitle="Your watches and their action chains. Until this screen lands, magpie watch list in the CLI shows them." />;
+/** The first page loads on the server with the session cookie (a lapsed
+ * session throws, and the error boundary resumes it). */
+export default async function WatchesPage() {
+  const page = await fetchWatchesPageWithCookie((await cookies()).toString());
+  if (page.status !== RESULT.OK) throw new Error("Watches could not be loaded.");
+  return <WatchesList initialPage={page.data} />;
 }

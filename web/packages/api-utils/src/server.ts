@@ -9,10 +9,12 @@ import {
   FeedListResponseSchema,
   FeedViewSchema,
   SourceListResponseSchema,
+  WatchListResponseSchema,
   type FeedItemListResponse,
   type FeedListResponse,
   type FeedView,
   type SourceListResponse,
+  type WatchListResponse,
 } from "@magpie/schema";
 import type { ZodType } from "zod";
 
@@ -98,6 +100,15 @@ export async function fetchFeedsPageWithCookie(cookieHeader: string): Promise<Se
     pageAfter(apiRoutes.feeds.index, null, LIST_PAGE),
     cookieHeader,
     FeedListResponseSchema,
+  );
+}
+
+/** The watches list's first page. */
+export async function fetchWatchesPageWithCookie(cookieHeader: string): Promise<ServerFetchResult<WatchListResponse>> {
+  return fetchParsedWithCookie(
+    pageAfter(apiRoutes.watches.index, null, LIST_PAGE),
+    cookieHeader,
+    WatchListResponseSchema,
   );
 }
 

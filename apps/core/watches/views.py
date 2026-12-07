@@ -22,6 +22,7 @@ from rest_framework.response import Response
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
+from feeds.services import FeedService
 from openmagpie_schema.watch import (
     WatchActionInput,
     WatchListResponse,
@@ -44,9 +45,9 @@ from .serializers import (
     watch_action_input_wire,
     watch_action_mutation,
     watch_action_wire,
+    watch_list_item,
     watch_mutation,
     watch_view,
-    watch_wire,
 )
 from .services.watches._actions import ConcurrentChainError
 from .services.watches._service import FeedsGoneError
@@ -125,10 +126,23 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
     def get(self, request):
         limit = parse_limit(request)
         after = request.query_params.get("after") or None
-        watches = self.watch_svc.list(after=after, limit=limit)
-        next_cursor = str(watches[-1].id) if len(watches) == limit else None
+        # One row past the page proves there is a next one (see the feed list),
+        # so next_cursor is null exactly when no more rows exist.
+        watches = self.watch_svc.list(after=after, limit=limit + 1)
+        has_more = len(watches) > limit
+        watches = watches[:limit]
+        next_cursor = str(watches[-1].id) if has_more else None
+        # Grouped reads for the whole page: its subscriptions, its feeds'
+        # names, its chains. The page's cost doesn't grow with its size.
         feed_ids = self.watch_svc.feed_ids_by_watch(watches)
-        items = [watch_wire(w, feed_ids=feed_ids[str(w.id)]) for w in watches]
+        feeds = FeedService(account_id=request.account_id).get_many(
+            {feed_id for ids in feed_ids.values() for feed_id in ids}
+        )
+        chains = self.watch_svc.initial_actions_by_watch(watches)
+        items = [
+            watch_list_item(w, feed_ids=feed_ids[str(w.id)], feeds=feeds, actions=chains.get(str(w.id), []))
+            for w in watches
+        ]
         return Response(WatchListResponse(items=items, next_cursor=next_cursor).model_dump(mode="json"))
 
 

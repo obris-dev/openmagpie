@@ -4651,12 +4651,94 @@
       "title": "WatchInput",
       "type": "object"
     },
+    "WatchListFeed": {
+      "description": "A feed a listed watch reads, by id and name.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "WatchListFeed",
+      "type": "object"
+    },
+    "WatchListItem": {
+      "description": "One `GET /v1/watches` row: the envelope plus the feeds it reads (by\nname, sorted by name) and its action chain as steps, each resolved for the\nwhole page in grouped queries. A feed deleted since is left out.",
+      "properties": {
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "feed_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Feed Ids",
+          "type": "array"
+        },
+        "feeds": {
+          "items": {
+            "$ref": "#/$defs/WatchListFeed"
+          },
+          "title": "Feeds",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/WatchListStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "is_active",
+        "user_id"
+      ],
+      "title": "WatchListItem",
+      "type": "object"
+    },
     "WatchListResponse": {
       "description": "`GET /v1/watches` -> `{\"items\": [...], \"next_cursor\": <id>|None}`.\n\nCursor-paginated by ULID pk, newest-first. Pass `?after=<id>` for the\nnext page; `next_cursor` is the id to send back, or null when the\npage wasn't full (no more rows).",
       "properties": {
         "items": {
           "items": {
-            "$ref": "#/$defs/WatchWire"
+            "$ref": "#/$defs/WatchListItem"
           },
           "title": "Items",
           "type": "array"
@@ -4675,6 +4757,31 @@
         }
       },
       "title": "WatchListResponse",
+      "type": "object"
+    },
+    "WatchListStep": {
+      "description": "One step of a listed watch's action chain, in order: its kind and, for\na delivery step, its cadence (instant or digest).",
+      "properties": {
+        "delivery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DeliveryCadence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "WatchListStep",
       "type": "object"
     },
     "WatchMutationResponse": {
@@ -5274,6 +5381,9 @@
     },
     {
       "$ref": "#/$defs/WatchListResponse"
+    },
+    {
+      "$ref": "#/$defs/WatchWire"
     },
     {
       "$ref": "#/$defs/WatchInput"

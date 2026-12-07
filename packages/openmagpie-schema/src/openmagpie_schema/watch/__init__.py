@@ -16,6 +16,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from openmagpie_schema.watch_enums import DeliveryCadence
+
 # The action-node discriminated unions live in `_nodes` and the audit read-path
 # shapes in `_runs` (kept each module under the line cap); re-exported here so
 # `from openmagpie_schema.watch import X` keeps working for every consumer.
@@ -119,7 +121,10 @@ __all__ = [
     "WatchActionWire",
     "WatchActionWireFields",
     "WatchInput",
+    "WatchListFeed",
+    "WatchListItem",
     "WatchListResponse",
+    "WatchListStep",
     "WatchMutationResponse",
     "WatchView",
     "WatchWire",
@@ -156,6 +161,30 @@ class WatchWire(BaseModel):
     created_at: datetime | None = None
 
 
+class WatchListFeed(BaseModel):
+    """A feed a listed watch reads, by id and name."""
+
+    id: str
+    name: str
+
+
+class WatchListStep(BaseModel):
+    """One step of a listed watch's action chain, in order: its kind and, for
+    a delivery step, its cadence (instant or digest)."""
+
+    kind: str
+    delivery: DeliveryCadence | None = None
+
+
+class WatchListItem(WatchWire):
+    """One `GET /v1/watches` row: the envelope plus the feeds it reads (by
+    name, sorted by name) and its action chain as steps, each resolved for the
+    whole page in grouped queries. A feed deleted since is left out."""
+
+    feeds: list[WatchListFeed] = Field(default_factory=list)
+    steps: list[WatchListStep] = Field(default_factory=list)
+
+
 class WatchListResponse(BaseModel):
     """`GET /v1/watches` -> `{"items": [...], "next_cursor": <id>|None}`.
 
@@ -163,7 +192,7 @@ class WatchListResponse(BaseModel):
     next page; `next_cursor` is the id to send back, or null when the
     page wasn't full (no more rows)."""
 
-    items: list[WatchWire] = Field(default_factory=list)
+    items: list[WatchListItem] = Field(default_factory=list)
     next_cursor: str | None = None
 
 

@@ -38,6 +38,9 @@ export const apiRoutes = {
     sources: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/sources`,
     sourcesSeek: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/sources/seek`,
   },
+  watches: {
+    index: `/${VERSION}/watches`,
+  },
   // Checking a batch of sources before it is saved.
   feedSources: {
     check: `/${VERSION}/feed-sources/check`,

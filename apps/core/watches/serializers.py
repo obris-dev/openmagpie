@@ -17,12 +17,16 @@ from pydantic import ValidationError as PydanticValidationError
 from rest_framework import serializers
 
 from common.pydantic_errors import pydantic_errors_to_drf
+from feeds.models import Feed
 from feeds.services import FeedService
 from openmagpie_schema.watch import (
     WATCH_MAX_FEEDS,
     WatchActionInput,
     WatchActionMutationResponse,
     WatchActionWire,
+    WatchListFeed,
+    WatchListItem,
+    WatchListStep,
     WatchMutationResponse,
     WatchView,
     WatchWire,
@@ -30,6 +34,7 @@ from openmagpie_schema.watch import (
     build_watch_action_wire,
 )
 from openmagpie_schema.watch_actions import WatchActionConfigSummary
+from openmagpie_schema.watch_enums import DeliveryCadence
 from watches.models import Watch, WatchAction
 from watches.policy import PolicyError
 from watches.registry import known_kinds, load_config, validate_config
@@ -228,6 +233,35 @@ def watch_action_mutation(action: WatchAction, *, dry_run: bool) -> WatchActionM
     wire = watch_action_wire(action)
     assert wire is not None
     return WatchActionMutationResponse(action=wire, dry_run=dry_run)
+
+
+def _action_delivery(action: WatchAction) -> DeliveryCadence | None:
+    """A delivery step's cadence (instant / digest), None for a step that
+    delivers nothing or whose config fails to load (logged by `_action_summary`'s
+    twin catch, same set)."""
+    try:
+        return getattr(load_config(action), "delivery", None)
+    except (KeyError, PydanticValidationError, NotImplementedError, ValueError):
+        logger.exception("action %s config failed to load (kind=%s)", action.id, action.kind)
+        return None
+
+
+def watch_list_item(
+    watch: Watch, *, feed_ids: list[str], feeds: dict[str, Feed], actions: list[WatchAction]
+) -> WatchListItem:
+    """A `GET /v1/watches` row: the envelope plus its feeds' names (from one
+    `FeedService.get_many` for the page; a feed deleted since is left out) and
+    its chain as steps (from `WatchService.initial_actions_by_watch`)."""
+    return WatchListItem(
+        **dict(watch_wire(watch, feed_ids=feed_ids)),
+        # By name: a stable, readable order (subscriptions saved together have
+        # no reliable order of their own).
+        feeds=sorted(
+            (WatchListFeed(id=feed_id, name=feeds[feed_id].name) for feed_id in feed_ids if feed_id in feeds),
+            key=lambda feed: (feed.name.casefold(), feed.id),
+        ),
+        steps=[WatchListStep(kind=action.kind, delivery=_action_delivery(action)) for action in actions],
+    )
 
 
 def watch_wire(watch: Watch, *, feed_ids: list[str]) -> WatchWire:
