@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RESULT, feedActions, webRoutes } from "@magpie/api-utils";
 import { FeedInUseResponseSchema, type FeedListItem } from "@magpie/schema";
-import { Button, ConfirmDialog, Dialog, formatCount, useNotification } from "@magpie/ui";
+import { Button, DeleteDialog, Dialog, formatCount, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 
@@ -12,7 +13,7 @@ import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 // The refusal's code, from the contract (its `error` literal).
 const FEED_IN_USE = FeedInUseResponseSchema.shape.error.unwrap().value;
 
-/** Delete a feed, after saying what goes with it. A feed a watch still uses
+/** Delete a feed, after a yes or no (`DeleteDialog`). A feed a watch still uses
  * is refused: the dialog then names those watches instead of closing. */
 export function DeleteFeedDialog({
   feed,
@@ -77,7 +78,9 @@ export function DeleteFeedDialog({
           <ul className="list-disc space-y-1 pl-5">
             {usedBy.map((watch) => (
               <li key={watch.id}>
-                {watch.name} <code className="font-mono text-xs text-muted">magpie watch edit {watch.id}</code>
+                <Link href={webRoutes.watch(watch.id)} className="text-accent hover:underline">
+                  {watch.name}
+                </Link>
               </li>
             ))}
           </ul>
@@ -87,16 +90,6 @@ export function DeleteFeedDialog({
   }
 
   return (
-    <ConfirmDialog
-      open={open}
-      onClose={close}
-      title={`Delete ${feed.name}?`}
-      confirmLabel="Delete"
-      busyLabel="Deleting…"
-      busy={busy}
-      onConfirm={() => void remove()}
-    >
-      <p>Its sources and collected items are deleted too. This can&apos;t be undone.</p>
-    </ConfirmDialog>
+    <DeleteDialog open={open} onClose={close} noun="feed" name={feed.name} busy={busy} onConfirm={() => void remove()} />
   );
 }

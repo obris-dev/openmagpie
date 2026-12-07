@@ -1,13 +1,5 @@
 import type { FeedItemWire } from "@magpie/schema";
 
-/** A poll interval as people say it: "5 min", "1 h", "2 d", "90 s". */
-export function formatInterval(seconds: number): string {
-  if (seconds % 86_400 === 0) return `${seconds / 86_400} d`;
-  if (seconds % 3600 === 0) return `${seconds / 3600} h`;
-  if (seconds % 60 === 0) return `${seconds / 60} min`;
-  return `${seconds} s`;
-}
-
 /** What an item row shows as its headline: the title, else the first line of
  * its body (tweets and comments have no title), else its id on the source. */
 export function itemHeadline(item: FeedItemWire): string {

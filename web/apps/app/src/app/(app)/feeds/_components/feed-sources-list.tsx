@@ -143,7 +143,7 @@ export function FeedSourcesList({ initialSources }: { initialSources: SourceList
   return (
     <div>
       {/* Actions appear with a selection; until then, a line on how to get them. */}
-      <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 py-3">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 pb-3">
         {count > 0 ? (
           // "2 selected | Select all 40 | Clear": a meta line, so pipes between.
           <p className="flex flex-wrap items-center gap-x-2 text-sm text-foreground" aria-live="polite">

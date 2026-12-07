@@ -4584,6 +4584,35 @@
       "title": "WatchActivityWindow",
       "type": "string"
     },
+    "WatchFeedSummary": {
+      "description": "One feed a watch reads, as its detail view shows it: enough to list\nand link it without a request per feed.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "source_count": {
+          "title": "Source Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "is_active",
+        "source_count"
+      ],
+      "title": "WatchFeedSummary",
+      "type": "object"
+    },
     "WatchInput": {
       "description": "The envelope the CLI constructs for a watch write (request side).\nCLI-owned, distinct from the server-emitted models. `feed_ids` is the\nsubscription set; `actions` is the initial path's ordered chain. The\nserver creates the Watch + its single WatchPath + WatchFeed rows\natomically. Extra keys ignored so an edit seed's read-only fields\ndrop on round-trip.",
       "properties": {
@@ -4678,7 +4707,7 @@
       "type": "object"
     },
     "WatchMutationResponse": {
-      "description": "Create / edit response (POST + PUT, real and `?dry_run=true`).\n`id` is absent on a create dry-run preview (server omits the pre-save\nplaceholder), hence `str | None`. `dry_run` is True for a\nvalidation-only preview. Carries the same `actions` enrichment as\nWatchView so the CLI's confirm-preview shows the resulting chain.",
+      "description": "Create / edit response (POST + PUT, real and `?dry_run=true`).\n`id` is absent on a create dry-run preview (server omits the pre-save\nplaceholder), hence `str | None`. `dry_run` is True for a\nvalidation-only preview. Carries the same `actions` and `feeds`\nenrichment as WatchView, so every answer about a watch shows the same\ndetail (a preview's `feeds` are the ones the request names).",
       "properties": {
         "actions": {
           "items": {
@@ -4744,6 +4773,13 @@
           "title": "Feed Ids",
           "type": "array"
         },
+        "feeds": {
+          "items": {
+            "$ref": "#/$defs/WatchFeedSummary"
+          },
+          "title": "Feeds",
+          "type": "array"
+        },
         "id": {
           "anyOf": [
             {
@@ -4779,7 +4815,7 @@
       "type": "object"
     },
     "WatchView": {
-      "description": "`GET /v1/watches/<id>`, the read view: the envelope plus the\nordered action chain of the watch's initial path. v1 has exactly one\npath, so `actions` is that path's actions by `rank` ; the path layer\nstays hidden on the wire until multi-path ships.",
+      "description": "`GET /v1/watches/<id>`, the read view: the envelope plus the\nordered action chain of the watch's initial path, and the feeds it\nreads (`feeds`, in `feed_ids` order; a feed that is gone is left out).\nv1 has exactly one path, so `actions` is that path's actions by\n`rank` ; the path layer stays hidden on the wire until multi-path\nships.",
       "properties": {
         "actions": {
           "items": {
@@ -4839,6 +4875,13 @@
             "type": "string"
           },
           "title": "Feed Ids",
+          "type": "array"
+        },
+        "feeds": {
+          "items": {
+            "$ref": "#/$defs/WatchFeedSummary"
+          },
+          "title": "Feeds",
           "type": "array"
         },
         "id": {

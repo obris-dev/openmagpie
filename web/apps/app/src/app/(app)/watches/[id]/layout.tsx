@@ -1,0 +1,25 @@
+import type { ReactNode } from "react";
+import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
+import { RESULT } from "@magpie/api-utils";
+import { fetchWatchWithCookie } from "@magpie/api-utils/server";
+
+import { WatchShell } from "../_components/watch-shell";
+
+/** One watch's frame, shared by its tabs (Steps, Feeds): the header with
+ * Pause / Resume, the Details column, and the tab bar, read once on the
+ * server and kept mounted while the tabs change. Only a real 404 is
+ * notFound(); a lapsed session throws, and the error boundary resumes it. */
+export default async function WatchLayout({
+  params,
+  children,
+}: {
+  params: Promise<{ id: string }>;
+  children: ReactNode;
+}) {
+  const { id } = await params;
+  const watch = await fetchWatchWithCookie((await cookies()).toString(), id);
+  if (watch.status === RESULT.MISSING) notFound();
+  if (watch.status !== RESULT.OK) throw new Error("This watch could not be loaded.");
+  return <WatchShell initialWatch={watch.data}>{children}</WatchShell>;
+}

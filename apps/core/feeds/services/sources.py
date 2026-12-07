@@ -98,17 +98,15 @@ class SourceService(SourceBatchMixin, SourcePageMixin, SourceSeekMixin, SourceSe
         self._assert_scope(str(feed.account_id), "feed")
         return self._scoped(feed).count()
 
-    def counts(self, feeds: Iterable[Feed]) -> builtins.dict[str, int]:
+    def counts(self, feed_ids: Iterable[str]) -> builtins.dict[str, int]:
         """How many sources each of these feeds has, as {feed id: count}, in
         one grouped query (feeds with none are absent; read them as 0). The
         feed list's batch twin of `count`: two queries a page, however many
-        feeds it holds."""
-        feed_ids = []
-        for feed in feeds:
-            self._assert_scope(str(feed.account_id), "feed")
-            feed_ids.append(str(feed.id))
+        feeds it holds. Takes ids, not feeds: the query is scoped to this
+        account, so another account's id simply counts nothing; proving the
+        account owns a feed is the feed read's job, done before this."""
         rows = (
-            Source.objects.filter(account_id=self.account_id, feed_id__in=feed_ids)
+            Source.objects.filter(account_id=self.account_id, feed_id__in=builtins.list(feed_ids))
             .values("feed_id")
             .annotate(n=Count("id"))
             .values_list("feed_id", "n")

@@ -26,7 +26,7 @@ delivery is another). The `watches/` sub-structure:
 watches/
   models/                 one file per model (Watch, WatchFeed, WatchPath, WatchAction, WatchActionRun, WatchActionDigestWindow, WatchActionDelivery)
   services/
-    watches/              WatchService (+ _actions.py chain ops, _global.py cross-tenant)
+    watches/              WatchService (+ _actions.py chain ops, _cursors.py where a watch starts reading, _feeds.py feeds <-> watches reads, _global.py cross-tenant)
     runs/                 WatchActionRunService + Global (_service.py enqueue / claim / complete;
                           _drain.py cross-tenant drain; _backfill_select.py BackfillSelectMixin: backfill
                           source-select + terminal-delete over a `present` Subquery)
@@ -269,7 +269,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/feed-items/<id>                                GET        one item by own id
 
 /v1/watches                                        GET/POST   watches in account
-/v1/watches/<id>                                   GET/PUT/DELETE
+/v1/watches/<id>                                   GET/PUT/PATCH/DELETE   (PATCH pauses / resumes; every answer, real or preview, carries `feeds`: name, is_active, source_count)
 /v1/watches/<id>/actions                           POST       add an action (rank insert or append)
 /v1/watches/<id>/connect-bower                     POST       add a bower action to an existing OpenBower signal (webhook_url) or a created one (?dry_run)
 /v1/actions/<id>                                   GET/PUT/DELETE  one action by own id

@@ -40,6 +40,7 @@ export const apiRoutes = {
   },
   watches: {
     index: `/${VERSION}/watches`,
+    detail: (id: string) => `/${VERSION}/watches/${encodeURIComponent(id)}`,
   },
   // Checking a batch of sources before it is saved.
   feedSources: {
@@ -110,6 +111,8 @@ export const webRoutes = {
   feed: (id: string) => `/feeds/${encodeURIComponent(id)}`,
   feedSources: (id: string) => `/feeds/${encodeURIComponent(id)}/sources`,
   watches: "/watches",
+  watch: (id: string) => `/watches/${encodeURIComponent(id)}`,
+  watchFeeds: (id: string) => `/watches/${encodeURIComponent(id)}/feeds`,
   settings: "/settings",
   // A hosted deployment's only page (the middleware rewrites every route to it).
   selfHost: "/self-host",

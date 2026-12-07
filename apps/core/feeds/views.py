@@ -119,7 +119,7 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
         feeds = self.feed_svc.list(after=after, limit=limit + 1)
         has_more = len(feeds) > limit
         feeds = feeds[:limit]
-        source_counts = self.feed_svc.source_svc.counts(feeds)
+        source_counts = self.feed_svc.source_svc.counts(str(feed.id) for feed in feeds)
         next_cursor = str(feeds[-1].id) if has_more else None
         return Response(
             FeedListResponse(

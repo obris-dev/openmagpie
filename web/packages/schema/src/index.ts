@@ -61,6 +61,16 @@ export type {
   SourceKindStatus,
 } from "./generated";
 
-// Watches: the list.
-export { WatchListResponseSchema } from "./generated";
-export type { WatchListResponse, WatchWire } from "./generated";
+// Watches: the list, and one watch with its steps (each kind's config) and feeds.
+export {
+  BowerConfigSchema,
+  DeliveryCadenceSchema,
+  ExtractConfigSchema,
+  LogConfigSchema,
+  SemanticFilterConfigSchema,
+  WatchActionKindSchema,
+  WatchListResponseSchema,
+  WatchViewSchema,
+  WebhookConfigSchema,
+} from "./generated";
+export type { DeliveryCadence, WatchActionKind, WatchListResponse, WatchView, WatchWire } from "./generated";

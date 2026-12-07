@@ -25,6 +25,8 @@ from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import (
     WatchActionInput,
     WatchListResponse,
+    WatchMutationResponse,
+    WatchView,
     build_watch_action_input,
 )
 from telemetry import events as telemetry_events
@@ -36,6 +38,7 @@ from .api import (
     WatchScopedAPIView,
     WatchSvcMixin,
 )
+from .models import Watch
 from .policy import PolicyError
 from .registry import known_kinds, parse_config
 from .serializers import (
@@ -48,6 +51,7 @@ from .serializers import (
     watch_view,
     watch_wire,
 )
+from .services import WatchService
 from .services.watches._actions import ConcurrentChainError
 from .services.watches._service import FeedsGoneError
 
@@ -67,6 +71,19 @@ def _validate_kind(kind: object) -> Response | None:
     return None
 
 
+def _saved(watch_svc: WatchService, watch: Watch) -> WatchMutationResponse:
+    """A created or edited watch as its answer carries it: the chain as saved
+    and the feeds it reads (the same detail as the read view)."""
+    feed_ids = watch_svc.feed_ids(watch)
+    return watch_mutation(
+        watch,
+        feed_ids=feed_ids,
+        actions=watch_svc.initial_actions(watch),
+        feeds=watch_svc.feeds_with_source_counts(feed_ids),
+        dry_run=False,
+    )
+
+
 class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
     """POST /v1/watches (create), GET /v1/watches (list)."""
 
@@ -78,7 +95,13 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
 
         if wants_dry_run(request):
             preview = self.watch_svc.build(name=d["name"], is_active=d["is_active"])
-            body = watch_mutation(preview, feed_ids=d["feed_ids"], actions=[], dry_run=True).model_dump(mode="json")
+            body = watch_mutation(
+                preview,
+                feed_ids=d["feed_ids"],
+                actions=[],
+                feeds=self.watch_svc.feeds_with_source_counts(d["feed_ids"]),
+                dry_run=True,
+            ).model_dump(mode="json")
             # Preview the chain from the validated inputs (no rows persisted).
             known = known_kinds()  # read once for the whole chain
             body["actions"] = [
@@ -113,12 +136,7 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
                 surface=getattr(request, "surface", Surface.API.value),
             )
         return Response(
-            watch_mutation(
-                watch,
-                feed_ids=self.watch_svc.feed_ids(watch),
-                actions=self.watch_svc.initial_actions(watch),
-                dry_run=False,
-            ).model_dump(mode="json"),
+            _saved(self.watch_svc, watch).model_dump(mode="json"),
             status=status.HTTP_201_CREATED,
         )
 
@@ -139,13 +157,19 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
 class WatchDetailView(WatchScopedAPIView):
     """GET / PUT / DELETE /v1/watches/<id>, account-scoped."""
 
+    def _view(self) -> WatchView:
+        """The detail view of this watch: its chain and the feeds it reads."""
+        feed_ids = self.watch_svc.feed_ids(self.watch)
+        return watch_view(
+            self.watch,
+            feed_ids=feed_ids,
+            actions=self.watch_svc.initial_actions(self.watch),
+            feeds=self.watch_svc.feeds_with_source_counts(feed_ids),
+        )
+
     def get(self, request, watch_id: str):
         return Response(
-            watch_view(
-                self.watch,
-                feed_ids=self.watch_svc.feed_ids(self.watch),
-                actions=self.watch_svc.initial_actions(self.watch),
-            ).model_dump(mode="json"),
+            self._view().model_dump(mode="json"),
             status=status.HTTP_200_OK,
         )
 
@@ -156,9 +180,13 @@ class WatchDetailView(WatchScopedAPIView):
         edit = {"name": d["name"], "is_active": d["is_active"], "feed_ids": d["feed_ids"], "actions": d["actions"]}
         try:
             if wants_dry_run(request):
-                body = watch_mutation(self.watch, feed_ids=d["feed_ids"], actions=[], dry_run=True).model_dump(
-                    mode="json"
-                )
+                body = watch_mutation(
+                    self.watch,
+                    feed_ids=d["feed_ids"],
+                    actions=[],
+                    feeds=self.watch_svc.feeds_with_source_counts(d["feed_ids"]),
+                    dry_run=True,
+                ).model_dump(mode="json")
                 known = known_kinds()  # read once for the whole chain
                 body["actions"] = [
                     watch_action_input_wire(a, rank, known=known).model_dump(mode="json")
@@ -167,12 +195,7 @@ class WatchDetailView(WatchScopedAPIView):
                 return Response(body, status=status.HTTP_200_OK)
             updated = self.watch_svc.update(self.watch, **edit)
             return Response(
-                watch_mutation(
-                    updated,
-                    feed_ids=self.watch_svc.feed_ids(updated),
-                    actions=self.watch_svc.initial_actions(updated),
-                    dry_run=False,
-                ).model_dump(mode="json"),
+                _saved(self.watch_svc, updated).model_dump(mode="json"),
                 status=status.HTTP_200_OK,
             )
         except FeedsGoneError as exc:
@@ -184,18 +207,15 @@ class WatchDetailView(WatchScopedAPIView):
 
     def patch(self, request, watch_id: str):
         """Pause/resume: flip is_active only (the trigger pass skips inactive watches).
-        Distinct from PUT, which full-replaces the action chain. Deliberately returns
+        Distinct from PUT, which replaces the feed set and the chain (keeping the
+        steps whose ids it is sent, with their run history). Deliberately returns
         the detail view (watch_view), NOT the *_mutation envelope POST/PUT use: a
         one-bit toggle has no dry-run, so the mutation/dry_run wrapper doesn't apply."""
         serializer = WatchSetActiveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         self.watch_svc.set_active(self.watch, is_active=serializer.validated_data["is_active"])
         return Response(
-            watch_view(
-                self.watch,
-                feed_ids=self.watch_svc.feed_ids(self.watch),
-                actions=self.watch_svc.initial_actions(self.watch),
-            ).model_dump(mode="json"),
+            self._view().model_dump(mode="json"),
             status=status.HTTP_200_OK,
         )
 

@@ -17,12 +17,14 @@ from pydantic import ValidationError as PydanticValidationError
 from rest_framework import serializers
 
 from common.pydantic_errors import pydantic_errors_to_drf
+from feeds.models import Feed
 from feeds.services import FeedService
 from openmagpie_schema.watch import (
     WATCH_MAX_FEEDS,
     WatchActionInput,
     WatchActionMutationResponse,
     WatchActionWire,
+    WatchFeedSummary,
     WatchMutationResponse,
     WatchView,
     WatchWire,
@@ -243,23 +245,41 @@ def watch_wire(watch: Watch, *, feed_ids: list[str]) -> WatchWire:
     )
 
 
-def watch_view(watch: Watch, *, feed_ids: list[str], actions: list[WatchAction]) -> WatchView:
-    """GET-detail response: envelope + the initial path's ordered chain."""
+def _feed_summaries(feeds: list[tuple[Feed, int]]) -> list[WatchFeedSummary]:
+    """The feeds a watch reads, as every watch answer carries them."""
+    return [
+        WatchFeedSummary(id=str(feed.id), name=feed.name, is_active=feed.is_active, source_count=count)
+        for feed, count in feeds
+    ]
+
+
+def watch_view(
+    watch: Watch, *, feed_ids: list[str], actions: list[WatchAction], feeds: list[tuple[Feed, int]]
+) -> WatchView:
+    """GET-detail response: envelope + the initial path's ordered chain +
+    the feeds it reads (each with its source count)."""
     known = known_kinds()  # read once for the whole chain
     return WatchView(
         **watch_wire(watch, feed_ids=feed_ids).model_dump(),
         actions=[wire for a in actions if (wire := watch_action_wire(a, known=known)) is not None],
+        feeds=_feed_summaries(feeds),
     )
 
 
 def watch_mutation(
-    watch: Watch, *, feed_ids: list[str], actions: list[WatchAction], dry_run: bool
+    watch: Watch,
+    *,
+    feed_ids: list[str],
+    actions: list[WatchAction],
+    feeds: list[tuple[Feed, int]],
+    dry_run: bool,
 ) -> WatchMutationResponse:
-    """Create / edit response: envelope + chain + dry_run, so the CLI's
-    confirm-preview shows the resulting watch."""
+    """Create / edit response: envelope + chain + feeds + dry_run, so the
+    CLI's confirm-preview and the web's saved watch show the whole watch."""
     known = known_kinds()  # read once for the whole chain
     return WatchMutationResponse(
         **watch_wire(watch, feed_ids=feed_ids).model_dump(),
         actions=[wire for a in actions if (wire := watch_action_wire(a, known=known)) is not None],
+        feeds=_feed_summaries(feeds),
         dry_run=dry_run,
     )

@@ -23,16 +23,14 @@ export function FeedItems({ initialItems }: { initialItems: FeedItemListResponse
   return (
     <div>
       {items === null && !failed && (
-        <div className="space-y-3 pt-4" role="status">
+        <div className="space-y-3" role="status">
           <span className="sr-only">Loading items…</span>
           <Skeleton className="h-5 w-full" />
           <Skeleton className="h-5 w-2/3" />
         </div>
       )}
       {items !== null && items.length === 0 && (
-        <div className="pt-4">
-          <EmptyState title="Nothing yet" subtitle="Items appear after the feed's next poll." />
-        </div>
+        <EmptyState title="Nothing yet" subtitle="Items appear after the feed's next poll." />
       )}
       {items !== null && items.length > 0 && (
         <ul className="divide-y divide-hairline">
@@ -40,7 +38,7 @@ export function FeedItems({ initialItems }: { initialItems: FeedItemListResponse
             const headline = itemHeadline(item);
             const url = item.data?.url;
             return (
-              <li key={item.id} className="min-w-0 py-3">
+              <li key={item.id} className="min-w-0 py-3 first:pt-0">
                 {url ? (
                   <a
                     href={url}
