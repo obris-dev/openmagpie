@@ -1,7 +1,7 @@
 """Regression tests for the feeds app.
 
 `SpecHashCanonicalTests` pins the sha256 produced by
-`feeds.services.sources._hash_spec` for a known spec (one case per
+`feeds.services._source_rows._hash_spec` for a known spec (one case per
 spec kind plus an order-independence check). If a future change to
 the SourceSpec field set or field-declaration order silently
 changes the hash, these tests break; the fix is to add a data
@@ -18,7 +18,7 @@ from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
-from feeds.services.sources import _hash_spec
+from feeds.services._source_rows import _hash_spec
 from openmagpie_schema.configs import RedditSubredditSourceSpec, RssSourceSpec
 from openmagpie_schema.feed import FeedItemWire, SourceWire
 from openmagpie_schema.feed_payloads import (

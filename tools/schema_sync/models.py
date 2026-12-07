@@ -38,7 +38,15 @@ from openmagpie_schema.feed import (
     SourceSetResult,
     SourceWire,
 )
+from openmagpie_schema.feed_sources import (
+    FeedInUseResponse,
+    SourceBatchInput,
+    SourceCheckResponse,
+    SourceRemoveInput,
+    SourceRemoveResult,
+)
 from openmagpie_schema.instance import InstanceInfo
+from openmagpie_schema.source_kinds import SourceKindListResponse
 from openmagpie_schema.telemetry import TelemetryState
 from openmagpie_schema.watch import (
     BowerActionInput,
@@ -92,6 +100,14 @@ CONTRACT_MODELS = [
     SourceSetPayload,
     SourceSetResult,
     SourceSeekResult,
+    # Changing a feed's sources a batch at a time, and the in-use delete refusal
+    SourceBatchInput,
+    SourceCheckResponse,
+    SourceRemoveInput,
+    SourceRemoveResult,
+    FeedInUseResponse,
+    # Which source kinds this server can poll, and which need setup
+    SourceKindListResponse,
     # Watch read + write
     WatchView,
     WatchMutationResponse,
@@ -199,6 +215,8 @@ INPUT_MODELS = [
     PluginActionInput,
     SourceInput,
     SourceSetPayload,
+    SourceBatchInput,
+    SourceRemoveInput,
     CuratedFeedConfig,
     SemanticFilterConfig,
     ExtractConfig,

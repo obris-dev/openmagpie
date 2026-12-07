@@ -33,10 +33,15 @@ from openmagpie_schema.feed import (
     SourceInput,
     SourceWire,
 )
+from openmagpie_schema.feed_sources import SOURCE_BATCH_MAX
 
 # The single adapter shared across the request-validation seams
 # (serializer + sub-router PUT). One definition, one shape.
 SOURCE_INPUT_LIST_ADAPTER = TypeAdapter(list[SourceInput])
+
+# The body key a list of sources travels under (create, edit, check, replace),
+# and the key a refused one's error comes back under.
+SOURCES_KEY = "sources"
 
 logger = logging.getLogger("feeds")
 
@@ -45,11 +50,11 @@ logger = logging.getLogger("feeds")
 
 
 class FeedCreateSerializer(serializers.Serializer):
-    """Envelope for POST /v1/feeds. The kind-specific config arrives as
-    `data` (validated via the Pydantic registry). `sources` is a
-    top-level optional list of starter Source rows for the curated
-    feed; PUT silently ignores it (use the sources sub-router to
-    mutate after create)."""
+    """Envelope for POST and PUT /v1/feeds. The kind-specific config arrives
+    as `data` (validated via the Pydantic registry). `sources` is a top-level
+    optional list of Source rows: on create, the starter set; on PUT, when the
+    body has it, the feed's whole new set (replaced in the same transaction
+    as the settings), and left out, the sources are untouched."""
 
     name = serializers.CharField(max_length=255, trim_whitespace=True)
     kind = serializers.CharField(max_length=32, default=CuratedFeedConfig.FEED_KIND)
@@ -108,6 +113,19 @@ class SourceSeekSerializer(serializers.Serializer):
 
     to = serializers.CharField(allow_blank=False)
     dry_run = serializers.BooleanField(required=False, default=False)
+
+
+class FeedSourcesSeekSerializer(SourceSeekSerializer):
+    """POST /v1/feeds/<id>/sources/seek body: `SourceSeekSerializer` plus
+    optional `ids`, the feed's sources to move (the web's selected rows). Left
+    out, every source moves. Ids that aren't this feed's are ignored."""
+
+    ids = serializers.ListField(
+        child=serializers.CharField(max_length=26),
+        required=False,
+        allow_empty=False,
+        max_length=SOURCE_BATCH_MAX,
+    )
 
 
 # ── Output ─────────────────────────────────────────────────────────────

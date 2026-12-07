@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { feedActions, webRoutes } from "@magpie/api-utils";
 import type { FeedListItem, FeedListResponse } from "@magpie/schema";
+import { useState } from "react";
+import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
 import {
+  Button,
+  Dropdown,
+  DropdownButton,
+  DropdownItem,
+  DropdownMenu,
   EmptyState,
   RelativeTime,
   StatusDot,
@@ -16,12 +23,15 @@ import {
   formatCount,
 } from "@magpie/ui";
 
+import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
 import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { formatInterval } from "../_lib/format";
 import { feedStatus } from "../_lib/status";
+import { DeleteFeedDialog } from "./delete-feed-dialog";
+import { FeedDrawer } from "./feed-drawer";
 
 /** The account's feeds, newest first: the server's first page, then more by
  * keyset. Each name links to the feed's detail. */
@@ -30,20 +40,42 @@ const FEED_NOUN = { one: "feed", many: "feeds" };
 export function FeedsList({ initialPage }: { initialPage: FeedListResponse }) {
   const list = useKeysetList<FeedListItem>(initialPage, (after) => feedActions.list(after));
   const feeds = list.items ?? [];
+  const drawer = useDrawer();
+  // The feed a row's menu is acting on: editing it (in the drawer), or
+  // deleting it (asked first).
+  const [editing, setEditing] = useState<FeedListItem | null>(null);
+  const [deleting, setDeleting] = useState<FeedListItem | null>(null);
+
+  function create() {
+    setEditing(null);
+    drawer.show();
+  }
+
+  function edit(feed: FeedListItem) {
+    setEditing(feed);
+    drawer.show();
+  }
 
   return (
     <PageFrame>
-      <PageHeader title="Feeds" description="The places Magpie polls for new posts." />
+      <PageHeader
+        title="Feeds"
+        description="The places Magpie polls for new posts."
+        actions={
+          <Button size="sm" onClick={create}>
+            New feed
+          </Button>
+        }
+      />
       {feeds.length === 0 ? (
         <EmptyState
           title="No feeds yet"
-          subtitle={
-            <>
-              A feed polls the places you follow, like subreddits, Hacker News, RSS, X and YouTube. Create one with{" "}
-              <code className="font-mono text-foreground">magpie feed create</code>.
-            </>
-          }
-        />
+          subtitle="A feed polls the places you follow, like subreddits, Hacker News, RSS, X and YouTube."
+        >
+          <Button size="sm" onClick={create}>
+            New feed
+          </Button>
+        </EmptyState>
       ) : (
         <div>
           <Table>
@@ -54,6 +86,9 @@ export function FeedsList({ initialPage }: { initialPage: FeedListResponse }) {
                 <TableHeader className="hidden md:table-cell">Polls every</TableHeader>
                 <TableHeader className="hidden md:table-cell">Last polled</TableHeader>
                 <TableHeader>Status</TableHeader>
+                <TableHeader>
+                  <span className="sr-only">Actions</span>
+                </TableHeader>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -98,6 +133,20 @@ export function FeedsList({ initialPage }: { initialPage: FeedListResponse }) {
                     <TableCell>
                       <StatusDot label={status.label} tone={status.tone} />
                     </TableCell>
+                    <TableCell className="w-0">
+                      <Dropdown>
+                        <DropdownButton className="-my-1 rounded-sm p-1 text-muted hover:bg-wash hover:text-foreground">
+                          <span className="sr-only">Actions for {feed.name}</span>
+                          <EllipsisHorizontalIcon aria-hidden className="size-5" />
+                        </DropdownButton>
+                        <DropdownMenu className="w-40">
+                          <DropdownItem onClick={() => edit(feed)}>Edit</DropdownItem>
+                          <DropdownItem onClick={() => setDeleting(feed)} className="text-danger">
+                            Delete
+                          </DropdownItem>
+                        </DropdownMenu>
+                      </Dropdown>
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -105,6 +154,24 @@ export function FeedsList({ initialPage }: { initialPage: FeedListResponse }) {
           </Table>
           <ListFooter shown={feeds.length} noun={FEED_NOUN} {...list} />
         </div>
+      )}
+      {drawer.mounted && (
+        <FeedDrawer
+          key={drawer.key}
+          feed={editing ?? undefined}
+          open={drawer.open}
+          onClose={drawer.close}
+          afterLeave={drawer.afterLeave}
+          onSaved={() => list.reload()}
+        />
+      )}
+      {deleting && (
+        <DeleteFeedDialog
+          feed={deleting}
+          open
+          onClose={() => setDeleting(null)}
+          onDeleted={() => list.reload()}
+        />
       )}
     </PageFrame>
   );

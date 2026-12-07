@@ -18,12 +18,14 @@ import logging
 from collections.abc import Callable, Iterator
 from datetime import datetime
 
+from django.conf import settings
+
 from openmagpie_schema.configs import TwitterSearchSourceSpec
 from sources.payload_registry import register
 from sources.payloads import SourcePayload
 
 from ..base import BaseConnector, ConnectorParseError
-from .client import TwikitClient, TwikitProduct, TwitterErrorWrapper
+from .client import TwikitClient, TwikitProduct, TwitterErrorWrapper, load_cookies
 from .payloads import NewTweetPayload
 
 log = logging.getLogger("sources.twitter")
@@ -52,6 +54,19 @@ class TwitterSearchConnector(BaseConnector[TwitterSearchSourceSpec]):
     # One stateless client; cookies + proxy resolved per search from the
     # live env / credentials files (see client.load_cookies).
     _client = TwikitClient()
+
+    def setup_problem(self) -> str | None:
+        """X search needs a signed-in account's cookies; without them every
+        search fails as unauthorized. None when cookies are configured (see
+        `sources.required_settings.setup_problem`)."""
+        cookies, _proxy = load_cookies()
+        if cookies:
+            return None
+        return (
+            "X search needs a signed-in X account's cookies (auth_token and ct0): set TWITTER_COOKIES_JSON, "
+            "or TWITTER_COOKIE_AUTH_TOKEN and TWITTER_COOKIE_CT0, or point TWITTER_COOKIES_FILE at an export "
+            "that has both. " + settings.ENV_RELOAD_HINT.format(name="TWITTER_COOKIES_JSON")
+        )
 
     def poll(
         self,

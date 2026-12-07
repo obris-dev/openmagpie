@@ -31,7 +31,7 @@ a rejected target at `to` and a feed-level refusal at `detail`.
 from __future__ import annotations
 
 import ipaddress
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
@@ -41,7 +41,7 @@ from django.utils import timezone
 from feeds.configs import FeedConfig
 from openmagpie_schema.configs import PluginSourceSpec, SourceSpec
 from sources import registry as source_registry
-from sources.required_settings import refusal
+from sources.required_settings import setup_problem
 
 RETENTION_MIN_DAYS = 1
 RETENTION_MAX_DAYS = 365
@@ -50,6 +50,13 @@ RETENTION_MAX_DAYS = 365
 class PolicyError(ValueError):
     """A feed config violates server policy. Mapped to a 400 at the HTTP
     boundary; the message is operator-facing."""
+
+
+class SourcesRefused(PolicyError):
+    """A feed write's SOURCES break policy (a connector that isn't set up, an
+    unsafe URL), as opposed to its config. The HTTP layer keys it at
+    `sources`, the way a plain `PolicyError` from the config is keyed at
+    `data`."""
 
 
 class SourceWatermarkError(PolicyError):
@@ -236,28 +243,43 @@ def enforce_connectors_registered(specs: list[SourceSpec]) -> None:
         )
 
 
-def validate_source_specs(specs: list[SourceSpec]) -> None:
+def validate_source_specs(specs: list[SourceSpec], *, setup: Mapping[str, str | None] | None = None) -> None:
     """Every write-time guard on sources being added to a feed: the connector is
     registered, the server has the settings it needs, and its URL is safe. The one
-    entry point for feed create (dry run included) and `set_sources`."""
+    entry point for feed create (dry run included), `set_sources` and the batch
+    check. `setup` is each kind's setup answer when the caller already has it
+    (`setup_problems`, asked once for a whole batch); read only."""
     enforce_connectors_registered(specs)
-    enforce_connector_settings(specs)
+    enforce_connector_settings(specs, setup=setup)
     enforce_source_spec_safety(specs)
 
 
-def enforce_connector_settings(specs: list[SourceSpec]) -> None:
-    """Refuse specs whose connector needs a server setting that is empty (e.g. a
-    Product Hunt source without PRODUCT_HUNT_TOKEN), naming the setting and how to
-    load it. A kind with no registered connector is skipped here; the registration
-    check reports it."""
-    problems: list[str] = []
-    for kind in dict.fromkeys(spec.kind for spec in specs):
+def setup_problems(kinds: Iterable[str]) -> dict[str, str | None]:
+    """Each registered kind's setup answer: what's missing, or None when it's
+    ready (`sources.required_settings.setup_problem`), asked once per kind. A
+    kind with no registered connector is left out; the registration check
+    reports it."""
+    answers: dict[str, str | None] = {}
+    for kind in dict.fromkeys(kinds):
         try:
             connector = source_registry.get(kind)
         except KeyError:
             continue
-        if message := refusal(kind, connector):
-            problems.append(message)
+        answers[kind] = setup_problem(kind, connector)
+    return answers
+
+
+def enforce_connector_settings(specs: list[SourceSpec], *, setup: Mapping[str, str | None] | None = None) -> None:
+    """Refuse specs whose connector isn't set up on this server: a required
+    setting that is empty (a Product Hunt source without PRODUCT_HUNT_TOKEN), or
+    the connector's own `setup_problem()` (X without sign-in cookies), saying
+    what's missing and how to load it. The same answer `/v1/source-kinds` gives,
+    so the app and a write never disagree. Uses `setup`'s answers where given
+    (never changing it) and asks for any kind it lacks."""
+    kinds = list(dict.fromkeys(spec.kind for spec in specs))
+    known = setup or {}
+    answers = {**setup_problems(kind for kind in kinds if kind not in known), **known}
+    problems = [message for kind in kinds if (message := answers.get(kind))]
     if problems:
         raise PolicyError(" ".join(problems))
 

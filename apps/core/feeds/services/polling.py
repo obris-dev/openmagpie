@@ -34,7 +34,7 @@ from openmagpie_schema.configs import RedditSubredditSourceSpec, SourceSpec
 from sources import registry as source_registry
 from sources.connectors.base import ConnectorParseError
 from sources.payloads import SourcePayload
-from sources.required_settings import refusal
+from sources.required_settings import setup_problem
 
 from ._poll_common import _RECOVERABLE_ERRORS, FeedPollProgressCallback, SourcePolled, _ensure_aware
 from ._reddit_batch import RedditBatchMixin
@@ -113,6 +113,9 @@ class FeedPollOperation(RedditBatchMixin):
         # returns False if the lease was lost (another worker took over), in
         # which case we stop early. None = no lease to renew (direct call/test).
         self.heartbeat: Callable[[], bool] = heartbeat or (lambda: True)
+        # Each kind's setup answer (`setup_problem`), asked once per pass, not
+        # once per source (X's would re-read its cookie files each time).
+        self._readiness: dict[str, str | None] = {}
 
     @cached_property
     def feed_svc(self) -> FeedService:
@@ -261,9 +264,12 @@ class FeedPollOperation(RedditBatchMixin):
         don't read field_map accept and ignore it."""
         field_map = {**self.config.default_field_map, **(source.field_map or {})}
         connector = source_registry.get(spec.kind)
-        # Every connector, built-in or plugin: a missing setting fails this source
-        # (recoverable, watermark untouched) before any request goes out.
-        if message := refusal(spec.kind, connector):
+        # Every connector, built-in or plugin: one that isn't set up (a missing
+        # setting, X without cookies) fails this source (recoverable, watermark
+        # untouched) before any request goes out.
+        if spec.kind not in self._readiness:
+            self._readiness[spec.kind] = setup_problem(spec.kind, connector)
+        if message := self._readiness[spec.kind]:
             raise ConnectorParseError(message)
         # heartbeat: the lease tick the run loop fires between sources, ALSO
         # handed to the connector so a long intentional wait inside one

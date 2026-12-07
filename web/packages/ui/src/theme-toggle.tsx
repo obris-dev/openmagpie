@@ -43,7 +43,6 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
         "inline-flex size-9 items-center justify-center rounded-sm transition-colors",
         "text-ink/60 hover:bg-ink/5 hover:text-ink",
         "dark:text-paper/60 dark:hover:bg-paper/5 dark:hover:text-paper",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-signal",
         className,
       )}
     >

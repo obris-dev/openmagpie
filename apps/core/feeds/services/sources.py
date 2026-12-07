@@ -4,19 +4,23 @@ Mirrors `FeedService`. Operates only on curated feeds (the only feed
 kind today); the kind check is at the boundary so a future kind can
 opt out cleanly.
 
-The mutation surface is intentionally narrow:
+The mutation surface:
 
-  set_sources(feed, items, dry_run) replace-mode reconcile;
-      additive + drops missing + preserves watermarks on persisted
-  remove_by_id(source_id)            by row id; 404 on miss
-  seek(feed, to, dry_run) /          move the polling watermark (either
-  seek_by_id(source_id, to, dry_run)   direction) on a feed's set / one row ;
+  set_sources(feed, items, dry_run)  replace-mode reconcile; additive +
+      drops missing + preserves watermarks on persisted. Takes the
+      source-set lock, then a transaction, around `apply_set`
+      (`SourceSetMixin`, _sources_set.py). Feed create goes through it;
+      the feed PUT with `?replace_sources=true` takes the lock itself and
+      calls `apply_set` in the transaction that saves its settings.
+  remove_by_id(source_id) /          by row id (404 on miss) / some of a
+  remove_many(feed, ids)               feed's (`SourceBatchMixin`)
+  check(rows)                        per-row verdicts before a save
+  seek(feed, to, dry_run, ids) /     resync (either direction) a feed's
+  seek_by_id(source_id, to, dry_run)   set, or some of it / one row ;
                                      on `SourceSeekMixin` (_sources_seek.py)
 
-There is no single-row `add` ; the create-time path (FeedService.create
-with starter sources) and `set_sources` already cover what an add
-would do, and a bespoke "one source" mutation surface invites
-flag-per-kind UX that scales badly.
+There is no add-one-source verb: a save sends the whole set
+(`set_sources`), which already covers what an add would do.
 
 Uniqueness is enforced by `(account_id, feed_id, spec_hash)` where
 `spec_hash` is `sha256(canonical_spec(spec))`. Operators never see
@@ -24,45 +28,27 @@ the hash ; it's pure dedup plumbing.
 """
 
 import builtins
-import hashlib
 import logging
 from collections.abc import Iterable, Iterator
 from datetime import datetime
 
-import ulid
 from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 
-from common.locks import feed_set_lock
 from feeds.configs import CuratedFeedConfig
 from feeds.models import Feed, Source
-from feeds.policy import PolicyError, default_and_enforce_source_watermark, validate_source_specs
-from openmagpie_schema.configs import SourceSpec, canonical_spec
+from feeds.policy import PolicyError, validate_source_specs
 from openmagpie_schema.feed import SourceInput, SourceSetResult
 
+# Re-exported: views and operations import the 409 refusal and the lock from here.
+from ._source_rows import ConcurrentSetSourcesError as ConcurrentSetSourcesError
+from ._source_rows import source_set_locked
+from ._sources_batch import SourceBatchMixin
 from ._sources_page import SourcePageMixin
 from ._sources_seek import SourceSeekMixin
-
-
-class ConcurrentSetSourcesError(Exception):
-    """Another `set_sources` is already running on the same feed.
-    Raised by `SourceService.set_sources` when the per-feed try-lock
-    fails. View layer maps to 409; the operator retries."""
-
+from ._sources_set import SourceSetMixin
 
 logger = logging.getLogger("feeds")
-
-
-def _hash_spec(spec: SourceSpec) -> str:
-    """sha256 of the spec's canonical identity.
-
-    Routes through `openmagpie_schema.configs.canonical_spec` - the ONE definition of a
-    source's identity, shared with the magpie CLI's source-diff - so the hash and
-    the CLI's comparison can't drift. That canonicalizer uses sorted-key JSON over
-    `model_dump`, NOT declaration-order `model_dump_json`, so a field reorder /
-    alias on a SourceSpec subclass can't silently change every hash and break
-    dedup. Pinned by a regression test in `feeds/tests.py::SpecHashCanonicalTests`."""
-    return hashlib.sha256(canonical_spec(spec).encode("utf-8")).hexdigest()
 
 
 class SourceGlobal:
@@ -75,9 +61,12 @@ class SourceGlobal:
         return {row["kind"]: row["n"] for row in rows}
 
 
-class SourceService(SourcePageMixin, SourceSeekMixin):
-    """Account-scoped service for Source CRUD bound to a Feed. The watermark
-    seek (`seek` / `seek_by_id`) lives on `SourceSeekMixin` (`_sources_seek.py`)."""
+class SourceService(SourceBatchMixin, SourcePageMixin, SourceSeekMixin, SourceSetMixin):
+    """Account-scoped service for Source CRUD bound to a Feed. Batch check and
+    remove live on `SourceBatchMixin` (`_sources_batch.py`), paging on
+    `SourcePageMixin`, the watermark seek (`seek` / `seek_by_id`) on
+    `SourceSeekMixin` (`_sources_seek.py`), the replace under `set_sources`
+    (`apply_set`) on `SourceSetMixin` (`_sources_set.py`)."""
 
     Global = SourceGlobal
 
@@ -200,13 +189,16 @@ class SourceService(SourcePageMixin, SourceSeekMixin):
         """Delete one source by its OWN id (account-scoped). Resolves the source
         + verifies its owning feed is curated (`_resolve_owned_source`), then
         deletes. Raises
-        `Source.DoesNotExist` if absent / another account's (HTTP -> 404) and
+        `Source.DoesNotExist` if absent / another account's (HTTP -> 404),
+        `ConcurrentSetSourcesError` while another change holds the feed (409) and
         `PolicyError` if the feed isn't curated (HTTP -> 400), the same guard the
         feed-scoped set path runs, checked here rather than assumed. Returns the
         delete count (1 ; 0 only if a concurrent delete won the race). Backs
         `DELETE /v1/feed-sources/<id>`."""
-        source, _feed = self._resolve_owned_source(source_id)
-        deleted, _ = source.delete()
+        source, feed = self._resolve_owned_source(source_id)
+        # Under the feed's set lock, like every other change to its source set.
+        with source_set_locked(str(feed.id)):
+            deleted, _ = source.delete()
         return deleted
 
     def set_sources(
@@ -217,7 +209,8 @@ class SourceService(SourcePageMixin, SourceSeekMixin):
         dry_run: bool = False,
     ) -> SourceSetResult:
         """Replace the feed's sources with `items`. Additive + drops
-        missing + preserves watermarks on rows that persist.
+        missing + preserves watermarks on rows that persist. Takes the
+        feed's source-set lock and its own transaction around `apply_set`.
 
         Dedup by spec_hash on the input list so a script that emitted
         the same spec twice doesn't trip the unique constraint. First
@@ -226,24 +219,6 @@ class SourceService(SourcePageMixin, SourceSeekMixin):
         scrape script that's silently dropping data."""
         self._assert_curated(feed)
 
-        new_by_hash: dict[str, SourceInput] = {}
-        for item in items:
-            h = _hash_spec(item.spec)
-            if h in new_by_hash:
-                # Silent first-wins would mask scraper bugs (e.g. two
-                # entries of the same URL with different `meta` tags).
-                # Surface it.
-                logger.warning(
-                    "set_sources: duplicate input spec %r on feed %s ; keeping first occurrence, dropping later (meta=%r, field_map=%r)",
-                    item.spec.display(),
-                    feed.id,
-                    item.meta,
-                    item.field_map,
-                )
-                continue
-            new_by_hash[h] = item
-        new_hashes = set(new_by_hash)
-
         # Dry-run path is read-only and unauthoritative ; intentionally
         # skips the lock and reports a snapshot diff. A real run must
         # take the snapshot UNDER the lock (otherwise two concurrent
@@ -251,91 +226,22 @@ class SourceService(SourcePageMixin, SourceSeekMixin):
         # and B's apply hits IntegrityError on rows A inserted, or
         # silently deletes rows A added).
         if dry_run:
-            existing_hashes = set(self._scoped(feed).values_list("spec_hash", flat=True))
+            new_by_hash = self._by_hash(feed, items)
+            new_hashes = set(new_by_hash)
+            stored, repeats = self.stored_by_hash(feed)
+            existing_hashes = set(stored)
             validate_source_specs([new_by_hash[h].spec for h in new_hashes - existing_hashes])
             return SourceSetResult(
                 added=len(new_hashes - existing_hashes),
-                removed=len(existing_hashes - new_hashes),
+                removed=len(existing_hashes - new_hashes) + len(repeats),
                 persisted=len(new_hashes & existing_hashes),
                 source_count=len(new_hashes),
             )
 
         # Serialize concurrent set_sources on the same feed and take
         # the snapshot inside the lock so the diff is authoritative.
-        # Loser of the race gets a retry-friendly 409.
-        with feed_set_lock(str(feed.id)) as acquired:
-            if not acquired:
-                raise ConcurrentSetSourcesError(
-                    f"another set-sources is in progress for feed {feed.id}; retry in a moment"
-                )
+        # Loser of the race gets a retry-friendly 409. Lock first, then
+        # the transaction: the lock must outlive the commit.
+        with source_set_locked(str(feed.id)):
             with transaction.atomic():
-                existing: dict[str, tuple[dict, dict]] = {
-                    row["spec_hash"]: (row["meta"] or {}, row["field_map"] or {})
-                    for row in self._scoped(feed).values("spec_hash", "meta", "field_map")
-                }
-                existing_hashes = set(existing)
-
-                added_hashes = new_hashes - existing_hashes
-                removed_hashes = existing_hashes - new_hashes
-                persisted_hashes = existing_hashes & new_hashes
-                # Only what this set adds: a source already on the feed was
-                # validated when it was added, and re-checking it would block every
-                # other edit (e.g. while a connector's token is unset).
-                validate_source_specs([new_by_hash[h].spec for h in added_hashes])
-
-                if removed_hashes:
-                    self._scoped(feed).filter(spec_hash__in=removed_hashes).delete()
-                if added_hashes:
-                    # `ignore_conflicts=True` is a belt against TTL
-                    # expiry: the lock auto-releases after
-                    # `FEED_SET_LOCK_TIMEOUT_SECONDS` (60s), so a
-                    # pathological bulk apply over the timeout could
-                    # let a second writer in mid-flight and the two
-                    # inserts could collide on `(account_id, feed_id,
-                    # spec_hash)`. Under the lock + post-lock snapshot
-                    # the row sets are normally disjoint by
-                    # construction, so the ignore is a no-op on the
-                    # happy path ; it only matters when the TTL gave
-                    # up before we did.
-                    Source.objects.bulk_create(
-                        [
-                            Source(
-                                id=str(ulid.ulid()),
-                                account_id=self.account_id,
-                                feed_id=str(feed.id),
-                                kind=new_by_hash[h].spec.kind,
-                                spec=new_by_hash[h].spec.model_dump(mode="json"),
-                                spec_hash=h,
-                                last_event_at=default_and_enforce_source_watermark(new_by_hash[h].last_event_at),
-                                meta=new_by_hash[h].meta,
-                                field_map=new_by_hash[h].field_map,
-                            )
-                            for h in added_hashes
-                        ],
-                        ignore_conflicts=True,
-                    )
-                # Persisted rows: refresh meta + field_map ONLY where
-                # the input actually changed them. Skipping unchanged
-                # rows turns a 1000-source no-op re-import from N
-                # UPDATEs into zero. Watermarks (last_event_at) are
-                # never touched here. This change surface (spec via
-                # spec_hash + meta + field_map, NOT the watermark) is
-                # captured by `openmagpie_schema.configs.source_identity`,
-                # which the magpie CLI's `feed edit` warning diffs on -
-                # keep this reconcile in sync with that definition.
-                dirty_hashes = [
-                    h for h in persisted_hashes if existing[h] != (new_by_hash[h].meta, new_by_hash[h].field_map)
-                ]
-                for h in dirty_hashes:
-                    desired = new_by_hash[h]
-                    self._scoped(feed).filter(spec_hash=h).update(
-                        meta=desired.meta,
-                        field_map=desired.field_map,
-                    )
-
-                return SourceSetResult(
-                    added=len(added_hashes),
-                    removed=len(removed_hashes),
-                    persisted=len(persisted_hashes),
-                    source_count=len(new_hashes),
-                )
+                return self.apply_set(feed, items)

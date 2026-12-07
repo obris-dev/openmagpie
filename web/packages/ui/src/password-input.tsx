@@ -46,7 +46,6 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           className={cn(
             "absolute inset-y-0 right-0 flex items-center px-2.5",
             "text-ink/50 hover:text-ink dark:text-paper/50 dark:hover:text-paper",
-            "focus:outline-none focus-visible:text-signal",
           )}
         >
           {revealed ? <EyeOffIcon /> : <EyeIcon />}

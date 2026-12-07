@@ -22,6 +22,7 @@ ignore = [
     "E501",    # line too long (handled by formatter)
     "RUF012",  # mutable class attributes (common in Django models)
     "SIM102",  # collapsible-if (nested ifs can be more readable)
+    "SIM117",  # multiple-with (a lock nested around a transaction shows the order)
 ]
 
 # E402 (import-not-at-top) is ON so a stray import is caught. Genuine

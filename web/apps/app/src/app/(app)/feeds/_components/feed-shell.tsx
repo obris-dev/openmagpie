@@ -16,22 +16,28 @@ import {
 } from "@magpie/ui";
 
 import { ensureOk } from "@/app/_lib/ensure-ok";
+import { useDrawer } from "@/app/_lib/use-drawer";
 import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { Tabs } from "../../_components/tabs";
 import { FeedContext } from "../_lib/feed-context";
 import { formatInterval } from "../_lib/format";
 import { feedStatus } from "../_lib/status";
+import { DeleteFeedDialog } from "./delete-feed-dialog";
+import { FeedDrawer } from "./feed-drawer";
 
 /** One feed's frame (see DESIGN.md, "Detail"): the header with Pause /
  * Resume, the Details column, and the Items / Sources tabs over the current
  * tab's list. Kept mounted while the tabs change, and the one holder of the
  * feed: the tabs read it through FeedContext (useFeed) instead of reading it
- * again, so Pause / Resume reaches them too. */
+ * again, so Pause / Resume, an edit, and source changes reach every part. */
 export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; children: ReactNode }) {
   const notify = useNotification();
   const [feed, setFeed] = useState(initialFeed);
   const [switching, setSwitching] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const editor = useDrawer();
+  const [sourcesVersion, setSourcesVersion] = useState(0);
   const status = feedStatus(feed.is_active);
   const sourceCount = feed.source_count;
 
@@ -66,15 +72,23 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
   ];
 
   return (
-    <FeedContext value={feed}>
+    <FeedContext value={{ feed, update: setFeed, sourcesVersion, edit: editor.show }}>
       <PageFrame>
         <PageHeader
           parent={{ label: "Feeds", href: webRoutes.feeds }}
           title={feed.name}
           actions={
-            <Button variant="outline" size="sm" loading={switching} onClick={() => void setActive(!feed.is_active)}>
-              {feed.is_active ? "Pause" : "Resume"}
-            </Button>
+            <>
+              <Button variant="outline" size="sm" onClick={editor.show}>
+                Edit
+              </Button>
+              <Button variant="outline" size="sm" loading={switching} onClick={() => void setActive(!feed.is_active)}>
+                {feed.is_active ? "Pause" : "Resume"}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setDeleting(true)} className="text-danger">
+                Delete
+              </Button>
+            </>
           }
         />
         {/* Details comes first in the document, so a narrow screen reads the
@@ -98,6 +112,20 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
           </div>
         </div>
       </PageFrame>
+      {editor.mounted && (
+        <FeedDrawer
+          key={editor.key}
+          feed={feed}
+          open={editor.open}
+          onClose={editor.close}
+          afterLeave={editor.afterLeave}
+          onSaved={(saved) => {
+            setFeed(saved);
+            setSourcesVersion((version) => version + 1);
+          }}
+        />
+      )}
+      <DeleteFeedDialog feed={feed} open={deleting} onClose={() => setDeleting(false)} />
     </FeedContext>
   );
 }

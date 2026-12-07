@@ -22,6 +22,7 @@ from rest_framework import status
 from rest_framework.exceptions import APIException
 
 from accounts.api import AccountScopedAPIView, AccountScopedRequest
+from openmagpie_schema.feed_sources import FeedInUseResponse, FeedInUseWatch
 
 from .models import Feed
 from .services import FeedItemService, FeedService
@@ -46,6 +47,21 @@ class FeedNotFound(APIException):
     def __init__(self, feed_id: str) -> None:
         super().__init__(
             detail={"error": "not_found", "detail": f"no feed {feed_id}"},
+            code=self.default_code,
+        )
+
+
+class FeedInUse(APIException):
+    """409 for deleting a feed watches still subscribe to: the body names them
+    (`FeedInUseResponse` in the shared schema) so a client can say which."""
+
+    status_code = status.HTTP_409_CONFLICT
+    # The refusal's code, from the contract (its `error` literal).
+    default_code = FeedInUseResponse.model_fields["error"].default
+
+    def __init__(self, detail: str, watches: list[FeedInUseWatch]) -> None:
+        super().__init__(
+            detail=FeedInUseResponse(detail=detail, watches=watches).model_dump(mode="json"),
             code=self.default_code,
         )
 

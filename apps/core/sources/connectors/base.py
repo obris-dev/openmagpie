@@ -252,6 +252,10 @@ class Connector[SpecT: BaseModel](Protocol):
         Feed writes refuse a source whose connector is missing one, naming the
         setting and how to load it (`sources.required_settings`). Omitting it,
         or inheriting BaseConnector's empty default, means none.
+      - optionally defines `setup_problem() -> str | None` for setup one
+        setting can't express (X's sign-in cookies): what's missing, or None.
+        Feed writes, the poll and `/v1/source-kinds` all ask it, so it must be
+        fast and local: settings and local files only, no network calls.
 
     Connectors are tenant-agnostic: the Feed drives polling, so `poll` takes
     only the source spec + watermark (no watch/account).
@@ -320,10 +324,14 @@ class BaseConnector[SpecT: BaseModel]:
     `payloads`); a concrete subclass that declares those plus `poll`
     is what structurally satisfies the Protocol. This class only supplies
     the `count` default, it is opt-in, not a required parent. It also
-    declares `required_settings` empty, so a subclass only names its own.
+    declares `required_settings` empty and `setup_problem` as ready.
     """
 
     required_settings: ClassVar[dict[str, str]] = {}
+
+    def setup_problem(self) -> str | None:
+        """What this connector still needs on the server, or None (ready)."""
+        return None
 
     def count(
         self,

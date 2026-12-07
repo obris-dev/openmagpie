@@ -21,6 +21,7 @@ export function useKeysetList<T>(
   loading: boolean;
   retry: () => void;
   loadMore: () => void;
+  reload: () => void;
 } {
   const [items, setItems] = useState<T[] | null>(initial ? (initial.items ?? []) : null);
   const [cursor, setCursor] = useState<string | null>(initial?.next_cursor || null);
@@ -33,8 +34,10 @@ export function useKeysetList<T>(
     const mine = ++generation.current;
     setLoading(true);
     const res = await fetchPage(after);
-    setLoading(false);
+    // Superseded: touch nothing, not even `loading`, which is the newer
+    // read's (cleared here, "Load more" would come back with the old cursor).
     if (mine !== generation.current) return;
+    setLoading(false);
     if (redirectIfUnauthenticated(res)) return;
     if (res.status !== RESULT.OK) {
       setFailed(true);
@@ -58,5 +61,7 @@ export function useKeysetList<T>(
     loadMore: () => {
       if (cursor && !loading) void read(cursor);
     },
+    // From the first page again, after a change to the list (rows added or removed).
+    reload: () => void read(null),
   };
 }

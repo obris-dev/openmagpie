@@ -44,6 +44,8 @@ urlpatterns = [
     # action-scoped at /v1/actions/<id>/backfill ; see watches.backfill_urls).
     api_include(f"{_V1}/action-backfills", "watches.backfill_urls"),
     api_include(f"{_V1}/engines", "engine.urls"),
+    # The source kinds this server can poll, and which need setup first.
+    api_include(f"{_V1}/source-kinds", "sources.urls"),
     # Public, unauthenticated waitlist signup (marketing site).
     api_include(f"{_V1}/waitlist", "waitlist.urls"),
     # Anonymous, opt-out product telemetry mode (read by any user; set by an account owner).

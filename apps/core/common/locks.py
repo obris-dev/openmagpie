@@ -94,7 +94,11 @@ def poll_lock(feed_id: str) -> AbstractContextManager[LockLease]:
 
 
 def feed_set_lock(feed_id: str) -> AbstractContextManager[LockLease]:
-    """Serialize concurrent `SourceService.set_sources` on one feed.
+    """Serialize changes to one feed's source set. Every holder takes it
+    through `feeds.services.sources.source_set_locked` (a 409 while held),
+    outside its transaction: `set_sources` (feed create, `magpie feed source
+    set`), the feed edit that replaces sources (`FeedService.update`),
+    `remove_many`, `remove_by_id` and feed delete.
 
     Two operators racing `magpie feed source set` on the same feed
     each snapshot the existing rows independently and compute

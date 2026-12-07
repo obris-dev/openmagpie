@@ -41,7 +41,24 @@ the same rules.
 (`md`) in forms. `outline` is the default for page and section actions;
 `primary` (the filled brand color) is the one main action of a page or form,
 at most one per view; `ghost` for low-weight inline actions; `danger` for
-destructive confirms.
+destructive confirms. A destructive action that only opens a confirm (Delete
+in a header, in a "⋯" menu) is outline or plain with red text
+(`text-danger`), not a filled red button: the red fill is the confirm's. A button's label is fixed: it says what it does
+("Create feed", "Save changes", "Resync"), never a live count that changes
+as the form does; the busy
+state swaps the verb ("Saving…").
+
+## Focus
+
+- **One focus ring, from one global rule** (`:focus-visible` in
+  `@magpie/tailwind-config`'s theme): a 2px outline 2px outside the
+  element, in the `focus` role (a darker teal on light, a lighter one on
+  dark). Components don't style focus themselves, so it never switches
+  between the browser's blue and the brand's teal. A field that draws its
+  own ring (`fieldClasses`) is the one exception.
+- **Never clip it:** nothing that takes focus sits in a scroll or
+  `overflow-hidden` box that would cut the ring off (the page tabs wrap
+  instead of scrolling).
 
 ## Status
 
@@ -49,6 +66,12 @@ destructive confirms.
 meaning, the dot helps scanning. Tones: positive (healthy, running), neutral
 (a state the user chose, like Paused), warning (degraded), danger (failing).
 No pill backgrounds.
+
+Where several states are counted at once (a section of sources: 1 needs
+you, 24 ready, 1 duplicate), each is an icon and its count, the words on
+hover and for screen readers: a warning triangle in the warning color, a
+check in the positive color, a muted minus. A problem's count stands out
+(warning color, medium weight); the rest stay quiet.
 
 ## Views
 
@@ -74,12 +97,21 @@ rows exist (the server reads one row past the page), so "Show more" never
 loads an empty page; a list endpoint the app starts paging moves to the same
 rule.
 
+**Acting on rows.** A record's own actions (Edit, Delete) sit in a "⋯" menu
+at the end of its row (`Dropdown`), so a list never needs a detail page to
+rename or delete. Actions on several rows appear once rows are selected (a
+checkbox column): "2 selected | Clear" on the left, the actions on the
+right, and until then one muted line saying what selecting is for. When the
+whole page is selected and more rows exist, "Select all N" reaches past the
+page. No action buttons on every row.
+
 **Detail** (a feed, a watch): `PageHeader` with the parent as a link above the
 title ("Feeds", sentence case, accent) and actions on the right. A record with
 several big lists gives each its own tab (`Tabs`, one route per tab under a
 shared layout, e.g. a feed's Items and Sources), and the Details column links
 counts to them; a small related list stays a section. A drawer is for
-inspecting one row without leaving its list, never for browsing a list. Then two
+inspecting one row without leaving its list, or for a form (see Forms and
+drawers), never for browsing a list. Then two
 columns: the main column holds the tabs or `Section`s (16px semibold heading with an
 optional count and action, a hairline under it, its rows divided by
 hairlines), separated by space, never boxed; the right column is "Details", a
@@ -92,11 +124,117 @@ refresh) over a grid of tiles. A tile is a 1px hairline box, 6px radius, no
 shadow, with a 16px semibold title, a one-line muted description, then the
 chart or number.
 
+## Forms and drawers
+
+- **Forms open in a `Drawer`**, a panel from the right with a pinned header
+  and footer over a scrolling body.
+  A record with parts is one drawer for create and edit alike: a feed's
+  settings over its sources ("New feed" on the list, "Edit" on the feed;
+  a list of the parts doesn't get its own add button). Editing starts from what the
+  record has and saving replaces it, so the drawer shows what will change
+  ("3 to add | 2 to remove"). Wide (`4xl`) when the body has two columns,
+  `md` for a short form (resyncing sources from a time); full width on a phone.
+- **Actions end a form** in `FormActions` (the drawer's footer): a note on
+  the left when one is needed (why the main action is off, what will change,
+  what went wrong), Cancel then the one primary action on the right, named
+  for what it does ("Create feed", "Save changes"). Its label stays put while
+  the form changes (no live counts in it). On a phone the note sits on its
+  own line and the buttons stack full width, the main action on top.
+- **Modals are for a yes or no**, `ConfirmDialog`: it says plainly what
+  happens and what can't be undone; a destructive action is the red button
+  and keeps its verb ("Delete", busy: "Deleting…"). When the server refuses,
+  it says why and what to do instead of a toast: a refusal the user can act
+  on stays in `ConfirmDialog`'s body; one that leaves nothing to confirm (a
+  feed in use, which names its watches) becomes a plain `Dialog` with just
+  Close, never a red button that can't succeed.
+- **Fields** are `md` controls with their label above (`FormField`),
+  `Select` for a short fixed list (a Headless UI Listbox, so its menu floats
+  over dialogs and tables; never a native `<select>`; `variant="inline"` for
+  a choice inside a row), `Combobox` to add one of many by typing, `Textarea` for
+  pastes. Errors sit under
+  the field they belong to (the form checks what it can; the server's refusal
+  is mapped back by `fieldErrors`); only an error that belongs to no field
+  goes above the buttons.
+- **Choices.** One of a few: `Select`. Several on or off: checkboxes, each with a short
+  description of what it gives ("Show HN: projects people are showing
+  off"); never toggle chips, which read as tabs. One of many by typing:
+  `Combobox`. An amount: a number box and a unit `Select` side by side
+  ("5 | minutes", "24 | hours ago"), never a format to type ("6h").
+- **Times people choose** are in their own time zone: presets first ("Now",
+  "The start of today", "As far back as the feed keeps items (30 days)"),
+  then the two custom kinds, named for what you pick: "Hours or days ago…"
+  (an amount and a unit) and "A date and time…" (a picker). Never "UTC" in
+  a label; send day starts as exact times worked out in the browser. Bounds
+  the server enforces (a feed's retention) are offered, not discovered:
+  presets past them are hidden and a custom time past them says so before
+  sending.
+- **One shape for related options.** When a kind has several places to
+  collect from (Hacker News: New stories, Show HN, Ask HN, Comments), each
+  is a row of the same shape: a checkbox to collect from it, its words to
+  match, and "+ Another search". A row whose words are required says so in
+  its box ("Required") instead of getting a different control.
+- **Say how words combine** wherever people type a search, in the
+  platform's real terms, once under the boxes: within a box ("Every word in
+  a box must appear", and any phrase or leave-out syntax the platform
+  takes), and across boxes, with an "or" between them (the "or" says it;
+  no sentence repeating it). Don't add an all/any switch when another box
+  already gives "or". Link out to the platform's own syntax docs ("How
+  HN search works", opening in a new tab) rather than explaining all of it.
+- **A record needs its parts:** a feed can't be created or saved in its
+  form without a source; the button is off with "Add at least one source."
+  beside it. Removing from a list is different: the Sources tab can remove
+  every source, and its empty state then offers "Add sources".
+- **Batches** (sources) go a kind at a time: a section per kind in use, each
+  with its own box (typed or pasted, read as that kind) beside what it
+  becomes, stacked on a phone. Sections start open, so editing shows a
+  feed's sources without a click; folding one is the user's choice.
+  "Add a source" (a `Combobox`) brings in the rest: opened, its list is the
+  kinds not on the page yet, each with what it covers, so the list is the
+  catalog; typed text that reads as a source offers to add it to its kind.
+  A kind the server hasn't set up (no token, no sign-in cookies) shows
+  "Needs setup" and says what's missing instead of a box. A section's
+  heading carries its status as icons with counts (needs you, ready,
+  duplicate; the words on hover), so a folded section still says how it's
+  doing, and a spinner only while something new in it is being checked.
+  Inside, the results never repeat the box's text as is: lines that need
+  you first, with their fix on the row when there is one ("Use https://…"),
+  then duplicates, then the ready ones under an "N ready" line that can hide
+  them; editing marks the new ones "New". Every row has its remove × beside
+  the name, always visible (faint until hovered): nobody should have to
+  hover to find how to remove something. Box and results share a height up
+  to a cap. Each section's text is the truth: removing a row takes its line
+  out. A section's × sits in its heading, beside its counts (where people
+  look for it, open or folded); removing one can be undone. Nothing is saved while anything
+  needs you: the button is off, with the reason beside it.
+
+## Words
+
+- **The user's words, not the system's.** "Resync from…", not "move the
+  polling position"; "collected items", not "the item log". When a term is
+  hard to name, borrow the one people know from tools like this (Make's
+  "Choose where to start", Fivetran's "Re-sync", Kibana's "hours ago").
+- **Short and plain.** A problem is two words where two words do ("Invalid
+  name", "Invalid address"), with its fix on the row when there is one. A
+  note says why, not what to do next ("2 sources need your attention"). A
+  confirm says what goes and that it can't be undone, nothing more: "Its
+  sources and collected items are deleted too. This can't be undone." No
+  counts the title already gives, no restating the title.
+- **Say once.** A number appears in one place per view (a section's icons,
+  or the footer note), not in a heading, a tally and a button at once.
+
+## Toasts
+
+`useNotification` for a confirmation after an action ("Feed saved",
+"Resyncing") or an error with nowhere better to go. A confirmation stays 4
+seconds, an error 8; hover, focus and an unfocused window pause the
+countdown. A form's own errors stay in the form (beside the button, under
+the field), never only in a toast.
+
 ## Empty states
 
 - **Inside a section or list:** `EmptyState`, a dashed 1px outline with one
-  line saying what's missing and, when there is one, how to add it (the CLI
-  command until the form exists).
+  line saying what's missing and, when there is one, the action that adds it
+  (a button once the form exists; until then, the CLI command).
 - **A whole page:** `PageState` (icon, title, one sentence, one action).
 
 ## Times

@@ -15,11 +15,21 @@ from functools import cached_property
 
 from django.db import transaction
 
+from feeds.services import FeedService
 from openmagpie_schema.watch import WatchActionInput
 from watches.models import Watch, WatchAction, WatchActionDigestWindow, WatchActionRun, WatchFeed, WatchPath
 
 from ._actions import WatchActionService
 from ._global import WatchGlobal
+
+
+class FeedsGoneError(Exception):
+    """Feeds a watch is subscribing to were deleted before it saved (after
+    the request was validated). Nothing was saved. Carries their ids."""
+
+    def __init__(self, feed_ids: builtins.list[str]) -> None:
+        super().__init__(f"no such feed in this account: {', '.join(feed_ids)}")
+        self.feed_ids = feed_ids
 
 
 class WatchService:
@@ -35,6 +45,20 @@ class WatchService:
     def _assert_scope(self, account_id: str, what: str) -> None:
         if account_id != self.account_id:
             raise ValueError(f"{what} account_id mismatch: {account_id!r} not in scope {self.account_id!r}")
+
+    @cached_property
+    def feed_svc(self) -> FeedService:
+        return FeedService(account_id=self.account_id)
+
+    def _lock_feeds(self, feed_ids: Iterable[str]) -> None:
+        """Lock the feeds being subscribed to (see `FeedService.lock`), so a
+        feed delete can't land between this save's check and its insert;
+        `FeedsGoneError` if one was deleted first."""
+        wanted = builtins.list(dict.fromkeys(feed_ids))
+        present = self.feed_svc.lock(wanted)
+        gone = [feed_id for feed_id in wanted if feed_id not in present]
+        if gone:
+            raise FeedsGoneError(gone)
 
     @cached_property
     def action_svc(self) -> WatchActionService:
@@ -74,6 +98,13 @@ class WatchService:
             .order_by("id")
             .values_list("feed_id", flat=True)
         )
+
+    def subscribers(self, feed_id: str, /) -> builtins.list[Watch]:
+        """This account's watches subscribed to `feed_id`, oldest first. One
+        query: the WatchFeed rows for the feed (the `(account_id, feed_id)`
+        index) as a subquery of the watch ids. A feed delete asks this first."""
+        watch_ids = WatchFeed.objects.filter(account_id=self.account_id, feed_id=feed_id).values("watch_id")
+        return builtins.list(Watch.objects.filter(account_id=self.account_id, id__in=watch_ids).order_by("id"))
 
     def feed_ids_by_watch(self, watches: Iterable[Watch], /) -> builtins.dict[str, builtins.list[str]]:
         """Each watch's feed ids (creation order), for a whole page in ONE query:
@@ -145,7 +176,9 @@ class WatchService:
         (the lock is chain state, see WatchActionService.replace_chain).
         The new path has no concurrent traffic yet, so its lock is
         uncontended here. `actions` are already shape+policy validated
-        (serializer); list order is the dense rank."""
+        (serializer); list order is the dense rank. Raises `FeedsGoneError`
+        (nothing saved) if a feed was deleted after the request was checked:
+        the feeds are locked before they're subscribed (see `_lock_feeds`)."""
         with transaction.atomic():
             watch = Watch(account_id=self.account_id, user_id=user_id, name=name, is_active=is_active)
             watch.save()
@@ -155,6 +188,7 @@ class WatchService:
             watch.initial_path_id = str(path.id)
             watch.save(update_fields=["initial_path_id", "updated_at"])
 
+            self._lock_feeds(feed_ids)
             WatchFeed.objects.bulk_create(
                 [
                     WatchFeed(account_id=self.account_id, watch_id=watch.id, feed_id=fid)
@@ -191,7 +225,9 @@ class WatchService:
         would release the lock before commit). A failure in the chain
         replace after the scalars commit leaves a consistent, runnable
         watch (new name, old chain) ; acceptable for an edit. Raises
-        `ConcurrentChainError` if a chain edit is already in progress."""
+        `ConcurrentChainError` if a chain edit is already in progress, and
+        `FeedsGoneError` (nothing saved) if a feed being added was deleted
+        after the request was checked."""
         self._assert_scope(str(watch.account_id), "watch")
         if not watch.initial_path_id:
             raise ValueError(f"watch {watch.id} has no initial_path_id (corrupt; every watch gets one at create)")
@@ -263,6 +299,9 @@ class WatchService:
             if fid not in existing
         ]
         if to_add:
+            # Only the feeds being added: one already subscribed can't be
+            # deleted out from under it (delete refuses a feed in use).
+            self._lock_feeds(row.feed_id for row in to_add)
             WatchFeed.objects.bulk_create(to_add)
 
 

@@ -23,7 +23,7 @@ def _src(spec: dict, **kw: object) -> SourceInput:
 
 
 class SourcesIgnoredNoteTests(unittest.TestCase):
-    """`feed edit` discards a `sources:` block server-side. The note fires only
+    """`feed edit` never sends a `sources:` block. The note fires only
     when the file would change what `feed source set` applies — a source
     added/removed, OR a persisted source's meta/field_map — and points there."""
 
@@ -118,3 +118,25 @@ class ParseSetPayloadErrorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EditBodyTests(unittest.TestCase):
+    """`feed edit` sends only feed-level config: no `sources` key, so it can
+    never replace (or empty) the feed's sources."""
+
+    def test_edit_sends_no_sources_and_create_does(self) -> None:
+        from unittest import mock
+
+        from openmagpie.commands.feed._crud import _mutate
+
+        ac = mock.MagicMock()
+        envelope = FeedInput(name="t", sources=[{"spec": _PY}])
+
+        _mutate(ac, envelope, dry_run=False, feed_id="FID")
+        _mutate(ac, envelope, dry_run=False, feed_id=None)
+
+        edit_body = ac.api.feed.update.call_args.args[1]
+        create_body = ac.api.feed.create.call_args.args[0]
+        self.assertNotIn("sources", edit_body)
+        self.assertEqual(edit_body["name"], "t")
+        self.assertEqual(len(create_body["sources"]), 1)

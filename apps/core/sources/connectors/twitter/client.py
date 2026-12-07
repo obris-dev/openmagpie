@@ -115,9 +115,15 @@ def load_cookies() -> tuple[dict[str, str], str | None]:
     cookies_file = settings.TWITTER_COOKIES_FILE
     if cookies_file and Path(cookies_file).exists():
         try:
-            return _load_cookie_file(Path(cookies_file)), proxy
+            cookies = _load_cookie_file(Path(cookies_file))
         except (json.JSONDecodeError, ValueError, OSError) as exc:
             log.warning("TWITTER_COOKIES_FILE %s unreadable (%s); ignoring", cookies_file, exc)
+        else:
+            # Like every other route: without the pair the file is no session
+            # (an expired or wrong-site export), so X reads as not set up.
+            if set(CRITICAL_COOKIES).issubset(cookies):
+                return cookies, proxy
+            log.warning("TWITTER_COOKIES_FILE %s missing auth_token/ct0 (critical pair); ignoring", cookies_file)
 
     directory = Path(settings.TWITTER_CREDENTIALS_DIR)
     if directory.exists():

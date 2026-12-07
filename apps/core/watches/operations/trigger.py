@@ -10,7 +10,8 @@ that watermark, enqueues a PENDING `WatchActionRun` for the chain's FIRST
 action (rank 0), then advances the watermark to the scan's upper bound.
 Because the cursor lives on the watch side, a watch created after items
 already exist still picks them up (a blank watermark backfills the whole
-retained window), and `feeds` never needs to know about its watchers.
+retained window), and the poll never needs to know about a feed's
+watchers (only feed delete asks, to refuse a feed still in use).
 """
 
 import logging

@@ -1,6 +1,6 @@
 from common.urls import api_path
 
-from . import views, views_seek
+from . import views, views_seek, views_sources
 
 urlpatterns = [
     api_path(
@@ -15,7 +15,7 @@ urlpatterns = [
     ),
     api_path(
         "<str:feed_id>/sources",
-        views.FeedSourcesView.as_view(),
+        views_sources.FeedSourcesView.as_view(),
         name="feed_sources",
     ),
     api_path(

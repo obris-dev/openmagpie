@@ -10,7 +10,7 @@ core/
   accounts/        User (email login), Account, UserProfile + services/
   auth_api/        DRF auth surface: signup / login / refresh / logout / me + tokens/* + device-sessions/*; AccountsOffered (permissions.py)
   sources/         Connectors (RedditSubRedditConnector, ...) + SourcePayload hierarchy + per-(source,kind) registry
-  feeds/           Feed + Source + FeedItem models, poll orchestrator, item log
+  feeds/           Feed + Source + FeedItem + FeedCleanup models, poll orchestrator, item log
   engine/          Engine Protocol + OpenAICompatEngine + registry (+ probe)
   watches/         Watch + WatchFeed + WatchPath + WatchAction + WatchActionRun + WatchActionDigestWindow + WatchActionDelivery
   plugins/         extension system: Registry[T] + startup hook loader + multi-DB routing (see plugins/README.md)
@@ -204,7 +204,7 @@ app/
 
 - Adding a new plugin = one file + one registry entry.
 - Connector classes declare both `kind: str` and `payloads: list[type[SourcePayload]]`; the `register(...)` call references the class attrs (no string duplication).
-- A connector that can't poll without a server setting (an API token) declares `required_settings: ClassVar[dict[str, str]]` (setting name -> where its value comes from). Feed writes and the poll then refuse its sources while the setting is empty, with guidance from `sources/required_settings.py`; don't hand-roll a token check in the connector or client.
+- A connector that can't poll without a server setting (an API token) declares `required_settings: ClassVar[dict[str, str]]` (setting name -> where its value comes from). Feed writes and the poll then refuse its sources while the setting is empty, with guidance from `sources/required_settings.py`; don't hand-roll a token check in the connector or client. Setup one setting can't express (X's sign-in cookies, which can come from several places) goes in an optional `setup_problem() -> str | None` on the connector: what's missing, or None when ready. It must be fast and local (settings and local files, never a network call): every drawer open, feed write and poll pass asks it, with no timeout. `sources.required_settings.setup_problem` combines both and is the one readiness answer feed writes, the poll and `GET /v1/source-kinds` share; a hook that raises reads as not ready.
 - App `ready()` hooks import the registry so plugins self-register at Django startup, not lazily.
 - **Action kinds have TWO registries, kept separate**: the CONFIG registry (`watches.registry`, kind -> Pydantic config class, validation) and the EXECUTION registry (`watches.actions.registry`, kind -> runnable `Action` impl). An action impl declares `kind` and implements `run(action, *, items, context)` (a uniform batch call: the instant drain passes a one-item list, the digest flush the whole slice).
 
@@ -258,10 +258,11 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/auth/...                                       (see Auth section)
 
 /v1/feeds                                          GET/POST   feeds in account (rows carry source_count)
-/v1/feeds/<id>                                     GET/PUT/DELETE   (?sources=none: source_count without the rows)
-/v1/feeds/<id>/sources                             GET/PUT    source set (list / replace), configured order; GET pages only with ?limit= (?after=<last id>)
-/v1/feeds/<id>/sources/seek                        POST       move every source watermark on the feed (body {to, dry_run?})
+/v1/feeds/<id>                                     GET/PUT/PATCH/DELETE   (?sources=none: source_count without the rows; PUT with `?replace_sources=true` also replaces the source set with the body's `sources` in the same transaction, 400 keyed `sources` if one is refused; without the flag PUT ignores `sources`; DELETE is 409 feed_in_use while a watch subscribes; otherwise removes the feed and its sources and queues its items for `clean_deleted_feeds`)
+/v1/feeds/<id>/sources                             GET/PUT/DELETE  source set: list (configured order; pages only with ?limit= / ?after=), replace (PUT), remove some or all (DELETE {ids} or {all: true}, never neither)
+/v1/feeds/<id>/sources/seek                        POST       resync the feed's sources from a time: all, or only `ids`, in one transaction (body {to, dry_run?, ids?})
 /v1/feeds/<id>/items                               GET        item log, newest published first (cursor)
+/v1/feed-sources/check                             POST       check a batch of sources before saving (per-row verdicts: new / duplicate / invalid)
 /v1/feed-sources/<id>                              GET/DELETE one source by own id
 /v1/feed-sources/<id>/seek                         POST       move one source's watermark (body {to, dry_run?})
 /v1/feed-items/<id>                                GET        one item by own id
@@ -279,6 +280,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/action-backfills[/<id>]                        GET        backfill jobs (list, cursor) + one job by own id
 
 /v1/engines                                        GET        registered engines + reachability
+/v1/source-kinds                                   GET        registered source kinds + whether each needs setup
 /v1/instance                                       GET        deployment mode, OPENMAGPIE_DEPLOYMENT (public, no auth classes)
 /healthz                                           GET        DB + cache pings + product version (public)
 
@@ -304,7 +306,7 @@ When persisting structured state in `django.core.cache`:
 - **`common.locks.path_chain_lock` / `feed_set_lock`** serialize chain / source-set mutations on one entity. Acquire OUTSIDE the transaction.
 - **`common.locks.digest_flush_lock`** serializes one digest window's flush (`process_due_digests` skips a held window): the gather has no claim fence, so this, not the job lock, is what keeps an overlapping flush pass from emitting a batch twice.
 - **`select_for_update`** (not a cache lock) is used where the lock must compose with the caller's transaction (the digest window row).
-- `make up-jobs` / `down-jobs` run the background tickers (poll, trigger, drain, flush, plus a daily `clear_expired_tokens` sweep of dead OAuth tokens) with pid+log under `.jobs/` (gitignored). `make local-tick` runs one pass of each stage now.
+- `make up-jobs` / `down-jobs` run the background tickers (poll, trigger, drain, flush, `clean_deleted_feeds` every minute to delete deleted feeds' items in batches, plus a daily `clear_expired_tokens` sweep of dead OAuth tokens) with pid+log under `.jobs/` (gitignored). `make local-tick` runs one pass of each stage now.
 
 ## Auth + identity
 
