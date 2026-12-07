@@ -15,6 +15,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from common.db import ID_IN_CHUNK
 from feeds.models import Feed, FeedCleanup
@@ -173,15 +174,11 @@ class FeedService:
         name: str,
         poll_interval_seconds: int,
         data: dict[str, Any],
-        is_active: bool,
     ) -> Feed:
-        """Validate an edit, apply to the EXISTING feed (unsaved). `kind`
-        is immutable (changing it would swap the config schema). `is_active`
-        toggles polling (False pauses); it's a required ARG here (no service-level
-        default) so update()'s full replace always states it. NOTE the PUT wire is
-        full-replace: its serializer defaults is_active to True, so a PUT body that
-        OMITS it resets the feed to active (same as an omitted poll_interval). The
-        targeted, flag-only toggle is set_active() (PATCH / `feed pause|resume`)."""
+        """Validate an edit's settings, apply them to the EXISTING feed (unsaved).
+        `kind` is immutable (changing it would swap the config schema). The active
+        flag isn't a setting here: turning a feed on or off has consequences, so
+        it goes through `_save_active` (update() and set_active() both)."""
         self._assert_scope(str(feed.account_id), "feed")
 
         # parse_config = shape only. Policy runs on the MERGE OUTPUT (what
@@ -198,7 +195,6 @@ class FeedService:
 
         feed.name = name
         feed.poll_interval_seconds = poll_interval_seconds
-        feed.is_active = is_active
         feed.data = merged.model_dump(mode="json")
         return feed
 
@@ -221,11 +217,15 @@ class FeedService:
         positions, new ones start from now, missing ones are removed. `dry_run`
         validates both and saves nothing; it returns the unsaved settings (the
         feed's sources are still the saved ones, so a preview's answer lists
-        those, not the replacement)."""
-        feed = self.build_update(
-            feed, name=name, poll_interval_seconds=poll_interval_seconds, data=data, is_active=is_active
-        )
+        those, not the replacement). Turning the feed on here is a resume
+        (`_save_active`). NOTE the PUT wire is full-replace: its serializer
+        defaults is_active to True, so a PUT body that OMITS it turns the feed on.
+        The targeted toggle is set_active() (PATCH / `feed pause|resume`)."""
+        feed = self.build_update(feed, name=name, poll_interval_seconds=poll_interval_seconds, data=data)
         if dry_run:
+            # The preview shows the requested flag; only a real save turns the
+            # feed on (`_save_active`).
+            feed.is_active = is_active
             if sources is not None:
                 try:
                     self.source_svc.set_sources(feed, sources, dry_run=True)
@@ -239,7 +239,13 @@ class FeedService:
         locked = source_set_locked(str(feed.id)) if sources is not None else nullcontext()
         with locked:
             with transaction.atomic():
-                feed.save(update_fields=["name", "poll_interval_seconds", "is_active", "data", "updated_at"])
+                self._save_active(
+                    feed,
+                    is_active=is_active,
+                    name=feed.name,
+                    poll_interval_seconds=feed.poll_interval_seconds,
+                    data=feed.data,
+                )
                 if sources is not None:
                     try:
                         self.source_svc.apply_set(feed, sources)
@@ -248,13 +254,34 @@ class FeedService:
         return feed
 
     def set_active(self, feed: Feed, /, *, is_active: bool) -> Feed:
-        """Pause/resume: flip is_active ONLY, touching no config or sources. The poll
-        pass skips inactive feeds, so this is the whole 'stop/start syncing' op. A
-        lightweight alternative to update() (which re-validates + merges the config)."""
+        """Pause/resume, leaving the config and the source set alone. The poll pass
+        skips inactive feeds, so this is the whole 'stop/start syncing' op. A
+        lightweight alternative to update() (which re-validates + merges the config).
+        A resume also moves the sources' watermarks past what was published while
+        the feed was paused, in the same transaction (a seek rewinds them)."""
         self._assert_scope(str(feed.account_id), "feed")
-        feed.is_active = is_active
-        feed.save(update_fields=["is_active", "updated_at"])
+        with transaction.atomic():
+            self._save_active(feed, is_active=is_active)
         return feed
+
+    def _save_active(self, feed: Feed, /, *, is_active: bool, **fields: object) -> None:
+        """The one place a feed turns on or off: write `is_active` and `fields`
+        to the row (once) and, when turning on, move its sources to now. Run
+        inside the caller's transaction.
+
+        Turning on is a guarded UPDATE (`... WHERE is_active = false`), so of
+        two resumes only the one that flips the row moves the sources; a late
+        second one matches no row and writes its fields plainly, so it can't
+        undo a resync made after the first. `.update()` skips auto_now, hence
+        `updated_at` here (mirrors `WatchCursorsMixin._save_active`)."""
+        values = {**fields, "is_active": is_active, "updated_at": timezone.now()}
+        row = Feed.objects.filter(account_id=self.account_id, id=feed.id)
+        if is_active and not feed.is_active and row.filter(is_active=False).update(**values):
+            self.source_svc.start_from_now(feed)
+        else:
+            row.update(**values)
+        for field, value in values.items():
+            setattr(feed, field, value)
 
     def delete(self, feed: Feed, /) -> None:
         """Delete a Feed and its Source rows now, and queue its FeedItems for

@@ -45,6 +45,7 @@ from ._source_rows import ConcurrentSetSourcesError as ConcurrentSetSourcesError
 from ._source_rows import source_set_locked
 from ._sources_batch import SourceBatchMixin
 from ._sources_page import SourcePageMixin
+from ._sources_seek import FeedPausedError as FeedPausedError
 from ._sources_seek import SourceSeekMixin
 from ._sources_set import SourceSetMixin
 

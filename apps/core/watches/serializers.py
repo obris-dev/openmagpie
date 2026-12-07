@@ -19,6 +19,7 @@ from rest_framework import serializers
 from common.pydantic_errors import pydantic_errors_to_drf
 from feeds.services import FeedService
 from openmagpie_schema.watch import (
+    WATCH_MAX_FEEDS,
     WatchActionInput,
     WatchActionMutationResponse,
     WatchActionWire,
@@ -53,7 +54,9 @@ class WatchCreateSerializer(serializers.Serializer):
 
     name = serializers.CharField(max_length=255, trim_whitespace=True)
     is_active = serializers.BooleanField(default=True)
-    feed_ids = serializers.ListField(child=serializers.CharField(max_length=26), default=list)
+    feed_ids = serializers.ListField(
+        child=serializers.CharField(max_length=26), default=list, max_length=WATCH_MAX_FEEDS
+    )
     actions = serializers.ListField(child=serializers.DictField(), default=list)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -104,8 +107,9 @@ class WatchCreateSerializer(serializers.Serializer):
 
 
 class WatchSetActiveSerializer(serializers.Serializer):
-    """PATCH /v1/watches/<id> body: the pause/resume toggle. Just the one bit, so the
-    feed set + action chain are untouched (a full PUT would replace the chain)."""
+    """PATCH /v1/watches/<id> body: the pause/resume toggle. The feed set and
+    action chain are untouched (a full PUT would replace the chain); a resume
+    moves the watch's cursors to each feed's newest item."""
 
     is_active = serializers.BooleanField()
 

@@ -39,6 +39,13 @@ class DigestHeadTests(TestCase):
         # deliver instant (the bug the old head-not-digest rule papered over).
         now = timezone.now()
         feed = Feed.objects.create(account_id=self.account_id, user_id=ulid.ulid(), kind="x", name="f")
+        watch = self.wsvc.create(
+            user_id=ulid.ulid(),
+            name="t",
+            feed_ids=[str(feed.id)],
+            actions=[build_watch_action_input(kind="log", config={**self._DIGEST, "prefix": "[d]"})],
+        )
+        # Collected after the watch subscribes (a new watch starts from now).
         for i in range(3):
             FeedItem.objects.create(
                 account_id=self.account_id,
@@ -49,12 +56,6 @@ class DigestHeadTests(TestCase):
                 occurred_at=now,
                 data={"title": f"t{i}"},
             )
-        watch = self.wsvc.create(
-            user_id=ulid.ulid(),
-            name="t",
-            feed_ids=[str(feed.id)],
-            actions=[build_watch_action_input(kind="log", config={**self._DIGEST, "prefix": "[d]"})],
-        )
         head_id = self._head_id(watch)
 
         WatchTriggerOperation(watch).run()

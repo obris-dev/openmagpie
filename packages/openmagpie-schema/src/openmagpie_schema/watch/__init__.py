@@ -71,10 +71,16 @@ from ._runs import (
     watch_action_run_wire_adapter,
 )
 
+# The most feeds one watch subscribes to. Bounds every step that walks a
+# watch's feeds (the save's checks, locks and inserts, the trigger pass, a
+# resume's cursor move) to one small statement each.
+WATCH_MAX_FEEDS = 100
+
 # Public API of the watch package (the envelopes defined here + the action-node
 # unions re-exported from `_nodes`). Listed so the re-exports aren't seen as
 # unused and `from openmagpie_schema.watch import *` stays well-defined.
 __all__ = [
+    "WATCH_MAX_FEEDS",
     "BowerActionInput",
     "BowerActionWire",
     "BowerConnectColumn",
@@ -204,7 +210,7 @@ class WatchInput(BaseModel):
 
     name: str
     is_active: bool = True
-    feed_ids: list[str] = Field(default_factory=list)
+    feed_ids: list[str] = Field(default_factory=list, max_length=WATCH_MAX_FEEDS)
     actions: list[WatchActionInput] = Field(default_factory=list)
 
     model_config = {"extra": "ignore"}

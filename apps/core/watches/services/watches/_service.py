@@ -14,12 +14,14 @@ from collections.abc import Iterable
 from functools import cached_property
 
 from django.db import transaction
+from django.utils import timezone
 
 from feeds.services import FeedService
-from openmagpie_schema.watch import WatchActionInput
+from openmagpie_schema.watch import WATCH_MAX_FEEDS, WatchActionInput
 from watches.models import Watch, WatchAction, WatchActionDigestWindow, WatchActionRun, WatchFeed, WatchPath
 
 from ._actions import WatchActionService
+from ._cursors import WatchCursorsMixin
 from ._global import WatchGlobal
 
 
@@ -32,7 +34,13 @@ class FeedsGoneError(Exception):
         self.feed_ids = feed_ids
 
 
-class WatchService:
+class TooManyFeedsError(ValueError):
+    """A watch save named more than `WATCH_MAX_FEEDS` distinct feeds. The
+    serializer refuses this first (400 on `feed_ids`); this is the service's
+    own check, so a caller that skips the serializer can't exceed it."""
+
+
+class WatchService(WatchCursorsMixin):
     """Account-scoped service for Watch aggregate reads + writes."""
 
     Global = WatchGlobal
@@ -128,13 +136,24 @@ class WatchService:
         self._assert_scope(str(watch.account_id), "watch")
         return builtins.list(WatchFeed.objects.filter(account_id=self.account_id, watch_id=watch.id).order_by("id"))
 
-    def advance_watermark(self, watch_feed: WatchFeed, /, *, last_item_id: str) -> None:
-        """Advance one (watch, feed) cursor to the newest item it has
-        triggered on. Single-column UPDATE ; called by the trigger pass
-        after enqueuing runs for the items in `(prev, last_item_id]`."""
+    def advance_watermark(self, watch_feed: WatchFeed, /, *, last_item_id: str) -> int:
+        """Compare-and-set: move one (watch, feed) cursor to `last_item_id`
+        ONLY if the row still holds the cursor this trigger pass read
+        (`watch_feed.last_item_id`). Called by the trigger pass after
+        enqueuing runs for the items in `(prev, last_item_id]`.
+
+        A resume (`_cursors.py`) can move the cursor to the feed's head
+        between the pass's read and this write. A plain save would pull the
+        cursor back to this pass's upper bound, and the next pass would
+        enqueue the items the resume meant to skip. Keying the UPDATE on the
+        read value makes the stale write match no row, so the resume's
+        position stands (mirrors `SourceService.advance_watermark`).
+        Returns the row count: 0 = the cursor moved under this pass, or the
+        row is gone."""
         self._assert_scope(str(watch_feed.account_id), "watch feed")
-        watch_feed.last_item_id = last_item_id
-        watch_feed.save(update_fields=["last_item_id", "updated_at"])
+        return WatchFeed.objects.filter(
+            account_id=self.account_id, id=watch_feed.id, last_item_id=watch_feed.last_item_id
+        ).update(last_item_id=last_item_id, updated_at=timezone.now())
 
     def initial_actions(self, watch: Watch, /) -> builtins.list[WatchAction]:
         """The watch's initial-path actions, ordered by rank (the chain).
@@ -178,7 +197,9 @@ class WatchService:
         uncontended here. `actions` are already shape+policy validated
         (serializer); list order is the dense rank. Raises `FeedsGoneError`
         (nothing saved) if a feed was deleted after the request was checked:
-        the feeds are locked before they're subscribed (see `_lock_feeds`)."""
+        the feeds are locked before they're subscribed (see `_lock_feeds`).
+        Each subscription starts from now (see `_cursors.py`)."""
+        wanted = _subscription_ids(feed_ids)
         with transaction.atomic():
             watch = Watch(account_id=self.account_id, user_id=user_id, name=name, is_active=is_active)
             watch.save()
@@ -188,12 +209,9 @@ class WatchService:
             watch.initial_path_id = str(path.id)
             watch.save(update_fields=["initial_path_id", "updated_at"])
 
-            self._lock_feeds(feed_ids)
+            self._lock_feeds(wanted)
             WatchFeed.objects.bulk_create(
-                [
-                    WatchFeed(account_id=self.account_id, watch_id=watch.id, feed_id=fid)
-                    for fid in _dedupe_preserving_order(feed_ids)
-                ]
+                self._at_head(WatchFeed(account_id=self.account_id, watch_id=watch.id, feed_id=fid) for fid in wanted)
             )
 
         self.action_svc.replace_chain(path_id=str(path.id), actions=actions)
@@ -215,7 +233,7 @@ class WatchService:
         NOTE the PUT wire is full-replace: its serializer defaults is_active to True,
         so a PUT body that OMITS it resets the watch to active (the same full-replace
         rule by which an omitted feed_ids / actions resets the subscription set /
-        chain to empty). The targeted, flag-only toggle is set_active() (PATCH /
+        chain to empty). The targeted toggle is set_active() (PATCH /
         `watch pause|resume`), which leaves the chain and feeds untouched.
 
         Two scopes, not one: the scalar + feed writes are one transaction;
@@ -227,28 +245,30 @@ class WatchService:
         watch (new name, old chain) ; acceptable for an edit. Raises
         `ConcurrentChainError` if a chain edit is already in progress, and
         `FeedsGoneError` (nothing saved) if a feed being added was deleted
-        after the request was checked."""
+        after the request was checked. Turning the watch on here is a resume
+        (`_save_active`); a feed added here starts from now."""
         self._assert_scope(str(watch.account_id), "watch")
         if not watch.initial_path_id:
             raise ValueError(f"watch {watch.id} has no initial_path_id (corrupt; every watch gets one at create)")
         path_id = watch.initial_path_id
+        _subscription_ids(feed_ids)  # the cap, before anything is written
         with transaction.atomic():
-            watch.name = name
-            watch.is_active = is_active
-            watch.save(update_fields=["name", "is_active", "updated_at"])
             self._set_feeds(watch, feed_ids)
+            self._save_active(watch, is_active=is_active, name=name)
 
         self.action_svc.replace_chain(path_id=path_id, actions=actions)
         return watch
 
     def set_active(self, watch: Watch, /, *, is_active: bool) -> Watch:
-        """Pause/resume: flip is_active ONLY. Deliberately NOT update(), which
-        full-replaces the chain (recreating action rows + disconnecting run history)
-        for what should be a one-bit toggle. The trigger pass (`iter_active`) only
-        iterates active watches, so a paused watch simply stops triggering."""
+        """Pause/resume, leaving the name, feeds and chain alone. Deliberately NOT
+        update(), which full-replaces the chain (recreating action rows +
+        disconnecting run history). The trigger pass (`iter_active`) only iterates
+        active watches, so a paused watch simply stops triggering. A resume also
+        moves the cursors past what was collected while it was paused, in the same
+        transaction (catching up is a backfill)."""
         self._assert_scope(str(watch.account_id), "watch")
-        watch.is_active = is_active
-        watch.save(update_fields=["is_active", "updated_at"])
+        with transaction.atomic():
+            self._save_active(watch, is_active=is_active)
         return watch
 
     def delete(self, watch: Watch, /) -> None:
@@ -286,8 +306,8 @@ class WatchService:
     def _set_feeds(self, watch: Watch, feed_ids: builtins.list[str]) -> None:
         """Replace the watch's WatchFeed set with `feed_ids`, preserving
         the per-feed watermark on rows that survive (so an edit that keeps
-        a feed doesn't reset its progress)."""
-        desired = _dedupe_preserving_order(feed_ids)
+        a feed doesn't reset its progress); an added feed starts from now."""
+        desired = _subscription_ids(feed_ids)
         existing = {wf.feed_id: wf for wf in WatchFeed.objects.filter(account_id=self.account_id, watch_id=watch.id)}
         desired_set = set(desired)
         to_remove = [wf.id for fid, wf in existing.items() if fid not in desired_set]
@@ -302,12 +322,17 @@ class WatchService:
             # Only the feeds being added: one already subscribed can't be
             # deleted out from under it (delete refuses a feed in use).
             self._lock_feeds(row.feed_id for row in to_add)
-            WatchFeed.objects.bulk_create(to_add)
+            WatchFeed.objects.bulk_create(self._at_head(to_add))
 
 
-def _dedupe_preserving_order(feed_ids: builtins.list[str]) -> builtins.list[str]:
-    """Drop duplicate feed ids, keep first-seen order (subscribing to the
-    same feed twice is a no-op dup, not an error). `dict.fromkeys` (not
-    `set`) so the operator's subscription order survives the round-trip ;
-    blank ids are already rejected at the serializer, so no filter here."""
-    return builtins.list(dict.fromkeys(feed_ids))
+def _subscription_ids(feed_ids: builtins.list[str]) -> builtins.list[str]:
+    """The feeds a save subscribes to: duplicates dropped in first-seen order
+    (subscribing twice is a no-op, not an error; `dict.fromkeys`, not `set`,
+    so the operator's order survives), at most `WATCH_MAX_FEEDS` of them
+    (`TooManyFeedsError`). Every walk of a watch's feeds (locks, inserts,
+    the trigger pass, a resume) relies on that bound. Blank ids are
+    already rejected at the serializer."""
+    wanted = builtins.list(dict.fromkeys(feed_ids))
+    if len(wanted) > WATCH_MAX_FEEDS:
+        raise TooManyFeedsError(f"a watch takes at most {WATCH_MAX_FEEDS} feeds, got {len(wanted)}")
+    return wanted

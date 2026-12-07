@@ -8,10 +8,12 @@ Pull model (not push): the per-(watch, feed) watermark on `WatchFeed` is
 the cursor. For each subscribed feed the operation scans FeedItems past
 that watermark, enqueues a PENDING `WatchActionRun` for the chain's FIRST
 action (rank 0), then advances the watermark to the scan's upper bound.
-Because the cursor lives on the watch side, a watch created after items
-already exist still picks them up (a blank watermark backfills the whole
-retained window), and the poll never needs to know about a feed's
-watchers (only feed delete asks, to refuse a feed still in use).
+The cursor lives on the watch side, so the poll never needs to know about
+a feed's watchers (only feed delete asks, to refuse a feed still in use).
+A new subscription and a resumed watch start at the feed's newest item
+(`_cursors.py`), so older items reach a watch only on purpose: a backfill
+(items the feed already has) or a source rewind (posts the feed never
+collected).
 """
 
 import logging
@@ -124,8 +126,9 @@ class WatchTriggerOperation:
             if through_id is None:
                 continue  # empty feed, nothing to scan
 
-            # Blank watermark backfills the retained window (after_id="" <
-            # every ULID). Already at head -> no new items this cycle.
+            # A blank watermark (the feed was empty when subscribed) reads
+            # from the start: after_id="" < every ULID, and every item is
+            # new. Already at head -> no new items this cycle.
             after_id = watch_feed.last_item_id or ""
             if after_id == through_id:
                 continue
@@ -149,7 +152,7 @@ class WatchTriggerOperation:
             # un-enqueued items, and the only crash gap (enqueued, not
             # advanced) self-heals next cycle since enqueue_many is idempotent.
             # A transaction would hold one write lock across the whole chunked
-            # backfill.
+            # enqueue.
             enqueued = self.run_svc.enqueue_many(
                 watch_id=str(self.watch.id),
                 action_id=first_action_id,

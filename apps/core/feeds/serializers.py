@@ -95,8 +95,9 @@ class FeedCreateSerializer(serializers.Serializer):
 
 
 class FeedSetActiveSerializer(serializers.Serializer):
-    """PATCH /v1/feeds/<id> body: the pause/resume toggle. Just the one bit, so the
-    config / sources are untouched (a full PUT would re-validate + merge)."""
+    """PATCH /v1/feeds/<id> body: the pause/resume toggle. The config and the
+    source set are untouched (a full PUT would re-validate + merge); a resume
+    moves the sources' watermarks to now."""
 
     is_active = serializers.BooleanField()
 

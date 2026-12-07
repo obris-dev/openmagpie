@@ -32,6 +32,17 @@ from openmagpie_schema.feed import SourceSeekResult
 from openmagpie_schema.run_windows import resolve_window_value
 
 
+class FeedPausedError(Exception):
+    """A seek on a paused feed. Resuming moves every source to now
+    (`start_from_now`), which would silently undo a position set while paused,
+    so a paused feed takes no seek: resume first, then seek. The view layer
+    maps it to 409."""
+
+    def __init__(self, feed_id: str) -> None:
+        super().__init__(f"feed {feed_id} is paused; resume it first (resuming starts from now), then resync")
+        self.feed_id = feed_id
+
+
 class SourceSeekMixin:
     """Mixed into `SourceService`, which provides `self.account_id` and the
     helpers stubbed under TYPE_CHECKING below (checker-only declarations; at
@@ -130,8 +141,10 @@ class SourceSeekMixin:
         floor (`SourceWatermarkError`, HTTP 400 keyed at `to`). Never the create
         path's "missing means now" default, so a seek can't silently
         fast-forward a feed. A non-curated feed is a plain `PolicyError` (keyed
-        at `detail`). Backs `POST /v1/feeds/<id>/sources/seek`."""
+        at `detail`). A paused feed is `FeedPausedError` (409). Backs
+        `POST /v1/feeds/<id>/sources/seek`."""
         self._assert_curated(feed)
+        self._assert_running(feed)
         target = self._resolve_target(feed, to)
         if ids is None:
             return self._seek_rows(self._scoped(feed), to=target, dry_run=dry_run)
@@ -150,6 +163,23 @@ class SourceSeekMixin:
             to=target,
             dry_run=dry_run,
         )
+
+    @staticmethod
+    def _assert_running(feed: Feed) -> None:
+        """Refuse a seek on a paused feed (`FeedPausedError`, 409): the resume
+        would move the source back to now and drop the seek. Dry runs too, so a
+        preview never shows a move the real request refuses."""
+        if not feed.is_active:
+            raise FeedPausedError(str(feed.id))
+
+    def start_from_now(self, feed: Feed, /) -> None:
+        """Move every source of the feed to now, for a resume: what was
+        published while the feed was paused is skipped, as for a source just
+        added (a rewind with `seek` is how to collect it on purpose). Only
+        curated feeds have sources (`_assert_curated` raises for any other kind,
+        so a new kind decides here what its resume means)."""
+        self._assert_curated(feed)
+        self._seek_rows(self._scoped(feed), to=timezone.now(), dry_run=False)
 
     def _resolve_owned_source(self, source_id: str, /) -> tuple[Source, Feed]:
         """Resolve a source by its OWN id together with its owning feed, and
@@ -175,9 +205,11 @@ class SourceSeekMixin:
         `_resolve_target` as `seek` (`oldest`, future check, retention floor).
         Raises `Source.DoesNotExist` if absent / another account's (HTTP -> 404),
         `SourceWatermarkError` for a rejected target (400 at `to`) and plain
-        `PolicyError` for a non-curated feed (400 at `detail`). Backs
+        `PolicyError` for a non-curated feed (400 at `detail`), and
+        `FeedPausedError` (409) for a paused one. Backs
         `POST /v1/feed-sources/<id>/seek`."""
         source, feed = self._resolve_owned_source(source_id)
+        self._assert_running(feed)
         target = self._resolve_target(feed, to)
         return self._seek_rows(
             self._scoped(feed).filter(id=source.id),
