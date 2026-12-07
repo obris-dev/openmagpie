@@ -43,7 +43,8 @@ describe("feedActions", () => {
   it("pages with the previous next_cursor", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const { feedActions, LIST_PAGE_SIZE } = await import("./feeds");
+    const { feedActions } = await import("./feeds");
+    const { LIST_PAGE_SIZE } = await import("../routes");
 
     await feedActions.items("f1", "01ABC");
 

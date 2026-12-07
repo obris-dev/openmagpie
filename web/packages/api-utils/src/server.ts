@@ -9,17 +9,19 @@ import {
   FeedListResponseSchema,
   FeedViewSchema,
   SourceListResponseSchema,
+  WatchListResponseSchema,
   type FeedItemListResponse,
   type FeedListResponse,
   type FeedView,
   type SourceListResponse,
+  type WatchListResponse,
 } from "@magpie/schema";
 import type { ZodType } from "zod";
 
-import { FEED_LEAN, LIST_PAGE } from "./actions/feeds";
+import { FEED_LEAN } from "./actions/feeds";
 import { GENERIC_FAILURE, UNREACHABLE_FAILURE, fetchJson, refusalOf } from "./request";
 import { RESULT } from "./result";
-import { apiRoutes, pageAfter } from "./routes";
+import { LIST_PAGE, apiRoutes, pageAfter } from "./routes";
 import { classifyMe, type MeResult } from "./session";
 import { SESSION_LAPSED_DIGEST } from "./session-lapse";
 
@@ -98,6 +100,15 @@ export async function fetchFeedsPageWithCookie(cookieHeader: string): Promise<Se
     pageAfter(apiRoutes.feeds.index, null, LIST_PAGE),
     cookieHeader,
     FeedListResponseSchema,
+  );
+}
+
+/** The watches list's first page. */
+export async function fetchWatchesPageWithCookie(cookieHeader: string): Promise<ServerFetchResult<WatchListResponse>> {
+  return fetchParsedWithCookie(
+    pageAfter(apiRoutes.watches.index, null, LIST_PAGE),
+    cookieHeader,
+    WatchListResponseSchema,
   );
 }
 

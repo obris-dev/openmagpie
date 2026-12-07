@@ -160,8 +160,9 @@ class WatchListResponse(BaseModel):
     """`GET /v1/watches` -> `{"items": [...], "next_cursor": <id>|None}`.
 
     Cursor-paginated by ULID pk, newest-first. Pass `?after=<id>` for the
-    next page; `next_cursor` is the id to send back, or null when the
-    page wasn't full (no more rows)."""
+    next page; `next_cursor` is the id to send back. It is null exactly when
+    no more rows exist (the server reads one row past the page), so a client
+    never asks for an empty page."""
 
     items: list[WatchWire] = Field(default_factory=list)
     next_cursor: str | None = None

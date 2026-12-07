@@ -60,3 +60,7 @@ export type {
   SourceKindListResponse,
   SourceKindStatus,
 } from "./generated";
+
+// Watches: the list.
+export { WatchListResponseSchema } from "./generated";
+export type { WatchListResponse, WatchWire } from "./generated";

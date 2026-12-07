@@ -1,5 +1,6 @@
 """`GET /v1/watches` rows carry their `feed_ids` for a fixed number of queries
-a page (the watches, then one grouped WatchFeed read), however many it holds."""
+a page (the watches, then one grouped WatchFeed read), however many it holds;
+and `next_cursor` is null exactly when no more rows exist."""
 
 from django.db import connection
 from django.test import TestCase
@@ -70,3 +71,28 @@ class WatchListFeedIdsTests(TestCase):
         self.assertEqual(len(twenty.captured_queries), len(one.captured_queries))
         feed_reads = [q["sql"] for q in twenty.captured_queries if 'FROM "watches_watchfeed"' in q["sql"]]
         self.assertEqual(len(feed_reads), 1)
+
+
+class WatchListPagingTests(TestCase):
+    """`next_cursor` is null exactly when no more rows exist (the server reads
+    one row past the page, as the feeds list does)."""
+
+    def setUp(self) -> None:
+        user = SignupOperation(email="wpage@example.com", password="Str0ng-Passw0rd!").run()
+        self.client = APIClient()
+        self.client.force_authenticate(user=user)
+        for n in range(2):
+            body = {"name": f"W{n}", "feed_ids": [], "actions": [{"kind": "log", "config": {"prefix": "[A]"}}]}
+            response = self.client.post("/v1/watches", body, format="json")
+            self.assertEqual(response.status_code, 201, response.content)
+
+    def _list(self, query: str) -> WatchListResponse:
+        response = self.client.get(f"/v1/watches{query}")
+        self.assertEqual(response.status_code, 200, response.content)
+        return WatchListResponse.model_validate(response.json())
+
+    def test_next_cursor_is_null_exactly_when_nothing_is_left(self) -> None:
+        self.assertIsNone(self._list("?limit=2").next_cursor)  # a full page, and nothing after it
+        first = self._list("?limit=1")
+        self.assertIsNotNone(first.next_cursor)
+        self.assertIsNone(self._list(f"?limit=1&after={first.next_cursor}").next_cursor)

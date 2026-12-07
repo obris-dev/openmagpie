@@ -16,13 +16,13 @@ import {
 } from "@magpie/ui";
 
 import { ensureOk } from "@/app/_lib/ensure-ok";
+import { activeStatus } from "@/app/_lib/status";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { Tabs } from "../../_components/tabs";
 import { FeedContext } from "../_lib/feed-context";
 import { formatInterval } from "../_lib/format";
-import { feedStatus } from "../_lib/status";
 import { DeleteFeedDialog } from "./delete-feed-dialog";
 import { FeedDrawer } from "./feed-drawer";
 
@@ -38,7 +38,7 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
   const [deleting, setDeleting] = useState(false);
   const editor = useDrawer();
   const [sourcesVersion, setSourcesVersion] = useState(0);
-  const status = feedStatus(feed.is_active);
+  const status = activeStatus(feed.is_active);
   const sourceCount = feed.source_count;
 
   async function setActive(active: boolean) {

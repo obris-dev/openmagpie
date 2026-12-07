@@ -38,6 +38,9 @@ export const apiRoutes = {
     sources: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/sources`,
     sourcesSeek: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/sources/seek`,
   },
+  watches: {
+    index: `/${VERSION}/watches`,
+  },
   // Checking a batch of sources before it is saved.
   feedSources: {
     check: `/${VERSION}/feed-sources/check`,
@@ -156,6 +159,13 @@ export function safeNext(
   }
   return `${url.pathname}${url.search}${url.hash}`;
 }
+
+// How many rows a list page shows (feeds, a feed's items, its sources, watches).
+export const LIST_PAGE_SIZE = 50;
+/** The query every list read sends, the server's first page and the client's
+ * next ones alike. (Without a limit the sources endpoint answers every
+ * source, which export / set rely on, so the web always asks for a page.) */
+export const LIST_PAGE = { limit: String(LIST_PAGE_SIZE) };
 
 /** A keyset page of `path`: the first page with no cursor, the next with
  * `?after=<cursor>` (the API's `next_cursor`, opaque). `params` adds the

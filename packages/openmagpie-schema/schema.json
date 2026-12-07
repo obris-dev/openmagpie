@@ -4652,7 +4652,7 @@
       "type": "object"
     },
     "WatchListResponse": {
-      "description": "`GET /v1/watches` -> `{\"items\": [...], \"next_cursor\": <id>|None}`.\n\nCursor-paginated by ULID pk, newest-first. Pass `?after=<id>` for the\nnext page; `next_cursor` is the id to send back, or null when the\npage wasn't full (no more rows).",
+      "description": "`GET /v1/watches` -> `{\"items\": [...], \"next_cursor\": <id>|None}`.\n\nCursor-paginated by ULID pk, newest-first. Pass `?after=<id>` for the\nnext page; `next_cursor` is the id to send back. It is null exactly when\nno more rows exist (the server reads one row past the page), so a client\nnever asks for an empty page.",
       "properties": {
         "items": {
           "items": {
