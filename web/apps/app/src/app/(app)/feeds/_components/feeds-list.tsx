@@ -23,13 +23,13 @@ import {
   formatCount,
 } from "@magpie/ui";
 
+import { activeStatus } from "@/app/_lib/status";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
-import { PageFrame } from "../../_components/page-frame";
+import { PAGE_WIDTH, PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { formatInterval } from "../_lib/format";
-import { activeStatus } from "@/app/_lib/status";
 import { DeleteFeedDialog } from "./delete-feed-dialog";
 import { FeedDrawer } from "./feed-drawer";
 
@@ -57,7 +57,7 @@ export function FeedsList({ initialPage }: { initialPage: FeedListResponse }) {
   }
 
   return (
-    <PageFrame>
+    <PageFrame width={PAGE_WIDTH.LIST}>
       <PageHeader
         title="Feeds"
         description="The places Magpie polls for new posts."

@@ -76,7 +76,11 @@ check in the positive color, a muted minus. A problem's count stands out
 ## Views
 
 Three kinds of page, each with its own frame. Every page sits in `PageFrame`
-(max width 6xl, 32px top) under a `PageHeader`.
+(max width 6xl, 32px top, left-aligned against the sidebar, never centered)
+under a `PageHeader`; a list page uses its narrower
+`list` width (4xl), so the header and its actions, the table and its footer
+share one edge and a row stays one easy eye movement across however few its
+columns.
 
 **List** (Feeds, Watches): `PageHeader` with the title, a one-line description
 and the page's actions on the right; a toolbar (search left, filters right)

@@ -62,12 +62,5 @@ export type {
 } from "./generated";
 
 // Watches: the list.
-export { DeliveryCadenceSchema, WatchActionKindSchema, WatchListItemSchema, WatchListResponseSchema } from "./generated";
-export type {
-  DeliveryCadence,
-  WatchActionKind,
-  WatchListFeed,
-  WatchListItem,
-  WatchListResponse,
-  WatchListStep,
-} from "./generated";
+export { WatchListResponseSchema } from "./generated";
+export type { WatchListResponse, WatchWire } from "./generated";

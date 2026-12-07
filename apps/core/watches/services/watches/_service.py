@@ -12,12 +12,10 @@ cursor-paginated list, build/create transaction.
 import builtins
 from collections.abc import Iterable
 from functools import cached_property
-from itertools import batched
 
 from django.db import transaction
 from django.utils import timezone
 
-from common.db import ID_IN_CHUNK
 from feeds.services import FeedService
 from openmagpie_schema.watch import WATCH_MAX_FEEDS, WatchActionInput
 from watches.models import Watch, WatchAction, WatchActionDigestWindow, WatchActionRun, WatchFeed, WatchPath
@@ -115,18 +113,6 @@ class WatchService(WatchCursorsMixin):
         index) as a subquery of the watch ids. A feed delete asks this first."""
         watch_ids = WatchFeed.objects.filter(account_id=self.account_id, feed_id=feed_id).values("watch_id")
         return builtins.list(Watch.objects.filter(account_id=self.account_id, id__in=watch_ids).order_by("id"))
-
-    def initial_actions_by_watch(self, watches: Iterable[Watch], /) -> builtins.dict[str, builtins.list[WatchAction]]:
-        """Each watch's action chain (its initial path, rank order), for a
-        whole page in one query (a chunk per ID_IN_CHUNK paths): the list's
-        batch twin of `initial_actions`."""
-        paths = {str(w.id): str(w.initial_path_id) for w in watches if w.initial_path_id}
-        chains: builtins.dict[str, builtins.list[WatchAction]] = {path_id: [] for path_id in paths.values()}
-        for chunk in batched(chains, ID_IN_CHUNK, strict=False):
-            rows = WatchAction.objects.filter(account_id=self.account_id, path_id__in=chunk).order_by("path_id", "rank")
-            for action in rows:
-                chains[str(action.path_id)].append(action)
-        return {watch_id: chains[path_id] for watch_id, path_id in paths.items()}
 
     def feed_ids_by_watch(self, watches: Iterable[Watch], /) -> builtins.dict[str, builtins.list[str]]:
         """Each watch's feed ids (creation order), for a whole page in ONE query:
