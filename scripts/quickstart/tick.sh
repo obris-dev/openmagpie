@@ -6,8 +6,8 @@
 # in-container, so it hits the LLM the same way a judge will); on failure we skip
 # the tick and print how to point ENGINE_BASE_URL at an LLM and re-run. Run by
 # the quickstart (scripts/quickstart/run.sh) after seeding, and runnable on its
-# own (like `make local-tick`, but without its email send, which a local trial
-# doesn't need).
+# own (like `make local-tick`, but without its email send and deleted-feed
+# cleanup, which a local trial doesn't need).
 #
 # POSIX sh (part of the portable quickstart trio).
 set -eu
@@ -63,7 +63,7 @@ else
 fi
 
 # Heartbeat after the tick, mirroring `make local-tick` (this script is local-tick
-# minus the hosted-only email send). Self-throttled + best-effort: it no-ops unless
+# minus the hosted-only email send and the deleted-feed cleanup). Self-throttled + best-effort: it no-ops unless
 # telemetry is on (not opted out) AND ~a day has elapsed, so it's safe to run every tick; the
 # `|| true` keeps a telemetry hiccup from failing the tick under `set -e`, and the
 # emit is silent so it doesn't clutter the quickstart output.

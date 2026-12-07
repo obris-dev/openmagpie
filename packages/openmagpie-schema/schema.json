@@ -1185,6 +1185,52 @@
       "title": "FeedConfigSummary",
       "type": "object"
     },
+    "FeedInUseResponse": {
+      "description": "`DELETE /v1/feeds/{id}` refused (409) while watches subscribe to the feed:\nremove it from those watches first.",
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "error": {
+          "const": "feed_in_use",
+          "default": "feed_in_use",
+          "title": "Error",
+          "type": "string"
+        },
+        "watches": {
+          "items": {
+            "$ref": "#/$defs/FeedInUseWatch"
+          },
+          "title": "Watches",
+          "type": "array"
+        }
+      },
+      "required": [
+        "detail"
+      ],
+      "title": "FeedInUseResponse",
+      "type": "object"
+    },
+    "FeedInUseWatch": {
+      "description": "A watch that subscribes to a feed someone tried to delete.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "FeedInUseWatch",
+      "type": "object"
+    },
     "FeedInput": {
       "description": "The envelope the CLI constructs for a feed write (request side). CLI-owned,\ndistinct from the server-emitted models (mirrors WatchInput). `data` carries\nthe kind-specific config (retention + default_field_map), opaque here; the\nserver validates it. `sources` is the optional starter source list for curated\nfeeds (the server creates Source rows atomically with the Feed). Extra keys\nignored so an edit seed's read-only fields drop on round-trip.",
       "properties": {
@@ -3346,6 +3392,73 @@
       "title": "SemanticFilterRunWire",
       "type": "object"
     },
+    "SourceBatchInput": {
+      "description": "`POST /v1/feed-sources/check`: the rows to check. The server validates each row on its own (an invalid row is\nreported, not a 400 for the whole batch), so this is the shape a client\nsends, not one the server parses in one go.",
+      "properties": {
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/SourceInput"
+          },
+          "maxItems": 1000,
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "title": "SourceBatchInput",
+      "type": "object"
+    },
+    "SourceCheckResponse": {
+      "description": "`POST /v1/feed-sources/check`: every row's verdict, in the order sent.",
+      "properties": {
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/SourceCheckRow"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "title": "SourceCheckResponse",
+      "type": "object"
+    },
+    "SourceCheckRow": {
+      "description": "One row of a checked batch, in the order sent. `display` is the source\nas the feed would show it (empty for an invalid row).",
+      "properties": {
+        "display": {
+          "default": "",
+          "title": "Display",
+          "type": "string"
+        },
+        "error": {
+          "default": "",
+          "title": "Error",
+          "type": "string"
+        },
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/SourceCheckStatus"
+        }
+      },
+      "required": [
+        "index",
+        "status"
+      ],
+      "title": "SourceCheckRow",
+      "type": "object"
+    },
+    "SourceCheckStatus": {
+      "description": "What a row of a batch is: `new` can be added; `duplicate` repeats an\nearlier row of the same batch; `invalid` can't be added (`error` says\nwhy).",
+      "enum": [
+        "new",
+        "duplicate",
+        "invalid"
+      ],
+      "title": "SourceCheckStatus",
+      "type": "string"
+    },
     "SourceInput": {
       "description": "One source on a feed-create or `feed source set` payload. `spec` / `meta` /\n`field_map` come from `SourceFields`.\n\n`last_event_at` is the optional starting watermark. None means\n\"live mode from now\" (server-policy defaulted at save time); a\npast datetime means \"fetch items newer than this\" ; the operator's\nbackfill knob. Server policy rejects future values.",
       "properties": {
@@ -3428,6 +3541,46 @@
       "title": "SourceInput",
       "type": "object"
     },
+    "SourceKindListResponse": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/SourceKindStatus"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "SourceKindListResponse",
+      "type": "object"
+    },
+    "SourceKindStatus": {
+      "description": "One source kind's readiness. `setup` is empty when `ready`; otherwise\nit names what's missing and how to load it.",
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "ready": {
+          "title": "Ready",
+          "type": "boolean"
+        },
+        "setup": {
+          "default": "",
+          "title": "Setup",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ready"
+      ],
+      "title": "SourceKindStatus",
+      "type": "object"
+    },
     "SourceListResponse": {
       "description": "`GET /v1/feeds/<id>/sources` -> `{\"items\": [...], \"next_cursor\": ...}`,\nin configured order (the order sources were added).\n\nWithout `?limit=` / `?after=` it is every source (what export and set rely\non) and `next_cursor` is null. With either it pages: `next_cursor` is\nopaque, sent back verbatim as `?after=`, and null exactly when no more\nsources exist.",
       "properties": {
@@ -3452,6 +3605,54 @@
         }
       },
       "title": "SourceListResponse",
+      "type": "object"
+    },
+    "SourceRemoveInput": {
+      "description": "`DELETE /v1/feeds/{id}/sources`: the feed's sources to remove, by `ids`\n(ids that aren't this feed's are ignored) or every one (`all: true`, said\noutright so an empty body never empties a feed). Exactly one of the two.",
+      "properties": {
+        "all": {
+          "default": false,
+          "title": "All",
+          "type": "boolean"
+        },
+        "ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 1000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ids"
+        }
+      },
+      "title": "SourceRemoveInput",
+      "type": "object"
+    },
+    "SourceRemoveResult": {
+      "description": "How many sources were removed and the feed's total after.",
+      "properties": {
+        "removed": {
+          "title": "Removed",
+          "type": "integer"
+        },
+        "source_count": {
+          "title": "Source Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "removed",
+        "source_count"
+      ],
+      "title": "SourceRemoveResult",
       "type": "object"
     },
     "SourceSeekResult": {
@@ -5045,6 +5246,24 @@
     },
     {
       "$ref": "#/$defs/SourceSeekResult"
+    },
+    {
+      "$ref": "#/$defs/SourceBatchInput"
+    },
+    {
+      "$ref": "#/$defs/SourceCheckResponse"
+    },
+    {
+      "$ref": "#/$defs/SourceRemoveInput"
+    },
+    {
+      "$ref": "#/$defs/SourceRemoveResult"
+    },
+    {
+      "$ref": "#/$defs/FeedInUseResponse"
+    },
+    {
+      "$ref": "#/$defs/SourceKindListResponse"
     },
     {
       "$ref": "#/$defs/WatchView"

@@ -442,6 +442,14 @@ DIGEST_MAX_INTERVAL_SECONDS = int(os.environ.get("DIGEST_MAX_INTERVAL_SECONDS", 
 # parameter ceiling — see common.db.ID_IN_CHUNK — so the cap can exceed it.)
 DIGEST_MAX_BATCH_ITEMS = int(os.environ.get("DIGEST_MAX_BATCH_ITEMS", "500"))
 
+# Deleting a deleted feed's items (`clean_deleted_feeds`, every minute): how
+# many items one statement deletes (an id list, so at most
+# common.db.ID_IN_CHUNK), and how long a pass keeps starting batches. The
+# budget sits under the 60s cadence so a pass ends before the next tick; a
+# bigger backlog just takes more passes.
+FEED_CLEANUP_BATCH_ITEMS = int(os.environ.get("FEED_CLEANUP_BATCH_ITEMS", "5000"))
+FEED_CLEANUP_PASS_BUDGET_SECONDS = float(os.environ.get("FEED_CLEANUP_PASS_BUDGET_SECONDS", "50"))
+
 # Single-flight lock for scheduled jobs (SingleFlightCommand): a second
 # run of the same command skips while one is in flight. Two knobs:
 #

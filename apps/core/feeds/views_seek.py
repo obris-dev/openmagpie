@@ -20,7 +20,7 @@ from openmagpie_schema.feed import SourceSeekResult
 from .api import FeedScopedAPIView, SourceNotFound, SourceSvcMixin
 from .models import Source
 from .policy import PolicyError, SourceWatermarkError
-from .serializers import SourceSeekSerializer
+from .serializers import FeedSourcesSeekSerializer, SourceSeekSerializer
 
 
 def _seek_or_400(run: Callable[[str], SourceSeekResult], raw_to: str) -> Response:
@@ -35,7 +35,7 @@ def _seek_or_400(run: Callable[[str], SourceSeekResult], raw_to: str) -> Respons
 
     Both views hand `request.data` straight to the serializer: a non-object JSON
     body (a bare array, a string) is a serializer-level 400, so no hand-rolled
-    `isinstance` guard is needed, unlike `FeedSourcesView.put` in `views.py`,
+    `isinstance` guard is needed, unlike `FeedSourcesView.put` in `views_sources.py`,
     which reads its body by hand."""
     try:
         result = run(raw_to)
@@ -47,8 +47,10 @@ def _seek_or_400(run: Callable[[str], SourceSeekResult], raw_to: str) -> Respons
 
 
 class FeedSourcesSeekView(SourceSvcMixin, FeedScopedAPIView):
-    """POST /v1/feeds/<id>/sources/seek: move EVERY source watermark on the feed to
-    `to` (body `{to: raw window value, dry_run?: bool}`; `to` required), either direction. Returns
+    """POST /v1/feeds/<id>/sources/seek: move the feed's source watermarks to `to`
+    (body `{to: raw window value, dry_run?: bool, ids?: [...]}`; `to` required),
+    either direction: every source, or just `ids` (the web's selection), in one
+    atomic move. Returns
     the per-direction tally (`SourceSeekResult`); `dry_run` previews it without
     writing. A verb route (not a PATCH on the collection) because the operation is
     a move with a preview, not a field set."""
@@ -56,11 +58,11 @@ class FeedSourcesSeekView(SourceSvcMixin, FeedScopedAPIView):
     def post(self, request, feed_id: str):
         # A non-object JSON body is a serializer-level 400 ("Expected a
         # dictionary"); see `_seek_or_400`'s note on why there is no guard.
-        serializer = SourceSeekSerializer(data=request.data)
+        serializer = FeedSourcesSeekSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
         return _seek_or_400(
-            lambda to: self.source_svc.seek(self.feed, to=to, dry_run=d["dry_run"]),
+            lambda to: self.source_svc.seek(self.feed, to=to, dry_run=d["dry_run"], ids=d.get("ids")),
             d["to"],
         )
 

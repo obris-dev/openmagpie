@@ -41,6 +41,9 @@ export type ExtractStatus = z.infer<typeof ExtractStatusSchema>;
 export const FeedConfigSummarySchema = z.object({}).describe("Display-only projection of a feed config for the CLI preview.\n\nBuilt server-side from the typed config (the only place that knows\nthe schema) so the CLI prints it without parsing the `data` blob.\nCurated feeds emit an empty summary because all per-source state\nsurfaces via FeedView.sources / source_count; the class stays as\na hook for future kinds that have non-source-shaped config to\nproject for the CLI.");
 export type FeedConfigSummary = z.infer<typeof FeedConfigSummarySchema>;
 
+export const FeedInUseWatchSchema = z.object({ "id": z.string(), "name": z.string() }).describe("A watch that subscribes to a feed someone tried to delete.");
+export type FeedInUseWatch = z.infer<typeof FeedInUseWatchSchema>;
+
 export const FeedItemPayloadSchema = z.object({ "content": z.string().default(""), "external_id": z.string().default(""), "external_url": z.string().default(""), "kind": z.string().default(""), "occurred_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "parent_external_id": z.string().default(""), "source": z.string().default(""), "title": z.string().default(""), "url": z.string().default("") }).catchall(z.any()).describe("Base payload: the canonical engine-input fields every connector maps\nonto, plus a catch-all for keys this build doesn't model. `extra=\"allow\"`\nkeeps unmodeled connector fields readable, and this is also the FALLBACK\nunion member: a payload whose `kind` matches no known variant (a newer\nconnector, or older data) validates here instead of breaking the read.");
 export type FeedItemPayload = z.infer<typeof FeedItemPayloadSchema>;
 
@@ -115,6 +118,18 @@ export type SemanticFilterConfig = z.infer<typeof SemanticFilterConfigSchema>;
 
 export const SemanticFilterResultSchema = z.object({ "enrichment_status": ExternalContentStatusSchema, "passed": z.boolean(), "reason": z.string().default(""), "score": z.number().gte(0).lte(1) }).describe("Result a semantic-filter run writes to WatchActionRun.result.\n\n`passed` is the gate decision (False -> the run is GATED, the chain\nstops) ; `score` is the engine's relevance in [0.0, 1.0] (kept for the\naudit log + threshold tuning), bounded to match the engine contract +\n`SemanticFilterConfig.threshold` so an out-of-range score is rejected\nat the write boundary, not silently logged. `passed` not `pass`\nbecause `pass` is a Python keyword. `enrichment_status` records the STATUS of\nthe linked-article fetch (provenance for the score) ; the article TEXT itself\nis never stored here, the fetch is lazy and ephemeral.");
 export type SemanticFilterResult = z.infer<typeof SemanticFilterResultSchema>;
+
+export const SourceCheckStatusSchema = z.enum(["new","duplicate","invalid"]).describe("What a row of a batch is: `new` can be added; `duplicate` repeats an\nearlier row of the same batch; `invalid` can't be added (`error` says\nwhy).");
+export type SourceCheckStatus = z.infer<typeof SourceCheckStatusSchema>;
+
+export const SourceKindStatusSchema = z.object({ "kind": z.string(), "ready": z.boolean(), "setup": z.string().default("") }).describe("One source kind's readiness. `setup` is empty when `ready`; otherwise\nit names what's missing and how to load it.");
+export type SourceKindStatus = z.infer<typeof SourceKindStatusSchema>;
+
+export const SourceRemoveInputSchema = z.object({ "all": z.boolean().default(false), "ids": z.union([z.array(z.string()).min(1).max(1000), z.null()]).default(null) }).describe("`DELETE /v1/feeds/{id}/sources`: the feed's sources to remove, by `ids`\n(ids that aren't this feed's are ignored) or every one (`all: true`, said\noutright so an empty body never empties a feed). Exactly one of the two.");
+export type SourceRemoveInput = z.infer<typeof SourceRemoveInputSchema>;
+
+export const SourceRemoveResultSchema = z.object({ "removed": z.number().int(), "source_count": z.number().int() }).describe("How many sources were removed and the feed's total after.");
+export type SourceRemoveResult = z.infer<typeof SourceRemoveResultSchema>;
 
 export const SourceSeekResultSchema = z.object({ "advanced": z.number().int(), "dry_run": z.boolean(), "rewound": z.number().int(), "source_count": z.number().int(), "to": z.iso.datetime({ offset: true }), "unchanged": z.number().int() }).describe("`POST /v1/feeds/{id}/sources/seek` / `POST /v1/feed-sources/{id}/seek` result\n(`magpie feed source seek`): the per-direction tally of a watermark seek over\nthe rows in scope (one source by own id, or a feed's whole set).\n\n`advanced` rows moved FORWARD to `to` (the next poll starts there; a poll\nalready in flight may record the skipped window once; a NULL watermark\nbootstraps here). `rewound` rows moved BACKWARD (the next poll re-fetches from\n`to`; items still in the log dedup on external id, unseen ones record as new;\n`to` may not predate the feed's retention window). `unchanged` is the remainder\nof `source_count` (rows already at `to`); it is only stable for a FIXED target\n(an ISO instant, a day keyword): `oldest`, `now` and a duration resolve to a\nfresh instant on every call, so a repeat seek reports those rows `advanced`\n(by the time between the two calls) rather than `unchanged`.\n`source_count` is the rows IN SCOPE\n(1 on the by-own-id route). `to` is the resolved absolute target (server\nclock); `dry_run` echoes the request so a preview can't be mistaken for an\napply.");
 export type SourceSeekResult = z.infer<typeof SourceSeekResultSchema>;
@@ -191,6 +206,9 @@ export type ExtractResult = z.infer<typeof ExtractResultSchema>;
 export const ExtractRunWireSchema = z.object({ "action_id": z.string(), "completed_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "error": z.string().default(""), "feed_item_id": z.string(), "id": z.string(), "kind": z.literal("extract").default("extract"), "result": z.union([ExtractResultSchema, z.null()]).default(null), "scheduled_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "started_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "state": WatchActionRunStateSchema, "watch_id": z.string() });
 export type ExtractRunWire = z.infer<typeof ExtractRunWireSchema>;
 
+export const FeedInUseResponseSchema = z.object({ "detail": z.string(), "error": z.literal("feed_in_use").default("feed_in_use"), "watches": z.array(FeedInUseWatchSchema).optional() }).describe("`DELETE /v1/feeds/{id}` refused (409) while watches subscribe to the feed:\nremove it from those watches first.");
+export type FeedInUseResponse = z.infer<typeof FeedInUseResponseSchema>;
+
 export const FeedItemWireSchema = z.object({ "data": z.union([RssEntryPayloadSchema, NewRedditPostPayloadSchema, HackerNewsFeedPayloadSchema, HackerNewsCommentPayloadSchema, NewTweetPayloadSchema, NewVideoPayloadSchema, NewProductHuntLaunchPayloadSchema, FeedItemPayloadSchema]).optional(), "external_id": z.string(), "id": z.string(), "occurred_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "source_kind": z.string(), "source_label": z.string().default("") }).describe("One persisted FeedItem on the wire ; the \"sort by new and go\" unit.\n\n`data` is the connector SourcePayload's dump, parsed into a typed\n`FeedItemData` (canonical fields typed for every kind; connector-specific\nfields typed per known kind; unknown kinds fall to the permissive base).\nDatetimes stay real; the renderer ISO-encodes them.\n\n`source_kind` is the connector kind (e.g. `\"reddit_subreddit\"`),\ndenormalized from the producing Source. `source_label` is the\noperator-visible display string (e.g. `\"r/ClaudeCowork\"`), set on\nthe FeedItem row at record time from the SourceSpec's `.display()`.");
 export type FeedItemWire = z.infer<typeof FeedItemWireSchema>;
 
@@ -221,8 +239,14 @@ export type SemanticFilterActionWire = z.infer<typeof SemanticFilterActionWireSc
 export const SemanticFilterRunWireSchema = z.object({ "action_id": z.string(), "completed_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "error": z.string().default(""), "feed_item_id": z.string(), "id": z.string(), "kind": z.literal("semantic_filter").default("semantic_filter"), "result": z.union([SemanticFilterResultSchema, z.null()]).default(null), "scheduled_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "started_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "state": WatchActionRunStateSchema, "watch_id": z.string() });
 export type SemanticFilterRunWire = z.infer<typeof SemanticFilterRunWireSchema>;
 
+export const SourceCheckRowSchema = z.object({ "display": z.string().default(""), "error": z.string().default(""), "index": z.number().int(), "status": SourceCheckStatusSchema }).describe("One row of a checked batch, in the order sent. `display` is the source\nas the feed would show it (empty for an invalid row).");
+export type SourceCheckRow = z.infer<typeof SourceCheckRowSchema>;
+
 export const SourceInputSchema = z.object({ "field_map": z.record(z.string(), z.string()).optional(), "last_event_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "meta": z.record(z.string(), z.string()).optional(), "spec": z.union([z.discriminatedUnion("kind", [RedditSubredditSourceSpecSchema, RssSourceSpecSchema, HackerNewsFeedSourceSpecSchema, HackerNewsCommentSourceSpecSchema, TwitterSearchSourceSpecSchema, YouTubeSearchSourceSpecSchema, ProductHuntLaunchesSourceSpecSchema]), PluginSourceSpecSchema]) }).describe("One source on a feed-create or `feed source set` payload. `spec` / `meta` /\n`field_map` come from `SourceFields`.\n\n`last_event_at` is the optional starting watermark. None means\n\"live mode from now\" (server-policy defaulted at save time); a\npast datetime means \"fetch items newer than this\" ; the operator's\nbackfill knob. Server policy rejects future values.");
 export type SourceInput = z.infer<typeof SourceInputSchema>;
+
+export const SourceKindListResponseSchema = z.object({ "items": z.array(SourceKindStatusSchema) });
+export type SourceKindListResponse = z.infer<typeof SourceKindListResponseSchema>;
 
 export const SourceSetPayloadSchema = z.object({ "sources": z.array(SourceInputSchema).optional(), "version": z.literal("v1").default("v1") }).describe("Round-trip file format for `magpie feed source export` /\n`magpie feed source set`. Operators or their scrape scripts can\nconstruct this directly; the bare `list[SourceInput]` shape is\nalso accepted on input for hand-rolled cases.");
 export type SourceSetPayload = z.infer<typeof SourceSetPayloadSchema>;
@@ -275,6 +299,12 @@ export type FeedMutationResponse = z.infer<typeof FeedMutationResponseSchema>;
 
 export const FeedViewSchema = z.object({ "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "data": CuratedFeedConfigSchema.optional(), "id": z.string(), "is_active": z.boolean(), "kind": z.string(), "last_polled_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "name": z.string(), "next_poll_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "poll_interval_seconds": z.number().int(), "source_count": z.number().int().default(0), "sources": z.array(SourceWireSchema).optional(), "summary": FeedConfigSummarySchema.optional(), "user_id": z.string() }).describe("`GET /v1/feeds/<id>` - the feed's CONFIG detail: the kind-independent\nenvelope + display `summary` + its currently-attached Source rows. The item\nlog is NOT carried here; it has its own paginated route\n(`GET /v1/feeds/<id>/items`, the `feed item list` reader).");
 export type FeedView = z.infer<typeof FeedViewSchema>;
+
+export const SourceBatchInputSchema = z.object({ "sources": z.array(SourceInputSchema).max(1000).optional() }).describe("`POST /v1/feed-sources/check`: the rows to check. The server validates each row on its own (an invalid row is\nreported, not a 400 for the whole batch), so this is the shape a client\nsends, not one the server parses in one go.");
+export type SourceBatchInput = z.infer<typeof SourceBatchInputSchema>;
+
+export const SourceCheckResponseSchema = z.object({ "rows": z.array(SourceCheckRowSchema).optional() }).describe("`POST /v1/feed-sources/check`: every row's verdict, in the order sent.");
+export type SourceCheckResponse = z.infer<typeof SourceCheckResponseSchema>;
 
 export const SourceListResponseSchema = z.object({ "items": z.array(SourceWireSchema).optional(), "next_cursor": z.union([z.string(), z.null()]).default(null) }).describe("`GET /v1/feeds/<id>/sources` -> `{\"items\": [...], \"next_cursor\": ...}`,\nin configured order (the order sources were added).\n\nWithout `?limit=` / `?after=` it is every source (what export and set rely\non) and `next_cursor` is null. With either it pages: `next_cursor` is\nopaque, sent back verbatim as `?after=`, and null exactly when no more\nsources exist.");
 export type SourceListResponse = z.infer<typeof SourceListResponseSchema>;

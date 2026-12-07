@@ -140,6 +140,9 @@
      signal teal is too light to read on white, so light mode takes a
      darker step of the scale. */
   --color-accent: var(--role-accent);
+  /* focus = the keyboard focus ring (the base rule below): one color
+     everywhere, dark enough to see against the page in both themes. */
+  --color-focus: var(--role-focus);
   /* Fills: wash = resting tint, wash-strong = hover/active tint */
   --color-wash: var(--role-wash);
   --color-wash-strong: var(--role-wash-strong);
@@ -172,6 +175,7 @@
   --role-wash: color-mix(in oklab, var(--color-ink) 5%, transparent);
   --role-wash-strong: color-mix(in oklab, var(--color-ink) 10%, transparent);
   --role-accent: var(--color-signal-700);
+  --role-focus: var(--color-signal-600);
   --role-danger: #dc2626;
   --role-danger-strong: #b91c1c;
   /* Solid fills that carry white text: one job per token (a token
@@ -211,6 +215,7 @@
   --role-wash: color-mix(in oklab, var(--color-paper) 10%, transparent);
   --role-wash-strong: color-mix(in oklab, var(--color-paper) 20%, transparent);
   --role-accent: var(--color-signal-300);
+  --role-focus: var(--color-signal-300);
   --role-danger: #fca5a5;
   --role-danger-strong: #f87171;
   --role-danger-fill: #dc2626;
@@ -222,4 +227,15 @@
   --role-warning-edge: #f59e0b;
   --role-warning-hairline: color-mix(in oklab, var(--role-warning-edge) 35%, transparent);
   --role-warning-wash: color-mix(in oklab, var(--role-warning-edge) 8%, transparent);
+}
+
+/* One keyboard focus ring for everything, in every app: a 2px outline just
+   outside the element. A component doesn't style focus itself; a field that
+   draws its own ring (focus:outline-none + a ring) overrides this, since
+   utilities beat the base layer. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
 }

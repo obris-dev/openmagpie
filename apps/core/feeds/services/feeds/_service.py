@@ -9,6 +9,7 @@ import builtins
 import itertools
 import logging
 from collections.abc import Iterable
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
@@ -16,9 +17,10 @@ from typing import TYPE_CHECKING, Any
 from django.db import transaction
 
 from common.db import ID_IN_CHUNK
-from feeds.models import Feed, FeedItem
-from feeds.policy import PolicyError, enforce_policy
+from feeds.models import Feed, FeedCleanup
+from feeds.policy import PolicyError, SourcesRefused, enforce_policy
 from feeds.registry import load_config, parse_config, validate_config
+from feeds.services._source_rows import source_set_locked
 from openmagpie_schema.feed import SourceInput
 
 from ._global import FeedGlobal
@@ -59,6 +61,20 @@ class FeedService:
         """This account's feed with `name`, or None. Names aren't unique;
         returns the oldest match (id order) for a stable result."""
         return Feed.objects.filter(account_id=self.account_id, name=name).order_by("id").first()
+
+    def lock(self, ids: Iterable[str], /) -> set[str]:
+        """Lock these feeds' rows until the caller's transaction ends (FOR
+        UPDATE, in id order so two writers can't deadlock); returns the ones
+        that exist in this account. The seam between deleting a feed and
+        subscribing a watch to it: feed delete locks the feed before checking
+        for watches, and a watch locks the feeds it's adding before inserting,
+        so neither sees the other half-done. Call inside `transaction.atomic()`."""
+        wanted = sorted(set(ids))
+        found: set[str] = set()
+        for chunk in itertools.batched(wanted, ID_IN_CHUNK, strict=False):
+            rows = Feed.objects.select_for_update().filter(account_id=self.account_id, id__in=chunk).order_by("id")
+            found.update(str(feed_id) for feed_id in rows.values_list("id", flat=True))
+        return found
 
     def existing_ids(self, ids: list[str], /) -> set[str]:
         """Of `ids`, the subset that are feeds in THIS account. One query;
@@ -195,11 +211,40 @@ class FeedService:
         poll_interval_seconds: int,
         data: dict[str, Any],
         is_active: bool,
+        sources: builtins.list[SourceInput] | None = None,
+        dry_run: bool = False,
     ) -> Feed:
+        """Replace a feed's settings and, when `sources` is given, its whole set
+        of sources too, in one transaction: a refused source (`SourcesRefused`)
+        or a concurrent source change (`ConcurrentSetSourcesError`) saves
+        nothing. Sources follow `set_sources`: ones kept keep their polling
+        positions, new ones start from now, missing ones are removed. `dry_run`
+        validates both and saves nothing; it returns the unsaved settings (the
+        feed's sources are still the saved ones, so a preview's answer lists
+        those, not the replacement)."""
         feed = self.build_update(
             feed, name=name, poll_interval_seconds=poll_interval_seconds, data=data, is_active=is_active
         )
-        feed.save(update_fields=["name", "poll_interval_seconds", "is_active", "data", "updated_at"])
+        if dry_run:
+            if sources is not None:
+                try:
+                    self.source_svc.set_sources(feed, sources, dry_run=True)
+                except PolicyError as exc:
+                    raise SourcesRefused(str(exc)) from exc
+            return feed
+        # Replacing sources: the feed's source-set lock first, then ONE
+        # transaction for the settings and the sources, so the lock outlives
+        # the commit (taken inside, it would let another source change read
+        # the set before this one commits).
+        locked = source_set_locked(str(feed.id)) if sources is not None else nullcontext()
+        with locked:
+            with transaction.atomic():
+                feed.save(update_fields=["name", "poll_interval_seconds", "is_active", "data", "updated_at"])
+                if sources is not None:
+                    try:
+                        self.source_svc.apply_set(feed, sources)
+                    except PolicyError as exc:
+                        raise SourcesRefused(str(exc)) from exc
         return feed
 
     def set_active(self, feed: Feed, /, *, is_active: bool) -> Feed:
@@ -212,15 +257,16 @@ class FeedService:
         return feed
 
     def delete(self, feed: Feed, /) -> None:
-        """Delete a Feed plus its FeedItems and Source rows. Wrapped in
-        transaction.atomic() so a failure between the cascades and the
-        row delete can't orphan rows. FeedItem.feed_id and Source.feed_id
-        are plain CharFields, not FKs (no DB-level cascade) ; the
-        service owns the cleanup."""
+        """Delete a Feed and its Source rows now, and queue its FeedItems for
+        the `clean_deleted_feeds` job (a `FeedCleanup` row), all in one
+        transaction: the item log can be large, and deleting it here would
+        hold the feed's locks for as long as that takes. FeedItem.feed_id and
+        Source.feed_id are plain CharFields, not FKs (no DB-level cascade);
+        the service owns the cleanup."""
         self._assert_scope(str(feed.account_id), "feed")
         with transaction.atomic():
-            FeedItem.objects.filter(account_id=self.account_id, feed_id=feed.id).delete()
             self.source_svc.delete_for_feed(feed)
+            FeedCleanup.objects.create(account_id=self.account_id, feed_id=str(feed.id))
             feed.delete()
 
     def update_poll_state(

@@ -28,7 +28,7 @@ export interface NotifyOptions {
   body?: string;
   /** Red error styling vs. the default Signal success styling. */
   isError?: boolean;
-  /** Auto-dismiss after this many ms (default 5000). */
+  /** Auto-dismiss after this many ms (default 4s, an error 8s: `SUCCESS_TOAST_MS`, `ERROR_TOAST_MS`). */
   duration?: number;
 }
 
@@ -87,7 +87,7 @@ function ToastItem({
             </Toast.Description>
           )}
         </div>
-        <Toast.Close className="-m-1 shrink-0 rounded-md p-1 text-ink-subtle hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-signal dark:text-paper/55 dark:hover:text-paper">
+        <Toast.Close className="-m-1 shrink-0 rounded-md p-1 text-ink-subtle hover:text-ink dark:text-paper/55 dark:hover:text-paper">
           <span className="sr-only">Close</span>
           <XMarkIcon className="size-5" />
         </Toast.Close>
@@ -96,12 +96,18 @@ function ToastItem({
   );
 }
 
+// How long a toast stays: a confirmation only confirms what was just seen;
+// an error needs time to be read. Hover, focus and an unfocused window pause
+// the countdown (Radix), so nobody loses one they're reading.
+const SUCCESS_TOAST_MS = 4000;
+const ERROR_TOAST_MS = 8000;
+
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastData[]>([]);
   const idCounter = useRef(0);
 
   const notify = useCallback<NotifyFn>(
-    ({ title, body, isError = false, duration = 5000 }) => {
+    ({ title, body, isError = false, duration = isError ? ERROR_TOAST_MS : SUCCESS_TOAST_MS }) => {
       const id = ++idCounter.current;
       setToasts((prev) => [...prev, { id, title, body, isError, duration }]);
     },

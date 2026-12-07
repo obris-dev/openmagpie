@@ -12,6 +12,9 @@ from pydantic import ValidationError as PydanticValidationError
 
 from openmagpie_schema.errors import clean_union_errors
 
+# The path of an error about the whole body (a model-level validator).
+ROOT_KEY = "__root__"
+
 
 def loc_to_path(loc: tuple[Any, ...]) -> str:
     """Render a Pydantic `loc` tuple as a flat field path.
@@ -28,7 +31,7 @@ def loc_to_path(loc: tuple[Any, ...]) -> str:
             parts.append(f"[{seg}]")
         else:
             parts.append(str(seg) if not parts else f".{seg}")
-    return "".join(parts) or "__root__"
+    return "".join(parts) or ROOT_KEY
 
 
 def pydantic_errors_to_drf(exc: PydanticValidationError) -> dict[str, Any]:

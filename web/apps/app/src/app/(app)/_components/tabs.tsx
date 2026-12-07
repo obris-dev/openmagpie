@@ -12,7 +12,9 @@ export function Tabs({ tabs, label }: { tabs: Tab[]; label: string }) {
   const pathname = usePathname();
   return (
     <nav aria-label={label} className="border-b border-hairline">
-      <ul className="-mb-px flex gap-6 overflow-x-auto">
+      {/* Wraps on a narrow screen rather than scrolling: a scroll box would
+          clip each tab's focus ring. */}
+      <ul className="-mb-px flex flex-wrap gap-x-6">
         {tabs.map((tab) => {
           const current = pathname === tab.href;
           return (
@@ -21,7 +23,7 @@ export function Tabs({ tabs, label }: { tabs: Tab[]; label: string }) {
                 href={tab.href}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-1.5 whitespace-nowrap border-b-2 pb-2 text-sm font-medium",
+                  "flex items-center gap-1.5 whitespace-nowrap rounded-t-sm border-b-2 pb-2 text-sm font-medium",
                   current ? "border-accent text-foreground" : "border-transparent text-muted hover:text-foreground",
                 )}
               >

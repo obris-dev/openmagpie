@@ -25,7 +25,7 @@ targets, so it never goes stale as commands are added or renamed).
 
 ## Pipeline
 
-- `make local-tick`: run one pipeline pass now (poll -> trigger -> drain -> flush)
+- `make local-tick`: run one pipeline pass now (poll -> trigger -> backfill -> drain -> flush -> email -> heartbeat -> clean deleted feeds)
 - `make up-jobs` / `make down-jobs`: start / stop the background tickers (per-stage cadence; override inline, e.g. `make up-jobs DRAIN_INTERVAL=30`)
 
 ## CLI

@@ -87,7 +87,7 @@ local-migrate: ## Run Django database migrations + ensure cache table exists + b
 	$(MAKE) local-manage CMD=createcachetable
 	$(MAKE) local-manage CMD=bootstrap_oauth_app
 
-local-tick: ## Run one pipeline pass: poll feeds -> trigger watches -> run backfills -> drain runs -> flush digests -> send email
+local-tick: ## Run one pipeline pass: poll feeds -> trigger watches -> run backfills -> drain runs -> flush digests -> send email -> clean deleted feeds
 	$(MAKE) local-manage CMD="poll_due_feeds"
 	$(MAKE) local-manage CMD="process_due_watches"
 	$(MAKE) local-manage CMD="process_due_backfills"
@@ -95,6 +95,7 @@ local-tick: ## Run one pipeline pass: poll feeds -> trigger watches -> run backf
 	$(MAKE) local-manage CMD="process_due_digests"
 	$(MAKE) local-manage CMD="send_outbound_emails"
 	$(MAKE) local-manage CMD="emit_telemetry_heartbeat"
+	$(MAKE) local-manage CMD="clean_deleted_feeds"
 
 # Background tickers: each stage on its OWN cadence (they're decoupled ;
 # poll writes items, trigger enqueues runs, drain executes them). Every
@@ -105,7 +106,7 @@ local-tick: ## Run one pipeline pass: poll feeds -> trigger watches -> run backf
 # (Prod scheduling = plain cron per command on these cadences; no flock /
 # singleton infra needed, since the command self-skips overlaps.)
 JOBS_DIR := .jobs
-JOB_NAMES := poll trigger backfill drain digest email heartbeat tokens
+JOB_NAMES := poll trigger backfill drain digest email heartbeat tokens cleanup
 POLL_INTERVAL ?= 300
 TRIGGER_INTERVAL ?= 300
 BACKFILL_INTERVAL ?= 60
@@ -118,8 +119,10 @@ HEARTBEAT_INTERVAL ?= 3600
 # Deletes expired and long-revoked OAuth tokens (every session refresh mints a
 # new pair), so the token tables stay small. Daily is plenty.
 TOKENS_INTERVAL ?= 86400
+# Deletes deleted feeds' items in batches (a feed delete queues them).
+CLEANUP_INTERVAL ?= 60
 
-up-jobs: ## Start poll/trigger/backfill/drain/digest/email/heartbeat/tokens as independent background tickers
+up-jobs: ## Start poll/trigger/backfill/drain/digest/email/heartbeat/tokens/cleanup as independent background tickers
 	@mkdir -p $(JOBS_DIR)
 	@# Pre-flight: a lock held BEFORE we start anything is suspicious (a prior
 	@# run's orphan or another machine), and the new tickers would skip every
@@ -135,6 +138,7 @@ up-jobs: ## Start poll/trigger/backfill/drain/digest/email/heartbeat/tokens as i
 	@$(MAKE) --no-print-directory _job-up NAME=email   CMD=send_outbound_emails INTERVAL=$(EMAIL_INTERVAL)
 	@$(MAKE) --no-print-directory _job-up NAME=heartbeat CMD=emit_telemetry_heartbeat INTERVAL=$(HEARTBEAT_INTERVAL)
 	@$(MAKE) --no-print-directory _job-up NAME=tokens  CMD=clear_expired_tokens INTERVAL=$(TOKENS_INTERVAL)
+	@$(MAKE) --no-print-directory _job-up NAME=cleanup CMD=clean_deleted_feeds INTERVAL=$(CLEANUP_INTERVAL)
 
 _job-up:
 	@# Print the command name (CMD) alongside the ticker name so the start

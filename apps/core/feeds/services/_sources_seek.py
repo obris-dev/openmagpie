@@ -13,13 +13,16 @@ length cap; it is part of the same service, not a second one.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
+from itertools import batched
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from common.db import ID_IN_CHUNK
 from feeds.configs import CuratedFeedConfig
 from feeds.models import Feed, Source
 from feeds.policy import PolicyError, SourceWatermarkError, enforce_seek_floor, enforce_source_watermark, seek_floor
@@ -118,8 +121,9 @@ class SourceSeekMixin:
             dry_run=dry_run,
         )
 
-    def seek(self, feed: Feed, *, to: str, dry_run: bool = False) -> SourceSeekResult:
-        """Move every one of the feed's watermarks to `to` (either direction;
+    def seek(self, feed: Feed, *, to: str, dry_run: bool = False, ids: Iterable[str] | None = None) -> SourceSeekResult:
+        """Move the feed's watermarks to `to`: every source, or only `ids` (ids
+        that aren't this feed's are ignored), all in one transaction (either direction;
         `_seek_rows` tallies forward vs backward). `to` is the REQUIRED raw target
         string and goes through `_resolve_target`: `oldest` resolves to the feed's retention
         floor; an explicit instant must not be in the future nor older than that
@@ -129,7 +133,23 @@ class SourceSeekMixin:
         at `detail`). Backs `POST /v1/feeds/<id>/sources/seek`."""
         self._assert_curated(feed)
         target = self._resolve_target(feed, to)
-        return self._seek_rows(self._scoped(feed), to=target, dry_run=dry_run)
+        if ids is None:
+            return self._seek_rows(self._scoped(feed), to=target, dry_run=dry_run)
+        # Chunked under the DB's parameter limit; one transaction, one total.
+        tallies: list[SourceSeekResult] = []
+        with transaction.atomic():
+            # Each id once: a repeat landing in a second chunk would count its
+            # row twice.
+            for chunk in batched(dict.fromkeys(ids), ID_IN_CHUNK, strict=False):
+                tallies.append(self._seek_rows(self._scoped(feed).filter(id__in=chunk), to=target, dry_run=dry_run))
+        return SourceSeekResult(
+            advanced=sum(tally.advanced for tally in tallies),
+            rewound=sum(tally.rewound for tally in tallies),
+            unchanged=sum(tally.unchanged for tally in tallies),
+            source_count=sum(tally.source_count for tally in tallies),
+            to=target,
+            dry_run=dry_run,
+        )
 
     def _resolve_owned_source(self, source_id: str, /) -> tuple[Source, Feed]:
         """Resolve a source by its OWN id together with its owning feed, and

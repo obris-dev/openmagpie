@@ -20,19 +20,16 @@ export function FormField({
 }: FormFieldProps) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <label
-        htmlFor={htmlFor}
-        className="block text-sm font-medium text-ink dark:text-paper"
-      >
+      <label htmlFor={htmlFor} className="block text-sm font-medium text-foreground">
         {label}
       </label>
       {children}
       {error ? (
-        <p className="text-xs text-red-600 dark:text-red-400" role="alert">
+        <p className="text-xs text-danger" role="alert">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-ink-subtle dark:text-paper/60">{hint}</p>
+        <p className="text-xs text-muted">{hint}</p>
       ) : null}
     </div>
   );

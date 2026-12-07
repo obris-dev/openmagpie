@@ -117,7 +117,7 @@ _FILE_PLACEHOLDER = "<file>"
 def _sources_ignored_note(
     body: FeedInput, current_sources: list[SourceFields], file: str | None, feed_id: str
 ) -> str | None:
-    """`feed edit` discards `sources` server-side, so warn ONLY when the file's
+    """`feed edit` doesn't send `sources` (see `_mutate`), so warn ONLY when the file's
     sources would actually change something `feed source set` applies - a source
     added or removed, OR a persisted source's `meta` / `field_map` edited (not
     just the spec; set_sources reconciles those too). A full feed.yaml already in
@@ -159,9 +159,8 @@ def edit(
     ac = app_ctx()
     detail = ac.api.feed.get(feed_id)
     # `sources` is excluded from the dump even though it lives on
-    # FeedInput (the create path uses it); the PUT server route
-    # silently discards it on edits, so the editor must not show
-    # an editable block for it.
+    # FeedInput (the create path uses it); edit never sends it
+    # (`_mutate`), so the editor must not show an editable block for it.
     seed = yaml.safe_dump(
         _edit_seed(detail).model_dump(mode="json", exclude={"sources"}),
         sort_keys=False,
@@ -174,7 +173,7 @@ def edit(
         body_text = _read_file_or_abort(file)
     body = _parse_yaml_or_abort(body_text, FeedInput)
     # Both guards below no-op on the $EDITOR path (its seed matches the live record);
-    # they fire only for an `-f` file that diverges. The PUT discards a changed sources
+    # they fire only for an `-f` file that diverges. Edit doesn't send a changed sources
     # block, and an omitted is_active defaults true (silently un-pausing).
     sources_note = _sources_ignored_note(body, detail.sources, file, feed_id)
     if sources_note:
@@ -252,10 +251,11 @@ def _reject_if_unmodified_template(body_text: str) -> None:
 
 
 def _mutate(ac: AppContext, envelope: FeedInput, *, dry_run: bool, feed_id: str | None) -> FeedMutationResponse:
-    body = envelope.model_dump(mode="json")
+    """Create sends the starting `sources`; edit sends none, since `feed edit`
+    changes only feed-level config (sources change via `feed source set`)."""
     if feed_id is None:
-        return ac.api.feed.create(body, dry_run=dry_run)
-    return ac.api.feed.update(feed_id, body, dry_run=dry_run)
+        return ac.api.feed.create(envelope.model_dump(mode="json"), dry_run=dry_run)
+    return ac.api.feed.update(feed_id, envelope.model_dump(mode="json", exclude={"sources"}), dry_run=dry_run)
 
 
 def _run_mutation(ac: AppContext, body: FeedInput, *, feed_id: str | None, dry_run: bool, yes: bool) -> None:
@@ -295,9 +295,9 @@ def _edit_seed(detail: FeedView) -> FeedInput:
     `sources` is a declared field on `FeedInput` (the create-time
     write path uses it), so `extra=ignore` does NOT drop it on a
     naive `model_validate(detail.model_dump())`. The seed YAML
-    rendered to $EDITOR would then carry a `sources:` block that the
-    server's PUT path silently discards (FeedService.update reads
-    only name / poll_interval_seconds / is_active / data). Explicit pop is the
+    rendered to $EDITOR would then carry a `sources:` block that edit
+    never sends (`_mutate` leaves it out, and the server's PUT ignores
+    `sources` without `?replace_sources=true`). Explicit pop is the
     right shape: source list changes go through `feed source set` /
     `delete`, and the operator should never see an editable
     sources block here."""

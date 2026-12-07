@@ -117,3 +117,23 @@ class LoadCookiesSettingsTests(SimpleTestCase):
         with self._settings(TWITTER_COOKIES_JSON='{"guest_id": "x"}'):
             cookies, _ = load_cookies()
         self.assertEqual(cookies, {})
+
+    def test_file_missing_pair_falls_through_and_is_not_set_up(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from sources.connectors.twitter.client import load_cookies
+        from sources.connectors.twitter.connector import TwitterSearchConnector
+
+        # An export without the pair (expired, or from the wrong site) is no
+        # session: it falls through (here, to guest mode) and X reads as not
+        # set up, instead of saving fine and failing at poll time.
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "cookies.json"
+            f.write_text(json.dumps([{"name": "guest_id", "value": "x"}]), encoding="utf-8")
+            with self._settings(TWITTER_COOKIES_FILE=str(f)), self.assertLogs("sources.twitter", "WARNING"):
+                cookies, _ = load_cookies()
+                problem = TwitterSearchConnector().setup_problem()
+        self.assertEqual(cookies, {})
+        self.assertIn("auth_token", problem or "")

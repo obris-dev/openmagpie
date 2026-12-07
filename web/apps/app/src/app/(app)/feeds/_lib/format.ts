@@ -1,7 +1,8 @@
 import type { FeedItemWire } from "@magpie/schema";
 
-/** A poll interval as people say it: "5 min", "1 h", "90 s". */
+/** A poll interval as people say it: "5 min", "1 h", "2 d", "90 s". */
 export function formatInterval(seconds: number): string {
+  if (seconds % 86_400 === 0) return `${seconds / 86_400} d`;
   if (seconds % 3600 === 0) return `${seconds / 3600} h`;
   if (seconds % 60 === 0) return `${seconds / 60} min`;
   return `${seconds} s`;

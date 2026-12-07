@@ -163,6 +163,16 @@ class PollSourceWatermarkGuardTests(TestCase):
             op._poll_source(source, self._SPEC)
         advance.assert_not_called()
 
+    def test_a_kinds_setup_is_asked_once_per_pass_not_per_source(self) -> None:
+        def poll(spec, since, field_map=None, heartbeat=None):
+            yield from ()
+
+        op, _advance, registry_patch, source = self._run_poll_source(poll)
+        with registry_patch, mock.patch("feeds.services.polling.setup_problem", return_value=None) as asked:
+            op._poll_source(source, self._SPEC)
+            op._poll_source(source, self._SPEC)
+        asked.assert_called_once()
+
     def test_clean_stream_advances_watermark(self) -> None:
         first = SimpleNamespace(occurred_at=datetime(2026, 1, 2, tzinfo=UTC))
 

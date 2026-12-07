@@ -62,7 +62,7 @@ export function CopyCommand({ command }: { command: string }) {
       <button
         type="button"
         onClick={() => void copy()}
-        className="shrink-0 rounded-md px-3 py-1.5 text-sm font-medium text-paper/80 ring-1 ring-paper/20 hover:bg-paper/10 hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+        className="shrink-0 rounded-md px-3 py-1.5 text-sm font-medium text-paper/80 ring-1 ring-paper/20 hover:bg-paper/10 hover:text-paper"
       >
         {LABEL[state]}
       </button>

@@ -1,0 +1,230 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { RESULT, feedActions, fieldErrors, webRoutes } from "@magpie/api-utils";
+import type { FeedListItem } from "@magpie/schema";
+import { Button, Drawer, FormActions, Spinner, formatCount, useNotification } from "@magpie/ui";
+
+import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { pollIntervalOf } from "../_lib/poll-interval";
+import { GROUP, canSave, groupOf, useSourceBatch } from "../_lib/use-source-batch";
+import { pendingNote } from "../_lib/source-batch";
+import { AddSourcesPanel } from "./add-sources-panel";
+import { FeedFields } from "./feed-fields";
+import {
+  DEFAULT_RETENTION_DAYS,
+  EMPTY_FEED_FIELDS,
+  checkFeedFields,
+  feedFieldErrors,
+  feedWriteOf,
+  formLevelError,
+  type FeedFieldValues,
+} from "../_lib/feed-form";
+
+const FORM_ID = "feed-form";
+// A feed polls its sources; one without any collects nothing.
+const NEEDS_A_SOURCE = "Add at least one source.";
+
+function valuesOf(feed: FeedListItem): FeedFieldValues {
+  return {
+    name: feed.name,
+    poll: pollIntervalOf(feed.poll_interval_seconds),
+    retentionDays: String(feed.data?.retention_days ?? DEFAULT_RETENTION_DAYS),
+  };
+}
+
+/** What saving an edit will do to the sources: "3 to add | 2 to remove". */
+function changesOf(added: number, dropped: number): string {
+  const parts = [];
+  if (added) parts.push(`${formatCount(added)} to add`);
+  if (dropped) parts.push(`${formatCount(dropped)} to remove`);
+  return parts.join(" | ");
+}
+
+/** A feed, all on one surface: its settings over its sources (a section per
+ * kind). Without `feed` it creates one, then opens it; with `feed` it edits
+ * one, starting from every source it has, and saving replaces its settings
+ * and its set of sources (kept ones carry on where they are, removed
+ * ones lose theirs). Mount it only while it's wanted, and unmount on
+ * `afterLeave`, so each opening starts fresh. */
+export function FeedDrawer<F extends FeedListItem>({
+  open,
+  onClose,
+  afterLeave,
+  feed,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  afterLeave: () => void;
+  /** The feed to edit (a list row or the full feed); none creates one. */
+  feed?: F;
+  onSaved?: (feed: F) => void;
+}) {
+  const router = useRouter();
+  const notify = useNotification();
+  const batch = useSourceBatch();
+  const [values, setValues] = useState<FeedFieldValues>(() => (feed ? valuesOf(feed) : EMPTY_FEED_FIELDS));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [loaded, setLoaded] = useState(!feed);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const { load } = batch;
+  const feedId = feed?.id;
+
+  // Editing starts from every source the feed has.
+  useEffect(() => {
+    if (!feedId) return;
+    let cancelled = false;
+    async function read(id: string) {
+      const res = await feedActions.allSources(id);
+      if (cancelled || redirectIfUnauthenticated(res)) return;
+      if (res.status !== RESULT.OK) {
+        setLoadFailed(true);
+        return;
+      }
+      load(res.data.items ?? []);
+      setLoaded(true);
+    }
+    void read(feedId);
+    return () => {
+      cancelled = true;
+    };
+  }, [feedId, load]);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setFormError("");
+    const problems = checkFeedFields(values);
+    setErrors(problems);
+    if (Object.keys(problems).length) return;
+    setSaving(true);
+    const rows = await batch.ready();
+    if (rows === null || !canSave(rows)) {
+      setSaving(false);
+      if (rows) setFormError("Some sources can't be added: fix or remove them first.");
+      return;
+    }
+    const sources = batch.sourcesOf(rows);
+    if (sources.length === 0) {
+      setSaving(false);
+      setFormError(NEEDS_A_SOURCE);
+      return;
+    }
+    if (feed) await saveEdit(feed, sources);
+    else await create(sources);
+    setSaving(false);
+  }
+
+  async function create(sources: ReturnType<typeof batch.sourcesOf>) {
+    const res = await feedActions.create({ ...feedWriteOf(values), is_active: true, sources });
+    if (redirectIfUnauthenticated(res)) return;
+    if (res.status !== RESULT.OK) {
+      const fields = feedFieldErrors(fieldErrors(res.body));
+      setErrors(fields);
+      setFormError(formLevelError(fields, res.message));
+      return;
+    }
+    onClose();
+    router.push(webRoutes.feed(res.data.id ?? ""));
+  }
+
+  async function saveEdit(current: F, sources: ReturnType<typeof batch.sourcesOf>) {
+    // One request: the settings and the whole set of sources, saved together
+    // or not at all. A PUT replaces the feed's config, so carry over what this
+    // form doesn't edit (a default field map set from the CLI).
+    const write = feedWriteOf(values);
+    const res = await feedActions.update(current.id, {
+      ...write,
+      data: { ...current.data, ...write.data },
+      is_active: current.is_active,
+      sources,
+    });
+    if (redirectIfUnauthenticated(res)) return;
+    if (res.status !== RESULT.OK) {
+      const fields = fieldErrors(res.body);
+      const sourcesProblem = Object.entries(fields).find(([key]) => key.startsWith("sources"))?.[1];
+      const feedFields = feedFieldErrors(fields);
+      setErrors(feedFields);
+      setFormError(sourcesProblem ?? formLevelError(feedFields, res.message));
+      return;
+    }
+    const saved = res.data;
+    onSaved?.({
+      ...current,
+      name: saved.name,
+      poll_interval_seconds: saved.poll_interval_seconds,
+      data: saved.data,
+      next_poll_at: saved.next_poll_at,
+      source_count: saved.source_count,
+    });
+    notify({ title: "Feed saved" });
+    onClose();
+  }
+
+  const changes = batch.editing ? changesOf(batch.added, batch.dropped) : "";
+  const hasSources =
+    batch.others.length > 0 || batch.rows.some((row) => row.source && groupOf(row) === GROUP.READY);
+  const note = formError ? (
+    <p role="alert" className="text-danger">
+      {formError}
+    </p>
+  ) : batch.pending > 0 ? (
+    <p className="text-muted">{pendingNote(batch.pending)}</p>
+  ) : loaded && !hasSources ? (
+    <p className="text-muted">{NEEDS_A_SOURCE}</p>
+  ) : changes ? (
+    <p className="text-muted">{changes}</p>
+  ) : null;
+
+  return (
+    <Drawer
+      open={open}
+      onClose={saving ? () => {} : onClose}
+      afterLeave={afterLeave}
+      width="4xl"
+      title={feed ? `Edit ${feed.name}` : "New feed"}
+      description={feed ? undefined : "A feed polls the places you follow; watches then read what it collects."}
+      footer={
+        <FormActions note={note}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" form={FORM_ID} loading={saving} disabled={!loaded || batch.pending > 0 || !hasSources}>
+            {feed ? (saving ? "Saving…" : "Save changes") : saving ? "Creating…" : "Create feed"}
+          </Button>
+        </FormActions>
+      }
+    >
+      <form id={FORM_ID} onSubmit={(event) => void save(event)} noValidate>
+        {/* Off while saving: what's sent was read when Save was pressed, so
+            anything typed after it would be dropped when the drawer closes. */}
+        <fieldset disabled={saving} className="min-w-0 space-y-8">
+          <div className="max-w-3xl">
+            <FeedFields values={values} errors={errors} onChange={setValues} idPrefix={FORM_ID} />
+          </div>
+          <section aria-labelledby={`${FORM_ID}-sources`}>
+            <h3 id={`${FORM_ID}-sources`} className="border-b border-hairline pb-2 text-base font-semibold text-foreground">
+              Sources
+            </h3>
+            <div className="pt-4">
+              {loadFailed ? (
+                <p role="alert" className="text-sm text-danger">
+                  Couldn&apos;t load this feed&apos;s sources. Close and try again.
+                </p>
+              ) : loaded ? (
+                <AddSourcesPanel batch={batch} />
+              ) : (
+                <p className="flex items-center gap-2 text-sm text-muted">
+                  <Spinner className="size-4" /> Loading sources
+                </p>
+              )}
+            </div>
+          </section>
+        </fieldset>
+      </form>
+    </Drawer>
+  );
+}

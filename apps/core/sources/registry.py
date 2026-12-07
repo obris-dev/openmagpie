@@ -34,6 +34,12 @@ _REGISTRY: dict[str, Connector[Any]] = {
 _BUILTIN_KINDS = frozenset(_REGISTRY)
 
 
+def kinds() -> list[str]:
+    """Every registered kind, built-ins and plugins, read live (plugins
+    register at app-ready)."""
+    return sorted(_REGISTRY)
+
+
 def get(kind: str) -> Connector[Any]:
     """Raises KeyError if the kind has no registered connector."""
     return _REGISTRY[kind]

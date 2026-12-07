@@ -2,8 +2,9 @@
 
 The Feed row itself is owned by FeedService (CRUD); this service owns
 everything about the items that accumulate under a Feed: recording new
-items on poll, pruning to the retention window, and the read queries
-the judge cycle and detail views need.
+items on poll, pruning to the retention window, the read queries the
+judge cycle and detail views need, and (`Global`, _items_global.py)
+deleting a deleted feed's items in batches.
 """
 
 import builtins
@@ -22,12 +23,15 @@ from feeds.models import Feed, FeedItem
 from sources.payloads import SourcePayload
 
 from ._backfill_select import FeedBackfillSelectMixin
+from ._items_global import FeedItemGlobal
 
 logger = logging.getLogger("feeds")
 
 
 class FeedItemService(FeedBackfillSelectMixin):
     """Account-scoped service for FeedItem reads + writes against a Feed."""
+
+    Global = FeedItemGlobal
 
     def __init__(self, *, account_id: str) -> None:
         if not account_id:

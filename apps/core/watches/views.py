@@ -49,6 +49,7 @@ from .serializers import (
     watch_wire,
 )
 from .services.watches._actions import ConcurrentChainError
+from .services.watches._service import FeedsGoneError
 
 logger = logging.getLogger("watches")
 
@@ -94,6 +95,8 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
                 feed_ids=d["feed_ids"],
                 actions=actions,
             )
+        except FeedsGoneError as exc:
+            return Response({"feed_ids": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except PolicyError as exc:
             return Response({"actions": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except ConcurrentChainError as exc:
@@ -168,6 +171,8 @@ class WatchDetailView(WatchScopedAPIView):
                 ).model_dump(mode="json"),
                 status=status.HTTP_200_OK,
             )
+        except FeedsGoneError as exc:
+            return Response({"feed_ids": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except PolicyError as exc:
             return Response({"actions": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except ConcurrentChainError as exc:

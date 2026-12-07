@@ -36,7 +36,14 @@ export const apiRoutes = {
     detail: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}`,
     items: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/items`,
     sources: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/sources`,
+    sourcesSeek: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/sources/seek`,
   },
+  // Checking a batch of sources before it is saved.
+  feedSources: {
+    check: `/${VERSION}/feed-sources/check`,
+  },
+  // The source kinds this server can poll, and which need setup first.
+  sourceKinds: `/${VERSION}/source-kinds`,
   // Public instance facts (deployment mode), read by the app middleware before any page.
   instance: `/${VERSION}/instance`,
   // Public, unauthenticated waitlist signup (called from the marketing site).
