@@ -51,7 +51,10 @@ Two edits to make first:
 
 - Set a past `last_event_at` on each source in `feed.yaml`. Without it the feed
   only scores posts going forward, so to test your watch you would have to wait
-  for new posts to arrive at the source.
+  for new posts to arrive at the source. Create the watch right after the feed:
+  a watch starts from the feed's newest item, so posts the feed polled before
+  the watch existed are skipped. `magpie backfill submit --action <action-id>
+  --occurred-since 7d` scores them anyway.
 - Put the real feed id into `feed_ids` in `watch.yaml`, replacing the
   `REPLACE_WITH_FEED_ID` placeholder. The feed id prints when you create the
   feed.

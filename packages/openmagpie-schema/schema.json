@@ -4631,6 +4631,7 @@
           "items": {
             "type": "string"
           },
+          "maxItems": 100,
           "title": "Feed Ids",
           "type": "array"
         },

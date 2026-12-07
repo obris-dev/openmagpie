@@ -16,9 +16,11 @@ class WatchFeed(BaseModel):
       - `last_item_id` (runtime watermark): highest FeedItem ULID this
         (watch, feed) has triggered on. System-written each trigger
         cycle ; the trigger scans `FeedItem` with id greater than it,
-        enqueues a run per item, then advances it. Blank before the
-        first cycle ; the scan then starts from the feed's head per the
-        watch's create-time policy. The wire shape OMITS this field
+        enqueues a run per item, then advances it. Set to the feed's
+        newest item when the row is created and when the watch resumes, so
+        a watch starts from now; blank only while the feed had no items
+        (then every item it gets is new). Items before the cursor reach
+        the watch only through a backfill. The wire shape OMITS this field
         (it's internal progress, not operator config).
 
     The watermark living here (not on the feed) is why the feed prune

@@ -75,7 +75,13 @@ Create the feed first, then put its printed id into the new watch's `feed_ids`.
 
 A freshly created feed scores only posts that arrive after it. To backfill (score
 recent posts on the first tick), set a past `last_event_at` on each source in the
-feed YAML before creating it, e.g. `last_event_at: 2026-01-01T00:00:00Z`.
+feed YAML before creating it, e.g. `last_event_at: 2026-01-01T00:00:00Z`, and
+create the watch right after the feed. A watch starts from the feed's newest item,
+so if the feed polls first, the watch skips what that poll collected. To score
+those posts anyway, backfill the watch's first action (its id is in
+`magpie watch action list`):
+
+    magpie backfill submit --action <action-id> --occurred-since 7d
 
 Inspect a watch any time:
 

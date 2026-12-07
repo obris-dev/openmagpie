@@ -27,6 +27,10 @@ def pause(watch_id: str = typer.Argument(..., help="Watch id to pause.")) -> Non
 @watch_app.command("resume")
 @_handle_api_errors
 def resume(watch_id: str = typer.Argument(..., help="Watch id to resume.")) -> None:
-    """Resume a paused watch: the trigger pass runs it again on new feed items."""
+    """Resume a paused watch: the trigger pass runs it again on feed items
+    collected from now on (items collected while it was paused are skipped).
+
+    To run it over the skipped items too, backfill its first action:
+    `magpie backfill submit --action <action-id> --occurred-since 2d`."""
     detail = app_ctx().api.watch.set_active(watch_id, is_active=True)
-    console.success(f"Resumed watch {detail.name} ({detail.id}); it runs again on new items.")
+    console.success(f"Resumed watch {detail.name} ({detail.id}); it runs on items collected from now on.")

@@ -103,7 +103,12 @@ rename or delete. Actions on several rows appear once rows are selected (a
 checkbox column): "2 selected | Clear" on the left, the actions on the
 right, and until then one muted line saying what selecting is for. When the
 whole page is selected and more rows exist, "Select all N" reaches past the
-page. No action buttons on every row.
+page. No action buttons on every row. An action the record's state rules out
+stays in its place, disabled, with a muted reason right beside it saying
+what brings it back ("Resume the feed to resync"), tied to the button with
+`aria-describedby`. Never a disabled button with no visible reason (a
+tooltip doesn't reach phones or keyboards), and never a button that just
+disappears.
 
 **Detail** (a feed, a watch): `PageHeader` with the parent as a link above the
 title ("Feeds", sentence case, accent) and actions on the right. A record with

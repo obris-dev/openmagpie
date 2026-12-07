@@ -13,7 +13,7 @@ import logging
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 
-from django.db.models import Q, Subquery
+from django.db.models import OuterRef, Q, Subquery
 from django.utils import timezone
 
 from common.db import ID_IN_CHUNK
@@ -174,6 +174,24 @@ class FeedItemService(FeedBackfillSelectMixin):
             .values_list("id", flat=True)
             .first()
         )
+
+    def newest_item_ids(self, feed_ids: Iterable[str], /) -> dict[str, str]:
+        """`newest_item_id` for many feeds in ONE query: each feed's newest
+        item id, by feed id; an empty feed (or another account's) has no key.
+        A subquery per feed row, each one index seek on
+        `feeditem_acct_feed_id_idx`, so the cost follows the number of feeds,
+        not their sizes. A watch starting from now reads this. Unpaged: the
+        caller bounds `feed_ids` (a watch's feeds, at most `WATCH_MAX_FEEDS`)."""
+        ids = builtins.list(dict.fromkeys(feed_ids))
+        newest = (
+            FeedItem.objects.filter(account_id=self.account_id, feed_id=OuterRef("pk")).order_by("-id").values("id")[:1]
+        )
+        rows = (
+            Feed.objects.filter(account_id=self.account_id, id__in=ids)
+            .annotate(newest=Subquery(newest))
+            .values_list("id", "newest")
+        )
+        return {str(feed_id): str(item_id) for feed_id, item_id in rows if item_id}
 
     def count_items_in_window(
         self,

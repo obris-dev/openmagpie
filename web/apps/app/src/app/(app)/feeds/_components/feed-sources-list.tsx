@@ -167,12 +167,26 @@ export function FeedSourcesList({ initialSources }: { initialSources: SourceList
           </p>
         ) : (
           <p className="text-sm text-muted" aria-live="polite">
-            {feed.source_count > 0 ? "Select sources to resync or remove them." : ""}
+            {feed.source_count === 0 ? "" : "Select sources to resync or remove them."}
           </p>
         )}
         {count > 0 && (
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={seekSelected}>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {/* A paused feed takes no resync: resuming starts from now and
+                would undo it (the server refuses with a 409). The button stays
+                put, disabled, with the reason beside it. */}
+            {!feed.is_active && (
+              <span id="resync-paused-reason" className="text-sm text-muted">
+                Resume the feed to resync
+              </span>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={seekSelected}
+              disabled={!feed.is_active}
+              aria-describedby={feed.is_active ? undefined : "resync-paused-reason"}
+            >
               Resync from…
             </Button>
             <Button variant="outline" size="sm" onClick={() => setConfirmRemove(true)}>

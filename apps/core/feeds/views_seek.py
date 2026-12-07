@@ -21,6 +21,7 @@ from .api import FeedScopedAPIView, SourceNotFound, SourceSvcMixin
 from .models import Source
 from .policy import PolicyError, SourceWatermarkError
 from .serializers import FeedSourcesSeekSerializer, SourceSeekSerializer
+from .services.sources import FeedPausedError
 
 
 def _seek_or_400(run: Callable[[str], SourceSeekResult], raw_to: str) -> Response:
@@ -30,7 +31,7 @@ def _seek_or_400(run: Callable[[str], SourceSeekResult], raw_to: str) -> Respons
     key it is about. A malformed or rejected target is `SourceWatermarkError`,
     keyed at `to`; any other `PolicyError` is about the FEED (a kind with no
     sources) and lands at `detail`, the shape the sibling `SourceDetailView.delete`
-    uses. A bare `ValueError` out of the service is a server bug (the scope
+    uses. A paused feed is a 409 at `detail` (resume first). A bare `ValueError` out of the service is a server bug (the scope
     guard) and is deliberately NOT caught, so it surfaces as a 500.
 
     Both views hand `request.data` straight to the serializer: a non-object JSON
@@ -43,6 +44,8 @@ def _seek_or_400(run: Callable[[str], SourceSeekResult], raw_to: str) -> Respons
         return Response({"to": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
     except PolicyError as exc:
         return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    except FeedPausedError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
     return Response(result.model_dump(mode="json"), status=status.HTTP_200_OK)
 
 
