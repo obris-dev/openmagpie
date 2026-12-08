@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { RESULT, type ApiResult } from "@magpie/api-utils";
 
 import { redirectIfUnauthenticated } from "./ensure-ok";
@@ -10,10 +10,14 @@ type Page<T> = { items?: T[]; next_cursor?: string | null };
 /** A keyset-paged list that starts from the server's first page. `items` is
  * null when no page has landed yet (a failed first read must not look like an
  * empty list); `failed` after any read that didn't land, and `retry` repeats
- * whichever it was. `fetchPage(after)` reads one page through an action. */
+ * whichever it was. `fetchPage(after)` reads one page through an action.
+ * With `loadFirst`, a list with no server page reads its first page itself
+ * on mount (a list the browser switched to, like another tab of runs)
+ * instead of waiting for a retry. */
 export function useKeysetList<T>(
   initial: Page<T> | null,
   fetchPage: (after: string | null) => Promise<ApiResult<Page<T>>>,
+  { loadFirst = false }: { loadFirst?: boolean } = {},
 ): {
   items: T[] | null;
   failed: boolean;
@@ -25,8 +29,9 @@ export function useKeysetList<T>(
 } {
   const [items, setItems] = useState<T[] | null>(initial ? (initial.items ?? []) : null);
   const [cursor, setCursor] = useState<string | null>(initial?.next_cursor || null);
-  const [failed, setFailed] = useState(initial === null);
-  const [loading, setLoading] = useState(false);
+  const reading = initial === null && loadFirst;
+  const [failed, setFailed] = useState(initial === null && !reading);
+  const [loading, setLoading] = useState(reading);
   // A read that lands after a newer one started is superseded and touches nothing.
   const generation = useRef(0);
 
@@ -49,6 +54,13 @@ export function useKeysetList<T>(
     // An empty-string cursor must read as done.
     setCursor(res.data.next_cursor || null);
   }
+
+  // The first page, once, on mount (a new list is a new mount: a key).
+  const firstRead = useRef(reading);
+  const readFirst = useEffectEvent(() => void read(null));
+  useEffect(() => {
+    if (firstRead.current) readFirst();
+  }, []);
 
   return {
     items,

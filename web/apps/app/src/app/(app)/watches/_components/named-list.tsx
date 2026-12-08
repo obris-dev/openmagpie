@@ -10,7 +10,7 @@ import type { NamedItem, NamedValue } from "../_lib/steps";
 const ITEMS_SHOWN = 5;
 const VALUES_SHOWN = 4;
 
-const TOGGLE_CLASS = "text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent";
+const TOGGLE_CLASS = "text-accent hover:underline";
 
 /** A setting that is a list (extract's fields), for Details: each name with
  * its line under it, the first few shown and the rest a click away in place

@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { webRoutes } from "@magpie/api-utils";
 import type { WatchStepRunCounts } from "@magpie/schema";
-import { EmptyState, MetaLine, cn, formatCount } from "@magpie/ui";
+import { CompactCount, EmptyState, MetaLine, cn } from "@magpie/ui";
 
+import { TOUCH_TARGET } from "@/app/_lib/touch";
 import { countOutcomes, describeStep, stepOutcomes, type StepBody, type StepWire } from "../_lib/steps";
 import { useWatch, useWatchSummary } from "../_lib/watch-context";
 
@@ -60,7 +61,7 @@ export function WatchSteps() {
                     // (their items are positioned), with the focus ring drawn round it.
                     "after:absolute after:inset-y-1 after:-inset-x-3 after:z-10 after:rounded-sm after:content-['']",
                     "group-first:after:-top-3",
-                    "focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent",
+                    "focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus",
                   )}
                 >
                   {/* The number beside it is hidden from screen readers, so
@@ -74,7 +75,7 @@ export function WatchSteps() {
                 />
               </div>
               <StepBodyView body={shown.body} />
-              {counts && <StepRuns step={step} label={shown.label} counts={counts} />}
+              {counts && <StepRuns watchId={watch.id} step={step} label={shown.label} counts={counts} />}
             </div>
           </li>
         );
@@ -84,8 +85,19 @@ export function WatchSteps() {
 }
 
 /** A step's runs as counts in its kind's words: "18 passed | 394 filtered
- * out | 0 failed | 3 waiting". */
-function StepRuns({ step, label, counts }: { step: StepWire; label: string; counts: WatchStepRunCounts }) {
+ * out | 0 failed | 3 waiting". Each opens the step's page on its tab: above
+ * the row's stretched link (`z-20` over its `z-10`), with a hit area. */
+function StepRuns({
+  watchId,
+  step,
+  label,
+  counts,
+}: {
+  watchId: string;
+  step: StepWire;
+  label: string;
+  counts: WatchStepRunCounts;
+}) {
   return (
     <MetaLine
       label={`${label} runs`}
@@ -94,10 +106,16 @@ function StepRuns({ step, label, counts }: { step: StepWire; label: string; coun
         key: outcome.key,
         // Non-breaking spaces keep a count with its words ("394 filtered out").
         content: (
-          <>
-            <span className="font-semibold tabular-nums text-foreground">{formatCount(outcome.count)}</span>
+          <Link
+            href={webRoutes.watchStep(watchId, step.id, { outcome: outcome.key })}
+            className={cn(
+              TOUCH_TARGET,
+              "z-20 rounded-sm hover:text-foreground hover:underline",
+            )}
+          >
+            <CompactCount n={outcome.count} className="font-semibold tabular-nums text-foreground" />
             {`\u00a0${outcome.label.replaceAll(" ", "\u00a0")}`}
-          </>
+          </Link>
         ),
       }))}
     />

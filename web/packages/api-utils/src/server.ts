@@ -27,9 +27,10 @@ import type { ZodType } from "zod";
 import { FEED_LEAN } from "./actions/feeds";
 import { GENERIC_FAILURE, UNREACHABLE_FAILURE, fetchJson, refusalOf } from "./request";
 import { RESULT } from "./result";
-import { LIST_PAGE, apiRoutes, pageAfter } from "./routes";
+import { LIST_PAGE, apiRoutes, pageAfter, stepRunsParams } from "./routes";
 import { classifyMe, type MeResult } from "./session";
 import { SESSION_LAPSED_DIGEST } from "./session-lapse";
+import type { StepRunsFilter } from "./types";
 
 // A hung API falls through to the client guard (which retries) instead of
 // stalling the page render.
@@ -136,9 +137,10 @@ export async function fetchWatchSummaryWithCookie(
 export async function fetchStepRunsWithCookie(
   cookieHeader: string,
   stepId: string,
+  filter?: StepRunsFilter,
 ): Promise<ServerFetchResult<WatchActionRunListResponse>> {
   return fetchParsedWithCookie(
-    pageAfter(apiRoutes.actions.runs(stepId), null, LIST_PAGE),
+    pageAfter(apiRoutes.actions.runs(stepId), null, stepRunsParams(filter)),
     cookieHeader,
     WatchActionRunListResponseSchema,
   );

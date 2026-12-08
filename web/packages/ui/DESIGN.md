@@ -32,17 +32,44 @@ the same rules.
   paper on dark), a little wider than its column and inside its hairlines,
   so nothing moves.
 - **Leaving the app.** A link to another site (a post on its source) opens
-  in a new tab and ends with the outbound icon (`OutboundLink`: Heroicons'
-  arrow out of a square, muted, inline with the last word), so it reads as
-  leaving before the click; a screen reader hears "opens in a new tab".
+  in a new tab and starts with the outbound icon (`OutboundLink`: Heroicons'
+  arrow out of a square, muted, before the first word): the first thing you
+  see, so it reads as leaving before the click, and it never wraps alone
+  onto a line or falls off a clamped end. A screen reader hears "opens in a
+  new tab".
 - **Separators.** Space first, then a hairline. Between values in a meta
   line, a pipe (`|`) in muted text, the convention Magpie and OpenBower
   share (OpenBower's `LAYOUT.md`). A meta line that can wrap uses `MetaLine`,
   so a wrapped line never starts with a pipe; a count keeps its words
-  (non-breaking spaces: "394 filtered out").
+  (non-breaking spaces: "394 filtered out"). It clips only its sides, each
+  4px out from the text, so a linked item's focus ring and hit area stay
+  whole at either end.
+- **Touch targets.** Controls are 44px on a phone by their own size: header
+  buttons (`HEADER_BUTTON_CLASS`, 40px), menu items, and tabs (44px tall).
+  A small link set in a line of text (a step's counts) gets an invisible
+  hit area of at least 24px instead (`TOUCH_TARGET`, WCAG 2.5.8's minimum),
+  so its text and the layout don't move; 44px there would cover the line
+  above when the line wraps. A link over another link (a count over its
+  row's stretched link) sits above it (`z-20` over `z-10`). Not every link
+  has it yet: new ones in a line of text should.
+- **Tabs that don't fit** scroll sideways in one row, never wrap or fold
+  into a menu: every tab and its count stays a swipe away. The open tab is
+  scrolled into view, and an edge with more tabs past it fades under a
+  chevron (Heroicons) that scrolls the row. A tab's focus ring is drawn
+  inside it, so the scroll box can't clip it.
+- **Tabs over one list** (a step's outcomes, `?outcome=`) switch in place:
+  a click changes only the URL's query, so the page keeps its scroll and
+  only the list reloads (Back, Forward and a copied link still work). Tabs
+  that are their own pages (a feed's Items and Sources) navigate. On a
+  stacked layout a page opened on a chosen tab scrolls to the tab bar.
 - **Counts.** `formatCount` ("1,093"), never a bare `toLocaleString()`: the
   server and the browser can have different locales, and "1,093" against
-  "1.093" is a hydration error.
+  "1.093" is a hydration error. Where a count stands on its own (a step's
+  counts, tab counts, a record's Details: Feeds, Steps, Sources, Watches),
+  `CompactCount`: every digit up to 9,999 ("4,821"), then compact ("12K",
+  "1.2M"), the exact number on hover and for screen readers. Not from 100:
+  people compare these numbers against the list behind them. A count inside
+  a sentence ("Removed 12 sources", "50 of 400 runs") stays exact.
 
 ## Buttons
 
@@ -52,10 +79,10 @@ the same rules.
 at most one per view; `ghost` for low-weight inline actions; `danger` for
 destructive confirms. A destructive action that only opens a confirm (Delete
 in a header, in a "⋯" menu) is outline or plain with red text
-(`text-danger`), not a filled red button: the red fill is the confirm's. A button's label is fixed: it says what it does
-("Create feed", "Save changes", "Resync"), never a live count that changes
-as the form does; the busy
-state swaps the verb ("Saving…").
+(`text-danger`), not a filled red button: the red fill is the confirm's. A
+button's label is fixed: it says what it does ("Create feed", "Save
+changes", "Resync"), never a live count that changes as the form does; the
+busy state swaps the verb ("Saving…").
 
 ## Focus
 
@@ -63,11 +90,13 @@ state swaps the verb ("Saving…").
   `@magpie/tailwind-config`'s theme): a 2px outline 2px outside the
   element, in the `focus` role (a darker teal on light, a lighter one on
   dark). Components don't style focus themselves, so it never switches
-  between the browser's blue and the brand's teal. A field that draws its
-  own ring (`fieldClasses`) is the one exception.
-- **Never clip it:** nothing that takes focus sits in a scroll or
-  `overflow-hidden` box that would cut the ring off (the page tabs wrap
-  instead of scrolling).
+  between the browser's blue and the brand's teal. The exceptions only move
+  the ring, never recolor it (always `outline-focus`): a field draws its own
+  (`fieldClasses`), a link stretched over a row draws it round the row, and
+  a tab inside its scrolling row draws it inside the tab.
+- **Never clip it:** nothing that takes focus sits in an `overflow-hidden`
+  box that would cut the ring off; a row that has to scroll (tabs that
+  don't fit) draws its items' rings inside them instead.
 
 ## Status
 
@@ -126,28 +155,28 @@ page (another tab edits a watch): deleting a feed watches read stays
 enabled, and its dialog checks when it opens, landing on the refusal
 when the feed is still in use (see Forms and drawers).
 
-**Detail** (a feed, a watch): `PageHeader` with the parent as a link above the
-title ("Feeds", sentence case, accent) and actions on the right (a time range
-the page's numbers cover goes first, in `PageHeader`'s `range`). A page's
-actions are its main one (Pause / Resume, `actions`) and its secondary ones
-(Edit, Delete, `secondary`): from `sm` up all are buttons, the plain ones
-before the main action and a destructive one last. On a phone the title takes
-its own line, never cut short, and one row sits under it: the range on the
-left, the main action and a "⋯" menu holding the secondary actions on the
-right, so the header stays two lines however many actions a page gains and
-Delete is never a stray tap from Pause. Header buttons are 40px tall on a
-phone (`HEADER_BUTTON_CLASS`), menu items 44px. A record with
+**Detail** (a feed, a watch): `PageHeader` with the parent as a link above
+the title ("Feeds", sentence case, accent) and actions on the right (a time
+range the page's numbers cover goes first, in `PageHeader`'s `range`). A
+page's actions are its main one (Pause / Resume, `actions`) and its
+secondary ones (Edit, Delete, `secondary`): from `sm` up all are buttons,
+the plain ones before the main action and a destructive one last. On a phone
+the title takes its own line, never cut short, and one row sits under it:
+the range on the left, the main action and a "⋯" menu holding the secondary
+actions on the right, so the header stays two lines however many actions a
+page gains and Delete is never a stray tap from Pause. Header buttons are
+40px tall on a phone (`HEADER_BUTTON_CLASS`), menu items 44px. A record with
 several big lists gives each its own tab (`Tabs`, one route per tab under a
-shared layout, e.g. a feed's Items, Sources and Watches), and the Details column links
-counts to them; a small related list stays a section. A drawer is for
-inspecting one row without leaving its list, or for a form (see Forms and
-drawers), never for browsing a list. Then two
-columns: the main column holds the tabs or `Section`s (16px semibold heading with an
-optional count and action, a hairline under it, its rows divided by
-hairlines), separated by space, never boxed; the right column is "Details", a
-`DescriptionList` of label / value pairs (12px muted label, 14px value).
-Below `lg` the columns stack with Details first (it comes first in the
-document), its pairs spread two or three across so they stay short.
+shared layout, e.g. a feed's Items, Sources and Watches), and the Details
+column links counts to them; a small related list stays a section. A drawer
+is for inspecting one row without leaving its list, or for a form (see Forms
+and drawers), never for browsing a list. Then two columns: the main column
+holds the tabs or `Section`s (16px semibold heading with an optional count
+and action, a hairline under it, its rows divided by hairlines), separated
+by space, never boxed; the right column is "Details", a `DescriptionList` of
+label / value pairs (12px muted label, 14px value). Below `lg` the columns
+stack with Details first (it comes first in the document), its pairs spread
+two or three across so they stay short.
 
 The header's actions sit level with the title, not the parent link: the
 parent link is its own line above, and the buttons' tops meet the title's,
@@ -181,24 +210,35 @@ doesn't produce today (a skipped run) shows only when it happened. Finished
 outcomes cover the page's time range ("Last 7 days" in the header, where
 the range picker will sit); "waiting" is the queue as the page loaded
 (runs not finished yet), whatever the range: it doesn't refresh on its own
-until a later change gives it a reload or polling.
+until a later change gives it a reload or polling. Each count is a link to
+that outcome's tab on the step's page, so a number and the runs behind it
+are one tap apart.
 
 **A step's activity** is its own page, not a tab: "Step N: Label" under the
-watch (the parent link), its runs newest first and paged, and Details with
-the step's settings and links to the previous and next step. Each run reads
-as a post: its title (linking out; "Untitled post" when the post has no
-title, "Post no longer stored" when it was pruned), a meta line (feed |
-source | when it ran, or when it was queued for a run still waiting), one
-line from the step kind (a filter's score and reason, extract's values, a
-delivery's HTTP status, or where a queued run stands: "Waiting for its
-turn"; on a step that sends in batches, when the batch goes out, "Sending in
-24m", since every queued run goes out together; a retry, when it comes,
-"Retrying in 4m: <error>"; once due, "Sending now" / "Retrying now", the
-exact time on hover), and its outcome as a dot and a word in the kind's own
-words (Passed, Filtered out, Failed, Waiting), the same outcomes as the
-watch page's counts. Waiting is neutral, not a warning: a queue is normal.
-Internal words stay out of the copy: no "digest", "backoff" or "window" on a
-run, and a delivery's cadence reads "As each post comes" or "Every 1 h".
+watch (the parent link), its runs newest first and paged on a tab per
+outcome, and Details with the step's settings and links to the previous and
+next step. Each run reads as a post: its title (linking out; "Untitled post"
+when the post has no title, "Post no longer stored" when it was pruned), a
+meta line (feed | source | when it ran, or when it was queued for a run
+still waiting), one line from the step kind (a filter's score and reason,
+extract's values, a delivery's HTTP status, or where a queued run stands:
+"Waiting for its turn"; on a step that sends in batches, when the batch goes
+out, "Sending in 24m", since every queued run goes out together; a retry,
+when it comes, "Retrying in 4m: <error>"; once due, "Sending now" /
+"Retrying now", the exact time on hover), and its outcome as a dot and a
+word in the kind's own words (Passed, Filtered out, Failed, Waiting), the
+same outcomes as the watch page's counts. Waiting is neutral, not a warning:
+a queue is normal. Internal words stay out of the copy: no "digest",
+"backoff" or "window" on a run, and a delivery's cadence reads "As each post
+comes" or "Every 1 h". The tabs are All, then the kind's outcomes in its own
+words with their counts (the watch summary's, so they match the watch page):
+All is every run finished in the page's range (the queue is Waiting's, a tab
+away), so its count is the sum of the finished tabs; a finished outcome's
+tab covers the range, Waiting the queue; an outcome the kind doesn't produce
+today gets a tab only when above 0. A tab is a query on the outcome's stable
+key (`?outcome=gated`), not its word, which varies by kind. An empty tab
+says what it covers ("No runs filtered out in the last 7 days", "No runs
+waiting").
 
 **Many of a thing in a small space** (extract's fields, up to 64): show the
 first few where they are, say how many more, and open the rest in place
@@ -227,47 +267,46 @@ chart or number.
 ## Forms and drawers
 
 - **Forms open in a `Drawer`**, a panel from the right with a pinned header
-  and footer over a scrolling body.
-  A record with parts is one drawer for create and edit alike: a feed's
-  settings over its sources ("New feed" on the list, "Edit" on the feed;
-  a list of the parts doesn't get its own add button). Editing starts from what the
-  record has and saving replaces it, so the drawer shows what will change
-  ("3 to add | 2 to remove"). Wide (`4xl`) when the body has two columns,
-  `md` for a short form (resyncing sources from a time); full width on a phone.
+  and footer over a scrolling body. A record with parts is one drawer for
+  create and edit alike: a feed's settings over its sources ("New feed" on
+  the list, "Edit" on the feed; a list of the parts doesn't get its own add
+  button). Editing starts from what the record has and saving replaces it,
+  so the drawer shows what will change ("3 to add | 2 to remove"). Wide
+  (`4xl`) when the body has two columns, `md` for a short form (resyncing
+  sources from a time); full width on a phone.
 - **Actions end a form** in `FormActions` (the drawer's footer): a note on
   the left when one is needed (why the main action is off, what will change,
   what went wrong), Cancel then the one primary action on the right, named
   for what it does ("Create feed", "Save changes"). Its label stays put while
   the form changes (no live counts in it). On a phone the note sits on its
   own line and the buttons stack full width, the main action on top.
-- **Modals are for a yes or no**, `ConfirmDialog`. Deleting one named
-  record (a feed, a watch) uses `DeleteDialog` (the Stripe model): the
-  title names the kind of record ("Delete feed"), the body names which one
-  and that it's permanent ("Are you sure you want to delete **Quickstart
-  feed**? This can't be undone."). Deleting a record takes its parts with
-  it, so the body doesn't list them; a destructive action is the red button
-  and keeps its verb ("Delete", busy: "Deleting…"). When the server refuses,
-  it says why and what to do instead of a toast: a refusal the user can act
-  on stays in `ConfirmDialog`'s body; one that leaves nothing to confirm (a
-  feed in use) says how many are in the way, with Close and a link to them
-  ("See its watches"), never a red button that can't succeed. A dialog
-  whose answer needs a read (is the feed still in use?) reads when it
-  opens: an answer within 200ms opens straight on it, a slower one opens on
-  a skeleton with only Cancel, and the answer replaces it in place (one
+- **Modals are for a yes or no**, `ConfirmDialog`. Deleting one named record
+  (a feed, a watch) uses `DeleteDialog` (the Stripe model): the title names
+  the kind of record ("Delete feed"), the body names which one and that it's
+  permanent ("Are you sure you want to delete **Quickstart feed**? This
+  can't be undone."). Deleting a record takes its parts with it, so the body
+  doesn't list them; a destructive action is the red button and keeps its
+  verb ("Delete", busy: "Deleting…"). When the server refuses, it says why
+  and what to do instead of a toast: a refusal the user can act on stays in
+  `ConfirmDialog`'s body; one that leaves nothing to confirm (a feed in use)
+  says how many are in the way, with Close and a link to them ("See its
+  watches"), never a red button that can't succeed. A dialog whose answer
+  needs a read (is the feed still in use?) reads when it opens: an answer
+  within 200ms ("Loading") opens straight on it, a slower one opens on a
+  skeleton with only Cancel, and the answer replaces it in place (one
   `Dialog` throughout, built around `DeleteQuestion`, so nothing reopens).
 - **Fields** are `md` controls with their label above (`FormField`),
   `Select` for a short fixed list (a Headless UI Listbox, so its menu floats
   over dialogs and tables; never a native `<select>`; `variant="inline"` for
-  a choice inside a row), `Combobox` to add one of many by typing, `Textarea` for
-  pastes. Errors sit under
-  the field they belong to (the form checks what it can; the server's refusal
-  is mapped back by `fieldErrors`); only an error that belongs to no field
-  goes above the buttons.
-- **Choices.** One of a few: `Select`. Several on or off: checkboxes, each with a short
-  description of what it gives ("Show HN: projects people are showing
-  off"); never toggle chips, which read as tabs. One of many by typing:
-  `Combobox`. An amount: a number box and a unit `Select` side by side
-  ("5 | minutes", "24 | hours ago"), never a format to type ("6h").
+  a choice inside a row), `Combobox` to add one of many by typing,
+  `Textarea` for pastes. Errors sit under the field they belong to (the form
+  checks what it can; the server's refusal is mapped back by `fieldErrors`);
+  only an error that belongs to no field goes above the buttons.
+- **Choices.** One of a few: `Select`. Several on or off: checkboxes, each
+  with a short description of what it gives ("Show HN: projects people are
+  showing off"); never toggle chips, which read as tabs. One of many by
+  typing: `Combobox`. An amount: a number box and a unit `Select` side by
+  side ("5 | minutes", "24 | hours ago"), never a format to type ("6h").
 - **Times people choose** are in their own time zone: presets first ("Now",
   "The start of today", "As far back as the feed keeps items (30 days)"),
   then the two custom kinds, named for what you pick: "Hours or days ago…"
@@ -295,25 +334,25 @@ chart or number.
 - **Batches** (sources) go a kind at a time: a section per kind in use, each
   with its own box (typed or pasted, read as that kind) beside what it
   becomes, stacked on a phone. Sections start open, so editing shows a
-  feed's sources without a click; folding one is the user's choice.
-  "Add a source" (a `Combobox`) brings in the rest: opened, its list is the
-  kinds not on the page yet, each with what it covers, so the list is the
-  catalog; typed text that reads as a source offers to add it to its kind.
-  A kind the server hasn't set up (no token, no sign-in cookies) shows
-  "Needs setup" and says what's missing instead of a box. A section's
-  heading carries its status as icons with counts (needs you, ready,
-  duplicate; the words on hover), so a folded section still says how it's
-  doing, and a spinner only while something new in it is being checked.
-  Inside, the results never repeat the box's text as is: lines that need
-  you first, with their fix on the row when there is one ("Use https://…"),
-  then duplicates, then the ready ones under an "N ready" line that can hide
-  them; editing marks the new ones "New". Every row has its remove × beside
-  the name, always visible (faint until hovered): nobody should have to
-  hover to find how to remove something. Box and results share a height up
-  to a cap. Each section's text is the truth: removing a row takes its line
-  out. A section's × sits in its heading, beside its counts (where people
-  look for it, open or folded); removing one can be undone. Nothing is saved while anything
-  needs you: the button is off, with the reason beside it.
+  feed's sources without a click; folding one is the user's choice. "Add a
+  source" (a `Combobox`) brings in the rest: opened, its list is the kinds
+  not on the page yet, each with what it covers, so the list is the catalog;
+  typed text that reads as a source offers to add it to its kind. A kind the
+  server hasn't set up (no token, no sign-in cookies) shows "Needs setup"
+  and says what's missing instead of a box. A section's heading carries its
+  status as icons with counts (needs you, ready, duplicate; the words on
+  hover), so a folded section still says how it's doing, and a spinner only
+  while something new in it is being checked. Inside, the results never
+  repeat the box's text as is: lines that need you first, with their fix on
+  the row when there is one ("Use https://…"), then duplicates, then the
+  ready ones under an "N ready" line that can hide them; editing marks the
+  new ones "New". Every row has its remove × beside the name, always visible
+  (faint until hovered): nobody should have to hover to find how to remove
+  something. Box and results share a height up to a cap. Each section's text
+  is the truth: removing a row takes its line out. A section's × sits in its
+  heading, beside its counts (where people look for it, open or folded);
+  removing one can be undone. Nothing is saved while anything needs you: the
+  button is off, with the reason beside it.
 
 ## Words
 
@@ -344,6 +383,15 @@ the field), never only in a toast.
   line saying what's missing and, when there is one, the action that adds it
   (a button once the form exists; until then, the CLI command).
 - **A whole page:** `PageState` (icon, title, one sentence, one action).
+
+## Loading
+
+A read shows a loading state only when it's slow: one that lands within
+200ms (`SLOW_READ_MS`) goes straight to its answer, so a fast read never
+flashes a skeleton. What's on screen stays until the answer replaces it: a
+dialog opens straight on its answer, and a list switching tabs keeps the
+current rows until the next tab's are in, dimmed only past 200ms. A list's
+very first page (nothing on screen yet) shows its skeleton.
 
 ## Times
 

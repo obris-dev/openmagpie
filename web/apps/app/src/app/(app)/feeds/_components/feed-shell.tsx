@@ -6,12 +6,12 @@ import { feedActions, webRoutes } from "@magpie/api-utils";
 import type { FeedView } from "@magpie/schema";
 import {
   Button,
+  CompactCount,
   DescriptionList,
   LocalTime,
   RelativeTime,
   StatusDot,
   TIME_FORMAT,
-  formatCount,
   useNotification,
 } from "@magpie/ui";
 
@@ -55,7 +55,7 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
       label: "Sources",
       value: (
         <Link href={webRoutes.feedSources(feed.id)} className="text-accent hover:underline">
-          {formatCount(sourceCount)}
+          <CompactCount n={sourceCount} />
         </Link>
       ),
     },
@@ -63,7 +63,7 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
       label: "Watches",
       value: (
         <Link href={webRoutes.feedWatches(feed.id)} className="text-accent hover:underline">
-          {formatCount(feed.watch_count)}
+          <CompactCount n={feed.watch_count} />
         </Link>
       ),
     },

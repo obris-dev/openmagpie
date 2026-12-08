@@ -2,7 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 
 import { WatchActionKindSchema, WatchActionRunStateSchema } from "@magpie/schema";
 
-import { OUTCOME, countOutcomes, describeStep, stepOutcomes, unclaimedStates, type StepWire } from "./steps";
+import {
+  OUTCOME,
+  countOutcomes,
+  describeStep,
+  isOutcomeKey,
+  outcomeFilter,
+  outcomeTabs,
+  stepOutcome,
+  stepOutcomes,
+  unclaimedStates,
+  type StepWire,
+} from "./steps";
 
 /** A step as the API sends it; any kind fits the wire's plugin member, so no
  * cast is needed. */
@@ -184,5 +195,61 @@ describe("unclaimedStates", () => {
     countOutcomes(filter, { id: "s1", finished: { succeeded: 3 } });
     expect(error).not.toHaveBeenCalled();
     error.mockRestore();
+  });
+});
+
+describe("a step page's tabs", () => {
+  const filter = step("semantic_filter", {});
+  const log = step("log", {});
+  const counts = {
+    id: "s1",
+    finished: { succeeded: 18, gated: 394, failed: 1, errored: 1 },
+    unfinished: { pending: 2, running: 1, failed: 2 },
+  };
+
+  it("reads an outcome key from the URL only when the kind has it", () => {
+    expect(isOutcomeKey("gated")).toBe(true);
+    expect(isOutcomeKey("nope")).toBe(false);
+    expect(stepOutcome(filter, OUTCOME.GATED)?.label).toBe("filtered out");
+    expect(stepOutcome(log, OUTCOME.GATED)?.label).toBe("stopped"); // optional, still a real outcome
+  });
+
+  it("lists All then the kind's outcomes with their counts, All the finished ones' sum", () => {
+    expect(outcomeTabs(filter, counts, null)).toEqual([
+      { key: null, label: "All", count: 414 }, // finished in the range; the queue is Waiting's
+      { key: OUTCOME.DONE, label: "Passed", count: 18 },
+      { key: OUTCOME.GATED, label: "Filtered out", count: 394 },
+      { key: OUTCOME.FAILED, label: "Failed", count: 2 },
+      { key: OUTCOME.WAITING, label: "Waiting", count: 5 },
+    ]);
+  });
+
+  it("shows an optional outcome's tab only above 0 or when it's open, and no counts without them", () => {
+    expect(outcomeTabs(log, { id: "s1" }, null).map((tab) => tab.label)).toEqual(["All", "Logged", "Failed", "Waiting"]);
+    expect(outcomeTabs(log, { id: "s1" }, OUTCOME.SKIPPED).map((tab) => tab.label)).toContain("Skipped");
+    expect(outcomeTabs(log, null, null).every((tab) => tab.count === undefined)).toBe(true);
+  });
+
+  it("bounds a finished tab by the whole range, never the queue", () => {
+    const range = { since: "2026-12-01T00:00:00Z", until: "2026-12-02T00:00:00Z" };
+    expect(outcomeFilter(stepOutcome(filter, OUTCOME.DONE), range)).toEqual({
+      state: ["succeeded"],
+      completed_since: range.since,
+      completed_until: range.until,
+    });
+    expect(outcomeFilter(null, { since: range.since, until: null })).toEqual({ completed_since: range.since });
+  });
+
+  it("narrows the runs to exactly what each tab counts", () => {
+    const since = "2026-12-01T10:00:00Z";
+    expect(outcomeFilter(null, { since })).toEqual({ completed_since: since });
+    expect(outcomeFilter(stepOutcome(filter, OUTCOME.FAILED), { since })).toEqual({
+      state: ["failed", "errored"],
+      completed_since: since,
+    });
+    expect(outcomeFilter(stepOutcome(filter, OUTCOME.WAITING), { since, until: "2026-12-02T00:00:00Z" })).toEqual({
+      state: ["pending", "running", "failed"],
+      finished: false,
+    });
   });
 });

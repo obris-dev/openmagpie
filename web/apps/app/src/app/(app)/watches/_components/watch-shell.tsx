@@ -6,11 +6,11 @@ import { watchActions, webRoutes } from "@magpie/api-utils";
 import type { WatchRunSummary, WatchView } from "@magpie/schema";
 import {
   Button,
+  CompactCount,
   DescriptionList,
   LocalTime,
   StatusDot,
   TIME_FORMAT,
-  formatCount,
   useNotification,
 } from "@magpie/ui";
 
@@ -58,11 +58,11 @@ export function WatchShell({
       label: "Feeds",
       value: (
         <Link href={webRoutes.watchFeeds(watch.id)} className="text-accent hover:underline">
-          {formatCount(feedCount)}
+          <CompactCount n={feedCount} />
         </Link>
       ),
     },
-    { label: "Steps", value: formatCount(stepCount) },
+    { label: "Steps", value: <CompactCount n={stepCount} /> },
     ...(watch.created_at
       ? [{ label: "Created", value: <LocalTime iso={watch.created_at} format={TIME_FORMAT.DAY} /> }]
       : []),

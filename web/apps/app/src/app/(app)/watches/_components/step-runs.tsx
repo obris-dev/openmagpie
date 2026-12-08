@@ -1,6 +1,6 @@
 "use client";
 
-import { RESULT, watchActions, type ApiResult } from "@magpie/api-utils";
+import { RESULT, watchActions, type ApiResult, type StepRunsFilter } from "@magpie/api-utils";
 import type { WatchActionRunListResponse } from "@magpie/schema";
 import { EmptyState, MetaLine, RelativeTime, Skeleton, StatusDot } from "@magpie/ui";
 
@@ -9,21 +9,50 @@ import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
 import { RunValues } from "./named-list";
 import { rowsOf, runTitle, type RunRow } from "../_lib/run-rows";
-import { OUTCOME_TONE, runNote, runOutcome, type StepWire } from "../_lib/steps";
+import { OUTCOME_TONE, outcomeTitle, runNote, runOutcome, type Outcome, type StepWire } from "../_lib/steps";
 
 const RUN_NOUN = { one: "run", many: "runs" };
 
-async function readRows(stepId: string, after: string | null): Promise<ApiResult<ReturnType<typeof rowsOf>>> {
-  const res = await watchActions.stepRuns(stepId, after);
+async function readRows(
+  stepId: string,
+  after: string | null,
+  filter: StepRunsFilter,
+): Promise<ApiResult<ReturnType<typeof rowsOf>>> {
+  const res = await watchActions.stepRuns(stepId, after, filter);
   return res.status === RESULT.OK ? { status: RESULT.OK, data: rowsOf(res.data) } : res;
 }
 
-/** A step's runs, newest first: the post (linking out to it), its feed,
- * source and when the run happened, one line from the step's kind (a
- * filter's score and reason, extract's fields, a delivery's HTTP status, or
- * where a queued run stands), and its outcome as a dot and a word. */
-export function StepRuns({ step, initialRuns }: { step: StepWire; initialRuns: WatchActionRunListResponse | null }) {
-  const list = useKeysetList<RunRow>(initialRuns ? rowsOf(initialRuns) : null, (after) => readRows(step.id, after));
+/** What an empty tab says: the range for a finished outcome and All, none
+ * for the queue (it isn't bound by the range). */
+function emptyTitle(outcome: Outcome | null, range: string): string {
+  if (outcome === null) return `No runs in the ${range.toLowerCase()}`;
+  return outcome.finished ? `No runs ${outcome.label} in the ${range.toLowerCase()}` : `No runs ${outcome.label}`;
+}
+
+/** A step's runs on one tab, newest first: the post (linking out to it), its
+ * feed, source and when the run happened, one line from the step's kind (a
+ * filter's score and reason, extract's values, a delivery's HTTP status, or
+ * where a queued run stands), and its outcome as a dot and a word. Every page
+ * is read with the tab's `filter`. */
+export function StepRuns({
+  step,
+  outcome,
+  range,
+  filter,
+  initialRuns,
+}: {
+  step: StepWire;
+  outcome: Outcome | null;
+  range: string;
+  filter: StepRunsFilter;
+  initialRuns: WatchActionRunListResponse | null;
+}) {
+  // A tab the page didn't open on has no server page: it reads its own.
+  const list = useKeysetList<RunRow>(
+    initialRuns ? rowsOf(initialRuns) : null,
+    (after) => readRows(step.id, after, filter),
+    { loadFirst: true },
+  );
   const { items, failed } = list;
 
   return (
@@ -35,7 +64,7 @@ export function StepRuns({ step, initialRuns }: { step: StepWire; initialRuns: W
           <Skeleton className="h-5 w-2/3" />
         </div>
       )}
-      {items !== null && items.length === 0 && <EmptyState title="No runs yet" />}
+      {items !== null && items.length === 0 && <EmptyState title={emptyTitle(outcome, range)} />}
       {items !== null && items.length > 0 && (
         <ul className="divide-y divide-hairline">
           {items.map((row) => (
@@ -93,7 +122,7 @@ function RunItem({ step, row }: { step: StepWire; row: RunRow }) {
       {outcome && (
         <StatusDot
           className="shrink-0 pt-0.5 text-sm"
-          label={outcome.label.charAt(0).toUpperCase() + outcome.label.slice(1)}
+          label={outcomeTitle(outcome)}
           tone={OUTCOME_TONE[outcome.key]}
         />
       )}
