@@ -1,4 +1,5 @@
 import { BowerConfigSchema, BowerResultSchema } from "@magpie/schema";
+import { formatCount } from "@magpie/ui";
 
 import { cadence, isDigest } from "./delivery";
 import { FAILED, SKIPPED, STOPPED, WAITING, done, sealed } from "./view";
@@ -19,13 +20,25 @@ export const BOWER_VIEW = sealed({
   settings: (c) => [
     { label: "Target", value: c.url },
     { label: "Delivery", value: cadence(c) },
-    { label: "Columns", value: columnCount(c.columns) },
+    // Each of the signal's columns and the post's field that fills it.
+    {
+      label: "Columns",
+      list: Object.entries(c.columns).map(([column, field]) => ({ name: column, detail: `From ${field}` })),
+    },
   ],
   result: BowerResultSchema,
   // "HTTP 200 | 1 accepted", or what OpenBower said went wrong.
   note: (r) =>
-    [`HTTP ${r.http_status}`, ...(r.accepted != null ? [`${r.accepted} accepted`] : []), ...(r.error ? [r.error] : [])].join(
+    [`HTTP ${r.http_status}`, ...(r.accepted != null ? [`${formatCount(r.accepted)} accepted`] : []), ...(r.error ? [r.error] : [])].join(
       " | ",
     ),
+  decision: (r, c) => ({
+    facts: [
+      { label: "Sent to", value: c.url },
+      { label: "Result", value: `HTTP ${r.http_status}` },
+      ...(r.accepted != null ? [{ label: "Accepted", value: formatCount(r.accepted) }] : []),
+      ...(r.error ? [{ label: "OpenBower said", value: [r.error, r.detail].filter(Boolean).join(": ") }] : []),
+    ],
+  }),
   digest: isDigest,
 });

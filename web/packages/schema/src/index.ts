@@ -67,6 +67,7 @@ export {
   BowerConfigSchema,
   BowerResultSchema,
   DeliveryCadenceSchema,
+  ExternalContentStatusSchema,
   ExtractConfigSchema,
   ExtractResultSchema,
   LogConfigSchema,
@@ -76,6 +77,7 @@ export {
   WatchActionKindSchema,
   WatchActionRunListResponseSchema,
   WatchActionRunStateSchema,
+  WatchActionRunViewSchema,
   WatchActivityWindowSchema,
   WatchListResponseSchema,
   WatchRunSummarySchema,
@@ -85,10 +87,12 @@ export {
 } from "./generated";
 export type {
   DeliveryCadence,
+  ExternalContentStatus,
   PluginRunWire,
   WatchActionKind,
   WatchActionRunListResponse,
   WatchActionRunState,
+  WatchActionRunView,
   WatchActivityWindow,
   WatchListResponse,
   WatchRunSummary,

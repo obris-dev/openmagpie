@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/20/solid";
 import { CompactCount, cn } from "@magpie/ui";
 
+import { isPlainClick } from "@/app/_lib/plain-click";
 import { useScrollRow } from "@/app/_lib/use-scroll-row";
 
 /** One tab. `current` says whether it's the open one when the page knows
@@ -44,8 +45,10 @@ const STACKED = "(max-width: 63.999rem)";
  * to get that tab ready (its first page read), then changes the URL
  * (`history.pushState`, which the router syncs with `useSearchParams`), so
  * whatever reads the query renders the new tab, all at once, with no server
- * render and no jump. A later click supersedes an earlier one still
- * waiting. Every tab stays a real link: a new-tab click (a modifier key)
+ * render and no jump. A switch still waiting is dropped when you move on:
+ * a later tab click aborts it (and its read), so does leaving the page, and
+ * if the URL changed meanwhile (a run opened, Back) the switch is skipped.
+ * Every tab stays a real link: a new-tab click (a modifier key)
  * opens it, and Back, Forward and a copied link work as for any URL. */
 export function Tabs({
   tabs,
@@ -60,13 +63,15 @@ export function Tabs({
    * one, like a step's count). */
   reveal?: boolean;
   /** Switch in place: get the tab with this `href` ready; the bar changes
-   * the URL when it resolves. */
-  prepare?: (href: string) => Promise<void>;
+   * the URL when it resolves. `signal` aborts when the switch is dropped. */
+  prepare?: (href: string, signal: AbortSignal) => Promise<void>;
 }) {
   const pathname = usePathname();
   const bar = useRef<HTMLElement>(null);
   const opened = useRef(false);
-  const asked = useRef<string | null>(null);
+  // The switch still waiting, if any.
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
 
   const openHref = tabs.find((tab) => tab.current ?? pathname === tab.href)?.href;
   const firstHref = tabs[0]?.href;
@@ -85,11 +90,18 @@ export function Tabs({
   }, [openHref, firstHref, reveal]);
 
   const select = async (event: MouseEvent<HTMLAnchorElement>, href: string) => {
-    if (!prepare || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!prepare || !isPlainClick(event)) return;
     event.preventDefault();
-    asked.current = href;
-    await prepare(href);
-    if (asked.current === href) window.history.pushState(null, "", href);
+    pending.current?.abort();
+    const switching = new AbortController();
+    pending.current = switching;
+    const from = window.location.href;
+    await prepare(href, switching.signal);
+    if (switching.signal.aborted) return;
+    pending.current = null;
+    // Moved on meanwhile (a run opened, Back): this switch is stale.
+    if (window.location.href !== from) return;
+    window.history.pushState(null, "", href);
   };
 
   return (

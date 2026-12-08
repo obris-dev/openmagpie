@@ -284,23 +284,6 @@ class WatchActionRunListResponse(BaseModel):
     summary: WatchActionRunSummary | None = None
 
 
-class WatchActionRunView(BaseModel):
-    """`GET /v1/action-activity/<id>`: one run ("activity entry") in full, with
-    the joined item / feed / action so a reader sees WHAT it judged and under
-    WHICH action without a second call. `run` is NESTED (not inherited the way
-    WatchActionDeliveryView extends its wire) because the item / feed / action are
-    peer joins onto the run, not extra columns on it. The list returns the same
-    join as keyed side tables; the detail inlines the one item + feed it needs.
-    `feed_item` / `feed` are null when the item has been pruned by retention (the
-    run still renders by `run.feed_item_id`); `action` is null only if it was
-    removed."""
-
-    run: WatchActionRunWire
-    feed_item: RunFeedItem | None = None
-    feed: RunFeed | None = None
-    action: WatchActionWire | None = None
-
-
 # ── Delivery (outbound HTTP call audit read path) ─────────────────────────
 
 

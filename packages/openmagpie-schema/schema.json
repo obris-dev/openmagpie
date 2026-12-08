@@ -4484,7 +4484,7 @@
       "type": "object"
     },
     "WatchActionRunView": {
-      "description": "`GET /v1/action-activity/<id>`: one run (\"activity entry\") in full, with\nthe joined item / feed / action so a reader sees WHAT it judged and under\nWHICH action without a second call. `run` is NESTED (not inherited the way\nWatchActionDeliveryView extends its wire) because the item / feed / action are\npeer joins onto the run, not extra columns on it. The list returns the same\njoin as keyed side tables; the detail inlines the one item + feed it needs.\n`feed_item` / `feed` are null when the item has been pruned by retention (the\nrun still renders by `run.feed_item_id`); `action` is null only if it was\nremoved.",
+      "description": "`GET /v1/action-activity/<id>`: one run (\"activity entry\") in full, with\nthe joined item / feed / action so a reader sees WHAT it judged and under\nWHICH action without a second call. `run` is NESTED (not inherited the way\nWatchActionDeliveryView extends its wire) because the item / feed / action are\npeer joins onto the run, not extra columns on it. The list returns the same\njoin as keyed side tables; the detail inlines the one item + feed it needs.\n`feed_item` / `feed` are null when the item has been pruned by retention (the\nrun still renders by `run.feed_item_id`); `action` is null only if it was\nremoved.\n\n`excerpt` is the start of the post's\nown text (its `content`, whitespace folded, cut near RUN_EXCERPT_LENGTH\ncharacters, at a word where one falls in the second half): \"\" when the post has no text of its own (a bare link) or is gone.",
       "properties": {
         "action": {
           "anyOf": [
@@ -4526,6 +4526,11 @@
           ],
           "default": null,
           "title": "Action"
+        },
+        "excerpt": {
+          "default": "",
+          "title": "Excerpt",
+          "type": "string"
         },
         "feed": {
           "anyOf": [

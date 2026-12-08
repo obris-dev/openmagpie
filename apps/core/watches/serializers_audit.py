@@ -16,6 +16,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from feeds.models import Feed, FeedItem
 from openmagpie_schema.watch import (
+    RUN_EXCERPT_LENGTH,
     RunFeed,
     RunFeedItem,
     WatchActionDeliveryView,
@@ -120,6 +121,27 @@ def watch_action_run_wire(run: WatchActionRun) -> WatchActionRunWire | None:
         return base
 
 
+# Folding whitespace only ever shortens text, so a few excerpts' worth of a
+# long post is all that needs folding (a full post can be tens of KB).
+_EXCERPT_SCAN = RUN_EXCERPT_LENGTH * 4
+
+
+def post_excerpt(item: FeedItem) -> str:
+    """The start of a post's own text (`content`, the poster's words), its
+    whitespace folded to single spaces and cut near RUN_EXCERPT_LENGTH with an
+    ellipsis; "" for a post with none (a bare link). The cut falls at the last
+    space when one lands in the second half; otherwise (one long token, a
+    URL) it cuts mid-word rather than keep almost nothing."""
+    content = str((item.data or {}).get("content") or "")
+    text = " ".join(content[:_EXCERPT_SCAN].split())
+    if len(text) <= RUN_EXCERPT_LENGTH and len(content) <= _EXCERPT_SCAN:
+        return text
+    head = text[:RUN_EXCERPT_LENGTH]
+    space = head.rfind(" ")
+    cut = head[:space] if space >= RUN_EXCERPT_LENGTH // 2 else head
+    return f"{cut}…"
+
+
 def watch_action_run_view(
     run: WatchActionRun,
     *,
@@ -140,6 +162,7 @@ def watch_action_run_view(
         feed_item=run_feed_item_wire(feed_item) if feed_item is not None else None,
         feed=run_feed_wire(feed) if feed is not None else None,
         action=watch_action_wire(action) if action is not None else None,
+        excerpt=post_excerpt(feed_item) if feed_item is not None else "",
     )
 
 

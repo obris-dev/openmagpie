@@ -1,0 +1,249 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { FAILURE, RESULT, watchActions, webRoutes } from "@magpie/api-utils";
+import type { WatchActionRunView } from "@magpie/schema";
+import {
+  Button,
+  DescriptionList,
+  Drawer,
+  LocalTime,
+  MetaLine,
+  RelativeTime,
+  Skeleton,
+  StatusDot,
+  TIME_FORMAT,
+} from "@magpie/ui";
+
+import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { SLOW_READ_MS } from "@/app/_lib/slow-read";
+import { OutboundLink } from "../../_components/outbound-link";
+import { runTime, runTitle, type RunRow } from "../_lib/run-rows";
+import { OUTCOME_TONE, outcomeTitle, runOutcome, type BoundStep, type Decision } from "../_lib/steps";
+import { RunNoteText } from "./run-note";
+
+const READ = { LOADING: "loading", SLOW: "slow", MISSING: "missing", FAILED: "failed", DONE: "done" } as const;
+type Read = (typeof READ)[keyof typeof READ];
+
+/** A run's drawer (DESIGN.md, "A run's drawer"): why it went the way it did.
+ * Open while the URL names a run (`runId`, the step page's `?run=`); the
+ * last one stays mounted while the panel slides out. A run opened from its
+ * row (`seed`) shows at once from what the row already holds, until the
+ * read lands and replaces it (the run as it is now, and the post's
+ * excerpt); one opened from a link
+ * reads first, showing a skeleton only past `SLOW_READ_MS`. */
+export function RunDrawer({
+  step,
+  stepNumber,
+  runId,
+  seed,
+  onClose,
+}: {
+  step: BoundStep;
+  stepNumber: number;
+  runId: string | null;
+  seed: RunRow | null;
+  onClose: () => void;
+}) {
+  const [shownId, setShownId] = useState(runId);
+  const [shownSeed, setShownSeed] = useState(seed);
+  const [view, setView] = useState<WatchActionRunView | null>(null);
+  const [read, setRead] = useState<Read>(READ.LOADING);
+  const router = useRouter();
+
+  // A new run: show it (and keep it while the panel leaves after a close).
+  if (runId !== null && runId !== shownId) {
+    setShownId(runId);
+    setShownSeed(seed);
+    setView(null);
+    setRead(READ.LOADING);
+  }
+
+  // Read the run shown (again on Try again: `tries`). `read` is already
+  // LOADING here: a new run starts there, and Try again sets it.
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (shownId === null) return;
+    let cancelled = false;
+    const slow = setTimeout(() => {
+      if (!cancelled) setRead((now) => (now === READ.LOADING ? READ.SLOW : now));
+    }, SLOW_READ_MS);
+    async function load(id: string) {
+      const res = await watchActions.run(id);
+      clearTimeout(slow);
+      if (cancelled || redirectIfUnauthenticated(res)) return;
+      if (res.status !== RESULT.OK) {
+        setRead(res.status === RESULT.ERROR && res.reason === FAILURE.MISSING ? READ.MISSING : READ.FAILED);
+        return;
+      }
+      // A run of another step (a hand-edited link): open it on its own step's
+      // page rather than read it with this step's settings.
+      const { run } = res.data;
+      if (run.action_id !== step.step.id) {
+        router.replace(webRoutes.watchStep(run.watch_id, run.action_id, { run: run.id }));
+        return;
+      }
+      setView(res.data);
+      setRead(READ.DONE);
+    }
+    void load(shownId);
+    return () => {
+      cancelled = true;
+      clearTimeout(slow);
+    };
+  }, [shownId, tries, step.step.id, router]);
+
+  // The read wins once it lands: the row's copy is only what the list read
+  // earlier (a waiting run may have finished since), so it covers the gap
+  // until then and no longer.
+  const row: RunRow | null = view
+    ? { run: view.run, post: view.feed_item ?? undefined, feedName: view.feed?.name }
+    : shownSeed;
+
+  return (
+    <Drawer
+      open={runId !== null}
+      onClose={onClose}
+      afterLeave={() => {
+        setShownId(null);
+        setShownSeed(null);
+        setView(null);
+      }}
+      width="lg"
+      wrapTitle
+      above={row && <RunStatus step={step} stepNumber={stepNumber} row={row} />}
+      title={row ? <RunTitle row={row} /> : "Run"}
+      description={row && <RunMeta row={row} />}
+    >
+      {row ? (
+        <RunBody step={step} row={row} view={view} />
+      ) : read === READ.MISSING ? (
+        // Gone (deleted, or a wrong link): asking again won't bring it back.
+        <p className="text-sm text-foreground">This run is no longer here.</p>
+      ) : read === READ.FAILED ? (
+        // As a list's failed page reads (ListFooter): the error, and Retry.
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <p role="alert" className="text-danger">
+            The run couldn&apos;t be loaded.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setRead(READ.LOADING);
+              setTries((n) => n + 1);
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : read === READ.SLOW ? (
+        <div className="space-y-3" role="status">
+          <span className="sr-only">Loading the run…</span>
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-20 w-full" />
+        </div>
+      ) : null}
+    </Drawer>
+  );
+}
+
+/** The post's title, linking out to it (icon first, as its row's does). */
+function RunTitle({ row }: { row: RunRow }) {
+  const title = runTitle(row);
+  return row.post?.url ? (
+    <OutboundLink href={row.post.url} clamp>
+      {title}
+    </OutboundLink>
+  ) : (
+    <span className="line-clamp-2">{title}</span>
+  );
+}
+
+/** The line over the title: the run's outcome as a dot and a word, and which
+ * step it belongs to. */
+function RunStatus({ step, stepNumber, row }: { step: BoundStep; stepNumber: number; row: RunRow }) {
+  const outcome = runOutcome(step.step, row.run);
+  return (
+    <MetaLine
+      items={[
+        ...(outcome
+          ? [{ key: "outcome", content: <StatusDot label={outcomeTitle(outcome)} tone={OUTCOME_TONE[outcome.key]} /> }]
+          : []),
+        { key: "step", content: `Step ${stepNumber}: ${step.label}` },
+      ]}
+    />
+  );
+}
+
+/** The post's own line under its title: its feed, source and when it was
+ * published (the post's time; the run's is in the body, "Processed" or
+ * "Queued"). */
+function RunMeta({ row }: { row: RunRow }) {
+  const { post, feedName } = row;
+  return (
+    <MetaLine
+      items={[
+        ...(feedName ? [{ key: "feed", content: feedName }] : []),
+        ...(post?.source_label ? [{ key: "source", content: post.source_label }] : []),
+        ...(post?.occurred_at
+          ? [{ key: "published", content: <>Published <RelativeTime iso={post.occurred_at} /></> }]
+          : []),
+      ]}
+    />
+  );
+}
+
+/** The drawer's body, one level of small labels and no section headings
+ * (the status line already says how it went): where a waiting run stands
+ * (its note, as its row says it); the step's facts and the run's time in
+ * one grid; extract's values; the reason (a filter's, or a failure's
+ * error); the post's own text. */
+function RunBody({ step, row, view }: { step: BoundStep; row: RunRow; view: WatchActionRunView | null }) {
+  const { run } = row;
+  const decision = step.decision(run);
+  const facts = [
+    ...(decision?.facts.map((fact) => ({ label: fact.label, value: fact.value })) ?? []),
+    ...timing(row),
+  ];
+  // Full width, one under the other: the reason and the post's own text.
+  const prose = [
+    ...(decision?.reason ? [{ label: "Reason", value: decision.reason }] : []),
+    ...(view?.excerpt ? [{ label: "The post", value: view.excerpt }] : []),
+  ];
+  return (
+    <div className="space-y-5">
+      {/* No decision (still waiting): the run's note, the same words as its
+          row (nothing for a plain wait: the status says it). */}
+      {!decision && <RunNoteText note={step.note(run)} className="text-sm text-foreground [overflow-wrap:anywhere]" />}
+      <DescriptionList items={facts} className="grid-cols-2" />
+      {decision?.values && <FieldValues values={decision.values} />}
+      {prose.length > 0 && <DescriptionList items={prose} />}
+    </div>
+  );
+}
+
+/** Extract's values, every field ("not found" faint). */
+function FieldValues({ values }: { values: NonNullable<Decision["values"]> }) {
+  return (
+    <dl className="divide-y divide-hairline text-sm">
+      {values.map((field) => (
+        <div key={field.name} className="flex gap-4 py-2 first:pt-0">
+          <dt className="w-32 shrink-0 text-muted [overflow-wrap:anywhere]">{field.name}</dt>
+          <dd className="min-w-0 [overflow-wrap:anywhere]">
+            {field.value === null ? <span className="text-faint">not found</span> : field.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The run's one time (`runTime`: Processed or Queued, as its row says it).
+ * No count of tries: a retry that went through is the server's business,
+ * and one still coming or given up says so in its note or reason. */
+function timing(row: RunRow) {
+  const when = runTime(row.run);
+  return when ? [{ label: when.label, value: <LocalTime iso={when.iso} format={TIME_FORMAT.MINUTE} /> }] : [];
+}

@@ -1,6 +1,6 @@
 import { SemanticFilterConfigSchema, SemanticFilterResultSchema } from "@magpie/schema";
 
-import { FAILED, FILTERED_OUT, SKIPPED, WAITING, done, sealed, yesNo } from "./view";
+import { FAILED, FILTERED_OUT, SKIPPED, WAITING, articleRead, done, sealed, yesNo } from "./view";
 
 /** A filter: judges each post against its criteria; passes go on, the rest
  * stop here. */
@@ -23,4 +23,13 @@ export const FILTER_VIEW = sealed({
   result: SemanticFilterResultSchema,
   // Its score, then why: "0.91 | Asks for a lighter alternative".
   note: (r) => [r.score.toFixed(2), r.reason.trim()].filter(Boolean).join(" | "),
+  // Its score against the bar it had to clear, whether it read the linked
+  // article, and why.
+  decision: (r, c) => ({
+    facts: [
+      { label: "Confidence", value: `${r.score.toFixed(2)} (passes at ${c.threshold.toFixed(2)})` },
+      ...articleRead(r.enrichment_status),
+    ],
+    ...(r.reason.trim() ? { reason: r.reason.trim() } : {}),
+  }),
 });

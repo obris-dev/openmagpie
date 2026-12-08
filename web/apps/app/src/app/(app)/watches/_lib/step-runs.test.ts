@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WatchActionRunStateSchema, type PluginRunWire, type WatchActionRunState } from "@magpie/schema";
 
-import { OUTCOME, runNote, runOutcome, stepSettings, type StepWire } from "./steps";
+import { OUTCOME, bindStep, runOutcome, type StepWire } from "./steps";
 
 const RUN = WatchActionRunStateSchema.enum;
 
@@ -54,9 +54,9 @@ const PLUGIN = step("slack_post", {}, "posts to #x");
 
 afterEach(() => vi.restoreAllMocks());
 
-describe("stepSettings", () => {
+describe("bindStep settings", () => {
   it("lists a filter's settings", () => {
-    expect(stepSettings(FILTER)).toEqual([
+    expect(bindStep(FILTER).settings).toEqual([
       { label: "Looks for", value: "Posts asking for help" },
       { label: "Passes at", value: "0.80" },
       { label: "Reads linked articles", value: "Yes" },
@@ -65,7 +65,7 @@ describe("stepSettings", () => {
   });
 
   it("lists extract's fields", () => {
-    expect(stepSettings(EXTRACT)).toEqual([
+    expect(bindStep(EXTRACT).settings).toEqual([
       {
         label: "Fields",
         list: [
@@ -83,106 +83,112 @@ describe("stepSettings", () => {
       fields: [{ name: "service", description: "the service" }],
       instructions: " Only the self-hosted one ",
     });
-    expect(stepSettings(withInstructions)).toContainEqual({ label: "Instructions", value: "Only the self-hosted one" });
-    expect(stepSettings(EXTRACT).map((setting) => setting.label)).not.toContain("Instructions");
+    expect(bindStep(withInstructions).settings).toContainEqual({ label: "Instructions", value: "Only the self-hosted one" });
+    expect(bindStep(EXTRACT).settings.map((setting) => setting.label)).not.toContain("Instructions");
   });
 
   it("lists a log's prefix, cadence and fields", () => {
-    expect(stepSettings(LOG)).toEqual([
+    expect(bindStep(LOG).settings).toEqual([
       { label: "Prefix", value: "[q]" },
       { label: "Delivery", value: "As each post comes" },
-      { label: "Logs", value: "title, url" },
+      { label: "Logs", chips: ["title", "url"] },
     ]);
   });
 
   it("lists a delivery's target, cadence and what it sends", () => {
-    expect(stepSettings(DIGEST)).toEqual([
+    expect(bindStep(DIGEST).settings).toEqual([
       { label: "Target", value: "POST https://hooks.example.com/***" },
       { label: "Delivery", value: "Every 1 h" },
       { label: "Sends", value: "Every field" },
     ]);
   });
 
-  it("lists OpenBower's target and columns", () => {
-    expect(stepSettings(BOWER)).toEqual([
+  it("lists OpenBower's target and each column with the field that fills it", () => {
+    expect(bindStep(BOWER).settings).toEqual([
       { label: "Target", value: "https://bower.example.com/***" },
       { label: "Delivery", value: "As each post comes" },
-      { label: "Columns", value: "2 columns" },
+      {
+        label: "Columns",
+        list: [
+          { name: "c_title", detail: "From title" },
+          { name: "c_url", detail: "From url" },
+        ],
+      },
     ]);
   });
 
   it("falls back to the server's summary for a plugin's step", () => {
-    expect(stepSettings(PLUGIN)).toEqual([{ label: "Does", value: "posts to #x" }]);
+    expect(bindStep(PLUGIN).settings).toEqual([{ label: "Does", value: "posts to #x" }]);
   });
 });
 
-describe("runNote", () => {
+describe("bindStep note", () => {
   it("gives a judged run's score and reason", () => {
     const result = { passed: true, score: 0.912, reason: "Asks for a lighter alternative", enrichment_status: "included" };
-    expect(runNote(FILTER, run(RUN.succeeded, { result }))).toBe("0.91 | Asks for a lighter alternative");
+    expect(bindStep(FILTER).note(run(RUN.succeeded, { result }))).toBe("0.91 | Asks for a lighter alternative");
     const gated = { passed: false, score: 0.1, reason: "", enrichment_status: "disabled" };
-    expect(runNote(FILTER, run(RUN.gated, { result: gated }))).toBe("0.10");
+    expect(bindStep(FILTER).note(run(RUN.gated, { result: gated }))).toBe("0.10");
   });
 
   it("gives what extract found for each field, in the step's order", () => {
     const result = { extracted: { urgency: "high", service: "Nextcloud", other: "x" }, status: "partial", enrichment_status: "disabled" };
-    expect(runNote(EXTRACT, run(RUN.succeeded, { result }))).toEqual({
+    expect(bindStep(EXTRACT).note(run(RUN.succeeded, { result }))).toEqual({
       values: [
         { name: "service", value: "Nextcloud" },
         { name: "urgency", value: "high" },
       ],
     });
     const partial = { extracted: { urgency: "low" }, status: "partial", enrichment_status: "disabled" };
-    expect(runNote(EXTRACT, run(RUN.succeeded, { result: partial }))).toEqual({
+    expect(bindStep(EXTRACT).note(run(RUN.succeeded, { result: partial }))).toEqual({
       values: [
         { name: "service", value: null },
         { name: "urgency", value: "low" },
       ],
     });
     const none = { extracted: {}, status: "empty", enrichment_status: "disabled" };
-    expect(runNote(EXTRACT, run(RUN.succeeded, { result: none }))).toBe("Found none of its fields");
+    expect(bindStep(EXTRACT).note(run(RUN.succeeded, { result: none }))).toBe("Found none of its fields");
   });
 
   it("gives a delivery's HTTP status, and what OpenBower said", () => {
-    expect(runNote(DIGEST, run(RUN.succeeded, { result: { http_status: 200 } }))).toBe("HTTP 200");
-    expect(runNote(BOWER, run(RUN.succeeded, { result: { http_status: 200, accepted: 3 } }))).toBe("HTTP 200 | 3 accepted");
-    expect(runNote(BOWER, run(RUN.succeeded, { result: { http_status: 207, accepted: null, error: "bad_column" } }))).toBe(
+    expect(bindStep(DIGEST).note(run(RUN.succeeded, { result: { http_status: 200 } }))).toBe("HTTP 200");
+    expect(bindStep(BOWER).note(run(RUN.succeeded, { result: { http_status: 200, accepted: 3 } }))).toBe("HTTP 200 | 3 accepted");
+    expect(bindStep(BOWER).note(run(RUN.succeeded, { result: { http_status: 207, accepted: null, error: "bad_column" } }))).toBe(
       "HTTP 207 | bad_column",
     );
-    expect(runNote(LOG, run(RUN.succeeded, { result: { rendered: "[q] x" } }))).toBe("");
+    expect(bindStep(LOG).note(run(RUN.succeeded, { result: { rendered: "[q] x" } }))).toBe("");
   });
 
-  it("says where a queued, running or failed run stands", () => {
-    expect(runNote(FILTER, run(RUN.pending, { queued: true }))).toBe("Waiting for its turn");
-    expect(runNote(DIGEST, run(RUN.pending, { queued: true }))).toBe("Waiting to send");
-    expect(runNote(FILTER, run(RUN.running, { queued: true }))).toBe("Running now");
-    expect(runNote(FILTER, run(RUN.failed, { queued: true, error: "Engine timed out" }))).toBe("Retrying: Engine timed out");
-    expect(runNote(FILTER, run(RUN.errored, { error: "The post can't be read" }))).toBe("The post can't be read");
-    expect(runNote(FILTER, run(RUN.skipped))).toBe("Skipped");
+  it("says where a running or failed run stands, and nothing its status already says", () => {
+    expect(bindStep(FILTER).note(run(RUN.pending, { queued: true }))).toBe("");
+    expect(bindStep(DIGEST).note(run(RUN.pending, { queued: true }))).toBe("");
+    expect(bindStep(FILTER).note(run(RUN.running, { queued: true }))).toBe("Running now");
+    expect(bindStep(FILTER).note(run(RUN.failed, { queued: true, error: "Engine timed out" }))).toBe("Retrying: Engine timed out");
+    expect(bindStep(FILTER).note(run(RUN.errored, { error: "The post can't be read" }))).toBe("The post can't be read");
+    expect(bindStep(FILTER).note(run(RUN.skipped))).toBe("");
   });
 
   it("says when a digest goes out, and when a retry comes", () => {
     const closes = "2026-12-08T15:40:00Z"; // a queued digest run is scheduled for its window's close
-    expect(runNote(DIGEST, run(RUN.pending, { queued: true, scheduled: closes }))).toEqual({ lead: "Sending", at: closes });
-    expect(runNote(FILTER, run(RUN.pending, { queued: true, scheduled: closes }))).toBe("Waiting for its turn"); // not a digest
+    expect(bindStep(DIGEST).note(run(RUN.pending, { queued: true, scheduled: closes }))).toEqual({ lead: "Sending", at: closes });
+    expect(bindStep(FILTER).note(run(RUN.pending, { queued: true, scheduled: closes }))).toBe(""); // not a digest
     const backoff = "2026-12-08T15:04:00Z";
-    expect(runNote(FILTER, run(RUN.failed, { queued: true, error: "Engine timed out", scheduled: backoff }))).toEqual({
+    expect(bindStep(FILTER).note(run(RUN.failed, { queued: true, error: "Engine timed out", scheduled: backoff }))).toEqual({
       lead: "Retrying",
       at: backoff,
       rest: "Engine timed out",
     });
-    expect(runNote(FILTER, run(RUN.failed, { queued: true, scheduled: backoff }))).toEqual({ lead: "Retrying", at: backoff });
+    expect(bindStep(FILTER).note(run(RUN.failed, { queued: true, scheduled: backoff }))).toEqual({ lead: "Retrying", at: backoff });
   });
 
   it("gives a plugin's step only the state notes", () => {
-    expect(runNote(PLUGIN, run(RUN.pending, { queued: true }))).toBe("Waiting for its turn");
-    expect(runNote(PLUGIN, run(RUN.errored, { error: "Slack said no" }))).toBe("Slack said no");
-    expect(runNote(PLUGIN, run(RUN.succeeded, { result: { ts: "1.2" } }))).toBe("");
+    expect(bindStep(PLUGIN).note(run(RUN.pending, { queued: true }))).toBe("");
+    expect(bindStep(PLUGIN).note(run(RUN.errored, { error: "Slack said no" }))).toBe("Slack said no");
+    expect(bindStep(PLUGIN).note(run(RUN.succeeded, { result: { ts: "1.2" } }))).toBe("");
   });
 
   it("reports a result off its contract and shows no note", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(runNote(FILTER, run(RUN.succeeded, { result: { score: "high" } }))).toBe("");
+    expect(bindStep(FILTER).note(run(RUN.succeeded, { result: { score: "high" } }))).toBe("");
     expect(error).toHaveBeenCalledWith("contract mismatch in a semantic_filter step's result:", expect.anything());
   });
 
@@ -190,8 +196,101 @@ describe("runNote", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const broken = step("semantic_filter", { threshold: "high" });
     const result = { passed: true, score: 0.9, reason: "x", enrichment_status: "disabled" };
-    expect(runNote(broken, run(RUN.succeeded, { result }))).toBe("");
+    expect(bindStep(broken).note(run(RUN.succeeded, { result }))).toBe("");
     expect(error).toHaveBeenCalledWith("contract mismatch in a semantic_filter step's config:", expect.anything());
+  });
+
+  it("reads a step's config once, however many runs it describes", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const bound = bindStep(step("semantic_filter", { threshold: "high" }));
+    const result = { passed: true, score: 0.9, reason: "x", enrichment_status: "disabled" };
+    for (let n = 0; n < 3; n += 1) bound.note(run(RUN.succeeded, { result }));
+    expect(error).toHaveBeenCalledTimes(1); // at bind, not per run
+  });
+});
+
+describe("bindStep decision", () => {
+  it("gives a filter's score against its bar, the article read and why", () => {
+    const result = { passed: true, score: 0.912, reason: " Asks for a lighter alternative ", enrichment_status: "included" };
+    expect(bindStep(FILTER).decision(run(RUN.succeeded, { result }))).toEqual({
+      facts: [
+        { label: "Confidence", value: "0.91 (passes at 0.80)" },
+        { label: "Linked article", value: "Read" },
+      ],
+      reason: "Asks for a lighter alternative",
+    });
+  });
+
+  it("gives every extract field, found or not, and how many it found", () => {
+    const result = { extracted: { urgency: "high" }, status: "partial", enrichment_status: "unavailable" };
+    expect(bindStep(EXTRACT).decision(run(RUN.succeeded, { result }))).toEqual({
+      facts: [
+        { label: "Found", value: "1 of 2" },
+        { label: "Linked article", value: "Could not be read" },
+      ],
+      values: [
+        { name: "service", value: null },
+        { name: "urgency", value: "high" },
+      ],
+    });
+  });
+
+  it("leaves out the linked article when there was none to read or reading is off", () => {
+    for (const enrichment_status of ["not_applicable", "disabled"]) {
+      const result = { passed: true, score: 0.9, reason: "", enrichment_status };
+      expect(bindStep(FILTER).decision(run(RUN.succeeded, { result }))?.facts).toEqual([
+        { label: "Confidence", value: "0.90 (passes at 0.80)" },
+      ]);
+    }
+  });
+
+  it("says how many fields extract found: all, none, or yes / no for one field", () => {
+    const found = (fields: string[], extracted: Record<string, string>) =>
+      bindStep(step("extract", { fields: fields.map((name) => ({ name, description: `the ${name}` })) })).decision(
+        run(RUN.succeeded, { result: { extracted, status: "partial", enrichment_status: "not_applicable" } }),
+      )?.facts[0]?.value;
+    expect(found(["a", "b"], { a: "1", b: "2" })).toBe("All 2");
+    expect(found(["a", "b"], {})).toBe("None");
+    expect(found(["a"], { a: "1" })).toBe("Yes");
+    expect(found(["a"], {})).toBe("No");
+  });
+
+  it("gives a delivery's target and result, and what OpenBower said", () => {
+    expect(bindStep(DIGEST).decision(run(RUN.succeeded, { result: { http_status: 200 } }))?.facts).toEqual([
+      { label: "Sent to", value: "POST https://hooks.example.com/***" },
+      { label: "Result", value: "HTTP 200" },
+    ]);
+    const refused = { http_status: 207, accepted: 0, error: "bad_column", detail: "c_x is not a column" };
+    expect(bindStep(BOWER).decision(run(RUN.succeeded, { result: refused }))?.facts).toContainEqual({
+      label: "OpenBower said",
+      value: "bad_column: c_x is not a column",
+    });
+    expect(bindStep(LOG).decision(run(RUN.succeeded, { result: { rendered: "[q] A post" } }))).toEqual({
+      facts: [{ label: "Wrote", value: "[q] A post" }],
+    });
+  });
+
+  it("gives a plugin's result as it came", () => {
+    expect(bindStep(PLUGIN).decision(run(RUN.succeeded, { result: { ts: "1.2", ok: true } }))).toEqual({
+      facts: [
+        { label: "ts", value: "1.2" },
+        { label: "ok", value: "true" },
+      ],
+    });
+  });
+
+  it("gives a failure's error as its reason", () => {
+    expect(bindStep(FILTER).decision(run(RUN.errored, { error: " The post can't be read " }))).toEqual({
+      facts: [],
+      reason: "The post can't be read",
+    });
+    expect(bindStep(FILTER).decision(run(RUN.failed, { error: "" }))).toBeNull();
+  });
+
+  it("has none for a run not finished or skipped", () => {
+    expect(bindStep(FILTER).decision(run(RUN.pending, { queued: true }))).toBeNull();
+    expect(bindStep(FILTER).decision(run(RUN.failed, { queued: true, error: "x" }))).toBeNull(); // retrying
+    expect(bindStep(FILTER).decision(run(RUN.skipped))).toBeNull();
   });
 });
 

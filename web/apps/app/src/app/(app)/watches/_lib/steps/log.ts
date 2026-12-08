@@ -1,6 +1,6 @@
 import { LogConfigSchema, LogResultSchema } from "@magpie/schema";
 
-import { cadence, fieldsSent, isDigest, sends } from "./delivery";
+import { cadence, fieldsSetting, isDigest, sends } from "./delivery";
 import { FAILED, SKIPPED, STOPPED, WAITING, done, sealed } from "./view";
 
 /** Log: writes each post to the server's log (a delivery with no target). */
@@ -13,10 +13,12 @@ export const LOG_VIEW = sealed({
   settings: (c) => [
     { label: "Prefix", value: c.prefix },
     { label: "Delivery", value: cadence(c) },
-    { label: "Logs", value: fieldsSent(c.include_fields) },
+    fieldsSetting("Logs", c.include_fields),
   ],
   result: LogResultSchema,
   // A log run has nothing to add to its outcome ("Logged"): no note.
   note: () => "",
+  // The line it wrote.
+  decision: (r) => ({ facts: r.rendered.trim() ? [{ label: "Wrote", value: r.rendered.trim() }] : [] }),
   digest: isDigest,
 });

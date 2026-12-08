@@ -27,8 +27,9 @@ the same rules.
 - **Accent.** `text-accent` (signal at a readable step) for links that lead
   somewhere in the app (a detail's parent link) and the current nav item's
   icon. Names that link to a detail stay `text-foreground` and underline on
-  hover. A row that is itself the link (a watch's steps) doesn't underline:
-  hovered, it tints with a soft wash (`wash` at 60%: 3% ink on light, 6%
+  hover. A row that is itself the link (a watch's steps, a step's runs)
+  doesn't underline: while its link is hovered (not something else in it,
+  like a run's title that leaves the app), it tints with a soft wash (`wash` at 60%: 3% ink on light, 6%
   paper on dark), a little wider than its column and inside its hairlines,
   so nothing moves.
 - **Leaving the app.** A link to another site (a post on its source) opens
@@ -36,7 +37,10 @@ the same rules.
   arrow out of a square, muted, before the first word): the first thing you
   see, so it reads as leaving before the click, and it never wraps alone
   onto a line or falls off a clamped end. A screen reader hears "opens in a
-  new tab".
+  new tab". It is only as wide as its text, so the empty space beside a
+  short title doesn't leave the app. A title cut at two lines clamps on the
+  link itself as an inline box (`OutboundLink`'s `clamp`), never on a line
+  around it: that line's clip would cut the link's focus ring.
 - **Separators.** Space first, then a hairline. Between values in a meta
   line, a pipe (`|`) in muted text, the convention Magpie and OpenBower
   share (OpenBower's `LAYOUT.md`). A meta line that can wrap uses `MetaLine`,
@@ -217,28 +221,29 @@ are one tap apart.
 **A step's activity** is its own page, not a tab: "Step N: Label" under the
 watch (the parent link), its runs newest first and paged on a tab per
 outcome, and Details with the step's settings and links to the previous and
-next step. Each run reads as a post: its title (linking out; "Untitled post"
-when the post has no title, "Post no longer stored" when it was pruned), a
-meta line (feed | source | when it ran, or when it was queued for a run
-still waiting), one line from the step kind (a filter's score and reason,
-extract's values, a delivery's HTTP status, or where a queued run stands:
-"Waiting for its turn"; on a step that sends in batches, when the batch goes
-out, "Sending in 24m", since every queued run goes out together; a retry,
-when it comes, "Retrying in 4m: <error>"; once due, "Sending now" /
-"Retrying now", the exact time on hover), and its outcome as a dot and a
-word in the kind's own words (Passed, Filtered out, Failed, Waiting), the
-same outcomes as the watch page's counts. Waiting is neutral, not a warning:
-a queue is normal. Internal words stay out of the copy: no "digest",
-"backoff" or "window" on a run, and a delivery's cadence reads "As each post
-comes" or "Every 1 h". The tabs are All, then the kind's outcomes in its own
-words with their counts (the watch summary's, so they match the watch page):
-All is every run finished in the page's range (the queue is Waiting's, a tab
-away), so its count is the sum of the finished tabs; a finished outcome's
-tab covers the range, Waiting the queue; an outcome the kind doesn't produce
-today gets a tab only when above 0. A tab is a query on the outcome's stable
-key (`?outcome=gated`), not its word, which varies by kind. An empty tab
-says what it covers ("No runs filtered out in the last 7 days", "No runs
-waiting").
+next step. Each run reads as a post: its title (linking out, so it
+underlines on hover; "Untitled post" when the post has no title, "Post no
+longer stored" when it was pruned), a meta line (feed | source | the run's
+time, named: "Processed 2h ago", or "Queued 3m ago" for a run still waiting), one line from the step
+kind (a filter's score and reason, extract's values, a delivery's HTTP
+status, or what a waiting run's status doesn't already say: "Running now";
+on a step that sends in batches, when the batch goes out, "Sending in 24m",
+since every queued run goes out together; a retry, when it comes, "Retrying in 4m:
+<error>"; once due, "Sending now" / "Retrying now"), and its outcome as a dot and a word in the kind's own words (Passed,
+Filtered out, Failed, Waiting), the same outcomes as the watch page's
+counts. Waiting is neutral, not a warning: a queue is normal. Internal words
+stay out of the copy: no "digest", "backoff" or "window" on a run, and a
+delivery's cadence reads "As each post comes" or "Every 1 h". The tabs are
+All, then the kind's outcomes in its own words with their counts (the watch
+summary's, so they match the watch page): All is every run finished in the
+page's range (the queue is Waiting's, a tab away), so its count is the sum
+of the finished tabs; a finished outcome's tab covers the range, Waiting the
+queue; an outcome the kind doesn't produce today gets a tab only when above
+0. A tab is a query on the outcome's stable key (`?outcome=gated`), not its
+word, which varies by kind. An empty tab says what it covers ("No runs
+filtered out in the last 7 days", "No runs waiting"). The rest of a run's
+row opens its drawer (a row that is the link, like a step's row: it tints
+while hovered, the title doesn't).
 
 **Many of a thing in a small space** (extract's fields, up to 64): show the
 first few where they are, say how many more, and open the rest in place
@@ -247,10 +252,27 @@ nothing shows it holds more, and on a phone it fights the page's own scroll.
 In Details a step's fields read as the chips the watch page shows them as,
 each with its description under it and a hairline between. Under a run,
 extract's values read `project pq-seal | license not found | language Rust`:
-the name muted, the value in full color (a long one cut short, whole on
-hover), one not found said faintly, every field in the step's order so
+the name muted, the value in full color (a long one cut short, whole in
+the run's drawer), one not found said faintly, every field in the step's order so
 rows line up; past four, the line starts with how many were found ("6 of 8
 found") and ends with "+N more".
+
+**A run's drawer** answers why it went the way it did, in this order: a
+line over the title with its outcome (dot and word) and its step ("Step 1:
+Filter"), the post's title (two lines at most), linking out to the post,
+icon first, as its row's does (no separate "Open post"), and its feed |
+source | when it was published (the post's time). The body is one level of
+small labels with no section headings (the status line already says how it
+went): a run still waiting first says what its status doesn't (running
+now, when it sends or retries), and nothing for a plain wait; a failure's
+error reads as its "Reason", the same as a filtered-out post's; then
+one grid of the step's facts (a filter's confidence against its bar and
+whether it read the linked article; a delivery's target and what came back)
+and the run's one time ("Processed" once it's done, "Queued" while it waits,
+never both, so they can't disagree); extract's every
+field, "not found" faint; the reason; and the post's own text ("The post",
+its start). The drawer is in the URL (`?run=<id>`): opened in place, Back closes
+it, and a copied link opens the step's page with it open.
 
 **Copy describes data, not the page.** No muted line explaining what a page
 or list is ("Each new post runs through these in order", "Newest first"):
@@ -400,4 +422,13 @@ recency in rows and details; `LocalTime` for dates. Both render UTC on the
 server and the reader's zone after hydration; never hand-format a time. A
 moment expected ahead passes `pastLabel`: "Next poll" reads "in 2m", then
 "Due now" once it is under a minute off or past, never "just now" or
-"1m ago".
+"1m ago". In a row that is itself a link, the link covers the row, so
+nothing in it promises a hover (no exact time, no whole value on hover):
+what the row cuts short, the page it opens shows in full.
+
+A time in a meta line says what happened then, as a word before it:
+"Published 2h ago" (a post's own time), "Processed 2h ago" or "Queued 3m
+ago" (a run's), "Polled 5m ago". A bare "2h ago" leaves the reader to
+guess, and two bare times for one post (published, processed) read as a
+disagreement. Under a label (a Details row, a column head) the label says
+it.

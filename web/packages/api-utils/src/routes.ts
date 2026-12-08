@@ -16,8 +16,9 @@
 
 import type { StepRunsFilter } from "./types";
 
-/** What a step's page shows: an outcome's tab and a range, each optional. */
-export type StepView = { outcome?: string; since?: string; until?: string };
+/** What a step's page shows: an outcome's tab, a range, and an open run's
+ * drawer, each optional. */
+export type StepView = { outcome?: string; since?: string; until?: string; run?: string };
 
 const VERSION = process.env.NEXT_PUBLIC_API_VERSION ?? "v1";
 
@@ -54,6 +55,8 @@ export const apiRoutes = {
   actions: {
     /** The step's runs, newest first (keyset pages). */
     runs: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/activity`,
+    /** One run in full (`magpie activity get`, a run's drawer). */
+    run: (id: string) => `/${VERSION}/action-activity/${encodeURIComponent(id)}`,
   },
   // Checking a batch of sources before it is saved.
   feedSources: {
@@ -128,7 +131,8 @@ export const webRoutes = {
   watch: (id: string) => `/watches/${encodeURIComponent(id)}`,
   watchFeeds: (id: string) => `/watches/${encodeURIComponent(id)}/feeds`,
   /** A step's page: on one outcome's tab (`done`, `gated`, ...) when given,
-   * over a range when given (the range picker's `since` / `until`). */
+   * over a range when given (the range picker's `since` / `until`), with a
+   * run's drawer open when `run` names one. */
   watchStep: (id: string, stepId: string, view: StepView = {}) => {
     const query = new URLSearchParams(
       Object.entries(view).filter((entry): entry is [string, string] => Boolean(entry[1])),

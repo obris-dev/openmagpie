@@ -7,8 +7,8 @@ import { windowLabel } from "@/app/_lib/activity-window";
 import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING } from "../../_components/tabs";
-import { describeStep, stepSettings, type OutcomeKey, type RunRange, type StepWire } from "../_lib/steps";
-import { NamedItemList } from "./named-list";
+import { bindStep, stepLabel, type OutcomeKey, type RunRange, type StepWire } from "../_lib/steps";
+import { Chips, NamedItemList } from "./named-list";
 import { StepTabs } from "./step-tabs";
 
 /** A step's page (DESIGN.md, "A step's activity"): "Step N: Label" under its
@@ -40,19 +40,27 @@ export function StepPage({
   const steps = watch.actions ?? [];
   const step = steps[index];
   if (!step) throw new Error(`no step ${index} on watch ${watch.id}`); // the page checked
-  const label = describeStep(step).label;
+  const bound = bindStep(step);
+  const label = bound.label;
   const neighbour = (other: StepWire | undefined, offset: number) =>
     other ? (
       <Link href={webRoutes.watchStep(watch.id, other.id)} className="text-accent hover:underline">
-        {index + offset + 1}: {describeStep(other).label}
+        {index + offset + 1}: {stepLabel(other)}
       </Link>
     ) : null;
   const previous = neighbour(steps[index - 1], -1);
   const next = neighbour(steps[index + 1], 1);
   const details = [
-    ...stepSettings(step).map((setting) => ({
+    ...bound.settings.map((setting) => ({
       label: setting.label,
-      value: "list" in setting ? <NamedItemList items={setting.list} /> : setting.value,
+      value:
+        "list" in setting ? (
+          <NamedItemList items={setting.list} />
+        ) : "chips" in setting ? (
+          <Chips items={setting.chips} />
+        ) : (
+          setting.value
+        ),
     })),
     ...(previous ? [{ label: "Previous step", value: previous }] : []),
     ...(next ? [{ label: "Next step", value: next }] : []),
@@ -82,12 +90,12 @@ export function StepPage({
           <StepTabs
             watchId={watch.id}
             step={step}
-            label={label}
             counts={counts}
             range={range}
             rangeLabel={rangeLabel}
             initialKey={initialKey}
             initialRuns={initialRuns}
+            stepNumber={index + 1}
           />
         </div>
       </div>

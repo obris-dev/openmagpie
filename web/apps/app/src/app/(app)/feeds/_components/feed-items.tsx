@@ -40,22 +40,21 @@ export function FeedItems({ initialItems }: { initialItems: FeedItemListResponse
             const url = item.data?.url;
             return (
               <li key={item.id} className="min-w-0 py-3 first:pt-0">
-                {url ? (
-                  <OutboundLink
-                    href={url}
-                    className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]"
-                  >
-                    {headline}
-                  </OutboundLink>
-                ) : (
-                  <p className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{headline}</p>
-                )}
+                <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+                  {url ? (
+                    <OutboundLink href={url} clamp>
+                      {headline}
+                    </OutboundLink>
+                  ) : (
+                    <span className="line-clamp-2">{headline}</span>
+                  )}
+                </p>
                 <MetaLine
                   className="mt-0.5 text-xs text-muted"
                   items={[
                     { key: "source", content: <span className="[overflow-wrap:anywhere]">{item.source_label}</span> },
                     ...(item.occurred_at
-                      ? [{ key: "occurred", content: <RelativeTime iso={item.occurred_at} /> }]
+                      ? [{ key: "occurred", content: <>Published <RelativeTime iso={item.occurred_at} /></> }]
                       : []),
                   ]}
                 />
