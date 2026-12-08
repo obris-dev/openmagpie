@@ -60,7 +60,7 @@ describe("describeStep", () => {
     );
     expect(shown).toEqual({
       label: "Webhook",
-      facts: ["Digest every 1 h", "Sends title, url"],
+      facts: ["Every 1 h", "Sends title, url"],
       body: { kind: "code", text: "POST https://hooks.example.com/***" },
     });
   });
@@ -68,12 +68,12 @@ describe("describeStep", () => {
   it("shows a log step and an OpenBower step", () => {
     expect(describeStep(step("log", { prefix: "[watch]", delivery: "instant" }))).toEqual({
       label: "Log",
-      facts: ["Instant", "Logs every field"],
+      facts: ["As each post comes", "Logs every field"],
       body: { kind: "code", text: "[watch]" },
     });
     expect(
       describeStep(step("bower", { url: "https://bower.example.com/***", columns: { c_title: "title" }, delivery: "instant" })),
-    ).toEqual({ label: "OpenBower", facts: ["Instant", "1 column"], body: { kind: "code", text: "https://bower.example.com/***" } });
+    ).toEqual({ label: "OpenBower", facts: ["As each post comes", "1 column"], body: { kind: "code", text: "https://bower.example.com/***" } });
   });
 
   it("reports a built-in config that doesn't fit its contract, and shows the server's summary", () => {
@@ -83,7 +83,7 @@ describe("describeStep", () => {
       facts: [],
       body: { kind: "quote", text: "POST hooks.example.com" },
     });
-    expect(error).toHaveBeenCalledWith("contract mismatch in a webhook step:", expect.anything());
+    expect(error).toHaveBeenCalledWith("contract mismatch in a webhook step's config:", expect.anything());
     error.mockRestore();
   });
 

@@ -4288,7 +4288,7 @@
       "type": "object"
     },
     "WatchActionRunListResponse": {
-      "description": "`GET /v1/actions/<action_id>/activity` envelope. Cursor-paginated by ULID\npk, newest-first. `?after=<id>` for the next page; `next_cursor` null\nwhen the page wasn't full. Filter by `?state=` (a WatchActionRunState\nvalue). `summary` (the full per-state breakdown) is present on the\nfirst page only (omitted when paging with `?after=`).",
+      "description": "`GET /v1/actions/<action_id>/activity` envelope. Cursor-paginated by ULID\npk, newest-first. `?after=<id>` for the next page; `next_cursor` is null\nexactly when no more rows exist (the server reads one past the page).\nFilter by `?state=` (a WatchActionRunState value). `summary` (the full\nper-state breakdown) is on the first page only (not when paging).",
       "properties": {
         "action": {
           "anyOf": [

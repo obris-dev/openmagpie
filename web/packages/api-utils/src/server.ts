@@ -9,6 +9,7 @@ import {
   FeedListResponseSchema,
   FeedViewSchema,
   SourceListResponseSchema,
+  WatchActionRunListResponseSchema,
   WatchListResponseSchema,
   WatchRunSummarySchema,
   WatchViewSchema,
@@ -16,6 +17,7 @@ import {
   type FeedListResponse,
   type FeedView,
   type SourceListResponse,
+  type WatchActionRunListResponse,
   type WatchListResponse,
   type WatchRunSummary,
   type WatchView,
@@ -128,6 +130,18 @@ export async function fetchWatchSummaryWithCookie(
   id: string,
 ): Promise<ServerFetchResult<WatchRunSummary>> {
   return fetchParsedWithCookie(apiRoutes.watches.summary(id), cookieHeader, WatchRunSummarySchema);
+}
+
+/** The first page of one step's runs, for its page. */
+export async function fetchStepRunsWithCookie(
+  cookieHeader: string,
+  stepId: string,
+): Promise<ServerFetchResult<WatchActionRunListResponse>> {
+  return fetchParsedWithCookie(
+    pageAfter(apiRoutes.actions.runs(stepId), null, LIST_PAGE),
+    cookieHeader,
+    WatchActionRunListResponseSchema,
+  );
 }
 
 /** One feed's detail for its page header: the config and the source COUNT,

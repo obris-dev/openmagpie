@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { RESULT } from "@magpie/api-utils";
 import { fetchWatchSummaryWithCookie, fetchWatchWithCookie } from "@magpie/api-utils/server";
 
-import { WatchShell } from "../_components/watch-shell";
+import { WatchShell } from "../../_components/watch-shell";
 
 /** One watch's frame, shared by its tabs (Steps, Feeds): the header with
  * Pause / Resume, the Details column, and the tab bar, read once on the

@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import builtins
 import itertools
+import logging
 from collections.abc import Iterable
 from datetime import datetime
 from typing import NamedTuple
 
-from django.db.models import Count
 from django.utils import timezone
 
 from openmagpie_schema.watch_enums import WatchActionRunState
@@ -19,9 +19,15 @@ from watches.models import WatchActionRun
 
 from .._run_batches import DigestBatchMixin
 from ._backfill_select import BackfillSelectMixin
-from ._common import _ENQUEUE_CHUNK, _FAILED, _PENDING, _RUNNING, completion_ts
+from ._common import _ENQUEUE_CHUNK, _PENDING, _RUNNING, completion_ts
 from ._counts import RunCountsMixin
 from ._drain import WatchActionRunGlobal
+
+logger = logging.getLogger("watches")
+
+# The states a run can rest in unfinished (no completed_at, per completion_ts),
+# each a backlog bucket of the per-action summary.
+_QUEUE_STATES = frozenset({WatchActionRunState.PENDING, WatchActionRunState.RUNNING, WatchActionRunState.FAILED})
 
 
 class ActivitySummary(NamedTuple):
@@ -310,29 +316,30 @@ class WatchActionRunService(DigestBatchMixin, BackfillSelectMixin, RunCountsMixi
     ) -> ActivitySummary:
         """Activity for one action: `(evaluated, pending, running, retrying)`.
         `evaluated` is a per-terminal-state `{state: count}` (enum-keyed) of
-        runs JUDGED in [since, until) — windowed on `completed_at` (evaluation
+        runs JUDGED in [since, until), windowed on `completed_at` (evaluation
         time, NOT enqueue). The rest are the CURRENT (un-windowed) backlog:
         `pending`/`running` haven't run to a resting state; `retrying` is an
         INSTANT-path transient FAILED still under the attempts cap (FAILED
         with no completed_at), surfaced so a retry-pending run isn't invisible.
         NOTE digest-path transient retries stay PENDING (fail_batch keeps them
         there), so they count under `pending`, not `retrying`. `since`
-        required (no all-time scan). GROUP BY + three counts."""
-        base = WatchActionRun.objects.filter(account_id=self.account_id, action_id=action_id)
-        # Index coverage: the evaluated GROUP BY rides `watchrun_activity_state_idx`
-        # (account, action, completed_at, state); the backlog counts filter on state
-        # and ride `watchrun_digest_gather_idx`'s (account, action, state)
-        # prefix. If that digest index is ever reshuffled, give the backlog
-        # counts their own (account, action, state) cover so they don't
-        # silently become account-scans.
-        evaluated_qs = base.filter(completed_at__gte=since)
-        if until is not None:
-            evaluated_qs = evaluated_qs.filter(completed_at__lt=until)
-        counts = evaluated_qs.values("state").annotate(n=Count("id"))
-        evaluated = {WatchActionRunState(r["state"]): r["n"] for r in counts}
-        pending = base.filter(state=_PENDING).count()
-        running = base.filter(state=_RUNNING).count()
-        # Retry-pending: FAILED but not yet terminal (no completed_at) — the
-        # invariant makes this exactly "transient, will be re-claimed".
-        retrying = base.filter(state=_FAILED, completed_at__isnull=True).count()
-        return ActivitySummary(evaluated=evaluated, pending=pending, running=running, retrying=retrying)
+        required (no all-time scan).
+
+        A projection of `counts_for_actions` (one rule for "finished" and "the
+        queue" across both summaries; two grouped queries): `evaluated` is the
+        finished half, and the backlog reads the unfinished half by state
+        (`completion_ts` leaves `completed_at` unset exactly for pending,
+        running and a failure still retrying)."""
+        counts = self.counts_for_actions([action_id], since=since, until=until)[action_id]
+        queue = counts.unfinished
+        # A state that rests unfinished but has no bucket here (one the contract
+        # gained) would drop out of the backlog silently: say so, in one line.
+        unbucketed = {str(state): n for state, n in queue.items() if state not in _QUEUE_STATES}
+        if unbucketed:
+            logger.error("unfinished runs of action %s with no backlog bucket, by state: %s", action_id, unbucketed)
+        return ActivitySummary(
+            evaluated=dict(counts.finished),
+            pending=queue.get(WatchActionRunState.PENDING, 0),
+            running=queue.get(WatchActionRunState.RUNNING, 0),
+            retrying=queue.get(WatchActionRunState.FAILED, 0),
+        )

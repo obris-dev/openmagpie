@@ -1,15 +1,18 @@
 "use client";
 
+import Link from "next/link";
+import { webRoutes } from "@magpie/api-utils";
 import type { WatchStepRunCounts } from "@magpie/schema";
-import { EmptyState, MetaLine, formatCount } from "@magpie/ui";
+import { EmptyState, MetaLine, cn, formatCount } from "@magpie/ui";
 
 import { countOutcomes, describeStep, stepOutcomes, type StepBody, type StepWire } from "../_lib/steps";
 import { useWatch, useWatchSummary } from "../_lib/watch-context";
 
 /** The Steps tab: the watch's chain, in the order each post runs through it.
  * The numbers are that order. How each kind of step reads comes from the
- * step registry (`_lib/steps.ts`), never from this component. Under each,
- * what its runs came to (the watch summary), when that could be read. */
+ * step registry (`_lib/steps/`), never from this component. Under each,
+ * what its runs came to (the watch summary), when that could be read. The
+ * whole row opens the step's own page (its runs). */
 export function WatchSteps() {
   const watch = useWatch();
   const summary = useWatchSummary();
@@ -28,7 +31,19 @@ export function WatchSteps() {
         // reads) shows no counts rather than false zeros.
         const counts = runs.get(step.id);
         return (
-          <li key={step.id} className="flex gap-4 py-4 first:pt-0">
+          // The whole row opens the step's page: its label's link is stretched
+          // over the row (one link per step for a screen reader, a large tap
+          // target, the counts still readable on top of it). Hovered, the row
+          // tints (a soft `wash`, behind its content): a little wider than the
+          // column and inside the hairlines, so the text and lines don't move.
+          <li
+            key={step.id}
+            className={cn(
+              "group relative isolate flex gap-4 py-4 first:pt-0",
+              "before:absolute before:inset-y-1 before:-inset-x-3 before:-z-10 before:rounded-sm before:content-['']",
+              "first:before:-top-3 hover:before:bg-wash/60",
+            )}
+          >
             <span
               aria-hidden
               className="flex size-6 shrink-0 items-center justify-center rounded-sm border border-hairline text-xs tabular-nums text-muted"
@@ -37,7 +52,22 @@ export function WatchSteps() {
             </span>
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                <span className="font-semibold text-foreground">{shown.label}</span>
+                <Link
+                  href={webRoutes.watchStep(watch.id, step.id)}
+                  className={cn(
+                    "font-semibold text-foreground",
+                    // Stretched over the tinted area, above the facts and counts
+                    // (their items are positioned), with the focus ring drawn round it.
+                    "after:absolute after:inset-y-1 after:-inset-x-3 after:z-10 after:rounded-sm after:content-['']",
+                    "group-first:after:-top-3",
+                    "focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent",
+                  )}
+                >
+                  {/* The number beside it is hidden from screen readers, so
+                      the link names its step: "Step 2: Webhook". */}
+                  <span className="sr-only">Step {index + 1}: </span>
+                  {shown.label}
+                </Link>
                 <MetaLine
                   className="text-xs text-muted"
                   items={shown.facts.map((fact) => ({ key: fact, content: fact }))}

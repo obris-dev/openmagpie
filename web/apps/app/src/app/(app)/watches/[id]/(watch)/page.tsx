@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { WatchSteps } from "../_components/watch-steps";
+import { WatchSteps } from "../../_components/watch-steps";
 
 export const metadata: Metadata = { title: "Watch | OpenMagpie" };
 

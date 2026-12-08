@@ -262,10 +262,10 @@ class WatchActionRunSummary(BaseModel):
 
 class WatchActionRunListResponse(BaseModel):
     """`GET /v1/actions/<action_id>/activity` envelope. Cursor-paginated by ULID
-    pk, newest-first. `?after=<id>` for the next page; `next_cursor` null
-    when the page wasn't full. Filter by `?state=` (a WatchActionRunState
-    value). `summary` (the full per-state breakdown) is present on the
-    first page only (omitted when paging with `?after=`)."""
+    pk, newest-first. `?after=<id>` for the next page; `next_cursor` is null
+    exactly when no more rows exist (the server reads one past the page).
+    Filter by `?state=` (a WatchActionRunState value). `summary` (the full
+    per-state breakdown) is on the first page only (not when paging)."""
 
     items: list[WatchActionRunWire] = Field(default_factory=list)
     next_cursor: str | None = None

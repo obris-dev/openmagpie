@@ -61,24 +61,33 @@ export type {
   SourceKindStatus,
 } from "./generated";
 
-// Watches: the list, and one watch with its steps (each kind's config) and feeds.
+// Watches: the list, one watch with its steps (each kind's config) and feeds,
+// and a step's runs (each kind's result).
 export {
   BowerConfigSchema,
+  BowerResultSchema,
   DeliveryCadenceSchema,
   ExtractConfigSchema,
+  ExtractResultSchema,
   LogConfigSchema,
+  LogResultSchema,
   SemanticFilterConfigSchema,
+  SemanticFilterResultSchema,
   WatchActionKindSchema,
+  WatchActionRunListResponseSchema,
   WatchActionRunStateSchema,
   WatchActivityWindowSchema,
   WatchListResponseSchema,
   WatchRunSummarySchema,
   WatchViewSchema,
   WebhookConfigSchema,
+  WebhookResultSchema,
 } from "./generated";
 export type {
   DeliveryCadence,
+  PluginRunWire,
   WatchActionKind,
+  WatchActionRunListResponse,
   WatchActionRunState,
   WatchActivityWindow,
   WatchListResponse,

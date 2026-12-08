@@ -17,6 +17,7 @@ IS NULL, `state` included for the GROUP BY.
 from __future__ import annotations
 
 import builtins
+import logging
 from collections.abc import Iterable
 from datetime import datetime
 from typing import NamedTuple
@@ -25,6 +26,8 @@ from django.db.models import Count, QuerySet
 
 from openmagpie_schema.watch_enums import WatchActionRunState
 from watches.models import WatchActionRun
+
+logger = logging.getLogger("watches")
 
 
 class StepRunCounts(NamedTuple):
@@ -69,6 +72,15 @@ class RunCountsMixin:
 
 
 def _by_step_and_state(runs: QuerySet[WatchActionRun]) -> builtins.list[tuple[str, WatchActionRunState, int]]:
-    """(action id, state, how many) for each pair present: one GROUP BY."""
+    """(action id, state, how many) for each pair present: one GROUP BY. A
+    stored state the enum doesn't know (a degenerate or legacy row) is logged
+    as an error and left out, the run list's per-row fail-safe: one bad row
+    must not 500 a page that shows the counts."""
     rows = runs.values("action_id", "state").annotate(n=Count("id")).values_list("action_id", "state", "n")
-    return [(action_id, WatchActionRunState(state), n) for action_id, state, n in rows]
+    known: builtins.list[tuple[str, WatchActionRunState, int]] = []
+    for action_id, state, n in rows:
+        try:
+            known.append((action_id, WatchActionRunState(state), n))
+        except ValueError:
+            logger.error("%d run(s) of action %s have an unknown state %r; left out of its counts", n, action_id, state)
+    return known

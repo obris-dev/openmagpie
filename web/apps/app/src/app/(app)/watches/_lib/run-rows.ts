@@ -1,0 +1,30 @@
+import type { WatchActionRunListResponse } from "@magpie/schema";
+
+import type { RunWire } from "./steps";
+
+type RunPost = NonNullable<WatchActionRunListResponse["feed_items"]>[string];
+
+/** A run with the post it judged and that post's feed, joined from the
+ * page's side tables (a pruned post is absent). */
+export type RunRow = { run: RunWire; post: RunPost | undefined; feedName: string | undefined };
+
+/** Join a page's runs to its side tables as the page arrives, so paging
+ * keeps them (the list holds rows, not the response). */
+export function rowsOf(page: WatchActionRunListResponse): { items: RunRow[]; next_cursor?: string | null } {
+  const posts = page.feed_items ?? {};
+  const feeds = page.feeds ?? {};
+  return {
+    items: (page.items ?? []).map((run) => {
+      const post = posts[run.feed_item_id];
+      return { run, post, feedName: post ? feeds[post.feed_id]?.name : undefined };
+    }),
+    next_cursor: page.next_cursor,
+  };
+}
+
+/** A run's headline: its post's title. A pruned post is absent from the side
+ * table; a stored one may have no title (a comment or a tweet). Two
+ * different empty states. */
+export function runTitle({ post }: RunRow): string {
+  return post === undefined ? "Post no longer stored" : post.title.trim() || "Untitled post";
+}

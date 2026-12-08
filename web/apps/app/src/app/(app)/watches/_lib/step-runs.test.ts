@@ -1,0 +1,214 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { WatchActionRunStateSchema, type PluginRunWire, type WatchActionRunState } from "@magpie/schema";
+
+import { OUTCOME, runNote, runOutcome, stepSettings, type StepWire } from "./steps";
+
+const RUN = WatchActionRunStateSchema.enum;
+
+/** A step as the API sends it. */
+function step(kind: string, config: Record<string, unknown>, detail = ""): StepWire {
+  return { id: "s1", kind, rank: 0, config, created_at: null, summary: { detail } };
+}
+
+/** A run of that step, finished unless `queued`. Typed as the wire's plugin
+ * member (any kind, an untyped result), so a result off its kind's contract
+ * can still be built, and a renamed field fails the type check. */
+function run(
+  state: WatchActionRunState,
+  {
+    result = null,
+    error = "",
+    queued = false,
+    scheduled = null,
+  }: { result?: Record<string, unknown> | null; error?: string; queued?: boolean; scheduled?: string | null } = {},
+): PluginRunWire {
+  return {
+    id: "r1",
+    watch_id: "w1",
+    action_id: "s1",
+    feed_item_id: "i1",
+    kind: "semantic_filter",
+    state,
+    error,
+    result,
+    scheduled_at: scheduled,
+    started_at: null,
+    completed_at: queued ? null : "2026-12-08T01:00:00Z",
+    created_at: null,
+  };
+}
+
+const FILTER = step("semantic_filter", { instructions: "Posts asking for help", threshold: 0.8, fetch_external_content: true });
+const EXTRACT = step("extract", {
+  fields: [
+    { name: "service", description: "the service" },
+    { name: "urgency", description: "how urgent" },
+  ],
+  fetch_external_content: false,
+});
+const LOG = step("log", { prefix: "[q]", delivery: "instant", include_fields: ["title", "url"] });
+const DIGEST = step("webhook", { url: "https://hooks.example.com/***", method: "POST", delivery: "digest", digest_interval_seconds: 3600 });
+const BOWER = step("bower", { url: "https://bower.example.com/***", delivery: "instant", columns: { c_title: "title", c_url: "url" } });
+const PLUGIN = step("slack_post", {}, "posts to #x");
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("stepSettings", () => {
+  it("lists a filter's settings", () => {
+    expect(stepSettings(FILTER)).toEqual([
+      { label: "Looks for", value: "Posts asking for help" },
+      { label: "Passes at", value: "0.80" },
+      { label: "Reads linked articles", value: "Yes" },
+      { label: "Model", value: "Server default" },
+    ]);
+  });
+
+  it("lists extract's fields", () => {
+    expect(stepSettings(EXTRACT)).toEqual([
+      {
+        label: "Fields",
+        list: [
+          { name: "service", detail: "the service" },
+          { name: "urgency", detail: "how urgent" },
+        ],
+      },
+      { label: "Reads linked articles", value: "No" },
+      { label: "Model", value: "Server default" },
+    ]);
+  });
+
+  it("adds extract's instructions when it has some", () => {
+    const withInstructions = step("extract", {
+      fields: [{ name: "service", description: "the service" }],
+      instructions: " Only the self-hosted one ",
+    });
+    expect(stepSettings(withInstructions)).toContainEqual({ label: "Instructions", value: "Only the self-hosted one" });
+    expect(stepSettings(EXTRACT).map((setting) => setting.label)).not.toContain("Instructions");
+  });
+
+  it("lists a log's prefix, cadence and fields", () => {
+    expect(stepSettings(LOG)).toEqual([
+      { label: "Prefix", value: "[q]" },
+      { label: "Delivery", value: "As each post comes" },
+      { label: "Logs", value: "title, url" },
+    ]);
+  });
+
+  it("lists a delivery's target, cadence and what it sends", () => {
+    expect(stepSettings(DIGEST)).toEqual([
+      { label: "Target", value: "POST https://hooks.example.com/***" },
+      { label: "Delivery", value: "Every 1 h" },
+      { label: "Sends", value: "Every field" },
+    ]);
+  });
+
+  it("lists OpenBower's target and columns", () => {
+    expect(stepSettings(BOWER)).toEqual([
+      { label: "Target", value: "https://bower.example.com/***" },
+      { label: "Delivery", value: "As each post comes" },
+      { label: "Columns", value: "2 columns" },
+    ]);
+  });
+
+  it("falls back to the server's summary for a plugin's step", () => {
+    expect(stepSettings(PLUGIN)).toEqual([{ label: "Does", value: "posts to #x" }]);
+  });
+});
+
+describe("runNote", () => {
+  it("gives a judged run's score and reason", () => {
+    const result = { passed: true, score: 0.912, reason: "Asks for a lighter alternative", enrichment_status: "included" };
+    expect(runNote(FILTER, run(RUN.succeeded, { result }))).toBe("0.91 | Asks for a lighter alternative");
+    const gated = { passed: false, score: 0.1, reason: "", enrichment_status: "disabled" };
+    expect(runNote(FILTER, run(RUN.gated, { result: gated }))).toBe("0.10");
+  });
+
+  it("gives what extract found for each field, in the step's order", () => {
+    const result = { extracted: { urgency: "high", service: "Nextcloud", other: "x" }, status: "partial", enrichment_status: "disabled" };
+    expect(runNote(EXTRACT, run(RUN.succeeded, { result }))).toEqual({
+      values: [
+        { name: "service", value: "Nextcloud" },
+        { name: "urgency", value: "high" },
+      ],
+    });
+    const partial = { extracted: { urgency: "low" }, status: "partial", enrichment_status: "disabled" };
+    expect(runNote(EXTRACT, run(RUN.succeeded, { result: partial }))).toEqual({
+      values: [
+        { name: "service", value: null },
+        { name: "urgency", value: "low" },
+      ],
+    });
+    const none = { extracted: {}, status: "empty", enrichment_status: "disabled" };
+    expect(runNote(EXTRACT, run(RUN.succeeded, { result: none }))).toBe("Found none of its fields");
+  });
+
+  it("gives a delivery's HTTP status, and what OpenBower said", () => {
+    expect(runNote(DIGEST, run(RUN.succeeded, { result: { http_status: 200 } }))).toBe("HTTP 200");
+    expect(runNote(BOWER, run(RUN.succeeded, { result: { http_status: 200, accepted: 3 } }))).toBe("HTTP 200 | 3 accepted");
+    expect(runNote(BOWER, run(RUN.succeeded, { result: { http_status: 207, accepted: null, error: "bad_column" } }))).toBe(
+      "HTTP 207 | bad_column",
+    );
+    expect(runNote(LOG, run(RUN.succeeded, { result: { rendered: "[q] x" } }))).toBe("");
+  });
+
+  it("says where a queued, running or failed run stands", () => {
+    expect(runNote(FILTER, run(RUN.pending, { queued: true }))).toBe("Waiting for its turn");
+    expect(runNote(DIGEST, run(RUN.pending, { queued: true }))).toBe("Waiting to send");
+    expect(runNote(FILTER, run(RUN.running, { queued: true }))).toBe("Running now");
+    expect(runNote(FILTER, run(RUN.failed, { queued: true, error: "Engine timed out" }))).toBe("Retrying: Engine timed out");
+    expect(runNote(FILTER, run(RUN.errored, { error: "The post can't be read" }))).toBe("The post can't be read");
+    expect(runNote(FILTER, run(RUN.skipped))).toBe("Skipped");
+  });
+
+  it("says when a digest goes out, and when a retry comes", () => {
+    const closes = "2026-12-08T15:40:00Z"; // a queued digest run is scheduled for its window's close
+    expect(runNote(DIGEST, run(RUN.pending, { queued: true, scheduled: closes }))).toEqual({ lead: "Sending", at: closes });
+    expect(runNote(FILTER, run(RUN.pending, { queued: true, scheduled: closes }))).toBe("Waiting for its turn"); // not a digest
+    const backoff = "2026-12-08T15:04:00Z";
+    expect(runNote(FILTER, run(RUN.failed, { queued: true, error: "Engine timed out", scheduled: backoff }))).toEqual({
+      lead: "Retrying",
+      at: backoff,
+      rest: "Engine timed out",
+    });
+    expect(runNote(FILTER, run(RUN.failed, { queued: true, scheduled: backoff }))).toEqual({ lead: "Retrying", at: backoff });
+  });
+
+  it("gives a plugin's step only the state notes", () => {
+    expect(runNote(PLUGIN, run(RUN.pending, { queued: true }))).toBe("Waiting for its turn");
+    expect(runNote(PLUGIN, run(RUN.errored, { error: "Slack said no" }))).toBe("Slack said no");
+    expect(runNote(PLUGIN, run(RUN.succeeded, { result: { ts: "1.2" } }))).toBe("");
+  });
+
+  it("reports a result off its contract and shows no note", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(runNote(FILTER, run(RUN.succeeded, { result: { score: "high" } }))).toBe("");
+    expect(error).toHaveBeenCalledWith("contract mismatch in a semantic_filter step's result:", expect.anything());
+  });
+
+  it("blames the config, not the result, when the step's config is off its contract", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = step("semantic_filter", { threshold: "high" });
+    const result = { passed: true, score: 0.9, reason: "x", enrichment_status: "disabled" };
+    expect(runNote(broken, run(RUN.succeeded, { result }))).toBe("");
+    expect(error).toHaveBeenCalledWith("contract mismatch in a semantic_filter step's config:", expect.anything());
+  });
+});
+
+describe("runOutcome", () => {
+  it("files a run under its kind's outcome, by state and half", () => {
+    expect(runOutcome(FILTER, run(RUN.succeeded))?.label).toBe("passed");
+    expect(runOutcome(FILTER, run(RUN.gated))?.key).toBe(OUTCOME.GATED);
+    expect(runOutcome(FILTER, run(RUN.failed))?.key).toBe(OUTCOME.FAILED); // gave up
+    expect(runOutcome(FILTER, run(RUN.failed, { queued: true }))?.key).toBe(OUTCOME.WAITING); // still retrying
+    expect(runOutcome(DIGEST, run(RUN.succeeded))?.label).toBe("sent");
+    expect(runOutcome(PLUGIN, run(RUN.succeeded))?.label).toBe("succeeded");
+  });
+
+  it("reports a run no outcome counts", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    // A succeeded run with no completion time: in no outcome's half.
+    expect(runOutcome(FILTER, run(RUN.succeeded, { queued: true }))).toBeNull();
+    expect(error).toHaveBeenCalledWith("run state no outcome counts:", RUN.succeeded, "unfinished");
+  });
+});

@@ -27,7 +27,14 @@ the same rules.
 - **Accent.** `text-accent` (signal at a readable step) for links that lead
   somewhere in the app (a detail's parent link) and the current nav item's
   icon. Names that link to a detail stay `text-foreground` and underline on
-  hover.
+  hover. A row that is itself the link (a watch's steps) doesn't underline:
+  hovered, it tints with a soft wash (`wash` at 60%: 3% ink on light, 6%
+  paper on dark), a little wider than its column and inside its hairlines,
+  so nothing moves.
+- **Leaving the app.** A link to another site (a post on its source) opens
+  in a new tab and ends with the outbound icon (`OutboundLink`: Heroicons'
+  arrow out of a square, muted, inline with the last word), so it reads as
+  leaving before the click; a screen reader hears "opens in a new tab".
 - **Separators.** Space first, then a hairline. Between values in a meta
   line, a pipe (`|`) in muted text, the convention Magpie and OpenBower
   share (OpenBower's `LAYOUT.md`). A meta line that can wrap uses `MetaLine`,
@@ -156,9 +163,14 @@ first Details label.
 order each post runs through it: per step its label, a muted meta line of
 facts (`|` between), and its body (a filter's criteria, a delivery's target,
 extract's fields as chips). How each kind of step reads comes from one
-registry (`watches/_lib/steps.ts`), typed over the contract's kinds, so a
-new kind can't ship without saying how it reads; a plugin's step shows its
-kind and the server's summary.
+registry (`watches/_lib/steps/`, one file per kind), typed over the
+contract's kinds, so a new kind can't ship without saying how it reads; a
+plugin's step shows its kind and the server's summary. The whole step row
+opens its own page: the label's link stretches over the row, so it is one
+link per step for a screen reader (named "Step N: Label") and one large tap
+target. The cost is that a step's text (its criteria, a URL) can't be
+selected on this page; its own page shows the same text, selectable, in
+Details. Anything else clickable on the row sits above the stretched link.
 
 Under each step, what its runs came to, in its kind's own words: "18 passed
 | 394 filtered out | 0 failed | 3 waiting" (a bold count, a lowercase word,
@@ -170,6 +182,35 @@ outcomes cover the page's time range ("Last 7 days" in the header, where
 the range picker will sit); "waiting" is the queue as the page loaded
 (runs not finished yet), whatever the range: it doesn't refresh on its own
 until a later change gives it a reload or polling.
+
+**A step's activity** is its own page, not a tab: "Step N: Label" under the
+watch (the parent link), its runs newest first and paged, and Details with
+the step's settings and links to the previous and next step. Each run reads
+as a post: its title (linking out; "Untitled post" when the post has no
+title, "Post no longer stored" when it was pruned), a meta line (feed |
+source | when it ran, or when it was queued for a run still waiting), one
+line from the step kind (a filter's score and reason, extract's values, a
+delivery's HTTP status, or where a queued run stands: "Waiting for its
+turn"; on a step that sends in batches, when the batch goes out, "Sending in
+24m", since every queued run goes out together; a retry, when it comes,
+"Retrying in 4m: <error>"; once due, "Sending now" / "Retrying now", the
+exact time on hover), and its outcome as a dot and a word in the kind's own
+words (Passed, Filtered out, Failed, Waiting), the same outcomes as the
+watch page's counts. Waiting is neutral, not a warning: a queue is normal.
+Internal words stay out of the copy: no "digest", "backoff" or "window" on a
+run, and a delivery's cadence reads "As each post comes" or "Every 1 h".
+
+**Many of a thing in a small space** (extract's fields, up to 64): show the
+first few where they are, say how many more, and open the rest in place
+("Show all 8", "+4 more", "Show fewer"). Never a scroll box inside the page:
+nothing shows it holds more, and on a phone it fights the page's own scroll.
+In Details a step's fields read as the chips the watch page shows them as,
+each with its description under it and a hairline between. Under a run,
+extract's values read `project pq-seal | license not found | language Rust`:
+the name muted, the value in full color (a long one cut short, whole on
+hover), one not found said faintly, every field in the step's order so
+rows line up; past four, the line starts with how many were found ("6 of 8
+found") and ends with "+N more".
 
 **Copy describes data, not the page.** No muted line explaining what a page
 or list is ("Each new post runs through these in order", "Newest first"):
