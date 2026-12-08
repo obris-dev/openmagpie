@@ -27,7 +27,6 @@ export const BOWER_VIEW = sealed({
     [`HTTP ${r.http_status}`, ...(r.accepted != null ? [`${r.accepted} accepted`] : []), ...(r.error ? [r.error] : [])].join(
       " | ",
     ),
-  decisionHeading: "The delivery",
   decision: (r, c) => ({
     facts: [
       { label: "Sent to", value: c.url },

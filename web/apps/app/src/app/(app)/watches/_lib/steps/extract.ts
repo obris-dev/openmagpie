@@ -34,7 +34,6 @@ export const EXTRACT_VIEW = sealed({
   },
   // Every field with what it found (or not), how many it found, and whether
   // it read the linked article.
-  decisionHeading: "What extract found",
   decision: (r, c) => {
     const values = fieldValues(r.extracted, c.fields);
     const found = values.filter((field) => field.value !== null).length;

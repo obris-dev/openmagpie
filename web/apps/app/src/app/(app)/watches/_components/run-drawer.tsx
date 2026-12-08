@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { RESULT, watchActions } from "@magpie/api-utils";
 import type { WatchActionRunView } from "@magpie/schema";
 import {
@@ -18,8 +18,7 @@ import {
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { OutboundLink } from "../../_components/outbound-link";
-import { Section } from "../../_components/section";
-import { runTitle, type RunRow } from "../_lib/run-rows";
+import { runTime, runTitle, type RunRow } from "../_lib/run-rows";
 import { OUTCOME_TONE, RUN, outcomeTitle, runOutcome, type BoundStep, type Decision } from "../_lib/steps";
 import { RunNoteText } from "./run-note";
 
@@ -100,7 +99,7 @@ export function RunDrawer({
       width="lg"
       wrapTitle
       above={row && <RunStatus step={step} stepNumber={stepNumber} row={row} />}
-      title={row ? runTitle(row) : "Run"}
+      title={row ? <RunTitle row={row} /> : "Run"}
       description={row && <RunMeta row={row} />}
     >
       {row ? (
@@ -130,6 +129,12 @@ export function RunDrawer({
   );
 }
 
+/** The post's title, linking out to it (icon first, as its row's does). */
+function RunTitle({ row }: { row: RunRow }) {
+  const title = runTitle(row);
+  return row.post?.url ? <OutboundLink href={row.post.url}>{title}</OutboundLink> : title;
+}
+
 /** The line over the title: the run's outcome as a dot and a word, and which
  * step it belongs to. */
 function RunStatus({ step, stepNumber, row }: { step: BoundStep; stepNumber: number; row: RunRow }) {
@@ -146,112 +151,89 @@ function RunStatus({ step, stepNumber, row }: { step: BoundStep; stepNumber: num
   );
 }
 
-/** The post's feed, source and when the run happened (the row's meta line). */
+/** The post's own line under its title: its feed, source and when it was
+ * published (the post's time; the run's is under "Timing"). */
 function RunMeta({ row }: { row: RunRow }) {
-  const { run, post, feedName } = row;
-  const when = run.completed_at ?? run.started_at ?? run.created_at;
+  const { post, feedName } = row;
   return (
     <MetaLine
       items={[
         ...(feedName ? [{ key: "feed", content: feedName }] : []),
         ...(post?.source_label ? [{ key: "source", content: post.source_label }] : []),
-        ...(when ? [{ key: "when", content: <RelativeTime iso={when} /> }] : []),
+        ...(post?.occurred_at
+          ? [{ key: "published", content: <>Published <RelativeTime iso={post.occurred_at} /></> }]
+          : []),
       ]}
     />
   );
 }
 
-/** The drawer's sections, in the mockup's order: the post's link, what the
- * step decided (or where the run stands, or what went wrong), the post's
- * text, and timing. */
+/** The drawer's body, one level of small labels and no section headings
+ * (the status line already says how it went): where a run without a
+ * decision stands (its note, or the error); the step's facts and the run's
+ * time in one grid; extract's values; the reason; the post's own text. */
 function RunBody({ step, row, view }: { step: BoundStep; row: RunRow; view: WatchActionRunView | null }) {
-  const { run, post } = row;
+  const { run } = row;
   const decision = step.decision(run);
   const error = run.error?.trim();
   const finished = run.completed_at != null;
+  const facts = [
+    ...(decision?.facts.map((fact) => ({ label: fact.label, value: fact.value })) ?? []),
+    ...timing(row, view),
+  ];
   return (
-    <div className="space-y-6">
-      {post?.url && (
-        <OutboundLink href={post.url} className="text-sm font-medium text-accent">
-          Open post
-        </OutboundLink>
-      )}
-      {decision ? (
-        <Section title={step.decisionHeading}>
-          <DecisionView decision={decision} />
-        </Section>
-      ) : !finished ? (
-        <Section title="Where it stands">
-          <RunNoteText note={step.note(run)} className="pt-3 text-sm text-foreground" />
-        </Section>
+    <div className="space-y-5">
+      {decision ? null : !finished ? (
+        <RunNoteText note={step.note(run)} className="text-sm text-foreground" />
       ) : run.state === RUN.skipped ? (
-        <Section title="Where it stands">
-          <p className="pt-3 text-sm text-foreground">Skipped</p>
-        </Section>
+        <p className="text-sm text-foreground">Skipped</p>
       ) : (
-        error && (
-          <Section title="What went wrong">
-            <p className="pt-3 text-sm text-foreground [overflow-wrap:anywhere]">{error}</p>
-          </Section>
-        )
+        error && <p className="text-sm text-foreground [overflow-wrap:anywhere]">{error}</p>
       )}
+      <DescriptionList items={facts} className="grid-cols-2" />
+      {decision?.values && <FieldValues values={decision.values} />}
+      {decision?.reason && <Labelled label="Reason">{decision.reason}</Labelled>}
       {view?.excerpt && (
-        <Section title="The post">
-          <p className="pt-3 text-sm whitespace-pre-line text-foreground [overflow-wrap:anywhere]">{view.excerpt}</p>
-        </Section>
+        <Labelled label="The post">
+          <span className="whitespace-pre-line">{view.excerpt}</span>
+        </Labelled>
       )}
-      <Section title="Timing">
-        <DescriptionList items={timing(row, view)} className="grid-cols-2 pt-3" />
-      </Section>
     </div>
   );
 }
 
-/** A step's decision: its facts as label / value pairs, the values it
- * produced (extract's fields, "not found" faint), and its reason. */
-function DecisionView({ decision }: { decision: Decision }) {
+/** One full-width label / value pair, styled as `DescriptionList`'s. */
+function Labelled({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="space-y-4 pt-3">
-      {decision.facts.length > 0 && (
-        <DescriptionList
-          items={decision.facts.map((fact) => ({ label: fact.label, value: fact.value }))}
-          className="grid-cols-2"
-        />
-      )}
-      {decision.values && (
-        <dl className="divide-y divide-hairline text-sm">
-          {decision.values.map((field) => (
-            <div key={field.name} className="flex gap-4 py-2 first:pt-0">
-              <dt className="w-32 shrink-0 text-muted [overflow-wrap:anywhere]">{field.name}</dt>
-              <dd className="min-w-0 [overflow-wrap:anywhere]">
-                {field.value === null ? <span className="text-faint">not found</span> : field.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {decision.reason && (
-        <div className="text-sm">
-          <p className="text-xs font-medium text-muted">Reason</p>
-          <p className="mt-1 text-foreground [overflow-wrap:anywhere]">{decision.reason}</p>
-        </div>
-      )}
+    <div className="text-sm">
+      <p className="text-xs font-medium text-muted">{label}</p>
+      <p className="mt-1 text-foreground [overflow-wrap:anywhere]">{children}</p>
     </div>
   );
 }
 
-/** When the post was published, when the run was queued and finished, and
- * how many tries (only past one). No "took": a run's start and finish are
- * stamped with its drain tick's one clock reading, so the gap between them
- * isn't how long it took. */
+/** Extract's values, every field ("not found" faint). */
+function FieldValues({ values }: { values: NonNullable<Decision["values"]> }) {
+  return (
+    <dl className="divide-y divide-hairline text-sm">
+      {values.map((field) => (
+        <div key={field.name} className="flex gap-4 py-2 first:pt-0">
+          <dt className="w-32 shrink-0 text-muted [overflow-wrap:anywhere]">{field.name}</dt>
+          <dd className="min-w-0 [overflow-wrap:anywhere]">
+            {field.value === null ? <span className="text-faint">not found</span> : field.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The run's one time (`runTime`: Processed or Queued, as its row says it)
+ * and how many tries (only past one). */
 function timing(row: RunRow, view: WatchActionRunView | null) {
-  const { run, post } = row;
-  const at = (iso: string | null | undefined) =>
-    iso ? <LocalTime iso={iso} format={TIME_FORMAT.MINUTE} /> : <span className="text-muted">Not yet</span>;
+  const when = runTime(row.run);
   return [
-    ...(post?.occurred_at ? [{ label: "Published", value: at(post.occurred_at) }] : []),
-    { label: "Queued", value: at(run.created_at) },
-    { label: "Finished", value: at(run.completed_at) },
+    ...(when ? [{ label: when.label, value: <LocalTime iso={when.iso} format={TIME_FORMAT.MINUTE} /> }] : []),
     ...(view && view.attempts > 1 ? [{ label: "Attempts", value: String(view.attempts) }] : []),
   ];
 }

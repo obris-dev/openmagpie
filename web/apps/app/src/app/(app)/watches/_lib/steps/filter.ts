@@ -25,10 +25,9 @@ export const FILTER_VIEW = sealed({
   note: (r) => [r.score.toFixed(2), r.reason.trim()].filter(Boolean).join(" | "),
   // Its score against the bar it had to clear, whether it read the linked
   // article, and why.
-  decisionHeading: "What the filter decided",
   decision: (r, c) => ({
     facts: [
-      { label: "Score", value: `${r.score.toFixed(2)} (passes at ${c.threshold.toFixed(2)})` },
+      { label: "Confidence", value: `${r.score.toFixed(2)} (passes at ${c.threshold.toFixed(2)})` },
       articleRead(r.enrichment_status),
     ],
     ...(r.reason.trim() ? { reason: r.reason.trim() } : {}),

@@ -36,7 +36,9 @@ the same rules.
   arrow out of a square, muted, before the first word): the first thing you
   see, so it reads as leaving before the click, and it never wraps alone
   onto a line or falls off a clamped end. A screen reader hears "opens in a
-  new tab".
+  new tab". It stays inline, only as wide as its text: a clamp goes on the
+  line around it, never on the link (a clamped link is a block, so the
+  empty space beside a short title would leave the app too).
 - **Separators.** Space first, then a hairline. Between values in a meta
   line, a pipe (`|`) in muted text, the convention Magpie and OpenBower
   share (OpenBower's `LAYOUT.md`). A meta line that can wrap uses `MetaLine`,
@@ -219,10 +221,10 @@ watch (the parent link), its runs newest first and paged on a tab per
 outcome, and Details with the step's settings and links to the previous and
 next step. Each run reads as a post: its title (linking out, so it
 underlines on hover; "Untitled post" when the post has no title, "Post no
-longer stored" when it was pruned), a meta line (feed | source | when it
-ran, or when it was queued for a run still waiting), one line from the step
+longer stored" when it was pruned), a meta line (feed | source | the run's
+time, named: "Processed 2h ago", or "Queued 3m ago" for a run still waiting), one line from the step
 kind (a filter's score and reason, extract's values, a delivery's HTTP
-status, or where a queued run stands: "Waiting for its turn"; on a step that
+status, or where a queued run stands: "Waiting to process"; on a step that
 sends in batches, when the batch goes out, "Sending in 24m", since every
 queued run goes out together; a retry, when it comes, "Retrying in 4m:
 <error>"; once due, "Sending now" / "Retrying now", the exact time on
@@ -256,14 +258,17 @@ found") and ends with "+N more".
 
 **A run's drawer** answers why it went the way it did, in this order: a
 line over the title with its outcome (dot and word) and its step ("Step 1:
-Filter"), the post's title (two lines at most) and its feed | source |
-when, "Open post", then what the step decided under the kind's own heading
-("What the filter decided": the score against its bar, whether it read the
-linked article, the reason; "What extract found": every field, "not found"
-faint; "The delivery": where it went and what came back), or where a run
-still in the queue stands, or what went wrong; the post's own text ("The
-post", its start); and "Timing" (published, queued, finished, attempts past
-one). The drawer is in the URL (`?run=<id>`): opened in place, Back closes
+Filter"), the post's title (two lines at most), linking out to the post
+icon first as its row's does (no separate "Open post"), and its feed |
+source | when it was published (the post's time). The body is one level of
+small labels with no section headings (the status line already says how it
+went): a run with no decision first says where it stands or its error; then
+one grid of the step's facts (a filter's confidence against its bar and
+whether it read the linked article; a delivery's target and what came back)
+and the run's one time ("Processed" once it's done, "Queued" while it waits,
+never both, so they can't disagree), with attempts past one; extract's every
+field, "not found" faint; the reason; and the post's own text ("The post",
+its start). The drawer is in the URL (`?run=<id>`): opened in place, Back closes
 it, and a copied link opens the step's page with it open.
 
 **Copy describes data, not the page.** No muted line explaining what a page
@@ -415,3 +420,10 @@ server and the reader's zone after hydration; never hand-format a time. A
 moment expected ahead passes `pastLabel`: "Next poll" reads "in 2m", then
 "Due now" once it is under a minute off or past, never "just now" or
 "1m ago".
+
+A time in a meta line says what happened then, as a word before it:
+"Published 2h ago" (a post's own time), "Processed 2h ago" or "Queued 3m
+ago" (a run's), "Polled 5m ago". A bare "2h ago" leaves the reader to
+guess, and two bare times for one post (published, processed) read as a
+disagreement. Under a label (a Details row, a column head) the label says
+it.

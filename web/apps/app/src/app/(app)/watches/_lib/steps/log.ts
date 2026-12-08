@@ -19,7 +19,6 @@ export const LOG_VIEW = sealed({
   // A log run has nothing to add to its outcome ("Logged"): no note.
   note: () => "",
   // The line it wrote.
-  decisionHeading: "What it logged",
   decision: (r) => ({ facts: r.rendered.trim() ? [{ label: "Wrote", value: r.rendered.trim() }] : [] }),
   digest: isDigest,
 });

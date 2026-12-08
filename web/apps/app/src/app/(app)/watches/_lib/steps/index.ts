@@ -89,8 +89,6 @@ export type BoundStep = {
   settings: StepSetting[];
   note: (run: RunWire) => RunNote;
   decision: (run: RunWire) => Decision | null;
-  /** The drawer's heading over `decision` ("What the filter decided"). */
-  decisionHeading: string;
 };
 
 export function bindStep(step: StepWire): BoundStep {
@@ -108,7 +106,6 @@ export function bindStep(step: StepWire): BoundStep {
     settings: bound?.settings ?? (detail ? [{ label: "Does", value: detail }] : []),
     note: (run) => runNote(step, bound, run),
     decision: (run) => runDecision(step, view === null, bound, run),
-    decisionHeading: view?.decisionHeading ?? "What it returned",
   };
 }
 
@@ -220,7 +217,7 @@ function runNote(step: StepWire, bound: BoundConfig | null, run: RunWire): RunNo
       return error ? `Retrying: ${error}` : "Retrying";
     }
     if (bound?.digest) return run.scheduled_at ? { lead: "Sending", at: run.scheduled_at } : "Waiting to send";
-    return "Waiting for its turn";
+    return "Waiting to process";
   }
   if (run.state === RUN.failed || run.state === RUN.errored) return error || "Failed";
   if (run.state === RUN.skipped) return "Skipped";

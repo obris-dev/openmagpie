@@ -153,7 +153,7 @@ describe("runNote", () => {
   });
 
   it("says where a queued, running or failed run stands", () => {
-    expect(bindStep(FILTER).note(run(RUN.pending, { queued: true }))).toBe("Waiting for its turn");
+    expect(bindStep(FILTER).note(run(RUN.pending, { queued: true }))).toBe("Waiting to process");
     expect(bindStep(DIGEST).note(run(RUN.pending, { queued: true }))).toBe("Waiting to send");
     expect(bindStep(FILTER).note(run(RUN.running, { queued: true }))).toBe("Running now");
     expect(bindStep(FILTER).note(run(RUN.failed, { queued: true, error: "Engine timed out" }))).toBe("Retrying: Engine timed out");
@@ -164,7 +164,7 @@ describe("runNote", () => {
   it("says when a digest goes out, and when a retry comes", () => {
     const closes = "2026-12-08T15:40:00Z"; // a queued digest run is scheduled for its window's close
     expect(bindStep(DIGEST).note(run(RUN.pending, { queued: true, scheduled: closes }))).toEqual({ lead: "Sending", at: closes });
-    expect(bindStep(FILTER).note(run(RUN.pending, { queued: true, scheduled: closes }))).toBe("Waiting for its turn"); // not a digest
+    expect(bindStep(FILTER).note(run(RUN.pending, { queued: true, scheduled: closes }))).toBe("Waiting to process"); // not a digest
     const backoff = "2026-12-08T15:04:00Z";
     expect(bindStep(FILTER).note(run(RUN.failed, { queued: true, error: "Engine timed out", scheduled: backoff }))).toEqual({
       lead: "Retrying",
@@ -175,7 +175,7 @@ describe("runNote", () => {
   });
 
   it("gives a plugin's step only the state notes", () => {
-    expect(bindStep(PLUGIN).note(run(RUN.pending, { queued: true }))).toBe("Waiting for its turn");
+    expect(bindStep(PLUGIN).note(run(RUN.pending, { queued: true }))).toBe("Waiting to process");
     expect(bindStep(PLUGIN).note(run(RUN.errored, { error: "Slack said no" }))).toBe("Slack said no");
     expect(bindStep(PLUGIN).note(run(RUN.succeeded, { result: { ts: "1.2" } }))).toBe("");
   });
@@ -208,7 +208,7 @@ describe("decision", () => {
     const result = { passed: true, score: 0.912, reason: " Asks for a lighter alternative ", enrichment_status: "included" };
     expect(bindStep(FILTER).decision(run(RUN.succeeded, { result }))).toEqual({
       facts: [
-        { label: "Score", value: "0.91 (passes at 0.80)" },
+        { label: "Confidence", value: "0.91 (passes at 0.80)" },
         { label: "Linked article", value: "Read" },
       ],
       reason: "Asks for a lighter alternative",

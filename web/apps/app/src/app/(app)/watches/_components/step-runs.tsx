@@ -10,7 +10,7 @@ import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
 import { RunNoteText } from "./run-note";
-import { rowsOf, runTitle, type RunRow } from "../_lib/run-rows";
+import { rowsOf, runTime, runTitle, type RunRow } from "../_lib/run-rows";
 import { OUTCOME_TONE, outcomeTitle, runOutcome, type BoundStep, type Outcome } from "../_lib/steps";
 
 const RUN_NOUN = { one: "run", many: "runs" };
@@ -36,7 +36,7 @@ function emptyTitle(outcome: Outcome | null, range: string): string {
 export type RunOpener = { href: (runId: string) => string; open: (row: RunRow, href: string) => void };
 
 /** A step's runs on one tab, newest first: the post (its title linking out
- * to it), its feed, source and when the run happened, one line from the
+ * to it), its feed, source and the run's time, named ("Processed 2h ago"), one line from the
  * step's kind (a filter's score and reason, extract's values, a delivery's
  * HTTP status, or where a queued run stands), and its outcome as a dot and a
  * word. The rest of the row opens the run's drawer. Every page is read with
@@ -89,7 +89,7 @@ export function StepRuns({
 function RunItem({ step, row, opener }: { step: BoundStep; row: RunRow; opener: RunOpener }) {
   const { run, post, feedName } = row;
   const outcome = runOutcome(step.step, run);
-  const when = run.completed_at ?? run.started_at ?? run.created_at;
+  const when = runTime(run);
   const title = runTitle(row);
   const href = opener.href(run.id);
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -124,7 +124,7 @@ function RunItem({ step, row, opener }: { step: BoundStep; row: RunRow; opener: 
             ...(post?.source_label
               ? [{ key: "source", content: <span className="[overflow-wrap:anywhere]">{post.source_label}</span> }]
               : []),
-            ...(when ? [{ key: "when", content: <RelativeTime iso={when} /> }] : []),
+            ...(when ? [{ key: "when", content: <>{when.label} <RelativeTime iso={when.iso} /></> }] : []),
           ]}
         />
         <RunNoteText note={step.note(run)} className="mt-1 line-clamp-2 text-sm text-foreground [overflow-wrap:anywhere]" />

@@ -37,7 +37,7 @@ export type TimedNote = { lead: string; at: string; rest?: string };
 export type NamedValue = { name: string; value: string | null };
 
 /** What a step decided for one finished run, for its drawer: facts as label
- * / value pairs ("Score: 0.91 (passes at 0.80)"), the values it produced
+ * / value pairs ("Confidence: 0.91 (passes at 0.80)"), the values it produced
  * (extract's fields), and its reason (a filter's), each when it has one.
  * Data, not markup: one component renders every kind's. */
 export type Decision = { facts: StepFact[]; values?: NamedValue[]; reason?: string };
@@ -123,10 +123,8 @@ export type StepView<C, R> = {
   result: Schema<R>;
   /** The note under a run that did its job or was stopped (its result). */
   note: (result: R, config: C) => RunNote;
-  /** What it decided, in full, for a finished run's drawer (its result),
-   * under this heading ("What the filter decided"). */
+  /** What it decided, in full, for a finished run's drawer (its result). */
   decision: (result: R, config: C) => Decision;
-  decisionHeading: string;
   /** Whether it's a digest delivery: a queued run waits for the digest (its
    * runs go out together when the window closes), not its turn. */
   digest?: (config: C) => boolean;
@@ -155,7 +153,6 @@ export type BoundConfig = {
 export type SealedStepView = {
   label: string;
   outcomes: Outcome[];
-  decisionHeading: string;
   bind: (config: unknown) => BoundConfig | Mismatch;
 };
 
@@ -163,7 +160,6 @@ export function sealed<C, R>(view: StepView<C, R>): SealedStepView {
   return {
     label: view.label,
     outcomes: view.outcomes,
-    decisionHeading: view.decisionHeading,
     bind: (raw) => {
       const parsed = view.config.safeParse(raw);
       if (!parsed.success) return { part: PART.CONFIG, mismatch: parsed.error };

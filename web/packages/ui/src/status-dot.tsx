@@ -15,7 +15,7 @@ const DOT: Record<StatusTone, string> = {
  * helps scanning. */
 export function StatusDot({ label, tone, className }: { label: string; tone: StatusTone; className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-foreground", className)}>
+    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap align-top text-sm text-foreground", className)}>
       <span aria-hidden className={cn("h-1.5 w-1.5 shrink-0 rounded-full", DOT[tone])} />
       {label}
     </span>
