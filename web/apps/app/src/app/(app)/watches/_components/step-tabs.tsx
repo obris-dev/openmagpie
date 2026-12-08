@@ -22,7 +22,7 @@ import { type RunRow } from "../_lib/run-rows";
 import { RunDrawer } from "./run-drawer";
 import { StepRuns, type RunOpener } from "./step-runs";
 
-/** The cache key for a tab's first page (All has no outcome key). */
+/** The cache key for a tab's first page (Processed has no outcome key). */
 const ALL = "all";
 
 /** A step's runs on a tab per outcome. The open tab is the URL's
@@ -57,7 +57,7 @@ export function StepTabs({
   /** The range the counts cover, which every tab's list is read with. */
   range: RunRange;
   rangeLabel: string;
-  /** The tab the page opened on (null is All), and its first page. */
+  /** The tab the page opened on (null is Processed), and its first page. */
   initialKey: OutcomeKey | null;
   initialRuns: WatchActionRunListResponse | null;
 }) {

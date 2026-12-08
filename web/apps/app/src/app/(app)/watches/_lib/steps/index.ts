@@ -158,7 +158,7 @@ export type RunRange = { since: string; until?: string | null };
  * what its count counts. A finished outcome is its states within the range
  * (a range on completion time holds only finished runs, so a failure still
  * retrying stays out); Waiting is its states in the live queue, whatever
- * the range; All (null) is every run finished in the range (the queue is
+ * the range; Processed (null) is every run finished in the range (the queue is
  * Waiting's). */
 export function outcomeFilter(outcome: Outcome | null, range: RunRange): StepRunsFilter {
   const window = { completed_since: range.since, ...(range.until ? { completed_until: range.until } : {}) };
@@ -167,13 +167,13 @@ export function outcomeFilter(outcome: Outcome | null, range: RunRange): StepRun
   return outcome.finished ? { state, ...window } : { state, finished: false };
 }
 
-/** One tab on a step's page: All (`key` null) or an outcome, with its
+/** One tab on a step's page: Processed (`key` null) or an outcome, with its
  * count when the counts were read. */
 export type OutcomeTab = { key: OutcomeKey | null; label: string; count?: number };
 
-/** A step page's tabs: All, then the kind's outcomes in order, each with its
+/** A step page's tabs: Processed (every run finished in the range), then the kind's outcomes in order, each with its
  * count (the watch summary's, so they match the watch page). An optional
- * outcome (stopped, skipped) gets a tab only above 0, or when it's open. All
+ * outcome (stopped, skipped) gets a tab only above 0, or when it's open. Processed
  * counts every run finished in the range. */
 export function outcomeTabs(step: StepWire, counts: WatchStepRunCounts | null, open: OutcomeKey | null): OutcomeTab[] {
   const outcomes = stepOutcomes(step);
@@ -186,7 +186,7 @@ export function outcomeTabs(step: StepWire, counts: WatchStepRunCounts | null, o
       ...(shown ? { count: shown.find((s) => s.key === outcome.key)?.count ?? 0 } : {}),
     }));
   const total = counts ? Object.values(counts.finished ?? {}).reduce((sum, n) => sum + n, 0) : undefined;
-  return [{ key: null, label: "All", ...(total !== undefined ? { count: total } : {}) }, ...tabs];
+  return [{ key: null, label: "Processed", ...(total !== undefined ? { count: total } : {}) }, ...tabs];
 }
 
 /** The outcome one run falls under: the one whose states hold the run's

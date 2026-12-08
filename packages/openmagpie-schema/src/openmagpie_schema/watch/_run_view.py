@@ -4,7 +4,7 @@ grow without crowding the list shapes."""
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ._nodes import WatchActionWire
 from ._runs import RunFeed, RunFeedItem, WatchActionRunWire
@@ -41,11 +41,13 @@ class WatchActionRunView(BaseModel):
 
     `journey` is the post's way through the watch: every step of the watch's
     chain as it is now, in order, each with the same post's run there (this
-    run in its own place). Empty when the watch is gone."""
+    run in its own place, unless its step has since been removed from the
+    chain: its runs outlive it, so it opens, but has no place in today's
+    chain). Empty when the watch is gone."""
 
     run: WatchActionRunWire
     feed_item: RunFeedItem | None = None
     feed: RunFeed | None = None
     action: WatchActionWire | None = None
     excerpt: str = ""
-    journey: list[RunJourneyStep] = []
+    journey: list[RunJourneyStep] = Field(default_factory=list)

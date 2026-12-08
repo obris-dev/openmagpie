@@ -25,10 +25,10 @@ async function readRows(
   return res.status === RESULT.OK ? { status: RESULT.OK, data: rowsOf(res.data) } : res;
 }
 
-/** What an empty tab says: the range for a finished outcome and All, none
+/** What an empty tab says: the range for a finished outcome and Processed, none
  * for the queue (it isn't bound by the range). */
 function emptyTitle(outcome: Outcome | null, range: string): string {
-  if (outcome === null) return `No runs in the ${range.toLowerCase()}`;
+  if (outcome === null) return `No runs processed in the ${range.toLowerCase()}`;
   return outcome.finished ? `No runs ${outcome.label} in the ${range.toLowerCase()}` : `No runs ${outcome.label}`;
 }
 

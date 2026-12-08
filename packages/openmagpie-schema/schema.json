@@ -4539,7 +4539,7 @@
       "type": "object"
     },
     "WatchActionRunView": {
-      "description": "`GET /v1/action-activity/<id>`: one run (\"activity entry\") in full, with\nthe joined item / feed / action so a reader sees WHAT it judged and under\nWHICH action without a second call. `run` is NESTED (not inherited the way\nWatchActionDeliveryView extends its wire) because the item / feed / action are\npeer joins onto the run, not extra columns on it. The list returns the same\njoin as keyed side tables; the detail inlines the one item + feed it needs.\n`feed_item` / `feed` are null when the item has been pruned by retention (the\nrun still renders by `run.feed_item_id`); `action` is null only if it was\nremoved.\n\n`excerpt` is the start of the post's own text (its `content`, whitespace\nfolded, cut near RUN_EXCERPT_LENGTH characters, at a word where one falls\nin the second half): \"\" when the post has no text of its own (a bare\nlink) or is gone.\n\n`journey` is the post's way through the watch: every step of the watch's\nchain as it is now, in order, each with the same post's run there (this\nrun in its own place). Empty when the watch is gone.",
+      "description": "`GET /v1/action-activity/<id>`: one run (\"activity entry\") in full, with\nthe joined item / feed / action so a reader sees WHAT it judged and under\nWHICH action without a second call. `run` is NESTED (not inherited the way\nWatchActionDeliveryView extends its wire) because the item / feed / action are\npeer joins onto the run, not extra columns on it. The list returns the same\njoin as keyed side tables; the detail inlines the one item + feed it needs.\n`feed_item` / `feed` are null when the item has been pruned by retention (the\nrun still renders by `run.feed_item_id`); `action` is null only if it was\nremoved.\n\n`excerpt` is the start of the post's own text (its `content`, whitespace\nfolded, cut near RUN_EXCERPT_LENGTH characters, at a word where one falls\nin the second half): \"\" when the post has no text of its own (a bare\nlink) or is gone.\n\n`journey` is the post's way through the watch: every step of the watch's\nchain as it is now, in order, each with the same post's run there (this\nrun in its own place, unless its step has since been removed from the\nchain: its runs outlive it, so it opens, but has no place in today's\nchain). Empty when the watch is gone.",
       "properties": {
         "action": {
           "anyOf": [
@@ -4610,7 +4610,6 @@
           "default": null
         },
         "journey": {
-          "default": [],
           "items": {
             "$ref": "#/$defs/RunJourneyStep"
           },

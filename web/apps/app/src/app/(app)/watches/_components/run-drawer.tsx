@@ -18,6 +18,7 @@ import {
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
+import { ClampedText } from "../../_components/clamped-text";
 import { OutboundLink } from "../../_components/outbound-link";
 import { runTime, runTitle, type RunRow } from "../_lib/run-rows";
 import { OUTCOME_TONE, outcomeTitle, type BoundStep, type ChainStep, type Decision } from "../_lib/steps";
@@ -31,9 +32,9 @@ type Read = (typeof READ)[keyof typeof READ];
  * Open while the URL names a run (`runId`, the step page's `?run=`); the
  * last one stays mounted while the panel slides out. A run opened from its
  * row (`seed`) shows at once from what the row already holds, until the
- * read lands and replaces it (the run as it is now, and the post's
- * excerpt); one opened from a link
- * reads first, showing a skeleton only past `SLOW_READ_MS`. */
+ * read lands and replaces it (the run as it is now, the post's excerpt and
+ * its journey); one opened from a link reads first, showing a skeleton only
+ * past `SLOW_READ_MS`. */
 export function RunDrawer({
   watchId,
   chain,
@@ -206,7 +207,7 @@ function RunMeta({ row }: { row: RunRow }) {
  * (the status line already says how it went): where a waiting run stands
  * (its note, as its row says it); the step's facts and the run's time in
  * one grid; extract's values; the reason (a filter's, or a failure's
- * error); the post's own text. */
+ * error); the post's own text; and last its journey through the watch. */
 function RunBody({
   watchId,
   chain,
@@ -226,8 +227,13 @@ function RunBody({
     ...(decision?.facts.map((fact) => ({ label: fact.label, value: fact.value })) ?? []),
     ...timing(row),
   ];
-  // Full width, one under the other: the reason and the post's own text.
+  // The post's way through the watch (none from an API older than the field).
+  const journey = view?.journey ?? [];
+  // Full width, one under the other: the step's long facts (a log's line),
+  // its reason, and the post's own text.
   const prose = [
+    // A long line (a log's, every field it sends) cuts at a few lines.
+    ...(decision?.lines ?? []).map((line) => ({ label: line.label, value: <ClampedText text={line.value} /> })),
     ...(decision?.reason ? [{ label: "Reason", value: decision.reason }] : []),
     ...(view?.excerpt ? [{ label: "The post", value: view.excerpt }] : []),
   ];
@@ -242,8 +248,18 @@ function RunBody({
       {/* Last, below the post's capped text: where the post has been and
           where it can go next, for a waiting run too (a way to the other
           steps' runs). */}
-      {view && view.journey.length > 0 && (
-        <WatchRunJourney watchId={watchId} chain={chain} journey={view.journey} currentRunId={run.id} />
+      {journey.length > 0 && (
+        <DescriptionList
+          items={[
+            {
+              label: "Journey",
+              value: <WatchRunJourney watchId={watchId} chain={chain} journey={journey} currentRunId={run.id} />,
+            },
+          ]}
+          // One track that can shrink: a long note cuts short instead of
+          // widening the list past the drawer.
+          className="grid-cols-1"
+        />
       )}
     </div>
   );

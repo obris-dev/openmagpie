@@ -266,7 +266,8 @@ describe("bindStep decision", () => {
       value: "bad_column: c_x is not a column",
     });
     expect(bindStep(LOG).decision(run(RUN.succeeded, { result: { rendered: "[q] A post" } }))).toEqual({
-      facts: [{ label: "Wrote", value: "[q] A post" }],
+      facts: [],
+      lines: [{ label: "Wrote", value: "[q] A post" }], // its own line, not a grid cell
     });
   });
 

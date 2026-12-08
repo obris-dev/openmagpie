@@ -11,7 +11,7 @@ import { isOutcomeKey, outcomeFilter, stepOutcome } from "../../../_lib/steps";
 export const metadata: Metadata = { title: "Step | OpenMagpie" };
 
 /** One step of a watch: its settings and its runs, on a tab per outcome
- * (`?outcome=gated`; none is All). Outside the watch's tabbed frame (it has
+ * (`?outcome=gated`; none is Processed). Outside the watch's tabbed frame (it has
  * its own header), so it reads the watch itself: the step comes from the
  * watch's chain, which gives its number, its config and its neighbours. The
  * tab counts come from the watch summary (the watch page's own counts), and

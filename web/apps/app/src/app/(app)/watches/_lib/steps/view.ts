@@ -41,11 +41,13 @@ export type RunNote = string | { values: NamedValue[] } | TimedNote;
 export type TimedNote = { lead: string; at: string; rest?: string };
 export type NamedValue = { name: string; value: string | null };
 
-/** What a step decided for one finished run, for its drawer: facts as label
- * / value pairs ("Confidence: 0.91 (passes at 0.80)"), the values it produced
- * (extract's fields), and its reason (a filter's), each when it has one.
- * Data, not markup: one component renders every kind's. */
-export type Decision = { facts: StepFact[]; values?: NamedValue[]; reason?: string };
+/** What a step decided for one finished run, for its drawer: short facts as
+ * label / value pairs in the drawer's grid, beside the run's time
+ * ("Confidence: 0.91 (passes at 0.80)"); `lines`, facts too long for a
+ * column, each on its own full-width line (the line a log step wrote); the
+ * values it produced (extract's fields); and its reason (a filter's), each
+ * when it has one. Data, not markup: one component renders every kind's. */
+export type Decision = { facts: StepFact[]; lines?: StepFact[]; values?: NamedValue[]; reason?: string };
 export type StepFact = { label: string; value: string };
 
 /** The outcome keys: one per kind of result, the same across step kinds

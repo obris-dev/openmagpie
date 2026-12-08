@@ -7,6 +7,11 @@
 export const LINK_ROW =
   "group relative isolate before:absolute before:inset-y-1 before:-inset-x-3 before:-z-10 before:rounded-sm before:content-[''] first:before:-top-3 has-[[data-row-link]:hover]:before:bg-wash/60";
 
+/** The selected row of such a list (the run being read, in its journey): the
+ * same tint, held, on a row that isn't a link (you're already there). */
+export const SELECTED_ROW =
+  "relative isolate before:absolute before:inset-y-1 before:-inset-x-3 before:-z-10 before:rounded-sm before:bg-wash/60 before:content-[''] first:before:-top-3";
+
 /** The link stretched over a `LINK_ROW`: its `::after` covers the tinted
  * area, above the row's own content (positioned items, like a meta line's),
  * with the focus ring drawn round the row. Anything else clickable in the

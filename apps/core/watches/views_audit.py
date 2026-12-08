@@ -306,14 +306,18 @@ class ActionActivityDetailView(WatchSvcMixin, AccountScopedAPIView):
     def _journey(self, run: WatchActionRun) -> list[tuple[str, WatchActionRun | None]]:
         """The post's way through the watch: each step of the watch's chain as
         it is now, with the same post's run there (None for a step it never
-        reached). Three queries (the watch, its chain, the runs), whatever
-        the chain's length; empty when the watch is gone."""
+        reached; a run whose step was removed isn't in it). Three queries
+        (the watch, its chain, the runs), whatever the chain's length; empty
+        when the watch is gone."""
         try:
             watch = self.watch_svc.get(str(run.watch_id))
         except Watch.DoesNotExist:
             return []
         chain = [str(action.id) for action in self.watch_svc.initial_actions(watch)]
-        runs = self.run_svc.journey_runs(str(run.watch_id), str(run.feed_item_id), chain)
+        runs = self.run_svc.for_item(str(run.feed_item_id), watch_id=str(run.watch_id), action_ids=chain)
+        # The opened run as read above, not its second read: one snapshot, so
+        # its journey row can't disagree with the run the detail describes.
+        runs[str(run.action_id)] = run
         return [(step_id, runs.get(step_id)) for step_id in chain]
 
 

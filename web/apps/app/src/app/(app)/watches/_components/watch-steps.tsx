@@ -10,6 +10,7 @@ import { TOUCH_TARGET } from "@/app/_lib/touch";
 import { bindStep, countOutcomes, stepOutcomes, type StepBody, type StepWire } from "../_lib/steps";
 import { useWatch, useWatchSummary } from "../_lib/watch-context";
 import { Chips } from "./named-list";
+import { StepNumber } from "./step-number";
 
 /** The Steps tab: the watch's chain, in the order each post runs through it.
  * The numbers are that order. How each kind of step reads comes from the
@@ -38,12 +39,7 @@ export function WatchSteps() {
           // over the row (one link per step for a screen reader, a large tap
           // target, the counts still readable on top of it).
           <li key={step.id} className={cn(LINK_ROW, "flex gap-4 py-4 first:pt-0")}>
-            <span
-              aria-hidden
-              className="flex size-6 shrink-0 items-center justify-center rounded-sm border border-hairline text-xs tabular-nums text-muted"
-            >
-              {index + 1}
-            </span>
+            <StepNumber n={index + 1} />
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <Link

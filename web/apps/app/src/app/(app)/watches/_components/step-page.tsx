@@ -12,7 +12,7 @@ import { Chips, NamedItemList } from "./named-list";
 import { StepTabs } from "./step-tabs";
 
 /** A step's page (DESIGN.md, "A step's activity"): "Step N: Label" under its
- * watch with the range its counts cover, its runs on a tab per outcome (All,
+ * watch with the range its counts cover, its runs on a tab per outcome (Processed,
  * then the kind's outcomes with their counts), and its settings and
  * neighbours in Details, laid out like the watch page. */
 export function StepPage({
@@ -26,7 +26,7 @@ export function StepPage({
 }: {
   watch: WatchView;
   index: number;
-  /** The tab the page opened on (an outcome key; null is All). */
+  /** The tab the page opened on (an outcome key; null is Processed). */
   initialKey: OutcomeKey | null;
   /** This step's counts from the watch summary; null when it couldn't be read. */
   counts: WatchStepRunCounts | null;

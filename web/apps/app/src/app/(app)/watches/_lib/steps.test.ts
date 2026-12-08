@@ -220,9 +220,9 @@ describe("a step page's tabs", () => {
     expect(stepOutcome(log, OUTCOME.GATED)?.label).toBe("stopped"); // optional, still a real outcome
   });
 
-  it("lists All then the kind's outcomes with their counts, All the finished ones' sum", () => {
+  it("lists Processed then the kind's outcomes with their counts, Processed the finished ones' sum", () => {
     expect(outcomeTabs(filter, counts, null)).toEqual([
-      { key: null, label: "All", count: 414 }, // finished in the range; the queue is Waiting's
+      { key: null, label: "Processed", count: 414 }, // finished in the range; the queue is Waiting's
       { key: OUTCOME.DONE, label: "Passed", count: 18 },
       { key: OUTCOME.GATED, label: "Filtered out", count: 394 },
       { key: OUTCOME.FAILED, label: "Failed", count: 2 },
@@ -231,7 +231,7 @@ describe("a step page's tabs", () => {
   });
 
   it("shows an optional outcome's tab only above 0 or when it's open, and no counts without them", () => {
-    expect(outcomeTabs(log, { id: "s1" }, null).map((tab) => tab.label)).toEqual(["All", "Logged", "Failed", "Waiting"]);
+    expect(outcomeTabs(log, { id: "s1" }, null).map((tab) => tab.label)).toEqual(["Processed", "Logged", "Failed", "Waiting"]);
     expect(outcomeTabs(log, { id: "s1" }, OUTCOME.SKIPPED).map((tab) => tab.label)).toContain("Skipped");
     expect(outcomeTabs(log, null, null).every((tab) => tab.count === undefined)).toBe(true);
   });
