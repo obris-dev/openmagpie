@@ -1,0 +1,171 @@
+import {
+  WatchActionRunStateSchema,
+  type WatchActionRunListResponse,
+  type WatchActionRunState,
+  type WatchView,
+} from "@magpie/schema";
+
+/** One step of a watch as the API sends it (a built-in kind, or a plugin's). */
+export type StepWire = NonNullable<WatchView["actions"]>[number];
+
+/** One run of a step, as the step's run list sends it. */
+export type RunWire = NonNullable<WatchActionRunListResponse["items"]>[number];
+
+/** What a step's row shows under its label: the filter's criteria as a
+ * quote, a delivery's target as a line of code, extract's fields as chips. */
+export type StepBody =
+  | { kind: "quote"; text: string }
+  | { kind: "code"; text: string }
+  | { kind: "chips"; items: string[] }
+  | { kind: "none" };
+
+/** A step ready to show: its label, its facts (a muted meta line, `|`
+ * between), and its body. */
+export type StepDisplay = { label: string; facts: string[]; body: StepBody };
+
+/** One of a step's settings, as its page's Details shows it: a value, or a
+ * list of named items, each with a line about it (extract's fields). */
+export type StepSetting = { label: string; value: string } | { label: string; list: NamedItem[] };
+export type NamedItem = { name: string; detail: string };
+
+/** The line under a run: words; the named values a run produced, in the
+ * step's order (extract's fields; `null` for one it didn't find); or a moment
+ * ahead, read relative to now ("Sending in 24m", "Retrying in 4m: <error>"). */
+export type RunNote = string | { values: NamedValue[] } | TimedNote;
+export type TimedNote = { lead: string; at: string; rest?: string };
+export type NamedValue = { name: string; value: string | null };
+
+/** The outcome keys: one per kind of result, the same across step kinds
+ * (a filter's "filtered out" and a delivery's "stopped" are both `gated`),
+ * so 2c's tab URLs don't fork per kind. */
+export const OUTCOME = {
+  DONE: "done",
+  GATED: "gated",
+  FAILED: "failed",
+  SKIPPED: "skipped",
+  WAITING: "waiting",
+} as const;
+export type OutcomeKey = (typeof OUTCOME)[keyof typeof OUTCOME];
+
+/** What a step's runs came to, as one count on its row ("18 passed"): the
+ * run states it adds up, read from the finished runs (in the range) or the
+ * unfinished ones (the live queue). An `optional` outcome shows only when
+ * above 0: a state the kind doesn't produce today, still never dropped. */
+export type Outcome = {
+  key: OutcomeKey;
+  label: string;
+  states: WatchActionRunState[];
+  finished: boolean;
+  optional?: boolean;
+};
+
+export const RUN = WatchActionRunStateSchema.enum;
+
+/** The run that did its job (passed a filter, extracted, sent, logged). */
+export function done(label: string): Outcome {
+  return { key: OUTCOME.DONE, label, states: [RUN.succeeded], finished: true };
+}
+export const FILTERED_OUT: Outcome = { key: OUTCOME.GATED, label: "filtered out", states: [RUN.gated], finished: true };
+/** A step that isn't a filter has no reason to stop a post; if one ever does,
+ * it still shows. */
+export const STOPPED: Outcome = {
+  key: OUTCOME.GATED,
+  label: "stopped",
+  states: [RUN.gated],
+  finished: true,
+  optional: true,
+};
+/** Both finished failures: gave up after its retries, or a permanent error.
+ * The run itself says which. */
+export const FAILED: Outcome = { key: OUTCOME.FAILED, label: "failed", states: [RUN.failed, RUN.errored], finished: true };
+/** Reserved for a deliberate non-run; nothing writes it today. */
+export const SKIPPED: Outcome = {
+  key: OUTCOME.SKIPPED,
+  label: "skipped",
+  states: [RUN.skipped],
+  finished: true,
+  optional: true,
+};
+/** The live queue: queued, running, or a failure still retrying. */
+export const WAITING: Outcome = {
+  key: OUTCOME.WAITING,
+  label: "waiting",
+  states: [RUN.pending, RUN.running, RUN.failed],
+  finished: false,
+};
+
+/** A plugin's step: the web doesn't know its words, so the run states'. */
+export const GENERIC_OUTCOMES: Outcome[] = [done("succeeded"), STOPPED, FAILED, SKIPPED, WAITING];
+
+/** A contract schema, as far as a view needs it: parse a value into its
+ * type, or say it doesn't fit. */
+type Schema<T> = {
+  safeParse: (value: unknown) => { success: true; data: T } | { success: false; error: unknown };
+};
+
+/** How one kind of step is shown, given its typed config (`C`) and a run's
+ * typed result (`R`). */
+export type StepView<C, R> = {
+  label: string;
+  outcomes: Outcome[];
+  config: Schema<C>;
+  facts: (config: C) => string[];
+  body: (config: C) => StepBody;
+  settings: (config: C) => StepSetting[];
+  result: Schema<R>;
+  /** The note under a run that did its job or was stopped (its result). */
+  note: (result: R, config: C) => RunNote;
+  /** Whether it's a digest delivery: a queued run waits for the digest (its
+   * runs go out together when the window closes), not its turn. */
+  digest?: (config: C) => boolean;
+};
+
+/** Something off its contract schema: which part (the step's config or a
+ * run's result) and the parse error, for the caller to report. */
+export type Mismatch = { part: ContractPart; mismatch: unknown };
+const PART = { CONFIG: "config", RESULT: "result" } as const;
+type ContractPart = (typeof PART)[keyof typeof PART];
+
+/** A kind's view with its config and result types sealed in, so views of
+ * different kinds sit in one table. Each read parses its input once and
+ * hands back the parse error when it doesn't fit. */
+export type SealedStepView = {
+  label: string;
+  outcomes: Outcome[];
+  describe: (config: unknown) => Pick<StepDisplay, "facts" | "body"> | Mismatch;
+  settings: (config: unknown) => StepSetting[] | Mismatch;
+  note: (result: unknown, config: unknown) => RunNote | Mismatch;
+  digest: (config: unknown) => boolean;
+};
+
+export function sealed<C, R>(view: StepView<C, R>): SealedStepView {
+  return {
+    label: view.label,
+    outcomes: view.outcomes,
+    describe: (config) => {
+      const parsed = view.config.safeParse(config);
+      return parsed.success
+        ? { facts: view.facts(parsed.data), body: view.body(parsed.data) }
+        : { part: PART.CONFIG, mismatch: parsed.error };
+    },
+    settings: (config) => {
+      const parsed = view.config.safeParse(config);
+      return parsed.success ? view.settings(parsed.data) : { part: PART.CONFIG, mismatch: parsed.error };
+    },
+    note: (result, config) => {
+      const parsedConfig = view.config.safeParse(config);
+      if (!parsedConfig.success) return { part: PART.CONFIG, mismatch: parsedConfig.error };
+      const parsed = view.result.safeParse(result);
+      return parsed.success ? view.note(parsed.data, parsedConfig.data) : { part: PART.RESULT, mismatch: parsed.error };
+    },
+    digest: (config) => {
+      const parsed = view.config.safeParse(config);
+      return parsed.success ? (view.digest?.(parsed.data) ?? false) : false;
+    },
+  };
+}
+
+/** "Yes" / "No" for a setting that's on or off. */
+export function yesNo(on: boolean): string {
+  return on ? "Yes" : "No";
+}

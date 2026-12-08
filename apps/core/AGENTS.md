@@ -277,7 +277,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/watches/<id>/summary                           GET        every step's runs by state: finished in `?window=` (a preset, default 7d), and the queue (no completed_at), with the `window` they cover
 /v1/watches/<id>/connect-bower                     POST       add a bower action to an existing OpenBower signal (webhook_url) or a created one (?dry_run)
 /v1/actions/<id>                                   GET/PUT/DELETE  one action by own id
-/v1/actions/<id>/activity                          GET        run audit log ("activity", cursor, ?state=)
+/v1/actions/<id>/activity                          GET        run audit log ("activity", cursor, ?state=; reads one row past the page, so next_cursor is null exactly when nothing is left; the first page carries the summary, a projection of the watch summary's counts)
 /v1/actions/<id>/deliveries                        GET        delivery audit log (cursor, ?state=)
 /v1/actions/<id>/backfill                          POST       queue a backfill of this action (?dry_run= for a preview)
 /v1/action-activity/<id>                           GET        one run by own id

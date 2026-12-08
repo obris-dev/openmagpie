@@ -147,8 +147,12 @@ class ActionRunsView(ActionScopedAPIView):
         # windows' keys ARE the list_for_action kwarg names (the RUN_WINDOW_PARAMS
         # single source); spread rather than re-spell them (a rename can't silently
         # drop a filter via a stale .get()).
-        runs = self.run_svc.list_for_action(str(action.id), after=after, limit=limit, state=state, **windows)
-        next_cursor = str(runs[-1].id) if len(runs) == limit else None
+        # One row past the page proves there is a next one, so next_cursor is
+        # null exactly when nothing is left (never "Show more" onto an empty page).
+        runs = self.run_svc.list_for_action(str(action.id), after=after, limit=limit + 1, state=state, **windows)
+        has_more = len(runs) > limit
+        runs = runs[:limit]
+        next_cursor = str(runs[-1].id) if has_more else None
         # A per-row fail-safe returns None for an unrenderable orphan row (logged
         # in the serializer); drop those so one bad row never 500s the page.
         items = [wire for r in runs if (wire := watch_action_run_wire(r)) is not None]

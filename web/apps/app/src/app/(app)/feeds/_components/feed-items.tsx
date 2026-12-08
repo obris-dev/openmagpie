@@ -6,6 +6,7 @@ import { EmptyState, MetaLine, RelativeTime, Skeleton } from "@magpie/ui";
 
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
+import { OutboundLink } from "../../_components/outbound-link";
 import { useFeed } from "../_lib/feed-context";
 import { itemHeadline } from "../_lib/format";
 
@@ -40,14 +41,12 @@ export function FeedItems({ initialItems }: { initialItems: FeedItemListResponse
             return (
               <li key={item.id} className="min-w-0 py-3 first:pt-0">
                 {url ? (
-                  <a
+                  <OutboundLink
                     href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere] hover:underline"
+                    className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]"
                   >
                     {headline}
-                  </a>
+                  </OutboundLink>
                 ) : (
                   <p className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{headline}</p>
                 )}

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { WatchFeeds } from "../../_components/watch-feeds";
+import { WatchFeeds } from "../../../_components/watch-feeds";
 
 export const metadata: Metadata = { title: "Feeds | OpenMagpie" };
 

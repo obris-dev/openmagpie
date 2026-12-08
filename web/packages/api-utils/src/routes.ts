@@ -45,6 +45,11 @@ export const apiRoutes = {
     /** What every step did in the last 7 days, and the live queue. */
     summary: (id: string) => `/${VERSION}/watches/${encodeURIComponent(id)}/summary`,
   },
+  // A watch step (an action), addressed by its own id.
+  actions: {
+    /** The step's runs, newest first (keyset pages). */
+    runs: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/activity`,
+  },
   // Checking a batch of sources before it is saved.
   feedSources: {
     check: `/${VERSION}/feed-sources/check`,
@@ -117,6 +122,8 @@ export const webRoutes = {
   watches: "/watches",
   watch: (id: string) => `/watches/${encodeURIComponent(id)}`,
   watchFeeds: (id: string) => `/watches/${encodeURIComponent(id)}/feeds`,
+  watchStep: (id: string, stepId: string) =>
+    `/watches/${encodeURIComponent(id)}/steps/${encodeURIComponent(stepId)}`,
   settings: "/settings",
   // A hosted deployment's only page (the middleware rewrites every route to it).
   selfHost: "/self-host",

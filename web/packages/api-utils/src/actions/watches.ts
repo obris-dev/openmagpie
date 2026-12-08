@@ -1,4 +1,4 @@
-import { WatchListResponseSchema, WatchViewSchema } from "@magpie/schema";
+import { WatchActionRunListResponseSchema, WatchListResponseSchema, WatchViewSchema } from "@magpie/schema";
 
 import { http } from "../request";
 import { LIST_PAGE, apiRoutes, pageAfter } from "../routes";
@@ -11,6 +11,10 @@ export const watchActions = {
   /** Pause or resume. Answers the watch as its page shows it. */
   setActive: (id: string, active: boolean) =>
     http.patch(apiRoutes.watches.detail(id), WatchViewSchema, { is_active: active }),
+
+  /** A page of one step's runs, newest first. */
+  stepRuns: (stepId: string, after?: string | null) =>
+    http.get(pageAfter(apiRoutes.actions.runs(stepId), after, LIST_PAGE), WatchActionRunListResponseSchema),
 
   /** Delete the watch with its steps and their run history. */
   remove: (id: string) => http.delete(apiRoutes.watches.detail(id)),
