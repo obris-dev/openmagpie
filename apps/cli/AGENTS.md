@@ -65,7 +65,7 @@ Short flags are decided once here, not per command. A flag gets a short only whe
 | `--rank` | `-r` | insert position, `watch action add` and `watch connect-bower` |
 | `--dry-run` | `-n` | preview-only, on the create / edit / set mutations |
 | `--yes` | `-y` | skip the confirm prompt; required when stdin is not a TTY so a pipe can't silently mutate |
-| `--feed` | none | no good short once `-f` is files; only on `feed source` / `feed item` ops, where the noun already reads |
+| `--feed` | none | no good short once `-f` is files; scope on `feed source` / `feed item` ops, and on `watch list` (the watches that read a feed, via `GET /v1/feeds/<id>/watches`) |
 | `--after` | none | cursor, rarely hand-typed; `-a` is `--action` |
 | `--window` | none | the `summary` preset; long-only (`-w` is `--watch`) |
 | `--format` | none | config-doc output serialization (`yaml`/`json`) on the `template` / `export` commands. NOT the observability format selector (that is `--jsonl`, a data-row stream, not a document) |

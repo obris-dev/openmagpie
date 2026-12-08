@@ -14,6 +14,11 @@ urlpatterns = [
         name="feed_detail",
     ),
     api_path(
+        "<str:feed_id>/watches",
+        views.FeedWatchesView.as_view(),
+        name="feed_watches",
+    ),
+    api_path(
         "<str:feed_id>/sources",
         views_sources.FeedSourcesView.as_view(),
         name="feed_sources",

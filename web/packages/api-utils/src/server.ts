@@ -137,6 +137,18 @@ export async function fetchFeedSourcesWithCookie(
   );
 }
 
+/** The first page of a feed's watches, newest first (the client pages on). */
+export async function fetchFeedWatchesWithCookie(
+  cookieHeader: string,
+  id: string,
+): Promise<ServerFetchResult<WatchListResponse>> {
+  return fetchParsedWithCookie(
+    pageAfter(apiRoutes.feeds.watches(id), null, LIST_PAGE),
+    cookieHeader,
+    WatchListResponseSchema,
+  );
+}
+
 /** A feed's first page of items, newest published first (the client pages on). */
 export async function fetchFeedItemsWithCookie(
   cookieHeader: string,

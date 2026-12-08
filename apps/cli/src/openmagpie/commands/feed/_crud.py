@@ -15,10 +15,12 @@ import typer
 import yaml
 
 from openmagpie_schema.configs import SourceFields, SourceIdentity, source_identity
+from openmagpie_schema.feed_sources import FeedInUseResponse
 
 from ... import console
 from ...api.feed import FeedInput, FeedMutationResponse, FeedView
 from ...context import AppContext, app_ctx
+from ...http import ApiError
 from .._shared import (
     _abort_unexpected,
     _active_flip_note,
@@ -37,7 +39,10 @@ from .._shared import (
     _transpose_option,
 )
 from ._apps import FEED_TEMPLATE_YAML, feed_app
-from ._render import _FEED_COLUMNS, _print_feed
+from ._render import _FEED_COLUMNS, _feed_record, _print_feed, _uncounted
+
+# The refused delete's code, from the contract.
+FEED_IN_USE = FeedInUseResponse.model_fields["error"].default
 
 # ── Template ───────────────────────────────────────────────────────────
 
@@ -95,7 +100,7 @@ def get(
     detail = app_ctx().api.feed.get(feed_id)
     _emit_detail(
         render=lambda: _print_feed(detail, f"Feed {detail.id}  [{console.active_or_paused(detail.is_active)}]"),
-        json_obj=detail.model_dump_json,
+        json_obj=lambda: detail.model_dump_json(exclude=_uncounted(detail)),
         jsonl=jsonl,
         output=output,
     )
@@ -201,7 +206,15 @@ def delete(
         if not typer.confirm("Delete?"):
             console.warn("Aborted.")
             raise typer.Exit(code=1)
-    ac.api.feed.delete(feed_id)
+    try:
+        ac.api.feed.delete(feed_id)
+    except ApiError as e:
+        if e.status != 409 or not isinstance(e.body, dict) or e.body.get("error") != FEED_IN_USE:
+            raise
+        # The server's message names the newest few; point at the full list.
+        console.error(str(e.body.get("detail") or "The feed is in use."))
+        console.hint(f"List them: magpie watch list --feed {feed_id}")
+        raise typer.Exit(code=1) from e
     console.success(f"Deleted feed {detail.name} ({detail.id})")
 
 
@@ -227,7 +240,7 @@ def list_(
         fetch=lambda cursor, lim: app_ctx().api.feed.list(after=cursor, limit=lim),
         after=after,
         limit=limit,
-        record_of=lambda f, _: f.model_dump(mode="json"),
+        record_of=lambda f, _: _feed_record(f),
         default_columns=_FEED_COLUMNS,
         columns=columns,
         transpose=transpose,

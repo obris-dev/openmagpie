@@ -1186,7 +1186,7 @@
       "type": "object"
     },
     "FeedInUseResponse": {
-      "description": "`DELETE /v1/feeds/{id}` refused (409) while watches subscribe to the feed:\nremove it from those watches first.",
+      "description": "`DELETE /v1/feeds/{id}` refused (409) while watches subscribe to the feed:\nremove it from those watches first. `watch_count` is how many; `watches`\nnames only the newest few (the feed's Watches tab lists them all).",
       "properties": {
         "detail": {
           "title": "Detail",
@@ -1197,6 +1197,11 @@
           "default": "feed_in_use",
           "title": "Error",
           "type": "string"
+        },
+        "watch_count": {
+          "default": 0,
+          "title": "Watch Count",
+          "type": "integer"
         },
         "watches": {
           "items": {
@@ -1429,7 +1434,7 @@
       "type": "object"
     },
     "FeedListItem": {
-      "description": "One `GET /v1/feeds` row: the envelope plus how many sources the feed\nhas (counted for the whole page in one grouped query).",
+      "description": "One `GET /v1/feeds` row: the envelope plus how many sources the feed\nhas and how many watches read it (each counted for the whole page in one\ngrouped query).",
       "properties": {
         "created_at": {
           "anyOf": [
@@ -1501,6 +1506,11 @@
         "user_id": {
           "title": "User Id",
           "type": "string"
+        },
+        "watch_count": {
+          "default": 0,
+          "title": "Watch Count",
+          "type": "integer"
         }
       },
       "required": [
@@ -1541,7 +1551,7 @@
       "type": "object"
     },
     "FeedMutationResponse": {
-      "description": "Create / edit response (POST + PUT, real and `?dry_run=true`).\n`id` absent on a create dry-run preview; `dry_run` True for preview.\nCarries the same `sources` + `source_count` enrichment as FeedView\nso the CLI's confirm-preview shows the operator the post-mutation\nsource list without an extra GET.",
+      "description": "Create / edit response (POST + PUT, real and `?dry_run=true`).\n`id` absent on a create dry-run preview; `dry_run` True for preview.\nCarries the same `sources` + `source_count` enrichment as FeedView\nso the CLI's confirm-preview shows the operator the post-mutation\nsource list without an extra GET. `watch_count` too, so every answer\nabout a feed shows the same detail.",
       "properties": {
         "created_at": {
           "anyOf": [
@@ -1635,6 +1645,11 @@
         "user_id": {
           "title": "User Id",
           "type": "string"
+        },
+        "watch_count": {
+          "default": 0,
+          "title": "Watch Count",
+          "type": "integer"
         }
       },
       "required": [
@@ -1731,6 +1746,11 @@
         "user_id": {
           "title": "User Id",
           "type": "string"
+        },
+        "watch_count": {
+          "default": 0,
+          "title": "Watch Count",
+          "type": "integer"
         }
       },
       "required": [

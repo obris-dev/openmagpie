@@ -205,10 +205,10 @@ def feed_wire(feed: Feed) -> FeedWire:
     )
 
 
-def feed_list_item(feed: Feed, *, source_count: int) -> FeedListItem:
+def feed_list_item(feed: Feed, *, source_count: int, watch_count: int) -> FeedListItem:
     """A `GET /v1/feeds` row: the envelope plus how many sources the feed has
-    (from `SourceService.counts`, one query for the whole page)."""
-    return FeedListItem(**dict(feed_wire(feed)), source_count=source_count)
+    and how many watches read it (each one query for the whole page)."""
+    return FeedListItem(**dict(feed_wire(feed)), source_count=source_count, watch_count=watch_count)
 
 
 def _feed_sources(feed: Feed) -> list[Source]:
@@ -220,7 +220,7 @@ def _feed_sources(feed: Feed) -> list[Source]:
     return SourceService(account_id=str(feed.account_id)).list(feed)
 
 
-def feed_view(feed: Feed, *, with_sources: bool = True) -> FeedView:
+def feed_view(feed: Feed, *, watch_count: int, with_sources: bool = True) -> FeedView:
     """GET-detail (CONFIG) response: envelope + summary + the feed's
     currently-attached Source rows. The item log is NOT here ; it has its own
     paginated route (`GET /v1/feeds/<id>/items`). `with_sources=False` keeps
@@ -231,6 +231,7 @@ def feed_view(feed: Feed, *, with_sources: bool = True) -> FeedView:
             **feed_wire(feed).model_dump(),
             summary=_feed_summary(feed),
             source_count=SourceService(account_id=str(feed.account_id)).count(feed),
+            watch_count=watch_count,
         )
     sources_qs = _feed_sources(feed)
     return FeedView(
@@ -238,10 +239,11 @@ def feed_view(feed: Feed, *, with_sources: bool = True) -> FeedView:
         summary=_feed_summary(feed),
         sources=[source_wire(s) for s in sources_qs],
         source_count=len(sources_qs),
+        watch_count=watch_count,
     )
 
 
-def feed_mutation(feed: Feed, *, dry_run: bool) -> FeedMutationResponse:
+def feed_mutation(feed: Feed, *, dry_run: bool, watch_count: int) -> FeedMutationResponse:
     """Create / edit response: envelope + summary + sources + dry_run.
 
     Sources are enriched here (not only on FeedView) so the CLI's
@@ -253,5 +255,6 @@ def feed_mutation(feed: Feed, *, dry_run: bool) -> FeedMutationResponse:
         summary=_feed_summary(feed),
         sources=[source_wire(s) for s in sources_qs],
         source_count=len(sources_qs),
+        watch_count=watch_count,
         dry_run=dry_run,
     )

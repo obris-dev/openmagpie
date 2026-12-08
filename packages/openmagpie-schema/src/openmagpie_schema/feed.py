@@ -195,9 +195,11 @@ class FeedWire(BaseModel):
 
 class FeedListItem(FeedWire):
     """One `GET /v1/feeds` row: the envelope plus how many sources the feed
-    has (counted for the whole page in one grouped query)."""
+    has and how many watches read it (each counted for the whole page in one
+    grouped query)."""
 
     source_count: int = 0
+    watch_count: int = 0
 
 
 class FeedListResponse(BaseModel):
@@ -248,6 +250,8 @@ class FeedView(FeedWire):
     # rows carry only the count (FeedListItem).
     sources: list[SourceWire] = Field(default_factory=list)
     source_count: int = 0
+    # How many watches read the feed (its page's Watches tab pages them).
+    watch_count: int = 0
 
 
 class FeedMutationResponse(FeedWire):
@@ -255,12 +259,14 @@ class FeedMutationResponse(FeedWire):
     `id` absent on a create dry-run preview; `dry_run` True for preview.
     Carries the same `sources` + `source_count` enrichment as FeedView
     so the CLI's confirm-preview shows the operator the post-mutation
-    source list without an extra GET."""
+    source list without an extra GET. `watch_count` too, so every answer
+    about a feed shows the same detail."""
 
     id: str | None = None
     summary: FeedConfigSummary = Field(default_factory=FeedConfigSummary)
     sources: list[SourceWire] = Field(default_factory=list)
     source_count: int = 0
+    watch_count: int = 0
     dry_run: bool
 
 

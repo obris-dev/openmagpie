@@ -25,12 +25,11 @@ from openmagpie_schema.feed import (
     FeedItemListResponse,
     FeedListResponse,
 )
-from openmagpie_schema.feed_sources import FeedInUseWatch
+from openmagpie_schema.feed_sources import FeedInUseResponse, FeedInUseWatch
 from telemetry import events as telemetry_events
 from telemetry.constants import Surface
 
 from .api import (
-    FeedInUse,
     FeedItemNotFound,
     FeedItemSvcMixin,
     FeedScopedAPIView,
@@ -38,6 +37,7 @@ from .api import (
 )
 from .models import FeedItem
 from .operations.delete import FeedDeleteOperation, FeedInUseError
+from .operations.watches import FeedWatches
 from .policy import PolicyError, SourcesRefused, validate_source_specs
 from .serializers import (
     SOURCES_KEY,
@@ -76,7 +76,8 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
                 data=d["data"],
                 is_active=d["is_active"],
             )
-            preview_data = feed_mutation(preview, dry_run=True).model_dump(mode="json")
+            # Unsaved, so no id a watch could subscribe by: none reads it.
+            preview_data = feed_mutation(preview, dry_run=True, watch_count=0).model_dump(mode="json")
             preview_data.pop("id", None)  # empty placeholder pre-save
             # The preview feed is built WITHOUT persisting Source rows, so it
             # reports zero sources. Surface the count that WOULD be created
@@ -106,8 +107,10 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
                     connector_kinds=kinds,
                     surface=getattr(request, "surface", Surface.API.value),
                 )
+        # No watch reads it yet: its id is minted in this request and first
+        # reaches a client in this response, and a watch subscribes by id.
         return Response(
-            feed_mutation(feed, dry_run=False).model_dump(mode="json"),
+            feed_mutation(feed, dry_run=False, watch_count=0).model_dump(mode="json"),
             status=status.HTTP_201_CREATED,
         )
 
@@ -119,11 +122,20 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
         feeds = self.feed_svc.list(after=after, limit=limit + 1)
         has_more = len(feeds) > limit
         feeds = feeds[:limit]
-        source_counts = self.feed_svc.source_svc.counts(str(feed.id) for feed in feeds)
+        feed_ids = [str(feed.id) for feed in feeds]
+        source_counts = self.feed_svc.source_svc.counts(feed_ids)
+        watch_counts = FeedWatches.counts(request.account_id, feed_ids)
         next_cursor = str(feeds[-1].id) if has_more else None
         return Response(
             FeedListResponse(
-                items=[feed_list_item(o, source_count=source_counts.get(str(o.id), 0)) for o in feeds],
+                items=[
+                    feed_list_item(
+                        o,
+                        source_count=source_counts.get(str(o.id), 0),
+                        watch_count=watch_counts.get(str(o.id), 0),
+                    )
+                    for o in feeds
+                ],
                 next_cursor=next_cursor,
             ).model_dump(mode="json")
         )
@@ -152,9 +164,15 @@ class FeedDetailView(FeedScopedAPIView):
 
     def get(self, request, feed_id: str):
         return Response(
-            feed_view(self.feed, with_sources=_with_sources(request)).model_dump(mode="json"),
+            feed_view(self.feed, with_sources=_with_sources(request), watch_count=self._watch_count()).model_dump(
+                mode="json"
+            ),
             status=status.HTTP_200_OK,
         )
+
+    def _watch_count(self) -> int:
+        """How many watches read this feed, carried by every answer about it."""
+        return FeedWatches(self.feed).count()
 
     def put(self, request, feed_id: str):
         serializer = FeedCreateSerializer(data=request.data)
@@ -203,7 +221,8 @@ class FeedDetailView(FeedScopedAPIView):
             return Response({"data": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except ConcurrentSetSourcesError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
-        return Response(feed_mutation(updated, dry_run=dry_run).model_dump(mode="json"), status=status.HTTP_200_OK)
+        body = feed_mutation(updated, dry_run=dry_run, watch_count=self._watch_count())
+        return Response(body.model_dump(mode="json"), status=status.HTTP_200_OK)
 
     def patch(self, request, feed_id: str):
         """Pause/resume: flip is_active only (the poll pass skips inactive feeds).
@@ -215,7 +234,9 @@ class FeedDetailView(FeedScopedAPIView):
         serializer.is_valid(raise_exception=True)
         self.feed_svc.set_active(self.feed, is_active=serializer.validated_data["is_active"])
         return Response(
-            feed_view(self.feed, with_sources=_with_sources(request)).model_dump(mode="json"),
+            feed_view(self.feed, with_sources=_with_sources(request), watch_count=self._watch_count()).model_dump(
+                mode="json"
+            ),
             status=status.HTTP_200_OK,
         )
 
@@ -223,11 +244,27 @@ class FeedDetailView(FeedScopedAPIView):
         try:
             FeedDeleteOperation(self.feed).run()
         except FeedInUseError as exc:
-            watches = [FeedInUseWatch(id=str(w.id), name=w.name) for w in exc.watches]
-            raise FeedInUse(str(exc), watches) from exc
+            # Answered, not raised: an APIException's detail turns every value
+            # into a string, and `watch_count` is a number.
+            refusal = FeedInUseResponse(
+                detail=str(exc),
+                watch_count=exc.count,
+                watches=[FeedInUseWatch(id=str(w.id), name=w.name) for w in exc.watches],
+            )
+            return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         except ConcurrentSetSourcesError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FeedWatchesView(FeedScopedAPIView):
+    """GET /v1/feeds/<id>/watches: the watches that read this feed, newest
+    first, a page at a time (`?after=<next_cursor>`, `?limit=`); the same
+    `WatchListResponse` the watch list answers."""
+
+    def get(self, request, feed_id: str):
+        page = FeedWatches(self.feed).page(after=request.query_params.get("after") or None, limit=parse_limit(request))
+        return Response(page.model_dump(mode="json"), status=status.HTTP_200_OK)
 
 
 class FeedItemsView(FeedItemSvcMixin, FeedScopedAPIView):

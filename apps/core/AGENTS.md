@@ -258,11 +258,12 @@ When list rows reference a related entity, **don't embed that entity on every ro
 ```
 /v1/auth/...                                       (see Auth section)
 
-/v1/feeds                                          GET/POST   feeds in account (rows carry source_count)
-/v1/feeds/<id>                                     GET/PUT/PATCH/DELETE   (?sources=none: source_count without the rows; PUT with `?replace_sources=true` also replaces the source set with the body's `sources` in the same transaction, 400 keyed `sources` if one is refused; without the flag PUT ignores `sources`; DELETE is 409 feed_in_use while a watch subscribes; otherwise removes the feed and its sources and queues its items for `clean_deleted_feeds`)
+/v1/feeds                                          GET/POST   feeds in account (rows carry source_count and watch_count)
+/v1/feeds/<id>                                     GET/PUT/PATCH/DELETE   (?sources=none: source_count without the rows; PUT with `?replace_sources=true` also replaces the source set with the body's `sources` in the same transaction, 400 keyed `sources` if one is refused; without the flag PUT ignores `sources`; every answer carries `watch_count`; DELETE is 409 feed_in_use while a watch subscribes, with `watch_count` and the newest few watches named (the Watches tab lists them all); otherwise removes the feed and its sources and queues its items for `clean_deleted_feeds`)
 /v1/feeds/<id>/sources                             GET/PUT/DELETE  source set: list (configured order; pages only with ?limit= / ?after=), replace (PUT), remove some or all (DELETE {ids} or {all: true}, never neither)
 /v1/feeds/<id>/sources/seek                        POST       resync the feed's sources from a time: all, or only `ids`, in one transaction (body {to, dry_run?, ids?})
 /v1/feeds/<id>/items                               GET        item log, newest published first (cursor)
+/v1/feeds/<id>/watches                             GET        the watches that read the feed, newest first (cursor; the watch list's shape)
 /v1/feed-sources/check                             POST       check a batch of sources before saving (per-row verdicts: new / duplicate / invalid)
 /v1/feed-sources/<id>                              GET/DELETE one source by own id
 /v1/feed-sources/<id>/seek                         POST       move one source's watermark (body {to, dry_run?})

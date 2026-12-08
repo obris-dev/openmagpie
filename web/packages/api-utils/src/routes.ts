@@ -36,6 +36,7 @@ export const apiRoutes = {
     detail: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}`,
     items: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/items`,
     sources: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/sources`,
+    watches: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/watches`,
     sourcesSeek: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}/sources/seek`,
   },
   watches: {
@@ -110,6 +111,7 @@ export const webRoutes = {
   feeds: "/feeds",
   feed: (id: string) => `/feeds/${encodeURIComponent(id)}`,
   feedSources: (id: string) => `/feeds/${encodeURIComponent(id)}/sources`,
+  feedWatches: (id: string) => `/feeds/${encodeURIComponent(id)}/watches`,
   watches: "/watches",
   watch: (id: string) => `/watches/${encodeURIComponent(id)}`,
   watchFeeds: (id: string) => `/watches/${encodeURIComponent(id)}/feeds`,

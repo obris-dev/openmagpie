@@ -76,6 +76,12 @@ class feeds:
         # detail of one item is parent-qualified (see `feed_items` below).
         return f"{_FEEDS}/{feed_id}/items"
 
+    @staticmethod
+    def watches(feed_id: str) -> str:
+        # The watches that read the feed: the watch list's shape, so
+        # `watch list --feed` reads it (a scope flag, not a feed subcommand).
+        return f"{_FEEDS}/{feed_id}/watches"
+
 
 class feed_sources:
     """`/v1/feed-sources/<id>` — one source by its own ULID (a dependent record

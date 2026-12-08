@@ -112,12 +112,15 @@ stays in its place, disabled, with a muted reason right beside it saying
 what brings it back ("Resume the feed to resync"), tied to the button with
 `aria-describedby`. Never a disabled button with no visible reason (a
 tooltip doesn't reach phones or keyboards), and never a button that just
-disappears.
+disappears. The exception is an action whose answer can change behind the
+page (another tab edits a watch): deleting a feed watches read stays
+enabled, and its dialog checks when it opens, landing on the refusal
+when the feed is still in use (see Forms and drawers).
 
 **Detail** (a feed, a watch): `PageHeader` with the parent as a link above the
 title ("Feeds", sentence case, accent) and actions on the right. A record with
 several big lists gives each its own tab (`Tabs`, one route per tab under a
-shared layout, e.g. a feed's Items and Sources), and the Details column links
+shared layout, e.g. a feed's Items, Sources and Watches), and the Details column links
 counts to them; a small related list stays a section. A drawer is for
 inspecting one row without leaving its list, or for a form (see Forms and
 drawers), never for browsing a list. Then two
@@ -183,8 +186,12 @@ chart or number.
   and keeps its verb ("Delete", busy: "Deleting…"). When the server refuses,
   it says why and what to do instead of a toast: a refusal the user can act
   on stays in `ConfirmDialog`'s body; one that leaves nothing to confirm (a
-  feed in use, which names its watches) becomes a plain `Dialog` with just
-  Close, never a red button that can't succeed.
+  feed in use) says how many are in the way, with Close and a link to them
+  ("See its watches"), never a red button that can't succeed. A dialog
+  whose answer needs a read (is the feed still in use?) reads when it
+  opens: an answer within 200ms opens straight on it, a slower one opens on
+  a skeleton with only Cancel, and the answer replaces it in place (one
+  `Dialog` throughout, built around `DeleteQuestion`, so nothing reopens).
 - **Fields** are `md` controls with their label above (`FormField`),
   `Select` for a short fixed list (a Headless UI Listbox, so its menu floats
   over dialogs and tables; never a native `<select>`; `variant="inline"` for

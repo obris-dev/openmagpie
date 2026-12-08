@@ -87,8 +87,10 @@ class FeedInUseWatch(BaseModel):
 
 class FeedInUseResponse(BaseModel):
     """`DELETE /v1/feeds/{id}` refused (409) while watches subscribe to the feed:
-    remove it from those watches first."""
+    remove it from those watches first. `watch_count` is how many; `watches`
+    names only the newest few (the feed's Watches tab lists them all)."""
 
     error: Literal["feed_in_use"] = "feed_in_use"
     detail: str
+    watch_count: int = 0
     watches: list[FeedInUseWatch] = Field(default_factory=list)

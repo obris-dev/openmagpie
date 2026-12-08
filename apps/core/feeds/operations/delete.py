@@ -17,16 +17,25 @@ from feeds.models import Feed
 from feeds.services import FeedService
 from feeds.services.sources import source_set_locked
 from watches.models import Watch
-from watches.services import WatchService
+
+from .watches import FeedWatches
+
+# How many of a refused delete's watches it names (the newest): enough for a CLI line;
+# the web links to the feed's Watches tab for the rest.
+NAMED_IN_REFUSAL = 5
 
 
 class FeedInUseError(Exception):
-    """The feed has subscribers; nothing was deleted. Carries the watches."""
+    """The feed has subscribers; nothing was deleted. Carries how many and
+    the newest few (`NAMED_IN_REFUSAL`), never the whole list."""
 
-    def __init__(self, watches: list[Watch]) -> None:
+    def __init__(self, count: int, watches: list[Watch]) -> None:
         names = ", ".join(watch.name for watch in watches)
-        noun = "watch" if len(watches) == 1 else "watches"
-        super().__init__(f"Used by {len(watches)} {noun} ({names}). Remove the feed from them first.")
+        if count > len(watches):
+            names = f"{names} and {count - len(watches)} more"
+        noun, them = ("watch", "it") if count == 1 else ("watches", "them")
+        super().__init__(f"Used by {count} {noun} ({names}). Remove the feed from {them} first.")
+        self.count = count
         self.watches = watches
 
 
@@ -44,8 +53,8 @@ class FeedDeleteOperation:
         return FeedService(account_id=str(self.feed.account_id))
 
     @cached_property
-    def watch_svc(self) -> WatchService:
-        return WatchService(account_id=str(self.feed.account_id))
+    def watches(self) -> FeedWatches:
+        return FeedWatches(self.feed)
 
     def run(self) -> None:
         """Locked against what could slip in between the check and the delete:
@@ -58,7 +67,16 @@ class FeedDeleteOperation:
             with transaction.atomic():
                 if feed_id not in self.feed_svc.lock([feed_id]):
                     return  # a delete that got here first already did it
-                watches = self.watch_svc.subscribers(feed_id)
-                if watches:
-                    raise FeedInUseError(watches)
+                named = self.watches.newest(NAMED_IN_REFUSAL)
+                if named:
+                    raise FeedInUseError(self._count(named), named)
                 self.feed_svc.delete(self.feed)
+
+    def _count(self, named: list[Watch]) -> int:
+        """How many watches read the feed. A page short of full is all of
+        them, so only a full one needs a COUNT; reading the page first means
+        the two can't disagree (a watch dropping the feed doesn't take its
+        lock), and the usual refusal is one query."""
+        if len(named) < NAMED_IN_REFUSAL:
+            return len(named)
+        return max(self.watches.count(), len(named))

@@ -27,7 +27,7 @@ import { DeleteFeedDialog } from "./delete-feed-dialog";
 import { FeedDrawer } from "./feed-drawer";
 
 /** One feed's frame (see DESIGN.md, "Detail"): the header with Pause /
- * Resume, the Details column, and the Items / Sources tabs over the current
+ * Resume, the Details column, and the Items / Sources / Watches tabs over the current
  * tab's list. Kept mounted while the tabs change, and the one holder of the
  * feed: the tabs read it through FeedContext (useFeed) instead of reading it
  * again, so Pause / Resume, an edit, and source changes reach every part. */
@@ -56,6 +56,14 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
       value: (
         <Link href={webRoutes.feedSources(feed.id)} className="text-accent hover:underline">
           {formatCount(sourceCount)}
+        </Link>
+      ),
+    },
+    {
+      label: "Watches",
+      value: (
+        <Link href={webRoutes.feedWatches(feed.id)} className="text-accent hover:underline">
+          {formatCount(feed.watch_count)}
         </Link>
       ),
     },
@@ -106,6 +114,7 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
               tabs={[
                 { label: "Items", href: webRoutes.feed(feed.id) },
                 { label: "Sources", href: webRoutes.feedSources(feed.id), count: sourceCount },
+                { label: "Watches", href: webRoutes.feedWatches(feed.id), count: feed.watch_count },
               ]}
             />
             {children}
@@ -125,7 +134,12 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
           }}
         />
       )}
-      <DeleteFeedDialog feed={feed} open={deleting} onClose={() => setDeleting(false)} />
+      <DeleteFeedDialog
+        feed={feed}
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        onCount={(count) => setFeed((shown) => ({ ...shown, watch_count: count }))}
+      />
     </FeedContext>
   );
 }

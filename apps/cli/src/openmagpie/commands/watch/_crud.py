@@ -19,6 +19,7 @@ from openmagpie_schema.watch import WatchActionInput, build_watch_action_input
 from ... import console
 from ...api.watch import WatchActionWire, WatchInput, WatchMutationResponse, WatchView
 from ...context import AppContext, app_ctx
+from ...http import ApiError
 from .._shared import (
     _abort_unexpected,
     _active_flip_note,
@@ -164,6 +165,7 @@ def delete(
 @watch_app.command("list")
 @_handle_api_errors
 def list_(
+    feed: str | None = typer.Option(None, "--feed", help="Only the watches that read this feed (a feed id)."),
     after: str | None = typer.Option(None, "--after", help="Cursor (watch id) to page after."),
     limit: int | None = typer.Option(None, "--limit", "-l", help="Rows per page."),
     columns: str | None = _columns_option(),
@@ -172,12 +174,13 @@ def list_(
     jsonl: bool = _jsonl_rows_option("watch"),
     output: str | None = _list_output_option(paginated=True),
 ) -> None:
-    """List watches in the caller's account, newest first.
+    """List watches in the caller's account, newest first; with `--feed`, only
+    the ones that read that feed.
 
     Cursor-paginated: on a terminal it prompt-pages (Fetch next page? [Y/n]);
     piped/`-o` it emits one page plus the next cursor for a scripted loop."""
     _emit_columns_paginated(
-        fetch=lambda cursor, lim: app_ctx().api.watch.list(after=cursor, limit=lim),
+        fetch=lambda cursor, lim: _list_page(after=cursor, limit=lim, feed_id=feed),
         after=after,
         limit=limit,
         record_of=lambda w, _: w.model_dump(mode="json"),
@@ -187,8 +190,23 @@ def list_(
         print_columns=print_columns,
         jsonl=jsonl,
         output=output,
-        empty_msg="No watches yet. Try `magpie watch template`.",
+        empty_msg="No watches read this feed." if feed else "No watches yet. Try `magpie watch template`.",
     )
+
+
+def _list_page(*, after: str | None, limit: int | None, feed_id: str | None):
+    """One page of `watch list`. A 404 on `--feed` is either a feed that
+    doesn't exist (the server's own answer stands) or a server from before
+    a feed's watches could be listed: tell those apart by reading the feed."""
+    api = app_ctx().api
+    try:
+        return api.watch.list(after=after, limit=limit, feed_id=feed_id)
+    except ApiError as e:
+        if not feed_id or e.status != 404:
+            raise
+        api.feed.get(feed_id)  # a missing feed raises its own 404 here
+        console.error("This server can't list a feed's watches yet. Upgrade the server to use --feed.")
+        raise typer.Exit(code=1) from e
 
 
 # ── Helpers ────────────────────────────────────────────────────────────

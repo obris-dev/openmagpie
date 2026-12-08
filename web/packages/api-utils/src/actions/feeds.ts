@@ -10,6 +10,7 @@ import {
   SourceListResponseSchema,
   SourceRemoveResultSchema,
   SourceSeekResultSchema,
+  WatchListResponseSchema,
 } from "@magpie/schema";
 import type { z } from "zod";
 
@@ -44,6 +45,13 @@ export const feedActions = {
 
   sources: (id: string, after?: string | null) =>
     http.get(pageAfter(apiRoutes.feeds.sources(id), after, LIST_PAGE), SourceListResponseSchema),
+
+  /** The watches that read the feed, newest first. */
+  watches: (id: string, after?: string | null) =>
+    http.get(pageAfter(apiRoutes.feeds.watches(id), after, LIST_PAGE), WatchListResponseSchema),
+
+  /** The feed's detail, lean (its counts, not its source rows). */
+  get: (id: string) => http.get(pageAfter(apiRoutes.feeds.detail(id), null, FEED_LEAN), FeedViewSchema),
 
   /** Pause (false) or resume (true) polling. Answers the updated detail,
    * lean (the source count, not the rows). */

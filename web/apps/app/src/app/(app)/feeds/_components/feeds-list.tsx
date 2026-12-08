@@ -170,6 +170,7 @@ export function FeedsList({ initialPage }: { initialPage: FeedListResponse }) {
           feed={deleting}
           open
           onClose={() => setDeleting(null)}
+          onCount={() => list.reload()}
           onDeleted={() => list.reload()}
         />
       )}
