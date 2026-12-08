@@ -90,6 +90,29 @@ def _validate_state(raw: str | None, enum: type[StrEnum]) -> Response | None:
     return None
 
 
+def _parse_states(request) -> tuple[list[str], Response | None]:
+    """`?state=` as a comma list of run states (`failed,errored`; one value
+    reads as before). Each is checked like the single value was: an unknown
+    one is a 400 naming it."""
+    states = [state for raw in (request.query_params.get("state") or "").split(",") if (state := raw.strip())]
+    for state in states:
+        bad = _validate_state(state, WatchActionRunState)
+        if bad is not None:
+            return [], bad
+    return states, None
+
+
+def _parse_finished(request) -> tuple[bool | None, Response | None]:
+    """`?finished=true|false`: runs with a completion time, or the live queue
+    without one. Absent is no filter; anything else is a 400."""
+    raw = (request.query_params.get("finished") or "").strip().lower()
+    if not raw:
+        return None, None
+    if raw in ("true", "false"):
+        return raw == "true", None
+    return None, Response({"finished": [f"expected true or false, got {raw!r}"]}, status=status.HTTP_400_BAD_REQUEST)
+
+
 def _parse_window(request) -> tuple[WatchActivityWindow, Response | None]:
     """The `?window=` activity-summary preset (default WEEK), resolved to
     concrete bounds later on the server clock; an unknown value is a 400
@@ -122,16 +145,20 @@ def _parse_time_windows(request) -> tuple[RunWindows, Response | None]:
 
 class ActionRunsView(ActionScopedAPIView):
     """GET /v1/actions/<action_id>/activity: the action's run log ("activity"),
-    newest-first, cursor-paginated. `?state=` filters by run state. Account
-    scoping is the isolation (the action, and its runs, belong to the caller's
-    account), so no watch id is needed in the query."""
+    newest-first, cursor-paginated. `?state=` (a comma list of run states) and
+    `?finished=true|false` (runs with a completion time, or the live queue)
+    narrow it, with the `completed_*` window; a step page's outcome tab is one
+    such combination. Account scoping is the isolation (the action, and its runs,
+    belong to the caller's account), so no watch id is needed in the query."""
 
     def get(self, request, action_id: str):
         action = self.action  # 404 if absent from this account
-        state = request.query_params.get("state") or None
-        bad_state = _validate_state(state, WatchActionRunState)
+        states, bad_state = _parse_states(request)
         if bad_state is not None:
             return bad_state
+        finished, bad_finished = _parse_finished(request)
+        if bad_finished is not None:
+            return bad_finished
         # Activity-summary window: scopes only the summary (by evaluation
         # time), never the raw row list.
         window, bad_window_preset = _parse_window(request)
@@ -149,7 +176,14 @@ class ActionRunsView(ActionScopedAPIView):
         # drop a filter via a stale .get()).
         # One row past the page proves there is a next one, so next_cursor is
         # null exactly when nothing is left (never "Show more" onto an empty page).
-        runs = self.run_svc.list_for_action(str(action.id), after=after, limit=limit + 1, state=state, **windows)
+        runs = self.run_svc.list_for_action(
+            str(action.id),
+            after=after,
+            limit=limit + 1,
+            states=states,
+            finished=finished,
+            **windows,
+        )
         has_more = len(runs) > limit
         runs = runs[:limit]
         next_cursor = str(runs[-1].id) if has_more else None
@@ -169,9 +203,11 @@ class ActionRunsView(ActionScopedAPIView):
         # rows -- it discards the summary, and the summary is over the `window`
         # PRESET (a different time basis than occurred_*/completed_*), so it'd be
         # both wasted and misleading. The interactive `activity list` sends no
-        # row-windows, so it still gets its first-page summary.
+        # row-windows, so it still gets its first-page summary. Nor with
+        # `finished`: a step page's Waiting tab, which reads its counts from
+        # the watch summary.
         summary = None
-        if after is None and not windows:
+        if after is None and not windows and finished is None:
             since, until = _window_bounds(window, timezone.now())
             summ = self.run_svc.summary_for_action(str(action.id), since=since, until=until)
             summary = WatchActionRunSummary(

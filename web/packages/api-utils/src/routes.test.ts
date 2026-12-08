@@ -1,7 +1,7 @@
 // safeNext: a `?next=` value may only ever lead to a path on this origin.
 import { describe, expect, it } from "vitest";
 
-import { safeNext } from "./routes";
+import { safeNext, stepRunsParams, webRoutes } from "./routes";
 
 const ORIGIN = "http://localhost:3001";
 
@@ -37,5 +37,30 @@ describe("safeNext", () => {
     for (const next of hostile) {
       expect(new URL(safeNext(next), ORIGIN).origin).toBe(ORIGIN);
     }
+  });
+});
+
+describe("a step's runs and tabs", () => {
+  it("sends an outcome tab's filter as the run list's params", () => {
+    expect(stepRunsParams()).toEqual({ limit: "50" });
+    expect(
+      stepRunsParams({ state: ["failed", "errored"], finished: true, completed_since: "2026-12-01T10:00:00Z" }),
+    ).toEqual({ limit: "50", state: "failed,errored", finished: "true", completed_since: "2026-12-01T10:00:00Z" });
+    expect(stepRunsParams({ state: ["pending"], finished: false })).toEqual({ limit: "50", state: "pending", finished: "false" });
+    expect(stepRunsParams({ completed_since: "7d" })).toEqual({ limit: "50", completed_since: "7d" });
+    expect(stepRunsParams({ completed_since: "2026-12-07T00:00:00Z", completed_until: "2026-12-08T00:00:00Z" })).toEqual({
+      limit: "50",
+      completed_since: "2026-12-07T00:00:00Z",
+      completed_until: "2026-12-08T00:00:00Z",
+    });
+  });
+
+  it("links a step's page, on a tab when given", () => {
+    expect(webRoutes.watchStep("w1", "s1")).toBe("/watches/w1/steps/s1");
+    expect(webRoutes.watchStep("w1", "s1", { outcome: "gated" })).toBe("/watches/w1/steps/s1?outcome=gated");
+    expect(webRoutes.watchStep("w1", "s1", { outcome: "done", since: "7d" })).toBe(
+      "/watches/w1/steps/s1?outcome=done&since=7d",
+    );
+    expect(webRoutes.watchStep("w1", "s1", { outcome: undefined })).toBe("/watches/w1/steps/s1");
   });
 });

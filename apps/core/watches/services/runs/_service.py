@@ -1,11 +1,10 @@
 """WatchActionRunService: account-scoped run reads + writes (enqueue,
-complete, list, summary). The digest-batch surface (digest_batch /
-complete_batch / fail_batch) is the DigestBatchMixin, a watch summary's
-per-step counts the RunCountsMixin."""
+complete, summary). The digest-batch surface (digest_batch /
+complete_batch / fail_batch) is the DigestBatchMixin, the run list the
+RunListingMixin, a watch summary's per-step counts the RunCountsMixin."""
 
 from __future__ import annotations
 
-import builtins
 import itertools
 import logging
 from collections.abc import Iterable
@@ -22,6 +21,7 @@ from ._backfill_select import BackfillSelectMixin
 from ._common import _ENQUEUE_CHUNK, _PENDING, _RUNNING, completion_ts
 from ._counts import RunCountsMixin
 from ._drain import WatchActionRunGlobal
+from ._listing import RunListingMixin
 
 logger = logging.getLogger("watches")
 
@@ -40,11 +40,12 @@ class ActivitySummary(NamedTuple):
     retrying: int
 
 
-class WatchActionRunService(DigestBatchMixin, BackfillSelectMixin, RunCountsMixin):
+class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMixin, RunCountsMixin):
     """Account-scoped run reads + writes (enqueue, complete). The digest-batch
-    surface (digest_batch / complete_batch / fail_batch) is DigestBatchMixin; the
-    backfill source-selection + terminal-delete surface is BackfillSelectMixin; a
-    watch summary's per-step counts are RunCountsMixin."""
+    surface (digest_batch / complete_batch / fail_batch) is DigestBatchMixin; an
+    action's run list is RunListingMixin; the backfill source-selection +
+    terminal-delete surface is BackfillSelectMixin; a watch summary's per-step
+    counts are RunCountsMixin."""
 
     Global = WatchActionRunGlobal
 
@@ -259,52 +260,6 @@ class WatchActionRunService(DigestBatchMixin, BackfillSelectMixin, RunCountsMixi
         (`/v1/action-activity/<id>`) loads one run to join its item + feed +
         action."""
         return WatchActionRun.objects.get(id=run_id, account_id=self.account_id)
-
-    def list_for_action(
-        self,
-        action_id: str,
-        /,
-        *,
-        watch_id: str | None = None,
-        after: str | None = None,
-        limit: int = 50,
-        state: str | None = None,
-        completed_since: datetime | None = None,
-        completed_until: datetime | None = None,
-        occurred_since: datetime | None = None,
-        occurred_until: datetime | None = None,
-    ) -> builtins.list[WatchActionRun]:
-        """This account's runs for one action, newest-first (ULID pk).
-        Cursor-paginated for the audit CLI ; `state` filters by run state.
-        Pass `watch_id` to scope the query to that watch (the runs table
-        denormalizes it), so cross-watch isolation holds in the query, not
-        only the caller's guard.
-
-        Two independent, optional time windows (each a `[since, until)` bound),
-        for the report export:
-          - `completed_*` filters the run's `completed_at`. The query orders by
-            `-id` (the cursor), so it rides the `(account_id, action_id, id)` index
-            and `completed_at` is a residual filter on that bounded scope.
-          - `occurred_*` filters the FEED ITEM's source time
-            (`FeedItem.occurred_at`, always set) via a `feed_item_id` subquery.
-            NOTE `occurred_at` is only indexed behind (account_id, feed_id), so
-            this account-wide window does a residual scan over the account's
-            items (bounded by retention)."""
-        qs = WatchActionRun.objects.filter(account_id=self.account_id, action_id=action_id)
-        if watch_id:
-            qs = qs.filter(watch_id=watch_id)
-        if state:
-            qs = qs.filter(state=state)
-        qs = self._apply_run_windows(
-            qs,
-            completed_since=completed_since,
-            completed_until=completed_until,
-            occurred_since=occurred_since,
-            occurred_until=occurred_until,
-        )
-        if after:
-            qs = qs.filter(id__lt=after)
-        return builtins.list(qs.order_by("-id")[:limit])
 
     def summary_for_action(
         self,

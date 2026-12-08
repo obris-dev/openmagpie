@@ -19,11 +19,13 @@ from watches.services.runs import WatchActionRunService
 RUN = WatchActionRunState
 
 
-class ActionRunsPagingTests(TestCase):
-    """The run list's cursor and its first page's summary."""
+class _ActionWithRuns(TestCase):
+    """One account's watch with a log step, and runs made directly in any
+    state: the setup the run list's tests share (paging here, filters in
+    tests_activity_filters)."""
 
     def setUp(self) -> None:
-        self.user = SignupOperation(email="runspaging@example.com", password="Str0ng-Passw0rd!").run()
+        self.user = SignupOperation(email="actionruns@example.com", password="Str0ng-Passw0rd!").run()
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
         resp = self.client.post(
@@ -35,19 +37,28 @@ class ActionRunsPagingTests(TestCase):
         self.watch_id = resp.json()["id"]
         self.action = WatchAction.objects.get(id=resp.json()["actions"][0]["id"])
 
-    def _runs(self, n: int, state: RUN | str = RUN.SUCCEEDED, *, finished: bool = True) -> None:
+    def _run(self, state: RUN | str, *, completed_ago: timedelta | None) -> str:
+        """One run of the step; `completed_ago` None is a run not finished yet."""
         now = timezone.now()
+        run = WatchActionRun.objects.create(
+            account_id=self.action.account_id,
+            watch_id=self.watch_id,
+            action_id=str(self.action.id),
+            kind=self.action.kind,
+            feed_item_id=ulid.ulid(),
+            state=state,
+            scheduled_at=now,
+            completed_at=None if completed_ago is None else now - completed_ago,
+        )
+        return str(run.id)
+
+
+class ActionRunsPagingTests(_ActionWithRuns):
+    """The run list's cursor and its first page's summary."""
+
+    def _runs(self, n: int, state: RUN | str = RUN.SUCCEEDED, *, finished: bool = True) -> None:
         for _ in range(n):
-            WatchActionRun.objects.create(
-                account_id=self.action.account_id,
-                watch_id=self.watch_id,
-                action_id=str(self.action.id),
-                kind=self.action.kind,
-                feed_item_id=ulid.ulid(),
-                state=state,
-                scheduled_at=now,
-                completed_at=now - timedelta(hours=1) if finished else None,
-            )
+            self._run(state, completed_ago=timedelta(hours=1) if finished else None)
 
     def _page(self, after: str | None = None) -> dict:
         url = f"/v1/actions/{self.action.id}/activity?limit=2" + (f"&after={after}" if after else "")

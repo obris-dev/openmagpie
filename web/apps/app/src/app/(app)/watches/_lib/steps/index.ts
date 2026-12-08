@@ -1,4 +1,5 @@
 import { WatchActionKindSchema, type WatchActionKind, type WatchStepRunCounts } from "@magpie/schema";
+import type { StepRunsFilter } from "@magpie/api-utils";
 import { STATUS_TONE, type StatusTone } from "@magpie/ui";
 
 import { BOWER_VIEW } from "./bower";
@@ -97,6 +98,61 @@ export function stepSettings(step: StepWire): StepSetting[] {
  * them: its kind's, or the run states' for a plugin's step. */
 export function stepOutcomes(step: StepWire): Outcome[] {
   return viewOf(step)?.outcomes ?? GENERIC_OUTCOMES;
+}
+
+/** Whether `value` names an outcome (`done`, `gated`, ...): a tab's key in
+ * a step page's URL. */
+export function isOutcomeKey(value: string): value is OutcomeKey {
+  return (Object.values(OUTCOME) as string[]).includes(value);
+}
+
+/** The step's outcome with this key, or null when its kind has none. */
+export function stepOutcome(step: StepWire, key: OutcomeKey): Outcome | null {
+  return stepOutcomes(step).find((outcome) => outcome.key === key) ?? null;
+}
+
+/** An outcome's word as a tab or a status reads it: "Filtered out". */
+export function outcomeTitle(outcome: Pick<Outcome, "label">): string {
+  return outcome.label.charAt(0).toUpperCase() + outcome.label.slice(1);
+}
+
+/** The range a step page's counts cover: the summary's `since` and, for a
+ * range that has ended (yesterday), its `until`. */
+export type RunRange = { since: string; until?: string | null };
+
+/** The run list's filter for a step page's tab, so a tab lists exactly
+ * what its count counts. A finished outcome is its states within the range
+ * (a range on completion time holds only finished runs, so a failure still
+ * retrying stays out); Waiting is its states in the live queue, whatever
+ * the range; All (null) is every run finished in the range (the queue is
+ * Waiting's). */
+export function outcomeFilter(outcome: Outcome | null, range: RunRange): StepRunsFilter {
+  const window = { completed_since: range.since, ...(range.until ? { completed_until: range.until } : {}) };
+  if (outcome === null) return window;
+  const state = [...outcome.states];
+  return outcome.finished ? { state, ...window } : { state, finished: false };
+}
+
+/** One tab on a step's page: All (`key` null) or an outcome, with its
+ * count when the counts were read. */
+export type OutcomeTab = { key: OutcomeKey | null; label: string; count?: number };
+
+/** A step page's tabs: All, then the kind's outcomes in order, each with its
+ * count (the watch summary's, so they match the watch page). An optional
+ * outcome (stopped, skipped) gets a tab only above 0, or when it's open. All
+ * counts every run finished in the range. */
+export function outcomeTabs(step: StepWire, counts: WatchStepRunCounts | null, open: OutcomeKey | null): OutcomeTab[] {
+  const outcomes = stepOutcomes(step);
+  const shown = counts ? countOutcomes(outcomes, counts) : null;
+  const tabs = outcomes
+    .filter((outcome) => !outcome.optional || outcome.key === open || shown?.some((s) => s.key === outcome.key))
+    .map((outcome) => ({
+      key: outcome.key,
+      label: outcomeTitle(outcome),
+      ...(shown ? { count: shown.find((s) => s.key === outcome.key)?.count ?? 0 } : {}),
+    }));
+  const total = counts ? Object.values(counts.finished ?? {}).reduce((sum, n) => sum + n, 0) : undefined;
+  return [{ key: null, label: "All", ...(total !== undefined ? { count: total } : {}) }, ...tabs];
 }
 
 /** The outcome one run falls under: the one whose states hold the run's

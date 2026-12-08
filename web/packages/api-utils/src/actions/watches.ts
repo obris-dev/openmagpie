@@ -1,7 +1,8 @@
 import { WatchActionRunListResponseSchema, WatchListResponseSchema, WatchViewSchema } from "@magpie/schema";
 
 import { http } from "../request";
-import { LIST_PAGE, apiRoutes, pageAfter } from "../routes";
+import { LIST_PAGE, apiRoutes, pageAfter, stepRunsParams } from "../routes";
+import type { StepRunsFilter } from "../types";
 
 /** One function per watch endpoint, on the request funnel. Lists are keyset
  * pages: pass the previous page's `next_cursor` as `after`. */
@@ -12,9 +13,10 @@ export const watchActions = {
   setActive: (id: string, active: boolean) =>
     http.patch(apiRoutes.watches.detail(id), WatchViewSchema, { is_active: active }),
 
-  /** A page of one step's runs, newest first. */
-  stepRuns: (stepId: string, after?: string | null) =>
-    http.get(pageAfter(apiRoutes.actions.runs(stepId), after, LIST_PAGE), WatchActionRunListResponseSchema),
+  /** A page of one step's runs, newest first, narrowed by `filter` (an
+   * outcome tab's). */
+  stepRuns: (stepId: string, after?: string | null, filter?: StepRunsFilter) =>
+    http.get(pageAfter(apiRoutes.actions.runs(stepId), after, stepRunsParams(filter)), WatchActionRunListResponseSchema),
 
   /** Delete the watch with its steps and their run history. */
   remove: (id: string) => http.delete(apiRoutes.watches.detail(id)),

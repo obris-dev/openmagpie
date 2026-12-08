@@ -2,24 +2,65 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { RESULT } from "@magpie/api-utils";
-import { fetchStepRunsWithCookie, fetchWatchWithCookie } from "@magpie/api-utils/server";
+import { fetchStepRunsWithCookie, fetchWatchSummaryWithCookie, fetchWatchWithCookie } from "@magpie/api-utils/server";
 
+import { DEFAULT_WINDOW } from "@/app/_lib/activity-window";
 import { StepPage } from "../../../_components/step-page";
+import { isOutcomeKey, outcomeFilter, stepOutcome } from "../../../_lib/steps";
 
 export const metadata: Metadata = { title: "Step | OpenMagpie" };
 
-/** One step of a watch: its settings and every run it has made. Outside the
- * watch's tabbed frame (it has its own header), so it reads the watch itself:
- * the step comes from the watch's chain, which gives its number, its config
- * and its neighbours. A step not on this watch is a 404; a failed runs read
- * leaves the list with a retry. */
-export default async function WatchStepPage({ params }: { params: Promise<{ id: string; stepId: string }> }) {
+/** One step of a watch: its settings and its runs, on a tab per outcome
+ * (`?outcome=gated`; none is All). Outside the watch's tabbed frame (it has
+ * its own header), so it reads the watch itself: the step comes from the
+ * watch's chain, which gives its number, its config and its neighbours. The
+ * tab counts come from the watch summary (the watch page's own counts), and
+ * the list reads from the summary's range start, so a tab lists exactly what
+ * its count counts. A step not on this watch, or an outcome its kind doesn't
+ * have, is a 404; a failed runs read leaves the list with a retry, a failed
+ * summary read the tabs without counts. */
+export default async function WatchStepPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string; stepId: string }>;
+  searchParams: Promise<{ outcome?: string | string[] }>;
+}) {
   const { id, stepId } = await params;
+  const { outcome: rawOutcome } = await searchParams;
   const cookie = (await cookies()).toString();
-  const [watch, runs] = await Promise.all([fetchWatchWithCookie(cookie, id), fetchStepRunsWithCookie(cookie, stepId)]);
+  const [watch, summary] = await Promise.all([fetchWatchWithCookie(cookie, id), fetchWatchSummaryWithCookie(cookie, id)]);
   if (watch.status === RESULT.MISSING) notFound();
   if (watch.status !== RESULT.OK) throw new Error("This watch could not be loaded.");
   const index = (watch.data.actions ?? []).findIndex((step) => step.id === stepId);
-  if (index < 0) notFound();
-  return <StepPage watch={watch.data} index={index} initialRuns={runs.status === RESULT.OK ? runs.data : null} />;
+  const step = watch.data.actions?.[index];
+  if (!step) notFound();
+
+  // The tab: none (or an empty `?outcome=`) is All; a key this kind has no
+  // outcome for is a 404.
+  if (Array.isArray(rawOutcome)) notFound();
+  const key = rawOutcome || null;
+  if (key !== null && !isOutcomeKey(key)) notFound();
+  const outcome = key === null ? null : stepOutcome(step, key);
+  if (key !== null && outcome === null) notFound();
+
+  const counts = summary.status === RESULT.OK ? (summary.data.steps?.find((s) => s.id === stepId) ?? null) : null;
+  // The summary's whole range (an ended one, like yesterday, has an `until`).
+  // Unread, the default window, relative to the server's clock.
+  const range =
+    summary.status === RESULT.OK ? { since: summary.data.since, until: summary.data.until } : { since: DEFAULT_WINDOW };
+  const filter = outcomeFilter(outcome, range);
+  // After the watch and summary: the filter needs the step's kind and the range.
+  const runs = await fetchStepRunsWithCookie(cookie, stepId, filter);
+  return (
+    <StepPage
+      watch={watch.data}
+      index={index}
+      initialKey={outcome?.key ?? null}
+      counts={counts}
+      window={summary.status === RESULT.OK ? summary.data.window : DEFAULT_WINDOW}
+      range={range}
+      initialRuns={runs.status === RESULT.OK ? runs.data : null}
+    />
+  );
 }

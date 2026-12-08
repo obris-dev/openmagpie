@@ -1,4 +1,4 @@
-import { AuthUserSchema } from "@magpie/schema";
+import { AuthUserSchema, WatchActionRunStateSchema } from "@magpie/schema";
 import { z } from "zod";
 
 /**
@@ -80,3 +80,14 @@ export const DeviceSessionPollResponseSchema = z.discriminatedUnion("status", [
 export type DeviceSessionPollResponse = z.infer<
   typeof DeviceSessionPollResponseSchema
 >;
+
+/** How a step page's outcome tab narrows the step's runs: the run list's
+ * filters (states, finished or not, the range on completion time). Every
+ * field optional: none is every run. */
+export const StepRunsFilterSchema = z.object({
+  state: z.array(WatchActionRunStateSchema).optional(),
+  finished: z.boolean().optional(),
+  completed_since: z.string().optional(),
+  completed_until: z.string().optional(),
+});
+export type StepRunsFilter = z.infer<typeof StepRunsFilterSchema>;

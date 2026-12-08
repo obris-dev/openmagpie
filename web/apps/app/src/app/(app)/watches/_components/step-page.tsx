@@ -1,25 +1,40 @@
 import Link from "next/link";
 import { webRoutes } from "@magpie/api-utils";
-import type { WatchActionRunListResponse, WatchView } from "@magpie/schema";
+import type { WatchActionRunListResponse, WatchActivityWindow, WatchStepRunCounts, WatchView } from "@magpie/schema";
 import { DescriptionList } from "@magpie/ui";
 
+import { windowLabel } from "@/app/_lib/activity-window";
 import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING } from "../../_components/tabs";
-import { describeStep, stepSettings, type StepWire } from "../_lib/steps";
+import { describeStep, stepSettings, type OutcomeKey, type RunRange, type StepWire } from "../_lib/steps";
 import { NamedItemList } from "./named-list";
-import { StepRuns } from "./step-runs";
+import { StepTabs } from "./step-tabs";
 
 /** A step's page (DESIGN.md, "A step's activity"): "Step N: Label" under its
- * watch, its runs newest first, and its settings and neighbours in Details,
- * laid out like the watch page. */
+ * watch with the range its counts cover, its runs on a tab per outcome (All,
+ * then the kind's outcomes with their counts), and its settings and
+ * neighbours in Details, laid out like the watch page. */
 export function StepPage({
   watch,
   index,
+  initialKey,
+  counts,
+  window,
+  range,
   initialRuns,
 }: {
   watch: WatchView;
   index: number;
+  /** The tab the page opened on (an outcome key; null is All). */
+  initialKey: OutcomeKey | null;
+  /** This step's counts from the watch summary; null when it couldn't be read. */
+  counts: WatchStepRunCounts | null;
+  /** The window the counts cover (the default when the summary couldn't be read). */
+  window: WatchActivityWindow;
+  /** The range the counts cover, which every tab's list is read with. */
+  range: RunRange;
+  /** The opening tab's first page. */
   initialRuns: WatchActionRunListResponse | null;
 }) {
   const steps = watch.actions ?? [];
@@ -43,9 +58,17 @@ export function StepPage({
     ...(next ? [{ label: "Next step", value: next }] : []),
   ];
 
+  const rangeLabel = windowLabel(window);
+
   return (
     <PageFrame>
-      <PageHeader parent={{ label: watch.name, href: webRoutes.watch(watch.id) }} title={`Step ${index + 1}: ${label}`} />
+      <PageHeader
+        parent={{ label: watch.name, href: webRoutes.watch(watch.id) }}
+        title={`Step ${index + 1}: ${label}`}
+        // The range the tabs cover (the server's window for now); the range
+        // picker takes this place.
+        range={<span className="text-sm text-muted">{rangeLabel}</span>}
+      />
       {/* Details first in the document (a narrow screen reads the step's
           settings before its runs); from lg it moves to the right column. */}
       <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
@@ -55,14 +78,18 @@ export function StepPage({
           </h2>
           <DescriptionList items={details} className="grid-cols-1 pt-4 sm:grid-cols-2 lg:grid-cols-1" />
         </aside>
-        <section aria-labelledby="step-runs" className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <h2 id="step-runs" className={TAB_ROW_HEADING}>
-            Runs
-          </h2>
-          <div className="pt-4">
-            <StepRuns key={step.id} step={step} initialRuns={initialRuns} />
-          </div>
-        </section>
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+          <StepTabs
+            watchId={watch.id}
+            step={step}
+            label={label}
+            counts={counts}
+            range={range}
+            rangeLabel={rangeLabel}
+            initialKey={initialKey}
+            initialRuns={initialRuns}
+          />
+        </div>
       </div>
     </PageFrame>
   );

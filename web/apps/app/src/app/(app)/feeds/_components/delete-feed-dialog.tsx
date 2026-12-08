@@ -8,14 +8,10 @@ import { Button, DeleteQuestion, Dialog, Skeleton, formatCount, useNotification 
 
 import { LinkButton } from "@/app/_components/link-button";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 
 // The refusal's code, from the contract (its `error` literal).
 const FEED_IN_USE = FeedInUseResponseSchema.shape.error.unwrap().value;
-
-/** How long the dialog waits for the watch count before opening without it
- * (on a skeleton): a read that lands sooner opens straight on its answer, so
- * a fast one never flashes a loading state. */
-const OPEN_WITHOUT_COUNT_MS = 200;
 
 /** Delete a feed, after a yes or no (the `DeleteQuestion`). A feed watches
  * read can't be deleted, so the dialog opens straight on "in use": how many,
@@ -67,7 +63,7 @@ export function DeleteFeedDialog({
   useEffect(() => {
     if (!open) return;
     let superseded = false;
-    const timer = setTimeout(() => setSlow(true), OPEN_WITHOUT_COUNT_MS);
+    const timer = setTimeout(() => setSlow(true), SLOW_READ_MS);
     async function check() {
       const res = await feedActions.get(feed.id);
       if (superseded || redirectIfUnauthenticated(res)) return;

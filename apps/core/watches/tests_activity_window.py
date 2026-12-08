@@ -131,13 +131,13 @@ class ActionRunWindowFilterTests(TestCase):
         plain = self.client.get(f"/v1/actions/{self.action_id}/activity").json()
         self.assertIsNotNone(plain["summary"])  # no row-window -> summary still computed
 
-    def test_occurred_subquery_requires_a_bound(self) -> None:
+    def test_occurred_window_requires_a_bound(self) -> None:
         # The seam itself rejects both-None (which would match every account item),
         # so a future caller that forgets to pre-check can't silently scan all.
         from feeds.services import FeedItemService
 
         with self.assertRaises(ValueError):
-            FeedItemService(account_id=self.account_id).occurred_window_id_subquery(since=None, until=None)
+            FeedItemService(account_id=self.account_id).occurred_in_window(since=None, until=None)
 
     def test_too_early_until_is_400_not_500(self) -> None:
         # A lone *_until so early that until - SPAN underflows datetime.min must be a

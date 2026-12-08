@@ -227,7 +227,7 @@ class ActionRunListTests(TestCase):
         expected = sorted((str(r.id) for r in made), reverse=True)
         self.assertEqual([str(r.id) for r in self.runs.list_for_action(aid)], expected)
         succeeded = {str(made[0].id), str(made[2].id)}
-        self.assertEqual({str(r.id) for r in self.runs.list_for_action(aid, state="succeeded")}, succeeded)
+        self.assertEqual({str(r.id) for r in self.runs.list_for_action(aid, states=["succeeded"])}, succeeded)
         self.assertEqual(self.runs.list_for_action(ulid.ulid()), [])
 
 

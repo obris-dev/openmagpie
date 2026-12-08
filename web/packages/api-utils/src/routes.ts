@@ -14,6 +14,11 @@
 // The API version prefix is read from NEXT_PUBLIC_API_VERSION at build /
 // runtime, so a future `/v2` bump only needs the env change.
 
+import type { StepRunsFilter } from "./types";
+
+/** What a step's page shows: an outcome's tab and a range, each optional. */
+export type StepView = { outcome?: string; since?: string; until?: string };
+
 const VERSION = process.env.NEXT_PUBLIC_API_VERSION ?? "v1";
 
 export const apiRoutes = {
@@ -122,8 +127,14 @@ export const webRoutes = {
   watches: "/watches",
   watch: (id: string) => `/watches/${encodeURIComponent(id)}`,
   watchFeeds: (id: string) => `/watches/${encodeURIComponent(id)}/feeds`,
-  watchStep: (id: string, stepId: string) =>
-    `/watches/${encodeURIComponent(id)}/steps/${encodeURIComponent(stepId)}`,
+  /** A step's page: on one outcome's tab (`done`, `gated`, ...) when given,
+   * over a range when given (the range picker's `since` / `until`). */
+  watchStep: (id: string, stepId: string, view: StepView = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(view).filter((entry): entry is [string, string] => Boolean(entry[1])),
+    ).toString();
+    return `/watches/${encodeURIComponent(id)}/steps/${encodeURIComponent(stepId)}` + (query ? `?${query}` : "");
+  },
   settings: "/settings",
   // A hosted deployment's only page (the middleware rewrites every route to it).
   selfHost: "/self-host",
@@ -189,6 +200,19 @@ export function pageAfter(path: string, after?: string | null, params: Record<st
   if (after) query.set("after", after);
   const text = query.toString();
   return text ? `${path}?${text}` : path;
+}
+
+/** A step's run filter as the run list's query params (a page of the list
+ * adds `limit` and `after`). Shared by the browser action and the server read
+ * so the two can't spell a param differently. */
+export function stepRunsParams(filter: StepRunsFilter = {}): Record<string, string> {
+  return {
+    ...LIST_PAGE,
+    ...(filter.state && filter.state.length > 0 ? { state: filter.state.join(",") } : {}),
+    ...(filter.finished !== undefined ? { finished: String(filter.finished) } : {}),
+    ...(filter.completed_since ? { completed_since: filter.completed_since } : {}),
+    ...(filter.completed_until ? { completed_until: filter.completed_until } : {}),
+  };
 }
 
 /** Where a signed-out browser is sent, carrying the page to return to. */

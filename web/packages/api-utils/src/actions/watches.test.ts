@@ -39,4 +39,15 @@ describe("watchActions", () => {
     expect(result.status).toBe("ok");
     if (result.status === "ok") expect(result.data.items?.[0]?.name).toBe("Leads");
   });
+
+  it("reads a step's runs narrowed to a tab, page after page", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { watchActions } = await import("./watches");
+
+    await watchActions.stepRuns("s1", "r9", { state: ["failed", "errored"], finished: true, completed_since: "7d" });
+
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toBe("http://api.test/v1/actions/s1/activity?limit=50&state=failed%2Cerrored&finished=true&completed_since=7d&after=r9");
+  });
 });

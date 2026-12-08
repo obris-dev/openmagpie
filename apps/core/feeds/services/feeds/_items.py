@@ -13,7 +13,7 @@ import logging
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from common.db import ID_IN_CHUNK
@@ -215,30 +215,33 @@ class FeedItemService(FeedBackfillSelectMixin):
             id__lte=through_id,
         ).count()
 
-    def occurred_window_id_subquery(self, *, since: datetime | None, until: datetime | None) -> Subquery:
-        """A `Subquery` of the account's FeedItem ids whose SOURCE time
-        (`occurred_at`) falls in `[since, until)` -- the run report's occurred-window
-        filter (`feed_item_id__in=<this>`; the run table has no FK to FeedItem, so
-        the join is by id). Returns a `Subquery`, NOT a QuerySet, so the ids stay
-        server-side (one SQL statement, nothing materialized in Python) and the
-        caller can't iterate or re-evaluate it. Account-scoped, NOT feed-scoped (the
-        report spans the action's items across feeds).
+    def occurred_in_window(
+        self, *, since: datetime | None, until: datetime | None, item_id: str = "feed_item_id"
+    ) -> Exists:
+        """An `Exists` for an outer queryset (the runs): true when the row's
+        FeedItem (its `item_id` column, `feed_item_id` on a run; the run table
+        has no FK to FeedItem, so the join is by id) has a SOURCE time
+        (`occurred_at`) in `[since, until)` -- the run report's occurred-window
+        filter (`.filter(<this>)`). Account-scoped, NOT feed-scoped (the report
+        spans the action's items across feeds).
 
-        `occurred_at` is only indexed behind (account_id, feed_id) (the item
-        list's index, see feed_item.py), so this account-wide window is a
-        residual scan over the account's items - retention-bounded, acceptable
-        for the export."""
+        Correlated on the item's primary key, so it's one indexed lookup per
+        outer row the query examines: the cost follows the runs read (a page,
+        an action's runs), never the account's item count, and no window-sized
+        set of item ids is ever built. (An `id IN (<items in the window>)`
+        subquery would read every item of the account in the window first,
+        on every page.)"""
         # At least one bound is required: both-None would match every item the
-        # account has (an unbounded subquery), which no caller wants -- harden the
-        # seam rather than trust each future caller to pre-check.
+        # account has, which no caller wants -- harden the seam rather than
+        # trust each future caller to pre-check.
         if since is None and until is None:
-            raise ValueError("occurred_window_id_subquery needs at least one of since / until")
-        qs = FeedItem.objects.filter(account_id=self.account_id)
+            raise ValueError("occurred_in_window needs at least one of since / until")
+        qs = FeedItem.objects.filter(id=OuterRef(item_id), account_id=self.account_id)
         if since is not None:
             qs = qs.filter(occurred_at__gte=since)
         if until is not None:
             qs = qs.filter(occurred_at__lt=until)
-        return Subquery(qs.values("id"))
+        return Exists(qs)
 
     def iter_items_in_window(
         self,
