@@ -14,12 +14,12 @@ from ._runs import RunFeed, RunFeedItem, WatchActionRunWire
 RUN_EXCERPT_LENGTH = 400
 
 
-class RunJourneyStep(BaseModel):
+class WatchRunJourneyStep(BaseModel):
     """One step of a run's journey: a step of the watch's chain and the same
     post's run there, or null when that step has no run for it (an earlier
     step stopped the post, or the step came after the post went by)."""
 
-    step_id: str
+    id: str  # the step's (action's) id, as the watch summary keys a step
     run: WatchActionRunWire | None = None
 
 
@@ -50,4 +50,4 @@ class WatchActionRunView(BaseModel):
     feed: RunFeed | None = None
     action: WatchActionWire | None = None
     excerpt: str = ""
-    journey: list[RunJourneyStep] = Field(default_factory=list)
+    journey: list[WatchRunJourneyStep] = Field(default_factory=list)

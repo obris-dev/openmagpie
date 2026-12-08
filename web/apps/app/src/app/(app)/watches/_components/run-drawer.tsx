@@ -21,7 +21,7 @@ import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { ClampedText } from "../../_components/clamped-text";
 import { OutboundLink } from "../../_components/outbound-link";
 import { runTime, runTitle, type RunRow } from "../_lib/run-rows";
-import { OUTCOME_TONE, outcomeTitle, type BoundStep, type ChainStep, type Decision } from "../_lib/steps";
+import { OUTCOME_TONE, outcomeTitle, stepName, type BoundStep, type ChainStep, type Decision } from "../_lib/steps";
 import { RunNoteText } from "./run-note";
 import { WatchRunJourney } from "./watch-run-journey";
 
@@ -179,7 +179,7 @@ function RunStatus({ here, row }: { here: ChainStep; row: RunRow }) {
         ...(outcome
           ? [{ key: "outcome", content: <StatusDot label={outcomeTitle(outcome)} tone={OUTCOME_TONE[outcome.key]} /> }]
           : []),
-        { key: "step", content: `Step ${stepNumber}: ${step.label}` },
+        { key: "step", content: stepName(stepNumber, step.label) },
       ]}
     />
   );

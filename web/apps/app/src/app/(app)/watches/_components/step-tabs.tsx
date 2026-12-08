@@ -40,7 +40,7 @@ const ALL = "all";
 export function StepTabs({
   watchId,
   steps,
-  step,
+  index,
   counts,
   range,
   rangeLabel,
@@ -51,7 +51,8 @@ export function StepTabs({
   /** The watch's whole chain: a run drawer names this step by its place in
    * it, and shows a post's journey through every step. */
   steps: StepWire[];
-  step: StepWire;
+  /** This step's place in `steps` (the page found it there). */
+  index: number;
   /** This step's counts from the watch summary; null when it couldn't be read. */
   counts: WatchStepRunCounts | null;
   /** The range the counts cover, which every tab's list is read with. */
@@ -65,9 +66,10 @@ export function StepTabs({
   // read this step too, on the server, for its header and Details: a bound
   // step's readers are functions, which can't cross to the browser).
   const chain = useMemo(() => bindChain(steps), [steps]);
-  const here = chain.find((link) => link.bound.step.id === step.id);
-  if (!here) throw new Error(`step ${step.id} is not in its watch's chain`); // the page found it there
+  const here = chain[index];
+  if (!here) throw new Error(`no step ${index} in the chain`); // the page found it there
   const bound = here.bound;
+  const step = bound.step;
   const params = useSearchParams();
   // The server checked the key the page opened on (an unknown one is a 404);
   // later ones only come from these tabs (or Back to them).

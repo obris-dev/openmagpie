@@ -9,12 +9,12 @@ nested under the action (`/v1/actions/<id>/activity`, lean rows). Mounted at
 
 from common.urls import api_path
 
-from . import views_audit
+from . import views_run_detail
 
 urlpatterns = [
     api_path(
         "<str:activity_id>",
-        views_audit.ActionActivityDetailView.as_view(),
+        views_run_detail.ActionActivityDetailView.as_view(),
         name="action_activity_detail",
     ),
 ]

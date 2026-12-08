@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { webRoutes } from "@magpie/api-utils";
-import type { RunJourneyStep } from "@magpie/schema";
+import type { WatchRunJourneyStep } from "@magpie/schema";
 import { StatusDot, cn } from "@magpie/ui";
 
 import { LINK_ROW, ROW_LINK, ROW_LINK_ATTR, SELECTED_ROW } from "@/app/_lib/row-link";
 import { journeyRows } from "../_lib/journey";
-import { OUTCOME_TONE, outcomeTitle, type ChainStep } from "../_lib/steps";
+import { OUTCOME_TONE, outcomeTitle, stepPrefix, type ChainStep } from "../_lib/steps";
 import { RunNoteText } from "./run-note";
 import { StepNumber } from "./step-number";
 
@@ -29,7 +29,7 @@ export function WatchRunJourney({
 }: {
   watchId: string;
   chain: ChainStep[];
-  journey: RunJourneyStep[];
+  journey: WatchRunJourneyStep[];
   currentRunId: string;
 }) {
   return (
@@ -59,12 +59,12 @@ export function WatchRunJourney({
                     // The link's area matches the tint (not 12px above the first row).
                     className={cn(ROW_LINK, "group-first:after:top-0 font-medium text-foreground")}
                   >
-                    <span className="sr-only">Step {number}: </span>
+                    <span className="sr-only">{stepPrefix(number)}</span>
                     {bound.label}
                   </Link>
                 ) : (
                   <p className="font-medium text-foreground">
-                    <span className="sr-only">Step {number}: </span>
+                    <span className="sr-only">{stepPrefix(number)}</span>
                     {bound.label}
                     {current && <span className="sr-only"> (this run)</span>}
                   </p>

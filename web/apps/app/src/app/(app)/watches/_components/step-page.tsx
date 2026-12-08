@@ -7,7 +7,7 @@ import { windowLabel } from "@/app/_lib/activity-window";
 import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING } from "../../_components/tabs";
-import { bindStep, stepLabel, type OutcomeKey, type RunRange, type StepWire } from "../_lib/steps";
+import { bindStep, stepLabel, stepName, type OutcomeKey, type RunRange, type StepWire } from "../_lib/steps";
 import { Chips, NamedItemList } from "./named-list";
 import { StepTabs } from "./step-tabs";
 
@@ -72,7 +72,7 @@ export function StepPage({
     <PageFrame>
       <PageHeader
         parent={{ label: watch.name, href: webRoutes.watch(watch.id) }}
-        title={`Step ${index + 1}: ${label}`}
+        title={stepName(index + 1, label)}
         // The range the tabs cover (the server's window for now); the range
         // picker takes this place.
         range={<span className="text-sm text-muted">{rangeLabel}</span>}
@@ -90,7 +90,7 @@ export function StepPage({
           <StepTabs
             watchId={watch.id}
             steps={steps}
-            step={step}
+            index={index}
             counts={counts}
             range={range}
             rangeLabel={rangeLabel}

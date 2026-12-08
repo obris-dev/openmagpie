@@ -62,7 +62,7 @@ class RunJourneyTests(TestCase):
         self._run(watch_id, judge, ulid.ulid())  # another post's run isn't read
 
         journey = self._journey(last)
-        self.assertEqual([step["step_id"] for step in journey], [judge, second, log])
+        self.assertEqual([step["id"] for step in journey], [judge, second, log])
         self.assertEqual(journey[0]["run"]["id"], str(first.id))
         self.assertIsNone(journey[1]["run"])  # never reached this step
         self.assertEqual(journey[2]["run"]["id"], str(last.id))  # the opened run, in its place
@@ -104,8 +104,25 @@ class RunJourneyTests(TestCase):
         self.assertEqual(resp.status_code, 200, resp.content)  # its runs outlive the step
         self.assertIsNone(resp.json()["action"])
         journey = resp.json()["journey"]
-        self.assertEqual([step["step_id"] for step in journey], [judge])  # today's chain only
+        self.assertEqual([step["id"] for step in journey], [judge])  # today's chain only
         self.assertNotIn(str(logged.id), [step["run"]["id"] for step in journey if step["run"]])
+
+    def test_a_step_run_that_cant_be_typed_reads_as_none(self) -> None:
+        watch_id, (judge, log) = self._watch([FILTER, LOG])
+        item = ulid.ulid()
+        opened = self._run(watch_id, judge, item)
+        broken = self._run(watch_id, log, item)
+        WatchActionRun.objects.filter(id=broken.id).update(kind=" not a kind ")  # fails every wire branch
+        self.assertIsNone(self._journey(opened)[1]["run"])  # logged by the serializer; the detail still answers
+
+    def test_order_follows_the_chain_as_it_is_now(self) -> None:
+        watch_id, (judge, log) = self._watch([FILTER, LOG])
+        item = ulid.ulid()
+        opened = self._run(watch_id, judge, item)
+        reordered = [{**LOG, "id": log}, {**FILTER, "id": judge}]
+        body = {"name": "w", "feed_ids": [], "is_active": True, "actions": reordered}
+        self.assertEqual(self.client.put(f"/v1/watches/{watch_id}", body, format="json").status_code, 200)
+        self.assertEqual([step["id"] for step in self._journey(opened)], [log, judge])
 
     def test_a_run_whose_watch_is_gone_has_no_journey(self) -> None:
         watch_id, (judge,) = self._watch([FILTER])

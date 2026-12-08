@@ -6,6 +6,7 @@ import {
   OUTCOME,
   countOutcomes,
   bindChain,
+  stepName,
   bindStep,
   isOutcomeKey,
   outcomeFilter,
@@ -270,5 +271,11 @@ describe("bindChain", () => {
       ["a", 1, "Filter"],
       ["b", 2, "Log"],
     ]);
+  });
+});
+
+describe("stepName", () => {
+  it("names a step by its place", () => {
+    expect(stepName(2, "Filter")).toBe("Step 2: Filter");
   });
 });

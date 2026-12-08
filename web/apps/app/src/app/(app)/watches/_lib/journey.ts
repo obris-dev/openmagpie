@@ -1,4 +1,4 @@
-import type { RunJourneyStep } from "@magpie/schema";
+import type { WatchRunJourneyStep } from "@magpie/schema";
 
 import type { ChainStep, RunWire } from "./steps";
 
@@ -12,8 +12,8 @@ export type JourneyRow = { link: ChainStep; run: RunWire | null; current: boolea
  * it has that the page doesn't know is left out). A step with no run is
  * "Not yet" while an earlier step still holds the post (its run unfinished:
  * waiting, running or retrying), else "Didn't process". */
-export function journeyRows(chain: ChainStep[], journey: RunJourneyStep[], currentRunId: string): JourneyRow[] {
-  const runs = new Map(journey.map((entry) => [entry.step_id, entry.run ?? null]));
+export function journeyRows(chain: ChainStep[], journey: WatchRunJourneyStep[], currentRunId: string): JourneyRow[] {
+  const runs = new Map(journey.map((entry) => [entry.id, entry.run ?? null]));
   let held = false;
   return chain.map((link) => {
     const run = runs.get(link.bound.step.id) ?? null;

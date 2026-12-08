@@ -123,6 +123,17 @@ export function bindChain(steps: StepWire[]): ChainStep[] {
   return steps.map((step, index) => ({ bound: bindStep(step), number: index + 1 }));
 }
 
+/** How a step is named by its place ("Step 2: Filter"): a step page's
+ * title, a run's status line, and (the prefix alone, for screen readers,
+ * beside a visible label and number box) the watch page and a journey. */
+export function stepPrefix(number: number): string {
+  return `Step ${number}: `;
+}
+
+export function stepName(number: number, label: string): string {
+  return stepPrefix(number) + label;
+}
+
 /** A step's label alone (no config read): for naming a neighbour. */
 export function stepLabel(step: StepWire): string {
   return viewOf(step)?.label ?? step.kind;

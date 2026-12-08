@@ -19,11 +19,11 @@ from openmagpie_schema.watch import (
     RUN_EXCERPT_LENGTH,
     RunFeed,
     RunFeedItem,
-    RunJourneyStep,
     WatchActionDeliveryView,
     WatchActionDeliveryWire,
     WatchActionRunView,
     WatchActionRunWire,
+    WatchRunJourneyStep,
     build_watch_action_run_wire,
 )
 from openmagpie_schema.watch_enums import WatchActionRunState
@@ -168,7 +168,7 @@ def watch_action_run_view(
         action=watch_action_wire(action) if action is not None else None,
         excerpt=post_excerpt(feed_item) if feed_item is not None else "",
         journey=[
-            RunJourneyStep(step_id=step_id, run=watch_action_run_wire(step_run) if step_run is not None else None)
+            WatchRunJourneyStep(id=step_id, run=watch_action_run_wire(step_run) if step_run is not None else None)
             for step_id, step_run in journey or []
         ],
     )

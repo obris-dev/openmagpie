@@ -3161,61 +3161,6 @@
       "title": "RunFeedItem",
       "type": "object"
     },
-    "RunJourneyStep": {
-      "description": "One step of a run's journey: a step of the watch's chain and the same\npost's run there, or null when that step has no run for it (an earlier\nstep stopped the post, or the step came after the post went by).",
-      "properties": {
-        "run": {
-          "anyOf": [
-            {
-              "discriminator": {
-                "mapping": {
-                  "bower": "#/$defs/BowerRunWire",
-                  "extract": "#/$defs/ExtractRunWire",
-                  "log": "#/$defs/LogRunWire",
-                  "semantic_filter": "#/$defs/SemanticFilterRunWire",
-                  "webhook": "#/$defs/WebhookRunWire"
-                },
-                "propertyName": "kind"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/$defs/SemanticFilterRunWire"
-                },
-                {
-                  "$ref": "#/$defs/ExtractRunWire"
-                },
-                {
-                  "$ref": "#/$defs/LogRunWire"
-                },
-                {
-                  "$ref": "#/$defs/WebhookRunWire"
-                },
-                {
-                  "$ref": "#/$defs/BowerRunWire"
-                }
-              ]
-            },
-            {
-              "$ref": "#/$defs/PluginRunWire"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Run"
-        },
-        "step_id": {
-          "title": "Step Id",
-          "type": "string"
-        }
-      },
-      "required": [
-        "step_id"
-      ],
-      "title": "RunJourneyStep",
-      "type": "object"
-    },
     "SemanticFilterActionInput": {
       "properties": {
         "config": {
@@ -4611,7 +4556,7 @@
         },
         "journey": {
           "items": {
-            "$ref": "#/$defs/RunJourneyStep"
+            "$ref": "#/$defs/WatchRunJourneyStep"
           },
           "title": "Journey",
           "type": "array"
@@ -4899,6 +4844,61 @@
         "dry_run"
       ],
       "title": "WatchMutationResponse",
+      "type": "object"
+    },
+    "WatchRunJourneyStep": {
+      "description": "One step of a run's journey: a step of the watch's chain and the same\npost's run there, or null when that step has no run for it (an earlier\nstep stopped the post, or the step came after the post went by).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "bower": "#/$defs/BowerRunWire",
+                  "extract": "#/$defs/ExtractRunWire",
+                  "log": "#/$defs/LogRunWire",
+                  "semantic_filter": "#/$defs/SemanticFilterRunWire",
+                  "webhook": "#/$defs/WebhookRunWire"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/SemanticFilterRunWire"
+                },
+                {
+                  "$ref": "#/$defs/ExtractRunWire"
+                },
+                {
+                  "$ref": "#/$defs/LogRunWire"
+                },
+                {
+                  "$ref": "#/$defs/WebhookRunWire"
+                },
+                {
+                  "$ref": "#/$defs/BowerRunWire"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/PluginRunWire"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "WatchRunJourneyStep",
       "type": "object"
     },
     "WatchRunSummary": {

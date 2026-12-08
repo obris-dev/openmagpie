@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { RunJourneyStep } from "@magpie/schema";
+import type { WatchRunJourneyStep } from "@magpie/schema";
 
 import { journeyRows } from "./journey";
 import { bindChain, type RunWire, type StepWire } from "./steps";
@@ -41,10 +41,10 @@ const view = (rows: ReturnType<typeof journeyRows>) =>
 
 describe("journeyRows", () => {
   it("walks the page's chain, marks the run being read, and says a step after a waiting one is not reached yet", () => {
-    const journey: RunJourneyStep[] = [
-      { step_id: "filter", run: run("r1", "filter", "succeeded") },
-      { step_id: "log", run: run("r2", "log", "pending", false) },
-      { step_id: "hook", run: null },
+    const journey: WatchRunJourneyStep[] = [
+      { id: "filter", run: run("r1", "filter", "succeeded") },
+      { id: "log", run: run("r2", "log", "pending", false) },
+      { id: "hook", run: null },
     ];
     expect(view(journeyRows(CHAIN, journey, "r2"))).toEqual([
       [1, "filter", "r1", false, false],
@@ -54,20 +54,20 @@ describe("journeyRows", () => {
   });
 
   it("counts a retrying failure upstream as still holding the post", () => {
-    const journey: RunJourneyStep[] = [{ step_id: "filter", run: run("r1", "filter", "failed", false) }];
+    const journey: WatchRunJourneyStep[] = [{ id: "filter", run: run("r1", "filter", "failed", false) }];
     expect(journeyRows(CHAIN, journey, "r1").map((row) => row.upstreamWaiting)).toEqual([false, true, true]);
   });
 
   it("says nothing upstream holds the post once a step stopped it", () => {
-    const journey: RunJourneyStep[] = [{ step_id: "filter", run: run("r1", "filter", "gated") }];
+    const journey: WatchRunJourneyStep[] = [{ id: "filter", run: run("r1", "filter", "gated") }];
     expect(journeyRows(CHAIN, journey, "r1").map((row) => row.upstreamWaiting)).toEqual([false, false, false]);
   });
 
   it("takes order and numbers from the page's chain: an unknown step is left out, a missing one has no run", () => {
-    const journey: RunJourneyStep[] = [
-      { step_id: "hook", run: run("r3", "hook", "succeeded") }, // the server's order differs
-      { step_id: "gone", run: run("r9", "gone", "succeeded") }, // a step the page doesn't know
-      { step_id: "filter", run: run("r1", "filter", "succeeded") },
+    const journey: WatchRunJourneyStep[] = [
+      { id: "hook", run: run("r3", "hook", "succeeded") }, // the server's order differs
+      { id: "gone", run: run("r9", "gone", "succeeded") }, // a step the page doesn't know
+      { id: "filter", run: run("r1", "filter", "succeeded") },
     ];
     expect(view(journeyRows(CHAIN, journey, "r1"))).toEqual([
       [1, "filter", "r1", true, false],
