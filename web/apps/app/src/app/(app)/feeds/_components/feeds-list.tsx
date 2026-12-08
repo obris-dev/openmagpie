@@ -12,6 +12,7 @@ import {
   DropdownItem,
   DropdownMenu,
   EmptyState,
+  MetaLine,
   RelativeTime,
   StatusDot,
   Table,
@@ -105,23 +106,27 @@ export function FeedsList({ initialPage }: { initialPage: FeedListResponse }) {
                       </Link>
                       {/* Below md the metadata columns fold into this line, so
                           a phone sees everything a desktop row shows. */}
-                      <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted md:hidden">
-                        <span>
-                          {formatCount(feed.source_count)} {feed.source_count === 1 ? "source" : "sources"}
-                        </span>
-                        <span aria-hidden>|</span>
-                        <span>Every {formatInterval(feed.poll_interval_seconds)}</span>
-                        <span aria-hidden>|</span>
-                        <span>
-                          {feed.last_polled_at ? (
-                            <>
-                              Polled <RelativeTime iso={feed.last_polled_at} />
-                            </>
-                          ) : (
-                            "Not polled yet"
-                          )}
-                        </span>
-                      </p>
+                      <MetaLine
+                        className="mt-0.5 text-xs text-muted md:hidden"
+                        items={[
+                          {
+                            key: "sources",
+                            // Non-breaking: a count keeps its word.
+                            content: `${formatCount(feed.source_count)}\u00a0${feed.source_count === 1 ? "source" : "sources"}`,
+                          },
+                          { key: "interval", content: `Every ${formatInterval(feed.poll_interval_seconds)}` },
+                          {
+                            key: "polled",
+                            content: feed.last_polled_at ? (
+                              <>
+                                Polled <RelativeTime iso={feed.last_polled_at} />
+                              </>
+                            ) : (
+                              "Not polled yet"
+                            ),
+                          },
+                        ]}
+                      />
                     </TableCell>
                     <TableCell className="hidden tabular-nums md:table-cell">{formatCount(feed.source_count)}</TableCell>
                     <TableCell className="hidden whitespace-nowrap md:table-cell">

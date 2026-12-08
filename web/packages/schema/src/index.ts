@@ -69,8 +69,21 @@ export {
   LogConfigSchema,
   SemanticFilterConfigSchema,
   WatchActionKindSchema,
+  WatchActionRunStateSchema,
+  WatchActivityWindowSchema,
   WatchListResponseSchema,
+  WatchRunSummarySchema,
   WatchViewSchema,
   WebhookConfigSchema,
 } from "./generated";
-export type { DeliveryCadence, WatchActionKind, WatchListResponse, WatchView, WatchWire } from "./generated";
+export type {
+  DeliveryCadence,
+  WatchActionKind,
+  WatchActionRunState,
+  WatchActivityWindow,
+  WatchListResponse,
+  WatchRunSummary,
+  WatchStepRunCounts,
+  WatchView,
+  WatchWire,
+} from "./generated";

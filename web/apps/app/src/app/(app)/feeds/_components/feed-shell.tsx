@@ -20,7 +20,7 @@ import { formatInterval } from "@/app/_lib/interval";
 import { activeStatus } from "@/app/_lib/status";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { PageFrame } from "../../_components/page-frame";
-import { PageHeader } from "../../_components/page-header";
+import { HEADER_BUTTON_CLASS, PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING, Tabs } from "../../_components/tabs";
 import { FeedContext } from "../_lib/feed-context";
 import { DeleteFeedDialog } from "./delete-feed-dialog";
@@ -86,18 +86,20 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
           parent={{ label: "Feeds", href: webRoutes.feeds }}
           title={feed.name}
           actions={
-            <>
-              <Button variant="outline" size="sm" onClick={editor.show}>
-                Edit
-              </Button>
-              <Button variant="outline" size="sm" loading={switching} onClick={() => void setActive(!feed.is_active)}>
-                {feed.is_active ? "Pause" : "Resume"}
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setDeleting(true)} className="text-danger">
-                Delete
-              </Button>
-            </>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={switching}
+              onClick={() => void setActive(!feed.is_active)}
+              className={HEADER_BUTTON_CLASS}
+            >
+              {feed.is_active ? "Pause" : "Resume"}
+            </Button>
           }
+          secondary={[
+            { label: "Edit", onSelect: editor.show },
+            { label: "Delete", onSelect: () => setDeleting(true), danger: true },
+          ]}
         />
         {/* Details comes first in the document, so a narrow screen reads the
             feed's facts before its lists; from lg it moves to the right column. */}

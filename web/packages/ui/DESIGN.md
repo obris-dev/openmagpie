@@ -30,7 +30,9 @@ the same rules.
   hover.
 - **Separators.** Space first, then a hairline. Between values in a meta
   line, a pipe (`|`) in muted text, the convention Magpie and OpenBower
-  share (OpenBower's `LAYOUT.md`).
+  share (OpenBower's `LAYOUT.md`). A meta line that can wrap uses `MetaLine`,
+  so a wrapped line never starts with a pipe; a count keeps its words
+  (non-breaking spaces: "394 filtered out").
 - **Counts.** `formatCount` ("1,093"), never a bare `toLocaleString()`: the
   server and the browser can have different locales, and "1,093" against
   "1.093" is a hydration error.
@@ -118,7 +120,16 @@ enabled, and its dialog checks when it opens, landing on the refusal
 when the feed is still in use (see Forms and drawers).
 
 **Detail** (a feed, a watch): `PageHeader` with the parent as a link above the
-title ("Feeds", sentence case, accent) and actions on the right. A record with
+title ("Feeds", sentence case, accent) and actions on the right (a time range
+the page's numbers cover goes first, in `PageHeader`'s `range`). A page's
+actions are its main one (Pause / Resume, `actions`) and its secondary ones
+(Edit, Delete, `secondary`): from `sm` up all are buttons, the plain ones
+before the main action and a destructive one last. On a phone the title takes
+its own line, never cut short, and one row sits under it: the range on the
+left, the main action and a "⋯" menu holding the secondary actions on the
+right, so the header stays two lines however many actions a page gains and
+Delete is never a stray tap from Pause. Header buttons are 40px tall on a
+phone (`HEADER_BUTTON_CLASS`), menu items 44px. A record with
 several big lists gives each its own tab (`Tabs`, one route per tab under a
 shared layout, e.g. a feed's Items, Sources and Watches), and the Details column links
 counts to them; a small related list stays a section. A drawer is for
@@ -148,6 +159,17 @@ extract's fields as chips). How each kind of step reads comes from one
 registry (`watches/_lib/steps.ts`), typed over the contract's kinds, so a
 new kind can't ship without saying how it reads; a plugin's step shows its
 kind and the server's summary.
+
+Under each step, what its runs came to, in its kind's own words: "18 passed
+| 394 filtered out | 0 failed | 3 waiting" (a bold count, a lowercase word,
+`|` between). Words, not the icons of a section's state counts: each kind
+names its outcomes differently (passed, extracted, sent), which an icon set
+can't carry. Every outcome the kind produces shows, zeros included; one it
+doesn't produce today (a skipped run) shows only when it happened. Finished
+outcomes cover the page's time range ("Last 7 days" in the header, where
+the range picker will sit); "waiting" is the queue as the page loaded
+(runs not finished yet), whatever the range: it doesn't refresh on its own
+until a later change gives it a reload or polling.
 
 **Copy describes data, not the page.** No muted line explaining what a page
 or list is ("Each new post runs through these in order", "Newest first"):

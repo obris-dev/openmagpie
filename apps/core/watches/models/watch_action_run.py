@@ -97,16 +97,17 @@ class WatchActionRun(BaseModel):
                 fields=["account_id", "action_id", "state", "attempts", "id"],
                 name="watchrun_digest_gather_idx",
             ),
-            # Activity-summary bucketing (`magpie activity summary`): per-(account,
-            # action) GROUP BY state over a completed_at window. account+action
-            # equality then a completed_at range = an index range scan instead
-            # of scanning the action's whole run history as it grows. Plain
-            # composite (standard SQL, any RDBMS) — no Postgres-only covering
-            # payload ; reading state is a heap fetch and this is an interactive
-            # query, not a drain-path one.
+            # Activity counts: per-(account, action) GROUP BY state over a
+            # completed_at window (an action's activity summary, a watch's
+            # summary across its chain's actions) or over the unfinished queue
+            # (completed_at IS NULL). account+action equality then a completed_at
+            # range = an index range scan instead of the action's whole run
+            # history; `state` last lets the GROUP BY count from the index
+            # where the table's pages allow it. Plain composite (standard SQL,
+            # any RDBMS), no Postgres-only covering payload.
             models.Index(
-                fields=["account_id", "action_id", "completed_at"],
-                name="watchrun_activity_idx",
+                fields=["account_id", "action_id", "completed_at", "state"],
+                name="watchrun_activity_state_idx",
             ),
             # Telemetry heartbeat rollup (count_by_state_since): a cross-tenant
             # GROUP BY state over a completed_at window. DELIBERATELY account-

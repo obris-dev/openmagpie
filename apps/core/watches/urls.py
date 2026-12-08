@@ -1,6 +1,6 @@
 from common.urls import api_path
 
-from . import views, views_bower
+from . import views, views_audit, views_bower
 
 urlpatterns = [
     api_path(
@@ -17,6 +17,11 @@ urlpatterns = [
         "<str:watch_id>/actions",
         views.WatchActionsView.as_view(),
         name="watch_actions",
+    ),
+    api_path(
+        "<str:watch_id>/summary",
+        views_audit.WatchSummaryView.as_view(),
+        name="watch_summary",
     ),
     api_path(
         "<str:watch_id>/connect-bower",

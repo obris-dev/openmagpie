@@ -70,6 +70,7 @@ from ._runs import (
     build_watch_action_run_wire,
     watch_action_run_wire_adapter,
 )
+from ._summary import WatchRunSummary, WatchStepRunCounts
 
 # The most feeds one watch subscribes to. Bounds every step that walks a
 # watch's feeds (the save's checks, locks and inserts, the trigger pass, a
@@ -122,6 +123,8 @@ __all__ = [
     "WatchInput",
     "WatchListResponse",
     "WatchMutationResponse",
+    "WatchRunSummary",
+    "WatchStepRunCounts",
     "WatchView",
     "WatchWire",
     "WebhookActionInput",

@@ -24,7 +24,7 @@ from common.locks import path_chain_lock
 from openmagpie_schema.watch import WatchActionInput
 from openmagpie_schema.watch_actions import DeliveryConfigBase
 from watches.models import WatchAction, WatchActionDigestWindow
-from watches.policy import PolicyError
+from watches.policy import PolicyError, enforce_kind_unchanged
 from watches.registry import known_kinds, load_config, merge_config, parse_config, validate_config
 
 
@@ -113,14 +113,15 @@ class WatchActionService:
         position-pairing to mis-restore a secret across endpoints (the old
         index heuristic's auth-token-leak edge is gone by construction). The
         only masked-secret refusal left is the one that's genuinely
-        unrestorable: a masked secret with no SAME-KIND prior to restore
-        from (a brand-new action, or one whose kind changed).
+        unrestorable: a masked secret on a brand-new action. A step's kind
+        is fixed once it exists (`enforce_kind_unchanged`), so its history is of one kind.
 
         Takes `path_chain_lock` (like `add`/`remove`) so concurrent chain
         mutators on the path serialize ; the snapshot of existing rows is
         read INSIDE the lock. Self-locking because the lock is chain state,
         not watch state. Raises `ConcurrentChainError` on contention, or
-        `PolicyError` (-> 400) on an unknown id / unrestorable masked secret."""
+        `PolicyError` (-> 400) on an unknown id, a changed kind, or an
+        unrestorable masked secret."""
         with path_chain_lock(path_id) as acquired:
             if not acquired:
                 raise ConcurrentChainError(f"another chain edit is in progress on path {path_id}; retry")
@@ -134,25 +135,25 @@ class WatchActionService:
             for spec in actions:
                 sid = (spec.id or "").strip()
                 prior_row = self._resolve_prior(sid, existing, kept_ids)
-                # A same-kind prior is the only thing a masked secret can
-                # restore from. Without one (new action, or kind changed),
-                # a masked secret is unrestorable -> refuse, don't persist ***.
-                same_kind_prior = prior_row if prior_row is not None and str(prior_row.kind) == spec.kind else None
-                if same_kind_prior is None and self._submitted_has_masked_secret(spec):
+                if prior_row is not None:
+                    enforce_kind_unchanged(str(prior_row.id), str(prior_row.kind), spec.kind)
+                # The prior row is the only thing a masked secret can restore
+                # from. Without one (a new action), a masked secret is
+                # unrestorable -> refuse, don't persist ***.
+                if prior_row is None and self._submitted_has_masked_secret(spec):
                     raise PolicyError(
-                        f"{spec.kind!r} action has a masked secret (***) but no matching prior to restore it "
-                        f"from (a new action, or a changed kind); provide the real value"
+                        f"{spec.kind!r} action has a masked secret (***) but no prior to restore it "
+                        f"from (a new action); provide the real value"
                     )
                 merged = merge_config(
                     spec.kind,
                     spec.config.model_dump(mode="json"),
-                    load_config(same_kind_prior) if same_kind_prior else None,
+                    load_config(prior_row) if prior_row else None,
                 )
                 blob = merged.model_dump(mode="json")
                 is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
                 if prior_row is not None:
                     kept_ids.add(str(prior_row.id))
-                    prior_row.kind = spec.kind
                     prior_row.config = blob
                     updated.append(prior_row)
                     ordered.append(prior_row)
@@ -187,7 +188,7 @@ class WatchActionService:
                 # Removed actions + edits leaving digest both shed their windows.
                 self._clear_digest_windows(removed_ids + windows_to_clear)
                 if updated:
-                    WatchAction.objects.bulk_update(updated, ["kind", "config"])  # updated_at set by _renumber
+                    WatchAction.objects.bulk_update(updated, ["config"])  # updated_at set by _renumber
                 if created:
                     WatchAction.objects.bulk_create(created)
                 if ordered:
@@ -280,12 +281,11 @@ class WatchActionService:
         the existing row ; `spec` is the new desired state.
 
         The new config is re-validated (shape + merge + policy) so the persisted
-        blob is normalized ; `kind` is the spec's top-level discriminator and MAY
-        change (a node can switch kind, e.g. swap one filter for another). When the
-        kind is UNCHANGED, the prior config is fed to `merge_preserving` so
-        edit-round-trip state (a redacted secret the operator left masked) is
-        carried forward ; on a kind change there's no comparable prior, so the
-        submitted config wins wholesale.
+        blob is normalized ; `kind` is the spec's top-level discriminator and must
+        match the action's (a step's kind is fixed once it exists; raises
+        `PolicyError` otherwise, see `enforce_kind_unchanged`). The prior config is
+        fed to `merge_preserving` so edit-round-trip state (a redacted secret
+        the operator left masked) is carried forward.
 
         No chain lock: rank is irrelevant here (a digest is allowed at any position,
         head included), so there's no chain-state race to guard. The row write +
@@ -299,15 +299,14 @@ class WatchActionService:
         row WITHOUT saving or clearing windows - nothing is persisted."""
         if str(action.account_id) != self.account_id:
             raise ValueError(f"action account_id mismatch: {action.account_id!r} not in scope {self.account_id!r}")
-        prior = load_config(action) if str(action.kind) == spec.kind else None
-        merged = merge_config(spec.kind, spec.config.model_dump(mode="json"), prior)
-        action.kind = spec.kind
+        enforce_kind_unchanged(str(action.id), str(action.kind), spec.kind)
+        merged = merge_config(spec.kind, spec.config.model_dump(mode="json"), load_config(action))
         action.config = merged.model_dump(mode="json")
         if dry_run:  # validated + merged in memory; persist nothing, touch no window
             return action
         is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
         with transaction.atomic():
-            action.save(update_fields=["kind", "config", "updated_at"])
+            action.save(update_fields=["config", "updated_at"])
             if not is_digest:
                 self._clear_digest_windows([str(action.id)])
         return action

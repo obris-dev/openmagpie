@@ -10,12 +10,14 @@ import {
   FeedViewSchema,
   SourceListResponseSchema,
   WatchListResponseSchema,
+  WatchRunSummarySchema,
   WatchViewSchema,
   type FeedItemListResponse,
   type FeedListResponse,
   type FeedView,
   type SourceListResponse,
   type WatchListResponse,
+  type WatchRunSummary,
   type WatchView,
 } from "@magpie/schema";
 import type { ZodType } from "zod";
@@ -117,6 +119,15 @@ export async function fetchWatchesPageWithCookie(cookieHeader: string): Promise<
 /** One watch for its page: its steps in order and the feeds it reads. */
 export async function fetchWatchWithCookie(cookieHeader: string, id: string): Promise<ServerFetchResult<WatchView>> {
   return fetchParsedWithCookie(apiRoutes.watches.detail(id), cookieHeader, WatchViewSchema);
+}
+
+/** What each of a watch's steps did (runs by state, finished in the last 7
+ * days and the live queue) and how many posts it matched. */
+export async function fetchWatchSummaryWithCookie(
+  cookieHeader: string,
+  id: string,
+): Promise<ServerFetchResult<WatchRunSummary>> {
+  return fetchParsedWithCookie(apiRoutes.watches.summary(id), cookieHeader, WatchRunSummarySchema);
 }
 
 /** One feed's detail for its page header: the config and the source COUNT,

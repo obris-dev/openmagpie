@@ -65,6 +65,7 @@ from openmagpie_schema.watch import (
     WatchInput,
     WatchListResponse,
     WatchMutationResponse,
+    WatchRunSummary,
     WatchView,
     WebhookActionInput,
 )
@@ -118,6 +119,7 @@ CONTRACT_MODELS = [
     WatchActionRunListResponse,
     WatchActionDeliveryView,
     WatchActionDeliveryListResponse,
+    WatchRunSummary,
     BowerConnectExisting,
     BowerConnectNew,
     BowerConnectResponse,

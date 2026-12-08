@@ -124,8 +124,14 @@ class WatchActionDryRunTests(TestCase):
         self.assertEqual(blob["headers"]["Authorization"], "***")  # masked, like a real write
 
     def test_dry_run_edit_redacts_secrets(self) -> None:
+        added = self.client.post(
+            f"/v1/watches/{self.watch_id}/actions",
+            {"kind": "webhook", "config": {"url": "https://hook.test/x"}},
+            format="json",
+        )
+        self.assertEqual(added.status_code, 201, added.content)
         resp = self.client.put(
-            f"/v1/actions/{self.action_id}?dry_run=true",  # log -> webhook carrying a secret
+            f"/v1/actions/{added.json()['action']['id']}?dry_run=true",  # the webhook, now carrying a secret
             {
                 "kind": "webhook",
                 "config": {"url": "https://hook.test/x", "headers": {"Authorization": "Bearer s3cr3t"}},

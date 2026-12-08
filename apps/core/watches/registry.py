@@ -126,8 +126,8 @@ def load_config(action: WatchAction) -> WatchActionConfigBase:
 def merge_config(kind: str, data: dict, prior: WatchActionConfigBase | None) -> WatchActionConfigBase:
     """Edit-path validate: parse (shape) -> merge_preserving(prior) ->
     policy. `prior` is the at-rest config of the action being replaced, or
-    None when there's nothing to carry forward (kind changed, or a fresh
-    action). merge_preserving restores edit-round-trip state the submitted
+    None when there's nothing to carry forward (a fresh action; an
+    action's kind is fixed once it exists). merge_preserving restores edit-round-trip state the submitted
     config must not reset (a redacted secret the operator left masked) ;
     today's semantic_filter has none and returns self, but the contract is
     wired so secret-bearing kinds (webhook/log) work without touching this.

@@ -29,7 +29,8 @@ watches/
     watches/              WatchService (+ _actions.py chain ops, _cursors.py where a watch starts reading, _feeds.py feeds <-> watches reads, _global.py cross-tenant)
     runs/                 WatchActionRunService + Global (_service.py enqueue / claim / complete;
                           _drain.py cross-tenant drain; _backfill_select.py BackfillSelectMixin: backfill
-                          source-select + terminal-delete over a `present` Subquery)
+                          source-select + terminal-delete over a `present` Subquery; _counts.py
+                          RunCountsMixin: a watch summary's per-step counts, finished vs queued)
     backfills.py          WatchActionBackfillService (+ Global claim/reap) for the queued backfill jobs
     _run_batches.py       DigestBatchMixin (digest_batch / complete_batch / fail_batch)
     digest.py             WatchDigestWindowService (window open/close coordination) + Global
@@ -53,10 +54,10 @@ watches/
                           run_inputs.py (build_run_inputs: enrich runs+items+watch into ActionItem/ActionContext),
                           result_enforce.py (enforce_result_schema: shared by drain + digest flush)
   registry.py             CONFIG registry: kind -> Pydantic config class (parse / validate / load_config)
-  policy.py               write-time guards (engine registered, digest interval bound, webhook / bower URL SSRF)
+  policy.py               write-time guards (engine registered, digest interval bound, webhook / bower URL SSRF, an action's kind fixed)
   run_messages.py         operator-facing WatchActionRun.error + backfill-job.error strings (sanitized; raw cause -> logs)
   management/commands/    process_due_watches (trigger) / process_due_backfills (queue setup) / process_due_runs (drain) / process_due_digests (flush)
-  api.py / views.py (watch/action CRUD) / views_audit.py (runs + deliveries read views) / views_backfill.py (backfill submit + status/list) / views_bower.py (connect-bower)
+  api.py / views.py (watch/action CRUD) / views_audit.py (runs + deliveries read views, the watch summary) / views_backfill.py (backfill submit + status/list) / views_bower.py (connect-bower)
   serializers.py / urls.py / action_urls.py (leaf /v1/actions/<id>) / constants.py
 ```
 
@@ -136,7 +137,7 @@ Each model carries queryable common fields top-level + a `data`/`config`/`result
 - **`WatchAction.config`** is the PURE kind-specific blob; the discriminator `kind` is a sibling column, NOT nested in the blob (k8s-style adjacent tag). Validated by `watches.registry` (kind -> config class): `semantic_filter` -> `SemanticFilterConfig`, `webhook` -> `WebhookConfig`, `bower` -> `BowerConfig`, `log` -> `LogConfig`. Per-kind classes carry a `CONFIG_KIND` ClassVar and no `kind` field. Validation is a registry dict, NOT a Pydantic discriminated union.
 - **`WatchActionRun.result`** is the kind-specific result blob (validated per kind), stored for the run audit: `SemanticFilterResult {passed, score, reason}`, `WebhookResult {http_status}`, `BowerResult {http_status, accepted, error, detail}`, `LogResult {rendered}`.
 - **`FeedItem.data`** is the full `SourcePayload.model_dump()` of a polled item (the browsable log; all items). `FeedItem.source_kind` / `source_label` / `source_meta` denormalize the producing Source row for cheap read paths. Actions read live `FeedItem.data` at run time (the run row stores no item snapshot).
-- **Secret-bearing configs** (webhook url + header values, bower url) implement `redacted_dump()` (mask on read) and `merge_preserving()` (restore an unchanged masked secret from the prior row on edit). The server never returns a real secret; an edit that submits a still-masked secret with no same-kind prior to restore from is rejected.
+- **Secret-bearing configs** (webhook url + header values, bower url) implement `redacted_dump()` (mask on read) and `merge_preserving()` (restore an unchanged masked secret from the prior row on edit). The server never returns a real secret; an edit that submits a still-masked secret with no prior to restore from (a new action) is rejected.
 
 ## Watch execution model: trigger -> drain -> flush
 
@@ -182,6 +183,7 @@ for window in WatchDigestWindowService.Global.iter_due():
 - **Actions belong to a `WatchPath`, ordered by a dense integer `rank`** (0..N-1 today, unique `(account_id, path_id, rank)`). Resolve chain position by ORDER, never by a literal rank value: the chain entry is the lowest-rank action (`list_for_path(...)[0]`, rank-ordered), and "next" is the smallest rank strictly greater (`next_in_chain`) — both gap-safe so a future sparse-rank optimization can't break them. Don't write `WHERE rank == 0` / `rank + 1`. v1 creates exactly one path per watch; `Watch.initial_path_id` points at it. A watch subscribes to a SET of feeds (`WatchFeed` rows, each with its own `last_item_id` watermark).
 - **The chain-shape mutators take `path_chain_lock(path_id)`**: `add`, `remove`, and `replace_chain` (they renumber ranks). `set_config` does NOT lock — it edits one row in place without touching ranks, so there is no chain-shape race to guard. HARD RULE: acquire the lock OUTSIDE the transaction (`with lock: with atomic:`); a lock released before commit corrupts. So `WatchService.create`/`update` run `replace_chain` OUTSIDE their scalar+feed transaction (an edit is two scopes). Loser of the lock -> `ConcurrentChainError` -> 409.
 - **`replace_chain` is an upsert by action id** (Terraform `for_each`, not `count`): a spec with a known `id` updates that row in place (id + run history + secret survive), no id mints a new action, an absent row is deleted, ranks renumber densely. This is what makes a reorder safe and keeps the secret with its own endpoint.
+- **An action's kind is fixed once it exists**, like a feed's: an edit that changes it is a 409 `{"error": "kind_immutable", "detail": ...}`, refused in the view before anything is validated or written (`watches.api.refuse_kind_change` for a watch PUT, its dry run included; `kind_change_refusal` in the action PUT), with `watches.policy.enforce_kind_unchanged` in `replace_chain` / `set_config` as the backstop. Doing something else is a new action (add it, delete the old one), so an action's run history, and every count built from it, is of one kind (runs from before this rule may still mix kinds).
 - **A digest delivery is allowed at ANY position, including the chain head.** Whoever enqueues the digest action's runs opens its window first (so `claim_due` excludes them and they batch instead of delivering instant): for a head digest that's the **trigger** (it has no preceding action to open the window on advance, so it opens it once per cycle before the head runs land); for a non-head digest that's the **advance** (`enqueue_next` opens the window when the preceding action succeeds). There is no positional guard.
 - **Moving an action off digest (or removing it) drops its `WatchActionDigestWindow` row.** `claim_due` excludes a run while its action has a window row, so a lingering window strands the now-instant runs PENDING forever. An edit INTO digest leaves window opening to the trigger/advance on the next item; `set_config` only deletes a window (on a digest->instant edit), never creates one.
 
@@ -239,7 +241,7 @@ with upstream. **Read `plugins/README.md` before adding to it.** In short:
 
 ### Discriminated-config endpoints
 
-For resources whose schema varies by `kind` (a `WatchAction` with `kind=semantic_filter|extract|webhook|bower|log`), the write accepts an envelope `{kind, config}` with `kind` a sibling of the config blob. Validate `config` via the Pydantic registry that owns the typed-blob schema (`watches.registry.validate_config(kind, data)`); don't duplicate the schema in a DRF serializer. Translate Pydantic `ValidationError` into DRF's nested 400 shape so a deep failure surfaces at the right path; a bad kind keys at `actions.N.kind`. Example: `watches/serializers.py`.
+For resources whose schema varies by `kind` (a `WatchAction` with `kind=semantic_filter|extract|webhook|bower|log`), the write accepts an envelope `{kind, config}` with `kind` a sibling of the config blob. Validate `config` via the Pydantic registry that owns the typed-blob schema (`watches.registry.validate_config(kind, data)`); don't duplicate the schema in a DRF serializer. Translate Pydantic `ValidationError` into DRF's nested 400 shape so a deep failure surfaces at the right path; a bad kind keys at `actions.N.kind` (a kind *change* to an existing action is the 409 `kind_immutable` instead, see the watches rules). Example: `watches/serializers.py`.
 
 ### Normalized list responses (keyed side tables, not per-row embeds)
 
@@ -272,6 +274,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/watches                                        GET/POST   watches in account
 /v1/watches/<id>                                   GET/PUT/PATCH/DELETE   (PATCH pauses / resumes; every answer, real or preview, carries `feeds`: name, is_active, source_count)
 /v1/watches/<id>/actions                           POST       add an action (rank insert or append)
+/v1/watches/<id>/summary                           GET        every step's runs by state: finished in `?window=` (a preset, default 7d), and the queue (no completed_at), with the `window` they cover
 /v1/watches/<id>/connect-bower                     POST       add a bower action to an existing OpenBower signal (webhook_url) or a created one (?dry_run)
 /v1/actions/<id>                                   GET/PUT/DELETE  one action by own id
 /v1/actions/<id>/activity                          GET        run audit log ("activity", cursor, ?state=)

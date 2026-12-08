@@ -72,3 +72,13 @@ describe("fetchParsedWithCookie", () => {
     expect(await read()).toMatchObject({ status: "error" });
   });
 });
+
+describe("fetchWatchSummaryWithCookie", () => {
+  it("reads the watch's summary route", async () => {
+    const summary = { window: "7d", since: "2026-12-01T00:00:00Z", until: null, steps: [] };
+    answer(200, summary);
+    const { fetchWatchSummaryWithCookie } = await import("./server");
+    expect(await fetchWatchSummaryWithCookie("auth_token=t", "w1")).toMatchObject({ status: "ok", data: summary });
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("http://api.test/v1/watches/w1/summary");
+  });
+});

@@ -1,23 +1,51 @@
+"use client";
+
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
+import { Dropdown, DropdownButton, DropdownItem, DropdownMenu, buttonClasses, cn } from "@magpie/ui";
 
-/** A page's title row (see DESIGN.md): a detail page's parent link on its
- * own line above, then the title with the page's actions on the right,
- * their tops level with the title's, and a one-line description under the
- * title. The actions never move when a description comes or goes. */
+/** An action a page offers beside its main one (Edit, Delete): a button on a
+ * wide screen, an item in the "⋯" menu on a phone. */
+export type HeaderAction = { label: string; onSelect: () => void; danger?: boolean };
+
+/** A header button a little taller on a phone, so it's easy to tap: pass it
+ * as the `className` of a page's main action buttons. */
+export const HEADER_BUTTON_CLASS = "h-10 sm:h-8";
+
+/** A page's title row (see DESIGN.md, "Detail"): a detail page's parent link
+ * on its own line above, then the title with the page's range and actions on
+ * the right, their tops level with the title's, and a one-line description
+ * under the title. The actions never move when a description comes or goes.
+ *
+ * On a phone the title takes its own line (never cut short) and one row sits
+ * under it: the range on the left, the page's main `actions` and a "⋯" menu of
+ * its `secondary` actions on the right, so the header stays two lines however
+ * many actions a page gains. From `sm` up, the secondary actions are buttons:
+ * the plain ones before the main actions, a destructive one (Delete) last. */
 export function PageHeader({
   title,
   description,
   parent,
   status,
+  range,
   actions,
+  secondary = [],
 }: {
   title: string;
   description?: ReactNode;
   parent?: { label: string; href: string };
   status?: ReactNode;
+  /** The time range the page's numbers cover, before the actions. */
+  range?: ReactNode;
+  /** The page's main action(s) (Pause / Resume), always shown as buttons. */
   actions?: ReactNode;
+  secondary?: HeaderAction[];
 }) {
+  const plain = secondary.filter((action) => !action.danger);
+  const destructive = secondary.filter((action) => action.danger);
+  const hasRow = Boolean(range || actions || secondary.length > 0);
+
   return (
     <header>
       {parent && (
@@ -25,16 +53,64 @@ export function PageHeader({
           {parent.label}
         </Link>
       )}
-      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-3">
-            <h1 className="truncate text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-x-6">
+        <div className="min-w-0 sm:flex-1">
+          <div className="flex min-w-0 items-start gap-3 sm:items-center">
+            <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight text-foreground sm:truncate">
+              {title}
+            </h1>
             {status}
           </div>
           {description && <p className="mt-1 text-sm text-muted">{description}</p>}
         </div>
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        {hasRow && (
+          <div className="flex shrink-0 items-center justify-end gap-2 sm:justify-start">
+            {range && <div className="mr-auto sm:mr-0">{range}</div>}
+            {plain.map((action) => (
+              <SecondaryButton key={action.label} action={action} />
+            ))}
+            {actions}
+            {destructive.map((action) => (
+              <SecondaryButton key={action.label} action={action} />
+            ))}
+            {secondary.length > 0 && (
+              <Dropdown>
+                <DropdownButton
+                  className={cn(buttonClasses({ variant: "outline", size: "sm" }), HEADER_BUTTON_CLASS, "w-10 px-0 sm:hidden")}
+                >
+                  <span className="sr-only">More actions</span>
+                  <EllipsisHorizontalIcon aria-hidden className="size-5" />
+                </DropdownButton>
+                <DropdownMenu>
+                  {secondary.map((action) => (
+                    <DropdownItem
+                      key={action.label}
+                      onClick={action.onSelect}
+                      className={cn("py-3", action.danger && "text-danger")}
+                    >
+                      {action.label}
+                    </DropdownItem>
+                  ))}
+                </DropdownMenu>
+              </Dropdown>
+            )}
+          </div>
+        )}
       </div>
     </header>
+  );
+}
+
+/** A secondary action as a button: from `sm` up only (the "⋯" menu holds it
+ * on a phone). */
+function SecondaryButton({ action }: { action: HeaderAction }) {
+  return (
+    <button
+      type="button"
+      onClick={action.onSelect}
+      className={cn(buttonClasses({ variant: "outline", size: "sm" }), "hidden sm:inline-flex", action.danger && "text-danger")}
+    >
+      {action.label}
+    </button>
   );
 }
