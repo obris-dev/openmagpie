@@ -124,7 +124,6 @@ class DigestBatchMixin:
         result: dict | None = None,
         error: str = "",
         delivery_id: str = "",
-        kind: str | None = None,
         now: datetime | None = None,
     ) -> int:
         """Mark a digest batch terminal in one UPDATE. Guarded on state ==
@@ -136,10 +135,8 @@ class DigestBatchMixin:
         duplication for a v1 audit ; the batch is the unit of delivery, the
         per-run row is just its membership. `delivery_id` links every run to the
         WatchActionDelivery (HTTP call) that carried the batch (blank for the
-        local log, which makes no call). `kind` re-stamps each run to the kind
-        that ACTUALLY ran (the flush dispatches by the action's current kind,
-        which may have been edited since enqueue), keeping run.kind in step with
-        the written `result` shape ; mirrors `complete()`. Chunked under the DB's
+        local log, which makes no call). `run.kind` is left as enqueued (an
+        action's kind is fixed once it exists). Chunked under the DB's
         per-statement parameter ceiling (common.db.ID_IN_CHUNK) so a large batch
         can't crash `id__in`."""
         ts = now or timezone.now()
@@ -152,8 +149,6 @@ class DigestBatchMixin:
         }
         if delivery_id:
             fields["delivery_id"] = delivery_id
-        if kind:
-            fields["kind"] = kind
         written = 0
         for chunk in itertools.batched(run_ids, ID_IN_CHUNK, strict=False):
             written += WatchActionRun.objects.filter(id__in=chunk, account_id=self.account_id, state=_PENDING).update(

@@ -175,9 +175,11 @@ def action_edit(
 ) -> None:
     """Replace one action's config in place (same position in the chain).
 
-    One action: `{kind: <kind>, config: {...}}` ; `kind` may differ from the
-    current one to swap the node's kind. Omit `-f` to edit the action's current
-    config in $EDITOR (a masked secret left in place is preserved server-side)."""
+    One action: `{kind: <kind>, config: {...}}` ; `kind` must stay the action's
+    own (a kind is fixed once it exists: to change it, `watch action add` the new
+    action and `watch action delete` this one). Omit `-f` to edit the action's
+    current config in $EDITOR (a masked secret left in place is preserved
+    server-side)."""
     api = app_ctx().api.watch
     if file is None:
         current = api.get_action(action_id)

@@ -8,6 +8,10 @@ predicates over the already-shape-valid config.
 Guards today:
   - a semantic_filter's or extract's `engine.kind`, when pinned, must be a
     registered engine (else the run 500s mid-poll instead of failing at create).
+  - an action's kind is fixed once it exists (`kind_change_refusal` /
+    `enforce_kind_unchanged`, a rule over the stored row, not the config): the
+    views refuse a change up front (409 `kind_immutable`, like a feed's kind),
+    and the service enforces it again as the backstop.
 """
 
 from django.conf import settings
@@ -91,3 +95,25 @@ def _enforce_engine_registered(config: EngineActionConfigBase) -> None:
             f"unknown engine kind {kind!r}; registered: {engine_registry.kinds() or '(none)'} "
             f"(default is {engine_registry.DEFAULT_KIND!r}; leave engine.kind empty to use it)"
         ) from None
+
+
+def kind_change_refusal(action_id: str, current_kind: str, requested_kind: str) -> str | None:
+    """Why an edit can't move action `action_id` from `current_kind` to
+    `requested_kind`, or None when the kind stays. An action's kind is fixed
+    once it exists, so its run history (its counts, the runs list) is all of
+    one kind; doing something else is a new action."""
+    current, requested = str(current_kind), str(requested_kind)  # a kind enum reads as its value
+    if current == requested:
+        return None
+    return (
+        f"action {action_id!r} is a {current!r} action and its kind cannot be changed "
+        f"(requested {requested!r}); add a new action and delete this one"
+    )
+
+
+def enforce_kind_unchanged(action_id: str, current_kind: str, requested_kind: str) -> None:
+    """The service's backstop for `kind_change_refusal` (the views refuse first,
+    with a 409, before anything is validated or written). Raises `PolicyError`."""
+    refusal = kind_change_refusal(action_id, current_kind, requested_kind)
+    if refusal is not None:
+        raise PolicyError(refusal)

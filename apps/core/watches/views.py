@@ -1,14 +1,12 @@
 """HTTP entry points for /v1/watches.
 
-`WatchListCreateView` handles POST (create) + GET (list). `WatchDetailView`
-handles GET / PUT / DELETE on `/v1/watches/<id>`. `WatchActionsView` covers
-the chain-level `/v1/watches/<id>/actions` (list + add). Per-action ops
-(`ActionDetailView` edit/remove, `ActionRunsView` runs) live at
-`/v1/actions/<action_id>` — addressed by the action's own id, account-scoped.
-
-The `/v1/watches/<id>/...` views inherit `WatchScopedAPIView` and read
-`self.watch` directly ; a missing watch raises `WatchNotFound`, DRF
-converts to 404. The `/v1/actions/...` views inherit `ActionScopedAPIView`.
+`WatchListCreateView`: POST (create) + GET (list). `WatchDetailView`: GET /
+PUT / DELETE on `/v1/watches/<id>`. `WatchActionsView`: the chain-level
+`/v1/watches/<id>/actions` (list + add). `ActionDetailView` (edit / remove)
+lives at `/v1/actions/<action_id>`, addressed by the action's own id; the
+read-only run views and the watch summary are in `views_audit.py`.
+`WatchScopedAPIView` / `ActionScopedAPIView` give `self.watch` /
+`self.action`, a missing one a 404.
 """
 
 from __future__ import annotations
@@ -36,9 +34,11 @@ from .api import (
     WatchActionNotFound,
     WatchScopedAPIView,
     WatchSvcMixin,
+    kind_immutable,
+    refuse_kind_change,
 )
 from .models import Watch
-from .policy import PolicyError
+from .policy import PolicyError, kind_change_refusal
 from .registry import known_kinds, parse_config
 from .serializers import (
     WatchCreateSerializer,
@@ -170,6 +170,8 @@ class WatchDetailView(WatchScopedAPIView):
         )
 
     def put(self, request, watch_id: str):
+        if (refused := refuse_kind_change(self.watch_svc.initial_actions(self.watch), request.data)) is not None:
+            return refused
         serializer = WatchCreateSerializer(data=request.data, context={"account_id": request.account_id})
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
@@ -321,6 +323,8 @@ class ActionDetailView(ActionScopedAPIView):
         kind_err = _validate_kind(body.get("kind"))
         if kind_err is not None:
             return kind_err
+        if (refusal := kind_change_refusal(str(self.action.id), str(self.action.kind), body["kind"])) is not None:
+            return kind_immutable(refusal)
         dry_run = wants_dry_run(request)
         try:
             # See WatchActionsView.post: parse first for clean per-kind config errors, so

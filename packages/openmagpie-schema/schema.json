@@ -4834,6 +4834,79 @@
       "title": "WatchMutationResponse",
       "type": "object"
     },
+    "WatchRunSummary": {
+      "description": "`GET /v1/watches/<id>/summary`: what every step of a watch did, in one\nanswer. `steps` follows the chain's order and lists every step (empty\ncounts when it has no runs). Counts are by run state, not by a step\nkind's outcomes: the web groups states into outcomes (passed, filtered\nout, ...) per kind. `window` is the range preset the counts cover (`?window=`,\ndefault the last 7 days), and `since` / `until` the bounds the server\nresolved it to.",
+      "properties": {
+        "since": {
+          "format": "date-time",
+          "title": "Since",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/WatchStepRunCounts"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Until"
+        },
+        "window": {
+          "$ref": "#/$defs/WatchActivityWindow"
+        }
+      },
+      "required": [
+        "window",
+        "since"
+      ],
+      "title": "WatchRunSummary",
+      "type": "object"
+    },
+    "WatchStepRunCounts": {
+      "description": "One step's runs, split by whether they finished: `finished` counts runs\nby state that completed within the summary's [since, until); `unfinished`\nis the live queue now (pending, running, and a failed run still under its\nretry cap), not bound by the range. A failed run that gave up has a\ncompletion time, so it's in `finished`, never both.",
+      "properties": {
+        "finished": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/WatchActionRunState"
+          },
+          "title": "Finished",
+          "type": "object"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "unfinished": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/WatchActionRunState"
+          },
+          "title": "Unfinished",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "WatchStepRunCounts",
+      "type": "object"
+    },
     "WatchView": {
       "description": "`GET /v1/watches/<id>`, the read view: the envelope plus the\nordered action chain of the watch's initial path, and the feeds it\nreads (`feeds`, in `feed_ids` order; a feed that is gone is left out).\nv1 has exactly one path, so `actions` is that path's actions by\n`rank` ; the path layer stays hidden on the wire until multi-path\nships.",
       "properties": {
@@ -5355,6 +5428,9 @@
     },
     {
       "$ref": "#/$defs/WatchActionDeliveryListResponse"
+    },
+    {
+      "$ref": "#/$defs/WatchRunSummary"
     },
     {
       "$ref": "#/$defs/BowerConnectExisting"

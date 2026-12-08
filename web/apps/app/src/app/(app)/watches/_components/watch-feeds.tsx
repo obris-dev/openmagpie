@@ -17,9 +17,9 @@ import {
 import { activeStatus } from "@/app/_lib/status";
 import { useWatch } from "../_lib/watch-context";
 
-/** The Feeds tab: the feeds the watch reads, each linking to its feed. They
- * arrive with the watch (bounded by the server's cap on a watch's feeds), so
- * the tab never pages or re-reads. */
+/** The Feeds tab: the feeds the watch reads, each linking to its feed and its
+ * source count to the feed's Sources tab. They arrive with the watch (bounded
+ * by the server's cap on a watch's feeds), so the tab never pages or re-reads. */
 export function WatchFeeds() {
   const watch = useWatch();
   const feeds = watch.feeds ?? [];
@@ -50,9 +50,17 @@ export function WatchFeeds() {
                   {feed.name}
                 </Link>
                 {/* Below md the Sources column folds into this line. */}
-                <p className="mt-0.5 text-xs text-muted md:hidden">{sources}</p>
+                <p className="mt-0.5 text-xs md:hidden">
+                  <Link href={webRoutes.feedSources(feed.id)} className="text-accent hover:underline">
+                    {sources}
+                  </Link>
+                </p>
               </TableCell>
-              <TableCell className="hidden tabular-nums md:table-cell">{formatCount(feed.source_count)}</TableCell>
+              <TableCell className="hidden tabular-nums md:table-cell">
+                <Link href={webRoutes.feedSources(feed.id)} className="text-accent hover:underline">
+                  {formatCount(feed.source_count)}
+                </Link>
+              </TableCell>
               <TableCell>
                 <StatusDot label={status.label} tone={status.tone} />
               </TableCell>

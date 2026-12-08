@@ -1,0 +1,17 @@
+import { WatchActivityWindowSchema, type WatchActivityWindow } from "@magpie/schema";
+
+const WINDOW = WatchActivityWindowSchema.enum;
+
+/** How each activity window reads where it labels counts ("Last 7 days").
+ * Typed over the contract's windows, so a new one can't ship unlabeled. */
+const WINDOW_LABELS: Record<WatchActivityWindow, string> = {
+  [WINDOW["24h"]]: "Last 24 hours",
+  [WINDOW.yesterday]: "Yesterday",
+  [WINDOW["7d"]]: "Last 7 days",
+  [WINDOW["30d"]]: "Last 30 days",
+};
+
+/** The label for the window a summary's counts cover. */
+export function windowLabel(window: WatchActivityWindow): string {
+  return WINDOW_LABELS[window];
+}

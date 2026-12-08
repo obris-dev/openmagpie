@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { watchActions, webRoutes } from "@magpie/api-utils";
-import type { WatchView } from "@magpie/schema";
+import type { WatchRunSummary, WatchView } from "@magpie/schema";
 import {
   Button,
   DescriptionList,
@@ -15,9 +15,10 @@ import {
 } from "@magpie/ui";
 
 import { ensureOk } from "@/app/_lib/ensure-ok";
+import { windowLabel } from "@/app/_lib/activity-window";
 import { activeStatus } from "@/app/_lib/status";
 import { PageFrame } from "../../_components/page-frame";
-import { PageHeader } from "../../_components/page-header";
+import { HEADER_BUTTON_CLASS, PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING, Tabs } from "../../_components/tabs";
 import { WatchContext } from "../_lib/watch-context";
 import { DeleteWatchDialog } from "./delete-watch-dialog";
@@ -26,7 +27,15 @@ import { DeleteWatchDialog } from "./delete-watch-dialog";
  * header with Pause / Resume and Delete, the Details column, and the Steps /
  * Feeds tabs over the current tab. Kept mounted while the tabs change, and
  * the one holder of the watch: the tabs read it through WatchContext. */
-export function WatchShell({ initialWatch, children }: { initialWatch: WatchView; children: ReactNode }) {
+export function WatchShell({
+  initialWatch,
+  summary,
+  children,
+}: {
+  initialWatch: WatchView;
+  summary: WatchRunSummary | null;
+  children: ReactNode;
+}) {
   const notify = useNotification();
   const [watch, setWatch] = useState(initialWatch);
   const [switching, setSwitching] = useState(false);
@@ -60,21 +69,26 @@ export function WatchShell({ initialWatch, children }: { initialWatch: WatchView
   ];
 
   return (
-    <WatchContext value={{ watch }}>
+    <WatchContext value={{ watch, summary }}>
       <PageFrame>
         <PageHeader
           parent={{ label: "Watches", href: webRoutes.watches }}
           title={watch.name}
+          // The range the counts cover (the server's window for now); the
+          // range picker takes this place.
+          range={summary && <span className="text-sm text-muted">{windowLabel(summary.window)}</span>}
           actions={
-            <>
-              <Button variant="outline" size="sm" loading={switching} onClick={() => void setActive(!watch.is_active)}>
-                {watch.is_active ? "Pause" : "Resume"}
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setDeleting(true)} className="text-danger">
-                Delete
-              </Button>
-            </>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={switching}
+              onClick={() => void setActive(!watch.is_active)}
+              className={HEADER_BUTTON_CLASS}
+            >
+              {watch.is_active ? "Pause" : "Resume"}
+            </Button>
           }
+          secondary={[{ label: "Delete", onSelect: () => setDeleting(true), danger: true }]}
         />
         {/* Details comes first in the document, so a narrow screen reads the
             watch's facts before its tabs; from lg it moves to the right column. */}

@@ -2,7 +2,7 @@
 
 import { feedActions } from "@magpie/api-utils";
 import type { FeedItemListResponse, FeedItemWire } from "@magpie/schema";
-import { EmptyState, RelativeTime, Skeleton } from "@magpie/ui";
+import { EmptyState, MetaLine, RelativeTime, Skeleton } from "@magpie/ui";
 
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
@@ -51,15 +51,15 @@ export function FeedItems({ initialItems }: { initialItems: FeedItemListResponse
                 ) : (
                   <p className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{headline}</p>
                 )}
-                <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted">
-                  <span className="[overflow-wrap:anywhere]">{item.source_label}</span>
-                  {item.occurred_at && (
-                    <>
-                      <span aria-hidden>|</span>
-                      <RelativeTime iso={item.occurred_at} />
-                    </>
-                  )}
-                </p>
+                <MetaLine
+                  className="mt-0.5 text-xs text-muted"
+                  items={[
+                    { key: "source", content: <span className="[overflow-wrap:anywhere]">{item.source_label}</span> },
+                    ...(item.occurred_at
+                      ? [{ key: "occurred", content: <RelativeTime iso={item.occurred_at} /> }]
+                      : []),
+                  ]}
+                />
               </li>
             );
           })}

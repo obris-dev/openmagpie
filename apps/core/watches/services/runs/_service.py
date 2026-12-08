@@ -1,6 +1,7 @@
 """WatchActionRunService: account-scoped run reads + writes (enqueue,
 complete, list, summary). The digest-batch surface (digest_batch /
-complete_batch / fail_batch) is the DigestBatchMixin."""
+complete_batch / fail_batch) is the DigestBatchMixin, a watch summary's
+per-step counts the RunCountsMixin."""
 
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from watches.models import WatchActionRun
 from .._run_batches import DigestBatchMixin
 from ._backfill_select import BackfillSelectMixin
 from ._common import _ENQUEUE_CHUNK, _FAILED, _PENDING, _RUNNING, completion_ts
+from ._counts import RunCountsMixin
 from ._drain import WatchActionRunGlobal
 
 
@@ -32,10 +34,11 @@ class ActivitySummary(NamedTuple):
     retrying: int
 
 
-class WatchActionRunService(DigestBatchMixin, BackfillSelectMixin):
+class WatchActionRunService(DigestBatchMixin, BackfillSelectMixin, RunCountsMixin):
     """Account-scoped run reads + writes (enqueue, complete). The digest-batch
     surface (digest_batch / complete_batch / fail_batch) is DigestBatchMixin; the
-    backfill source-selection + terminal-delete surface is BackfillSelectMixin."""
+    backfill source-selection + terminal-delete surface is BackfillSelectMixin; a
+    watch summary's per-step counts are RunCountsMixin."""
 
     Global = WatchActionRunGlobal
 
@@ -189,19 +192,14 @@ class WatchActionRunService(DigestBatchMixin, BackfillSelectMixin):
         result: dict | None = None,
         error: str = "",
         delivery_id: str = "",
-        kind: str | None = None,
         now: datetime | None = None,
     ) -> WatchActionRun | None:
         """Write a terminal state + result onto a claimed (RUNNING) run.
         The drain calls this after the action returns ; `state` is the
         outcome (succeeded / gated / errored / skipped) or failed.
 
-        `kind` re-stamps `run.kind` to the kind that ACTUALLY executed. The drain
-        dispatches by the action's CURRENT kind (which may have been edited since
-        the run was enqueued) and persists a result of that shape, so re-stamping
-        keeps the denormalized kind agreeing with the stored `result`. None when
-        the action was unresolvable (deleted / unregistered -> ERRORED, no
-        result), which leaves the (valid) enqueue-time kind untouched.
+        `run.kind`, stamped at enqueue, is left as it is: an action's kind is
+        fixed once it exists, so the kind that ran is the kind it was enqueued as.
 
         `state` is the enum, not a bare str: the column has no `choices=`,
         so a typo'd / non-terminal value would persist silently and match no
@@ -238,8 +236,6 @@ class WatchActionRunService(DigestBatchMixin, BackfillSelectMixin):
         }
         if delivery_id:
             fields["delivery_id"] = delivery_id
-        if kind:
-            fields["kind"] = kind
         won = WatchActionRun.objects.filter(id=run.id, state=_RUNNING, attempts=run.attempts).update(**fields)
         if not won:
             return None
@@ -249,8 +245,6 @@ class WatchActionRunService(DigestBatchMixin, BackfillSelectMixin):
         run.completed_at = ct
         if delivery_id:
             run.delivery_id = delivery_id
-        if kind:
-            run.kind = kind
         return run
 
     def get(self, run_id: str, /) -> WatchActionRun:
@@ -325,8 +319,8 @@ class WatchActionRunService(DigestBatchMixin, BackfillSelectMixin):
         there), so they count under `pending`, not `retrying`. `since`
         required (no all-time scan). GROUP BY + three counts."""
         base = WatchActionRun.objects.filter(account_id=self.account_id, action_id=action_id)
-        # Index coverage: the evaluated GROUP BY rides `watchrun_activity_idx`
-        # (account, action, completed_at); the backlog counts filter on state
+        # Index coverage: the evaluated GROUP BY rides `watchrun_activity_state_idx`
+        # (account, action, completed_at, state); the backlog counts filter on state
         # and ride `watchrun_digest_gather_idx`'s (account, action, state)
         # prefix. If that digest index is ever reshuffled, give the backlog
         # counts their own (account, action, state) cover so they don't

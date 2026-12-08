@@ -1,9 +1,11 @@
-"""Per-action audit read views: the run log and the delivery log.
+"""Audit read views: what actions have done.
 
-Both addressed by the action's own ULID (`/v1/actions/<action_id>/activity` and
-`.../deliveries`), newest-first + cursor-paginated, account-scoped. Split from
-`views.py` (the watch/action CRUD) to keep each module under the length cap and
-focused: this file is read-only audit, that one is mutation.
+Per action, addressed by the action's own ULID: the run log
+(`/v1/actions/<action_id>/activity`) and the delivery log (`.../deliveries`),
+newest-first + cursor-paginated, account-scoped. Per watch: its summary
+(`/v1/watches/<watch_id>/summary`), every step's run counts in one answer.
+Split from `views.py` (the watch/action CRUD) to keep each module under the
+length cap and focused: this file is read-only audit, that one is mutation.
 """
 
 from __future__ import annotations
@@ -24,6 +26,8 @@ from openmagpie_schema.watch import (
     WatchActionDeliveryListResponse,
     WatchActionRunListResponse,
     WatchActionRunSummary,
+    WatchRunSummary,
+    WatchStepRunCounts,
 )
 from openmagpie_schema.watch_enums import (
     WatchActionDeliveryState,
@@ -36,6 +40,7 @@ from .api import (
     ActionScopedAPIView,
     WatchActionDeliveryNotFound,
     WatchActionRunNotFound,
+    WatchScopedAPIView,
     WatchSvcMixin,
 )
 from .models import WatchAction, WatchActionDelivery, WatchActionRun
@@ -85,6 +90,20 @@ def _validate_state(raw: str | None, enum: type[StrEnum]) -> Response | None:
     return None
 
 
+def _parse_window(request) -> tuple[WatchActivityWindow, Response | None]:
+    """The `?window=` activity-summary preset (default WEEK), resolved to
+    concrete bounds later on the server clock; an unknown value is a 400
+    naming the known ones. Shared by the action's runs and the watch summary."""
+    raw = request.query_params.get("window") or WatchActivityWindow.WEEK.value
+    try:
+        return WatchActivityWindow(raw), None
+    except ValueError:
+        return WatchActivityWindow.WEEK, Response(
+            {"window": [f"unknown window {raw!r}; known: {choices(WatchActivityWindow)}"]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+
 def _parse_time_windows(request) -> tuple[RunWindows, Response | None]:
     """Read the run-window query params (the shared `RUN_WINDOW_PARAMS` wire
     contract) into kwargs for `list_for_action`. Each value is a relative duration
@@ -113,17 +132,11 @@ class ActionRunsView(ActionScopedAPIView):
         bad_state = _validate_state(state, WatchActionRunState)
         if bad_state is not None:
             return bad_state
-        # Activity-summary window: a bounded preset, resolved to concrete
-        # bounds on the server clock. Defaults to WEEK ; scopes only the
-        # summary (by evaluation time), never the raw row list.
-        window_raw = request.query_params.get("window") or WatchActivityWindow.WEEK.value
-        try:
-            window = WatchActivityWindow(window_raw)
-        except ValueError:
-            return Response(
-                {"window": [f"unknown window {window_raw!r}; known: {choices(WatchActivityWindow)}"]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        # Activity-summary window: scopes only the summary (by evaluation
+        # time), never the raw row list.
+        window, bad_window_preset = _parse_window(request)
+        if bad_window_preset is not None:
+            return bad_window_preset
         # Optional row-window filters (the report export); each an ISO bound on the
         # run's completion or the feed item's source time. Scope only the row list.
         windows, bad_window = _parse_time_windows(request)
@@ -249,3 +262,26 @@ class ActionActivityDetailView(WatchSvcMixin, AccountScopedAPIView):
             # unrenderable, so treat it as absent rather than 500.
             raise WatchActionRunNotFound(activity_id)
         return Response(view.model_dump(mode="json"))
+
+
+class WatchSummaryView(WatchScopedAPIView):
+    """GET /v1/watches/<watch_id>/summary: what every step of the watch did
+    in the `?window=` preset (default the last 7 days; finished runs by state)
+    and its queue (unfinished runs). A fixed number of queries
+    whatever the chain's length: the watch, its chain, and the two grouped
+    counts (plus the request's auth and account lookups)."""
+
+    def get(self, request, watch_id: str):
+        window, bad_window = _parse_window(request)
+        if bad_window is not None:
+            return bad_window
+        since, until = _window_bounds(window, timezone.now())
+        chain = self.watch_svc.initial_actions(self.watch)
+        counts = self.run_svc.counts_for_actions([str(a.id) for a in chain], since=since, until=until)
+        steps = [
+            WatchStepRunCounts(
+                id=str(a.id), finished=counts[str(a.id)].finished, unfinished=counts[str(a.id)].unfinished
+            )
+            for a in chain
+        ]
+        return Response(WatchRunSummary(window=window, since=since, until=until, steps=steps).model_dump(mode="json"))

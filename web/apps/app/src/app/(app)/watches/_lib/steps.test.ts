@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { describeStep, type StepWire } from "./steps";
+import { WatchActionKindSchema, WatchActionRunStateSchema } from "@magpie/schema";
+
+import { OUTCOME, countOutcomes, describeStep, stepOutcomes, unclaimedStates, type StepWire } from "./steps";
 
 /** A step as the API sends it; any kind fits the wire's plugin member, so no
  * cast is needed. */
@@ -92,5 +94,95 @@ describe("describeStep", () => {
       body: { kind: "quote", text: "posts to #x" },
     });
     expect(describeStep(step("slack_post", {})).body).toEqual({ kind: "none" });
+  });
+});
+
+const RUN = WatchActionRunStateSchema.enum;
+// The live queue: queued, running, or a failure still retrying (the server's
+// `completed_at IS NULL`).
+const UNFINISHED = [RUN.pending, RUN.running, RUN.failed];
+// Any state a finished run can have: every state the contract knows except
+// the two that are never finished. Derived from the schema, so a state the
+// contract gains fails "counts every run" until an outcome counts it.
+const FINISHED = WatchActionRunStateSchema.options.filter((state) => state !== RUN.pending && state !== RUN.running);
+
+describe("stepOutcomes", () => {
+  const kinds = [...WatchActionKindSchema.options, "slack_post"];
+
+  it.each(kinds)("counts every run of a %s step exactly once", (kind) => {
+    const outcomes = stepOutcomes(step(kind, {}));
+    for (const [finished, states] of [
+      [true, FINISHED],
+      [false, UNFINISHED],
+    ] as const) {
+      for (const state of states) {
+        const holding = outcomes.filter((o) => o.finished === finished && o.states.includes(state));
+        expect(holding, `${finished ? "finished" : "unfinished"} ${state}`).toHaveLength(1);
+      }
+    }
+  });
+
+  it("names a filter's outcomes in its own words", () => {
+    expect(stepOutcomes(step("semantic_filter", {})).map((o) => o.label)).toEqual([
+      "passed",
+      "filtered out",
+      "failed",
+      "skipped",
+      "waiting",
+    ]);
+    expect(stepOutcomes(step("webhook", {}))[0]?.label).toBe("sent");
+  });
+});
+
+describe("countOutcomes", () => {
+  const filter = stepOutcomes(step("semantic_filter", {}));
+
+  it("adds up each outcome's states, in order, keeping zeros", () => {
+    const counts = {
+      id: "s1",
+      finished: { succeeded: 18, gated: 394, failed: 1, errored: 1 },
+      unfinished: { pending: 2, running: 1, failed: 2 },
+    };
+    expect(countOutcomes(filter, counts)).toEqual([
+      { key: OUTCOME.DONE, label: "passed", count: 18 },
+      { key: OUTCOME.GATED, label: "filtered out", count: 394 },
+      { key: OUTCOME.FAILED, label: "failed", count: 2 },
+      { key: OUTCOME.WAITING, label: "waiting", count: 5 },
+    ]);
+    expect(countOutcomes(filter, { id: "s1" }).map((c) => c.count)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("shows an outcome the kind doesn't produce only when it happened", () => {
+    const log = stepOutcomes(step("log", {}));
+    const shown = countOutcomes(log, { id: "s1", finished: { gated: 1, skipped: 3 } });
+    expect(shown.map((c) => `${c.count} ${c.label}`)).toEqual(["0 logged", "1 stopped", "0 failed", "3 skipped", "0 waiting"]);
+  });
+});
+
+describe("unclaimedStates", () => {
+  const filter = stepOutcomes(step("semantic_filter", {}));
+
+  it("finds runs in a state no outcome counts, in either half", () => {
+    const counts = {
+      id: "s1",
+      finished: { succeeded: 2, cancelled: 3 },
+      unfinished: { pending: 1, succeeded: 4 },
+    };
+    expect(unclaimedStates(filter, counts)).toEqual(["finished:cancelled", "unfinished:succeeded"]);
+  });
+
+  it("is empty when every run is counted", () => {
+    const counts = { id: "s1", finished: { succeeded: 2, gated: 1, errored: 1 }, unfinished: { failed: 2 } };
+    expect(unclaimedStates(filter, counts)).toEqual([]);
+  });
+
+  it("is reported in development when counting", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    countOutcomes(filter, { id: "s1", finished: { cancelled: 3 } });
+    expect(error).toHaveBeenCalledWith("run states no outcome counts:", ["finished:cancelled"]);
+    error.mockClear();
+    countOutcomes(filter, { id: "s1", finished: { succeeded: 3 } });
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 });

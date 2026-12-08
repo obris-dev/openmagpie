@@ -42,6 +42,8 @@ export const apiRoutes = {
   watches: {
     index: `/${VERSION}/watches`,
     detail: (id: string) => `/${VERSION}/watches/${encodeURIComponent(id)}`,
+    /** What every step did in the last 7 days, and the live queue. */
+    summary: (id: string) => `/${VERSION}/watches/${encodeURIComponent(id)}/summary`,
   },
   // Checking a batch of sources before it is saved.
   feedSources: {

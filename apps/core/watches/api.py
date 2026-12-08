@@ -10,13 +10,16 @@ per request, lazily.
 from __future__ import annotations
 
 from functools import cached_property
+from typing import Any
 
 from rest_framework import status
 from rest_framework.exceptions import APIException
+from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView, AccountScopedRequest
 
 from .models import Watch, WatchAction
+from .policy import kind_change_refusal
 from .services import (
     WatchActionBackfillService,
     WatchActionDeliveryService,
@@ -176,3 +179,30 @@ class ActionScopedAPIView(WatchSvcMixin, AccountScopedAPIView):
             return self.action_svc.get(self.request.action_id)
         except WatchAction.DoesNotExist as exc:
             raise WatchActionNotFound(self.request.action_id) from exc
+
+
+def kind_immutable(detail: str) -> Response:
+    """The refusal of an edit that changes an action's kind: 409
+    `kind_immutable`, the shape a feed's kind change gets."""
+    return Response({"error": "kind_immutable", "detail": detail}, status=status.HTTP_409_CONFLICT)
+
+
+def refuse_kind_change(actions: list[WatchAction], body: object) -> Response | None:
+    """A watch edit's `actions` checked against the chain's current ones,
+    before anything is validated or written (so a refused edit saves nothing,
+    and its dry run refuses too): an action sent with an existing id must keep
+    its kind. Entries too malformed to compare are left to the serializer."""
+    raw: Any = body
+    submitted: Any = raw.get("actions") if isinstance(raw, dict) else None
+    if not isinstance(submitted, list):
+        return None
+    current = {str(action.id): str(action.kind) for action in actions}
+    for entry in submitted:
+        if not isinstance(entry, dict) or not isinstance(entry.get("kind"), str):
+            continue
+        action_id = str(entry.get("id") or "").strip()
+        if action_id in current:
+            refusal = kind_change_refusal(action_id, current[action_id], entry["kind"])
+            if refusal is not None:
+                return kind_immutable(refusal)
+    return None
