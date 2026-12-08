@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WatchActionRunStateSchema, type PluginRunWire, type WatchActionRunState } from "@magpie/schema";
 
-import { OUTCOME, bindStep, runOutcome, type StepWire } from "./steps";
+import { OUTCOME, bindStep, type StepWire } from "./steps";
 
 const RUN = WatchActionRunStateSchema.enum;
 
@@ -266,7 +266,8 @@ describe("bindStep decision", () => {
       value: "bad_column: c_x is not a column",
     });
     expect(bindStep(LOG).decision(run(RUN.succeeded, { result: { rendered: "[q] A post" } }))).toEqual({
-      facts: [{ label: "Wrote", value: "[q] A post" }],
+      facts: [],
+      lines: [{ label: "Wrote", value: "[q] A post" }], // its own line, not a grid cell
     });
   });
 
@@ -294,20 +295,20 @@ describe("bindStep decision", () => {
   });
 });
 
-describe("runOutcome", () => {
+describe("bindStep outcome", () => {
   it("files a run under its kind's outcome, by state and half", () => {
-    expect(runOutcome(FILTER, run(RUN.succeeded))?.label).toBe("passed");
-    expect(runOutcome(FILTER, run(RUN.gated))?.key).toBe(OUTCOME.GATED);
-    expect(runOutcome(FILTER, run(RUN.failed))?.key).toBe(OUTCOME.FAILED); // gave up
-    expect(runOutcome(FILTER, run(RUN.failed, { queued: true }))?.key).toBe(OUTCOME.WAITING); // still retrying
-    expect(runOutcome(DIGEST, run(RUN.succeeded))?.label).toBe("sent");
-    expect(runOutcome(PLUGIN, run(RUN.succeeded))?.label).toBe("succeeded");
+    expect(bindStep(FILTER).outcome(run(RUN.succeeded))?.label).toBe("passed");
+    expect(bindStep(FILTER).outcome(run(RUN.gated))?.key).toBe(OUTCOME.GATED);
+    expect(bindStep(FILTER).outcome(run(RUN.failed))?.key).toBe(OUTCOME.FAILED); // gave up
+    expect(bindStep(FILTER).outcome(run(RUN.failed, { queued: true }))?.key).toBe(OUTCOME.WAITING); // still retrying
+    expect(bindStep(DIGEST).outcome(run(RUN.succeeded))?.label).toBe("sent");
+    expect(bindStep(PLUGIN).outcome(run(RUN.succeeded))?.label).toBe("succeeded");
   });
 
   it("reports a run no outcome counts", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     // A succeeded run with no completion time: in no outcome's half.
-    expect(runOutcome(FILTER, run(RUN.succeeded, { queued: true }))).toBeNull();
+    expect(bindStep(FILTER).outcome(run(RUN.succeeded, { queued: true }))).toBeNull();
     expect(error).toHaveBeenCalledWith("run state no outcome counts:", RUN.succeeded, "unfinished");
   });
 });

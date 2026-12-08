@@ -50,7 +50,7 @@ from ._nodes import (
     watch_action_input_adapter,
     watch_action_wire_adapter,
 )
-from ._run_view import RUN_EXCERPT_LENGTH, WatchActionRunView
+from ._run_view import RUN_EXCERPT_LENGTH, WatchActionRunView, WatchRunJourneyStep
 from ._runs import (
     BowerRunWire,
     ExtractRunWire,
@@ -125,6 +125,7 @@ __all__ = [
     "WatchInput",
     "WatchListResponse",
     "WatchMutationResponse",
+    "WatchRunJourneyStep",
     "WatchRunSummary",
     "WatchStepRunCounts",
     "WatchView",

@@ -7,12 +7,28 @@ import { RunValues } from "./named-list";
 
 /** A run's one-line note as words, extract's values, or a moment ahead
  * ("Sending in 24m", "Retrying in 4m: <error>"; once due, "Sending now").
- * Shared by a run's row and its drawer. */
-export function RunNoteText({ note, className }: { note: RunNote; className?: string }) {
+ * Shared by a run's row, its drawer and its journey. `oneLine` (the
+ * journey) keeps extract's values to one line too: each name and value in
+ * the same words, cut at the end, with no "+N more" (the step's own drawer
+ * shows them all). */
+export function RunNoteText({ note, className, oneLine = false }: { note: RunNote; className?: string; oneLine?: boolean }) {
   if (typeof note === "string") {
     return note ? <p className={className}>{note}</p> : null;
   }
-  if ("values" in note) return <RunValues values={note.values} />;
+  if ("values" in note) {
+    if (!oneLine) return <RunValues values={note.values} />;
+    return (
+      <p className={className}>
+        {note.values.map((field, index) => (
+          <span key={field.name}>
+            {index > 0 && <span className="text-faint"> | </span>}
+            <span className="text-muted">{field.name}</span>{" "}
+            {field.value === null ? <span className="text-faint">not found</span> : field.value}
+          </span>
+        ))}
+      </p>
+    );
+  }
   return (
     <p className={className}>
       {note.lead} <RelativeTime iso={note.at} pastLabel="now" />

@@ -19,7 +19,6 @@ from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_limit
-from feeds.models import Feed, FeedItem
 from feeds.services import FeedItemService, FeedService
 from openmagpie_schema.run_windows import RUN_WINDOW_PARAMS, RunWindows, resolve_run_windows
 from openmagpie_schema.watch import (
@@ -39,18 +38,16 @@ from openmagpie_schema.watch_enums import (
 from .api import (
     ActionScopedAPIView,
     WatchActionDeliveryNotFound,
-    WatchActionRunNotFound,
     WatchScopedAPIView,
     WatchSvcMixin,
 )
-from .models import WatchAction, WatchActionDelivery, WatchActionRun
+from .models import WatchActionDelivery
 from .serializers import watch_action_wire
 from .serializers_audit import (
     run_feed_item_wire,
     run_feed_wire,
     watch_action_delivery_view,
     watch_action_delivery_wire,
-    watch_action_run_view,
     watch_action_run_wire,
 )
 
@@ -266,42 +263,6 @@ class ActionDeliveryDetailView(WatchSvcMixin, AccountScopedAPIView):
         except WatchActionDelivery.DoesNotExist as exc:
             raise WatchActionDeliveryNotFound(delivery_id) from exc
         return Response(watch_action_delivery_view(delivery).model_dump(mode="json"))
-
-
-class ActionActivityDetailView(WatchSvcMixin, AccountScopedAPIView):
-    """GET /v1/action-activity/<activity_id>: one run ("activity entry") in full,
-    with the item it judged, that item's feed, and the action it ran, joined for
-    the reader. Addressed by the run's own (globally unique) ULID, account-scoped ;
-    the list (lean rows) lives under the action at /v1/actions/<id>/activity."""
-
-    def get(self, request, activity_id: str):
-        try:
-            run = self.run_svc.get(activity_id)
-        except WatchActionRun.DoesNotExist as exc:
-            raise WatchActionRunNotFound(activity_id) from exc
-        # Join the judged item, its feed, and the action, each best-effort: a
-        # pruned item (and thus its feed) is simply absent, as is a removed
-        # action. The run row always renders by its own ids regardless.
-        try:
-            feed_item: FeedItem | None = FeedItemService(account_id=request.account_id).get(str(run.feed_item_id))
-        except FeedItem.DoesNotExist:
-            feed_item = None
-        feed: Feed | None = None
-        if feed_item is not None:
-            try:
-                feed = FeedService(account_id=request.account_id).get(str(feed_item.feed_id))
-            except Feed.DoesNotExist:
-                feed = None
-        try:
-            action: WatchAction | None = self.action_svc.get(str(run.action_id))
-        except WatchAction.DoesNotExist:
-            action = None
-        view = watch_action_run_view(run, feed_item=feed_item, feed=feed, action=action)
-        if view is None:
-            # An orphan whose kind can't be typed (the migration removes these);
-            # unrenderable, so treat it as absent rather than 500.
-            raise WatchActionRunNotFound(activity_id)
-        return Response(view.model_dump(mode="json"))
 
 
 class WatchSummaryView(WatchScopedAPIView):

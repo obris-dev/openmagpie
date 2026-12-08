@@ -95,6 +95,7 @@ export type {
   WatchActionRunView,
   WatchActivityWindow,
   WatchListResponse,
+  WatchRunJourneyStep,
   WatchRunSummary,
   WatchStepRunCounts,
   WatchView,

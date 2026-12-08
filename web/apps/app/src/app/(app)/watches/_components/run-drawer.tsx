@@ -18,10 +18,12 @@ import {
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
+import { ClampedText } from "../../_components/clamped-text";
 import { OutboundLink } from "../../_components/outbound-link";
 import { runTime, runTitle, type RunRow } from "../_lib/run-rows";
-import { OUTCOME_TONE, outcomeTitle, runOutcome, type BoundStep, type Decision } from "../_lib/steps";
+import { OUTCOME_TONE, outcomeTitle, stepName, type BoundStep, type ChainStep, type Decision } from "../_lib/steps";
 import { RunNoteText } from "./run-note";
+import { WatchRunJourney } from "./watch-run-journey";
 
 const READ = { LOADING: "loading", SLOW: "slow", MISSING: "missing", FAILED: "failed", DONE: "done" } as const;
 type Read = (typeof READ)[keyof typeof READ];
@@ -30,22 +32,27 @@ type Read = (typeof READ)[keyof typeof READ];
  * Open while the URL names a run (`runId`, the step page's `?run=`); the
  * last one stays mounted while the panel slides out. A run opened from its
  * row (`seed`) shows at once from what the row already holds, until the
- * read lands and replaces it (the run as it is now, and the post's
- * excerpt); one opened from a link
- * reads first, showing a skeleton only past `SLOW_READ_MS`. */
+ * read lands and replaces it (the run as it is now, the post's excerpt and
+ * its journey); one opened from a link reads first, showing a skeleton only
+ * past `SLOW_READ_MS`. */
 export function RunDrawer({
-  step,
-  stepNumber,
+  watchId,
+  chain,
+  here,
   runId,
   seed,
   onClose,
 }: {
-  step: BoundStep;
-  stepNumber: number;
+  watchId: string;
+  /** The watch's chain bound once (a post's journey names every step). */
+  chain: ChainStep[];
+  /** This page's step in it: the runs it opens are this step's. */
+  here: ChainStep;
   runId: string | null;
   seed: RunRow | null;
   onClose: () => void;
 }) {
+  const step = here.bound;
   const [shownId, setShownId] = useState(runId);
   const [shownSeed, setShownSeed] = useState(seed);
   const [view, setView] = useState<WatchActionRunView | null>(null);
@@ -112,12 +119,12 @@ export function RunDrawer({
       }}
       width="lg"
       wrapTitle
-      above={row && <RunStatus step={step} stepNumber={stepNumber} row={row} />}
+      above={row && <RunStatus here={here} row={row} />}
       title={row ? <RunTitle row={row} /> : "Run"}
       description={row && <RunMeta row={row} />}
     >
       {row ? (
-        <RunBody step={step} row={row} view={view} />
+        <RunBody watchId={watchId} chain={chain} step={step} row={row} view={view} />
       ) : read === READ.MISSING ? (
         // Gone (deleted, or a wrong link): asking again won't bring it back.
         <p className="text-sm text-foreground">This run is no longer here.</p>
@@ -163,15 +170,16 @@ function RunTitle({ row }: { row: RunRow }) {
 
 /** The line over the title: the run's outcome as a dot and a word, and which
  * step it belongs to. */
-function RunStatus({ step, stepNumber, row }: { step: BoundStep; stepNumber: number; row: RunRow }) {
-  const outcome = runOutcome(step.step, row.run);
+function RunStatus({ here, row }: { here: ChainStep; row: RunRow }) {
+  const { bound: step, number: stepNumber } = here;
+  const outcome = step.outcome(row.run);
   return (
     <MetaLine
       items={[
         ...(outcome
           ? [{ key: "outcome", content: <StatusDot label={outcomeTitle(outcome)} tone={OUTCOME_TONE[outcome.key]} /> }]
           : []),
-        { key: "step", content: `Step ${stepNumber}: ${step.label}` },
+        { key: "step", content: stepName(stepNumber, step.label) },
       ]}
     />
   );
@@ -199,16 +207,33 @@ function RunMeta({ row }: { row: RunRow }) {
  * (the status line already says how it went): where a waiting run stands
  * (its note, as its row says it); the step's facts and the run's time in
  * one grid; extract's values; the reason (a filter's, or a failure's
- * error); the post's own text. */
-function RunBody({ step, row, view }: { step: BoundStep; row: RunRow; view: WatchActionRunView | null }) {
+ * error); the post's own text; and last its journey through the watch. */
+function RunBody({
+  watchId,
+  chain,
+  step,
+  row,
+  view,
+}: {
+  watchId: string;
+  chain: ChainStep[];
+  step: BoundStep;
+  row: RunRow;
+  view: WatchActionRunView | null;
+}) {
   const { run } = row;
   const decision = step.decision(run);
   const facts = [
     ...(decision?.facts.map((fact) => ({ label: fact.label, value: fact.value })) ?? []),
     ...timing(row),
   ];
-  // Full width, one under the other: the reason and the post's own text.
+  // The post's way through the watch (none from an API older than the field).
+  const journey = view?.journey ?? [];
+  // Full width, one under the other: the step's long facts (a log's line),
+  // its reason, and the post's own text.
   const prose = [
+    // A long line (a log's, every field it sends) cuts at a few lines.
+    ...(decision?.lines ?? []).map((line) => ({ label: line.label, value: <ClampedText text={line.value} /> })),
     ...(decision?.reason ? [{ label: "Reason", value: decision.reason }] : []),
     ...(view?.excerpt ? [{ label: "The post", value: view.excerpt }] : []),
   ];
@@ -220,6 +245,22 @@ function RunBody({ step, row, view }: { step: BoundStep; row: RunRow; view: Watc
       <DescriptionList items={facts} className="grid-cols-2" />
       {decision?.values && <FieldValues values={decision.values} />}
       {prose.length > 0 && <DescriptionList items={prose} />}
+      {/* Last, below the post's capped text: where the post has been and
+          where it can go next, for a waiting run too (a way to the other
+          steps' runs). */}
+      {journey.length > 0 && (
+        <DescriptionList
+          items={[
+            {
+              label: "Journey",
+              value: <WatchRunJourney watchId={watchId} chain={chain} journey={journey} currentRunId={run.id} />,
+            },
+          ]}
+          // One track that can shrink: a long note cuts short instead of
+          // widening the list past the drawer.
+          className="grid-cols-1"
+        />
+      )}
     </div>
   );
 }

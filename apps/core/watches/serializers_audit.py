@@ -23,6 +23,7 @@ from openmagpie_schema.watch import (
     WatchActionDeliveryWire,
     WatchActionRunView,
     WatchActionRunWire,
+    WatchRunJourneyStep,
     build_watch_action_run_wire,
 )
 from openmagpie_schema.watch_enums import WatchActionRunState
@@ -148,12 +149,15 @@ def watch_action_run_view(
     feed_item: FeedItem | None = None,
     feed: Feed | None = None,
     action: WatchAction | None = None,
+    journey: list[tuple[str, WatchActionRun | None]] | None = None,
 ) -> WatchActionRunView | None:
     """One run's DETAIL shape (`GET /v1/action-activity/<id>`): the run wire plus
     the joined item / feed / action it was judged against. Each is null when
     absent (a pruned item/feed, a removed action), so the row still renders by
     `run.feed_item_id`. Returns None when the run itself is unrenderable (an
-    orphan with an unusable kind); the view turns that into a 404."""
+    orphan with an unusable kind); the view turns that into a 404. `journey`
+    is each step of the watch's chain with the post's run there (or None); a
+    run there that can't be typed reads as none."""
     wire = watch_action_run_wire(run)
     if wire is None:
         return None
@@ -163,6 +167,10 @@ def watch_action_run_view(
         feed=run_feed_wire(feed) if feed is not None else None,
         action=watch_action_wire(action) if action is not None else None,
         excerpt=post_excerpt(feed_item) if feed_item is not None else "",
+        journey=[
+            WatchRunJourneyStep(id=step_id, run=watch_action_run_wire(step_run) if step_run is not None else None)
+            for step_id, step_run in journey or []
+        ],
     )
 
 

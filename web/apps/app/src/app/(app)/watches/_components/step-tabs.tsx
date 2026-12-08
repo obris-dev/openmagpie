@@ -9,7 +9,7 @@ import { cn } from "@magpie/ui";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { Tabs } from "../../_components/tabs";
 import {
-  bindStep,
+  bindChain,
   isOutcomeKey,
   outcomeFilter,
   outcomeTabs,
@@ -22,7 +22,7 @@ import { type RunRow } from "../_lib/run-rows";
 import { RunDrawer } from "./run-drawer";
 import { StepRuns, type RunOpener } from "./step-runs";
 
-/** The cache key for a tab's first page (All has no outcome key). */
+/** The cache key for a tab's first page (Processed has no outcome key). */
 const ALL = "all";
 
 /** A step's runs on a tab per outcome. The open tab is the URL's
@@ -39,31 +39,37 @@ const ALL = "all";
  * a server read that failed. */
 export function StepTabs({
   watchId,
-  step,
+  steps,
+  index,
   counts,
   range,
   rangeLabel,
   initialKey,
   initialRuns,
-  stepNumber,
 }: {
   watchId: string;
-  step: StepWire;
-  /** The step's place in its chain, for a run drawer's "Step N: Label". */
-  stepNumber: number;
+  /** The watch's whole chain: a run drawer names this step by its place in
+   * it, and shows a post's journey through every step. */
+  steps: StepWire[];
+  /** This step's place in `steps` (the page found it there). */
+  index: number;
   /** This step's counts from the watch summary; null when it couldn't be read. */
   counts: WatchStepRunCounts | null;
   /** The range the counts cover, which every tab's list is read with. */
   range: RunRange;
   rangeLabel: string;
-  /** The tab the page opened on (null is All), and its first page. */
+  /** The tab the page opened on (null is Processed), and its first page. */
   initialKey: OutcomeKey | null;
   initialRuns: WatchActionRunListResponse | null;
 }) {
-  // The step read once for every row this page lists (the page read it too,
-  // on the server, for its header and Details: a bound step's readers are
-  // functions, which can't cross to the browser).
-  const bound = useMemo(() => bindStep(step), [step]);
+  // The chain read once for every row and drawer this page shows (the page
+  // read this step too, on the server, for its header and Details: a bound
+  // step's readers are functions, which can't cross to the browser).
+  const chain = useMemo(() => bindChain(steps), [steps]);
+  const here = chain[index];
+  if (!here) throw new Error(`no step ${index} in the chain`); // the page found it there
+  const bound = here.bound;
+  const step = bound.step;
   const params = useSearchParams();
   // The server checked the key the page opened on (an unknown one is a 404);
   // later ones only come from these tabs (or Back to them).
@@ -154,8 +160,9 @@ export function StepTabs({
         />
       </div>
       <RunDrawer
-        step={bound}
-        stepNumber={stepNumber}
+        watchId={watchId}
+        chain={chain}
+        here={here}
         runId={runId}
         seed={runId ? (seeds.get(runId) ?? null) : null}
         onClose={closeRun}

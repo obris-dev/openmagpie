@@ -25,13 +25,17 @@ the same rules.
   panels. Only what floats (menus, popovers, toasts) is rounder. (The
   sign-in screens keep their own centered-card layout for now.)
 - **Accent.** `text-accent` (signal at a readable step) for links that lead
-  somewhere in the app (a detail's parent link) and the current nav item's
-  icon. Names that link to a detail stay `text-foreground` and underline on
-  hover. A row that is itself the link (a watch's steps, a step's runs)
-  doesn't underline: while its link is hovered (not something else in it,
-  like a run's title that leaves the app), it tints with a soft wash (`wash` at 60%: 3% ink on light, 6%
-  paper on dark), a little wider than its column and inside its hairlines,
-  so nothing moves.
+  somewhere in the app (a detail's parent link), the current nav item's
+  icon, and the current step's number (below). Names that link to a detail
+  stay `text-foreground` and underline on hover. A row that is itself the
+  link (a watch's steps, a step's runs, a run's journey) doesn't underline:
+  while its link is hovered (not something else in it, like a run's title
+  that leaves the app), it tints with a soft wash (`wash` at 60%: 3% ink on
+  light, 6% paper on dark), a little wider than its column and inside its
+  hairlines, so nothing moves. The selected row of such a list (the run
+  being read, in its journey) holds that tint and isn't a link (you're
+  there already), and its number fills with the accent (`SELECTED_ROW`,
+  `StepNumber`'s `current`).
 - **Leaving the app.** A link to another site (a post on its source) opens
   in a new tab and starts with the outbound icon (`OutboundLink`: Heroicons'
   arrow out of a square, muted, before the first word): the first thing you
@@ -219,41 +223,45 @@ that outcome's tab on the step's page, so a number and the runs behind it
 are one tap apart.
 
 **A step's activity** is its own page, not a tab: "Step N: Label" under the
-watch (the parent link), its runs newest first and paged on a tab per
-outcome, and Details with the step's settings and links to the previous and
-next step. Each run reads as a post: its title (linking out, so it
-underlines on hover; "Untitled post" when the post has no title, "Post no
-longer stored" when it was pruned), a meta line (feed | source | the run's
-time, named: "Processed 2h ago", or "Queued 3m ago" for a run still waiting), one line from the step
-kind (a filter's score and reason, extract's values, a delivery's HTTP
-status, or what a waiting run's status doesn't already say: "Running now";
-on a step that sends in batches, when the batch goes out, "Sending in 24m",
-since every queued run goes out together; a retry, when it comes, "Retrying in 4m:
-<error>"; once due, "Sending now" / "Retrying now"), and its outcome as a dot and a word in the kind's own words (Passed,
-Filtered out, Failed, Waiting), the same outcomes as the watch page's
-counts. Waiting is neutral, not a warning: a queue is normal. Internal words
-stay out of the copy: no "digest", "backoff" or "window" on a run, and a
-delivery's cadence reads "As each post comes" or "Every 1 h". The tabs are
-All, then the kind's outcomes in its own words with their counts (the watch
-summary's, so they match the watch page): All is every run finished in the
-page's range (the queue is Waiting's, a tab away), so its count is the sum
-of the finished tabs; a finished outcome's tab covers the range, Waiting the
-queue; an outcome the kind doesn't produce today gets a tab only when above
-0. A tab is a query on the outcome's stable key (`?outcome=gated`), not its
-word, which varies by kind. An empty tab says what it covers ("No runs
-filtered out in the last 7 days", "No runs waiting"). The rest of a run's
-row opens its drawer (a row that is the link, like a step's row: it tints
-while hovered, the title doesn't).
+watch (the parent link), its runs newest first and paged on a tab per outcome,
+and Details with the step's settings and links to the previous and next step.
+Each run reads as a post: its title (linking out, so it underlines on hover;
+"Untitled post" when the post has no title, "Post no longer stored" when it
+was pruned), a meta line (feed | source | the run's time, named: "Processed 2h
+ago", or "Queued 3m ago" for a run still waiting), one line from the step kind
+(a filter's score and reason, extract's values, a delivery's HTTP status, or
+what a waiting run's status doesn't already say: "Running now"; on a step that
+sends in batches, when the batch goes out, "Sending in 24m", since every
+queued run goes out together; a retry, when it comes, "Retrying in 4m:
+<error>"; once due, "Sending now" / "Retrying now"), and its outcome as a dot
+and a word in the kind's own words (Passed, Filtered out, Failed, Waiting),
+the same outcomes as the watch page's counts. Waiting is neutral, not a
+warning: a queue is normal. Internal words stay out of the copy: no "digest",
+"backoff" or "window" on a run, and a delivery's cadence reads "As each post
+comes" or "Every 1 h". The tabs are Processed, then the kind's outcomes in its
+own words with their counts (the watch summary's, so they match the watch
+page): Processed is every run finished in the page's range (named for what it
+holds: not "All", since the queue isn't in it, and a backlog there would bury
+the finished runs) (the queue is Waiting's, a tab away), so its count is the
+sum of the finished tabs; a finished outcome's tab covers the range, Waiting
+the queue; an outcome the kind doesn't produce today gets a tab only when
+above 0. A tab is a query on the outcome's stable key (`?outcome=gated`), not
+its word, which varies by kind. An empty tab says what it covers ("No runs
+processed in the last 7 days", "No runs filtered out in the last 7 days", "No
+runs waiting"). The rest of a run's row opens its drawer (a row that is the
+link, like a step's row: it tints while hovered, the title doesn't).
 
 **Many of a thing in a small space** (extract's fields, up to 64): show the
-first few where they are, say how many more, and open the rest in place
-("Show all 8", "+4 more", "Show fewer"). Never a scroll box inside the page:
-nothing shows it holds more, and on a phone it fights the page's own scroll.
+first few where they are, say how many more, and open the rest in place ("Show
+all 8", "+4 more", "Show fewer"). Never a scroll box inside the page: nothing
+shows it holds more, and on a phone it fights the page's own scroll. Long text
+in a drawer (the line a log step wrote) is the same: four lines, then "Show
+more" / "Show less" in place (`ClampedText`), the toggle only when it's cut.
 In Details a step's fields read as the chips the watch page shows them as,
 each with its description under it and a hairline between. Under a run,
 extract's values read `project pq-seal | license not found | language Rust`:
-the name muted, the value in full color (a long one cut short, whole in
-the run's drawer), one not found said faintly, every field in the step's order so
+the name muted, the value in full color (a long one cut short, whole in the
+run's drawer), one not found said faintly, every field in the step's order so
 rows line up; past four, the line starts with how many were found ("6 of 8
 found") and ends with "+N more".
 
@@ -265,14 +273,26 @@ source | when it was published (the post's time). The body is one level of
 small labels with no section headings (the status line already says how it
 went): a run still waiting first says what its status doesn't (running
 now, when it sends or retries), and nothing for a plain wait; a failure's
-error reads as its "Reason", the same as a filtered-out post's; then
-one grid of the step's facts (a filter's confidence against its bar and
-whether it read the linked article; a delivery's target and what came back)
-and the run's one time ("Processed" once it's done, "Queued" while it waits,
-never both, so they can't disagree); extract's every
-field, "not found" faint; the reason; and the post's own text ("The post",
-its start). The drawer is in the URL (`?run=<id>`): opened in place, Back closes
-it, and a copied link opens the step's page with it open.
+error reads as its "Reason", the same as a filtered-out post's. Then one
+grid of the step's short facts (a filter's confidence against its bar and
+whether it read the linked article; a delivery's target and what came
+back) with the run's one time, always in the same place ("Processed" once
+it's done, "Queued" while it waits, never both, so they can't disagree); a
+fact too long for the grid on its own line (the line a log step wrote,
+four lines then "Show more"); extract's every field, "not found" faint;
+the reason; and the post's own text ("The post", its start).
+
+Last, its "Journey" (`WatchRunJourney`): every step of the watch in order,
+numbered as the watch page numbers them, each with what that step did with
+the post (its outcome as a dot and a word, its note on one line, extract's
+values too). A step's run is a link row to that run on its own step's page;
+the run being read is the selected row instead (its number filled with the
+accent, the row tinted, not a link). A step with no run for the post reads
+"Not yet" while an earlier step still holds it, and "Didn't process"
+otherwise (whatever the reason: an earlier step stopped it, or the step
+came after it went by). The drawer is in the URL (`?run=<id>`): opened in
+place, Back closes it, and a copied link opens the step's page with it
+open.
 
 **Copy describes data, not the page.** No muted line explaining what a page
 or list is ("Each new post runs through these in order", "Newest first"):

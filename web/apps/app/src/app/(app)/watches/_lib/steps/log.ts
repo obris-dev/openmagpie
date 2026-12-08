@@ -18,7 +18,8 @@ export const LOG_VIEW = sealed({
   result: LogResultSchema,
   // A log run has nothing to add to its outcome ("Logged"): no note.
   note: () => "",
-  // The line it wrote.
-  decision: (r) => ({ facts: r.rendered.trim() ? [{ label: "Wrote", value: r.rendered.trim() }] : [] }),
+  // The line it wrote, on a line of its own (too long for the grid, where
+  // the run's time keeps the place it has in every drawer).
+  decision: (r) => ({ facts: [], ...(r.rendered.trim() ? { lines: [{ label: "Wrote", value: r.rendered.trim() }] } : {}) }),
   digest: isDigest,
 });

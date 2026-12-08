@@ -7,12 +7,12 @@ import { windowLabel } from "@/app/_lib/activity-window";
 import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING } from "../../_components/tabs";
-import { bindStep, stepLabel, type OutcomeKey, type RunRange, type StepWire } from "../_lib/steps";
+import { bindStep, stepLabel, stepName, type OutcomeKey, type RunRange, type StepWire } from "../_lib/steps";
 import { Chips, NamedItemList } from "./named-list";
 import { StepTabs } from "./step-tabs";
 
 /** A step's page (DESIGN.md, "A step's activity"): "Step N: Label" under its
- * watch with the range its counts cover, its runs on a tab per outcome (All,
+ * watch with the range its counts cover, its runs on a tab per outcome (Processed,
  * then the kind's outcomes with their counts), and its settings and
  * neighbours in Details, laid out like the watch page. */
 export function StepPage({
@@ -26,7 +26,7 @@ export function StepPage({
 }: {
   watch: WatchView;
   index: number;
-  /** The tab the page opened on (an outcome key; null is All). */
+  /** The tab the page opened on (an outcome key; null is Processed). */
   initialKey: OutcomeKey | null;
   /** This step's counts from the watch summary; null when it couldn't be read. */
   counts: WatchStepRunCounts | null;
@@ -72,7 +72,7 @@ export function StepPage({
     <PageFrame>
       <PageHeader
         parent={{ label: watch.name, href: webRoutes.watch(watch.id) }}
-        title={`Step ${index + 1}: ${label}`}
+        title={stepName(index + 1, label)}
         // The range the tabs cover (the server's window for now); the range
         // picker takes this place.
         range={<span className="text-sm text-muted">{rangeLabel}</span>}
@@ -89,13 +89,13 @@ export function StepPage({
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <StepTabs
             watchId={watch.id}
-            step={step}
+            steps={steps}
+            index={index}
             counts={counts}
             range={range}
             rangeLabel={rangeLabel}
             initialKey={initialKey}
             initialRuns={initialRuns}
-            stepNumber={index + 1}
           />
         </div>
       </div>

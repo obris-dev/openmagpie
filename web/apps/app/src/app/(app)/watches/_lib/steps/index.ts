@@ -90,6 +90,8 @@ export type BoundStep = {
   outcomes: Outcome[];
   display: StepDisplay;
   settings: StepSetting[];
+  /** The outcome a run of this step falls under (its dot and word). */
+  outcome: (run: RunWire) => Outcome | null;
   note: (run: RunWire) => RunNote;
   decision: (run: RunWire) => Decision | null;
 };
@@ -101,15 +103,35 @@ export function bindStep(step: StepWire): BoundStep {
   const bound = read !== null && !isMismatch(read) ? read : null;
   const label = view?.label ?? step.kind;
   const detail = step.summary?.detail?.trim();
+  const outcomes = view?.outcomes ?? GENERIC_OUTCOMES;
   return {
     step,
     label,
-    outcomes: view?.outcomes ?? GENERIC_OUTCOMES,
+    outcomes,
+    outcome: (run) => runOutcome(outcomes, run),
     display: bound ? { label, ...bound.display } : { label, facts: [], body: serverSummary(step) },
     settings: bound?.settings ?? (detail ? [{ label: "Does", value: detail }] : []),
     note: (run) => runNote(step, bound, run),
     decision: (run) => runDecision(step, view === null, bound, run),
   };
+}
+
+/** A watch's chain bound once: each step with its place in it ("Step 2"). */
+export type ChainStep = { bound: BoundStep; number: number };
+
+export function bindChain(steps: StepWire[]): ChainStep[] {
+  return steps.map((step, index) => ({ bound: bindStep(step), number: index + 1 }));
+}
+
+/** How a step is named by its place ("Step 2: Filter"): a step page's
+ * title, a run's status line, and (the prefix alone, for screen readers,
+ * beside a visible label and number box) the watch page and a journey. */
+export function stepPrefix(number: number): string {
+  return `Step ${number}: `;
+}
+
+export function stepName(number: number, label: string): string {
+  return stepPrefix(number) + label;
 }
 
 /** A step's label alone (no config read): for naming a neighbour. */
@@ -147,7 +169,7 @@ export type RunRange = { since: string; until?: string | null };
  * what its count counts. A finished outcome is its states within the range
  * (a range on completion time holds only finished runs, so a failure still
  * retrying stays out); Waiting is its states in the live queue, whatever
- * the range; All (null) is every run finished in the range (the queue is
+ * the range; Processed (null) is every run finished in the range (the queue is
  * Waiting's). */
 export function outcomeFilter(outcome: Outcome | null, range: RunRange): StepRunsFilter {
   const window = { completed_since: range.since, ...(range.until ? { completed_until: range.until } : {}) };
@@ -156,13 +178,13 @@ export function outcomeFilter(outcome: Outcome | null, range: RunRange): StepRun
   return outcome.finished ? { state, ...window } : { state, finished: false };
 }
 
-/** One tab on a step's page: All (`key` null) or an outcome, with its
+/** One tab on a step's page: Processed (`key` null) or an outcome, with its
  * count when the counts were read. */
 export type OutcomeTab = { key: OutcomeKey | null; label: string; count?: number };
 
-/** A step page's tabs: All, then the kind's outcomes in order, each with its
+/** A step page's tabs: Processed (every run finished in the range), then the kind's outcomes in order, each with its
  * count (the watch summary's, so they match the watch page). An optional
- * outcome (stopped, skipped) gets a tab only above 0, or when it's open. All
+ * outcome (stopped, skipped) gets a tab only above 0, or when it's open. Processed
  * counts every run finished in the range. */
 export function outcomeTabs(step: StepWire, counts: WatchStepRunCounts | null, open: OutcomeKey | null): OutcomeTab[] {
   const outcomes = stepOutcomes(step);
@@ -175,7 +197,7 @@ export function outcomeTabs(step: StepWire, counts: WatchStepRunCounts | null, o
       ...(shown ? { count: shown.find((s) => s.key === outcome.key)?.count ?? 0 } : {}),
     }));
   const total = counts ? Object.values(counts.finished ?? {}).reduce((sum, n) => sum + n, 0) : undefined;
-  return [{ key: null, label: "All", ...(total !== undefined ? { count: total } : {}) }, ...tabs];
+  return [{ key: null, label: "Processed", ...(total !== undefined ? { count: total } : {}) }, ...tabs];
 }
 
 /** The outcome one run falls under: the one whose states hold the run's
@@ -183,9 +205,9 @@ export function outcomeTabs(step: StepWire, counts: WatchStepRunCounts | null, o
  * for a state no outcome counts (a state the contract gained, or one in the
  * wrong half): the row then shows no dot, so say so in development, the way
  * `countOutcomes` does. */
-export function runOutcome(step: StepWire, run: RunWire): Outcome | null {
+function runOutcome(outcomes: Outcome[], run: RunWire): Outcome | null {
   const finished = run.completed_at != null;
-  const outcome = stepOutcomes(step).find((o) => o.finished === finished && o.states.some((s) => s === run.state));
+  const outcome = outcomes.find((o) => o.finished === finished && o.states.some((s) => s === run.state));
   if (outcome) return outcome;
   if (process.env.NODE_ENV !== "production") {
     console.error("run state no outcome counts:", run.state, finished ? "finished" : "unfinished");
