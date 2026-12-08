@@ -64,16 +64,24 @@ class WatchApi:
         raw = self._http.post(routes.watches.collection, json_body=body, params=params)
         return WatchMutationResponse.model_validate(raw)
 
-    def list(self, *, after: str | None = None, limit: int | None = None) -> WatchListResponse:
+    def list(
+        self, *, after: str | None = None, limit: int | None = None, feed_id: str | None = None
+    ) -> WatchListResponse:
         """One page of watches (cursor-paginated, newest-first by ULID pk).
         `after` = id of the last watch from the previous page; omit on the
-        first call. `next_cursor` is None when there are no more rows."""
+        first call. `next_cursor` is None when there are no more rows.
+        `feed_id` narrows it to the watches that read that feed (the feed's
+        own route, same shape)."""
         params: dict[str, Any] = {}
         if after:
             params["after"] = after
         if limit is not None:
             params["limit"] = limit
-        raw = self._http.get(routes.watches.collection, params=params or None)
+        route = routes.watches.collection
+        if feed_id:
+            # A feed's watches come from the feed's own route (same shape).
+            route = routes.feeds.watches(feed_id)
+        raw = self._http.get(route, params=params or None)
         return WatchListResponse.model_validate(raw)
 
     def get(self, watch_id: str) -> WatchView:

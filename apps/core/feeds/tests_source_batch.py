@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, Source
+from feeds.operations.delete import NAMED_IN_REFUSAL
 from openmagpie_schema.feed_sources import (
     SOURCE_BATCH_MAX,
     FeedInUseResponse,
@@ -154,8 +155,9 @@ class FeedDeleteGuardTests(TestCase):
         self.assertEqual(response.status_code, 409, response.content)
         refusal = FeedInUseResponse.model_validate(response.json())
         self.assertEqual(refusal.error, "feed_in_use")
-        self.assertEqual([(w.id, w.name) for w in refusal.watches], [(first, "Leads"), (second, "Mentions")])
-        self.assertIn("Leads, Mentions", refusal.detail)
+        self.assertEqual(refusal.watch_count, 2)
+        self.assertEqual([(w.id, w.name) for w in refusal.watches], [(second, "Mentions"), (first, "Leads")])
+        self.assertIn("Mentions, Leads", refusal.detail)
         self.assertTrue(Feed.objects.filter(id=self.feed_id).exists())
         self.assertTrue(Source.objects.filter(feed_id=self.feed_id).exists())
 
@@ -166,16 +168,28 @@ class FeedDeleteGuardTests(TestCase):
         self.assertFalse(Feed.objects.filter(id=self.feed_id).exists())
         self.assertFalse(Source.objects.filter(feed_id=self.feed_id).exists())
 
-    def test_the_guard_is_one_query_however_many_watches(self) -> None:
-        self._watch("one")
-        with CaptureQueriesContext(connection) as one:
-            self.client.delete(f"/v1/feeds/{self.feed_id}")
-        for n in range(5):
-            self._watch(f"more{n}")
-        with CaptureQueriesContext(connection) as six:
+    def _guard_queries(self) -> tuple[dict, list[str]]:
+        """Delete the feed (refused); the refusal and the guard's reads of
+        watches: the page of names and any COUNT."""
+        with CaptureQueriesContext(connection) as ctx:
             response = self.client.delete(f"/v1/feeds/{self.feed_id}")
+        self.assertEqual(response.status_code, 409, response.content)
+        reads = [q["sql"] for q in ctx.captured_queries if '"watches_watch' in q["sql"]]
+        return response.json(), reads
 
-        self.assertEqual(len(response.json()["watches"]), 6)
-        self.assertEqual(len(six.captured_queries), len(one.captured_queries))
-        guard = [q["sql"] for q in six.captured_queries if 'FROM "watches_watch"' in q["sql"]]
-        self.assertEqual(len(guard), 1)
+    def test_a_refusal_short_of_a_full_page_is_one_query(self) -> None:
+        for n in range(NAMED_IN_REFUSAL - 1):
+            self._watch(f"w{n}")
+        refusal, reads = self._guard_queries()
+        self.assertEqual(refusal["watch_count"], NAMED_IN_REFUSAL - 1)
+        self.assertEqual(len(reads), 1, reads)
+        self.assertNotIn("COUNT(", reads[0])
+
+    def test_a_full_page_counts_the_rest_once(self) -> None:
+        for n in range(NAMED_IN_REFUSAL + 1):
+            self._watch(f"w{n}")
+        refusal, reads = self._guard_queries()
+        self.assertEqual(refusal["watch_count"], NAMED_IN_REFUSAL + 1)
+        self.assertEqual(len(refusal["watches"]), NAMED_IN_REFUSAL)
+        self.assertEqual(len(reads), 2, reads)
+        self.assertEqual(sum("COUNT(" in sql for sql in reads), 1, reads)

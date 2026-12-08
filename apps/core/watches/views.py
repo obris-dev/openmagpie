@@ -24,7 +24,6 @@ from common.api_params import parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import (
     WatchActionInput,
-    WatchListResponse,
     WatchMutationResponse,
     WatchView,
     build_watch_action_input,
@@ -47,9 +46,9 @@ from .serializers import (
     watch_action_input_wire,
     watch_action_mutation,
     watch_action_wire,
+    watch_list_page,
     watch_mutation,
     watch_view,
-    watch_wire,
 )
 from .services import WatchService
 from .services.watches._actions import ConcurrentChainError
@@ -143,15 +142,12 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
     def get(self, request):
         limit = parse_limit(request)
         after = request.query_params.get("after") or None
-        # One row past the page proves there is a next one (see the feed list),
-        # so next_cursor is null exactly when no more rows exist.
-        watches = self.watch_svc.list(after=after, limit=limit + 1)
-        has_more = len(watches) > limit
-        watches = watches[:limit]
-        next_cursor = str(watches[-1].id) if has_more else None
-        feed_ids = self.watch_svc.feed_ids_by_watch(watches)
-        items = [watch_wire(w, feed_ids=feed_ids[str(w.id)]) for w in watches]
-        return Response(WatchListResponse(items=items, next_cursor=next_cursor).model_dump(mode="json"))
+        page = watch_list_page(
+            self.watch_svc.list(after=after, limit=limit + 1),
+            limit=limit,
+            feed_ids_by_watch=self.watch_svc.feed_ids_by_watch,
+        )
+        return Response(page.model_dump(mode="json"))
 
 
 class WatchDetailView(WatchScopedAPIView):

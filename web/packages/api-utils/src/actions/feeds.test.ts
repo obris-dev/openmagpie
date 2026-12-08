@@ -53,6 +53,20 @@ describe("feedActions", () => {
     );
   });
 
+  it("pages a feed's watches", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { feedActions } = await import("./feeds");
+    const { LIST_PAGE_SIZE } = await import("../routes");
+
+    const result = await feedActions.watches("f1", "01ABC");
+
+    expect(result.status).toBe("ok");
+    expect(String((fetchMock.mock.calls[0] as unknown as [string])[0])).toBe(
+      `http://api.test/v1/feeds/f1/watches?limit=${LIST_PAGE_SIZE}&after=01ABC`,
+    );
+  });
+
   it.each([
     ["checks before a feed exists", (a: Actions) => a.checkSources([SUB]), "POST", "/v1/feed-sources/check", { sources: [SUB] }],
     ["removes some", (a: Actions) => a.removeSources("f1", { ids: ["s1", "s2"] }), "DELETE", "/v1/feeds/f1/sources", { ids: ["s1", "s2"] }],

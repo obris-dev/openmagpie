@@ -148,9 +148,17 @@ export function DeleteDialog({ open, onClose, noun, name, busy = false, onConfir
       busy={busy}
       onConfirm={onConfirm}
     >
-      <p>
-        Are you sure you want to delete <strong className="font-semibold">{name}</strong>? This can&apos;t be undone.
-      </p>
+      <DeleteQuestion name={name} />
     </ConfirmDialog>
+  );
+}
+
+/** The delete confirm's question, for a caller that builds its own dialog
+ * around it (one that also shows a loading state or a refusal in place). */
+export function DeleteQuestion({ name }: { name: string }) {
+  return (
+    <p>
+      Are you sure you want to delete <strong className="font-semibold">{name}</strong>? This can&apos;t be undone.
+    </p>
   );
 }

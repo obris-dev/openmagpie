@@ -11,6 +11,7 @@ the CLI imports the same classes.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from pydantic import ValidationError as PydanticValidationError
@@ -25,6 +26,7 @@ from openmagpie_schema.watch import (
     WatchActionMutationResponse,
     WatchActionWire,
     WatchFeedSummary,
+    WatchListResponse,
     WatchMutationResponse,
     WatchView,
     WatchWire,
@@ -242,6 +244,22 @@ def watch_wire(watch: Watch, *, feed_ids: list[str]) -> WatchWire:
         feed_ids=feed_ids,
         user_id=str(watch.user_id),
         created_at=watch.created_at,
+    )
+
+
+def watch_list_page(
+    rows: list[Watch], *, limit: int, feed_ids_by_watch: Callable[[list[Watch]], dict[str, list[str]]]
+) -> WatchListResponse:
+    """A page of watches from `rows`, read with `limit + 1` (the extra row
+    only proves a next page exists): trimmed, each with its feed ids (one
+    query for the page), `next_cursor` null exactly when nothing is left.
+    The one builder for every list of watches (the watch list, a feed's
+    Watches tab), so their rows can't drift."""
+    watches = rows[:limit]
+    feed_ids = feed_ids_by_watch(watches)
+    return WatchListResponse(
+        items=[watch_wire(w, feed_ids=feed_ids[str(w.id)]) for w in watches],
+        next_cursor=str(watches[-1].id) if len(rows) > limit else None,
     )
 
 
