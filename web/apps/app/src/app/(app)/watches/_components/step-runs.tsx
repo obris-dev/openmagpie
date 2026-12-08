@@ -12,7 +12,7 @@ import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
 import { RunNoteText } from "./run-note";
 import { rowsOf, runTime, runTitle, type RunRow } from "../_lib/run-rows";
-import { OUTCOME_TONE, outcomeTitle, runOutcome, type BoundStep, type Outcome } from "../_lib/steps";
+import { OUTCOME_TONE, outcomeTitle, type BoundStep, type Outcome } from "../_lib/steps";
 
 const RUN_NOUN = { one: "run", many: "runs" };
 
@@ -89,7 +89,7 @@ export function StepRuns({
 
 function RunItem({ step, row, opener }: { step: BoundStep; row: RunRow; opener: RunOpener }) {
   const { run, post, feedName } = row;
-  const outcome = runOutcome(step.step, run);
+  const outcome = step.outcome(run);
   const when = runTime(run);
   const title = runTitle(row);
   const href = opener.href(run.id);

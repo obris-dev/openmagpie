@@ -90,6 +90,8 @@ export type BoundStep = {
   outcomes: Outcome[];
   display: StepDisplay;
   settings: StepSetting[];
+  /** The outcome a run of this step falls under (its dot and word). */
+  outcome: (run: RunWire) => Outcome | null;
   note: (run: RunWire) => RunNote;
   decision: (run: RunWire) => Decision | null;
 };
@@ -101,15 +103,24 @@ export function bindStep(step: StepWire): BoundStep {
   const bound = read !== null && !isMismatch(read) ? read : null;
   const label = view?.label ?? step.kind;
   const detail = step.summary?.detail?.trim();
+  const outcomes = view?.outcomes ?? GENERIC_OUTCOMES;
   return {
     step,
     label,
-    outcomes: view?.outcomes ?? GENERIC_OUTCOMES,
+    outcomes,
+    outcome: (run) => runOutcome(outcomes, run),
     display: bound ? { label, ...bound.display } : { label, facts: [], body: serverSummary(step) },
     settings: bound?.settings ?? (detail ? [{ label: "Does", value: detail }] : []),
     note: (run) => runNote(step, bound, run),
     decision: (run) => runDecision(step, view === null, bound, run),
   };
+}
+
+/** A watch's chain bound once: each step with its place in it ("Step 2"). */
+export type ChainStep = { bound: BoundStep; number: number };
+
+export function bindChain(steps: StepWire[]): ChainStep[] {
+  return steps.map((step, index) => ({ bound: bindStep(step), number: index + 1 }));
 }
 
 /** A step's label alone (no config read): for naming a neighbour. */
@@ -183,9 +194,9 @@ export function outcomeTabs(step: StepWire, counts: WatchStepRunCounts | null, o
  * for a state no outcome counts (a state the contract gained, or one in the
  * wrong half): the row then shows no dot, so say so in development, the way
  * `countOutcomes` does. */
-export function runOutcome(step: StepWire, run: RunWire): Outcome | null {
+function runOutcome(outcomes: Outcome[], run: RunWire): Outcome | null {
   const finished = run.completed_at != null;
-  const outcome = stepOutcomes(step).find((o) => o.finished === finished && o.states.some((s) => s === run.state));
+  const outcome = outcomes.find((o) => o.finished === finished && o.states.some((s) => s === run.state));
   if (outcome) return outcome;
   if (process.env.NODE_ENV !== "production") {
     console.error("run state no outcome counts:", run.state, finished ? "finished" : "unfinished");

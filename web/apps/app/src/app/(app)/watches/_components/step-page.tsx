@@ -89,13 +89,13 @@ export function StepPage({
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <StepTabs
             watchId={watch.id}
+            steps={steps}
             step={step}
             counts={counts}
             range={range}
             rangeLabel={rangeLabel}
             initialKey={initialKey}
             initialRuns={initialRuns}
-            stepNumber={index + 1}
           />
         </div>
       </div>

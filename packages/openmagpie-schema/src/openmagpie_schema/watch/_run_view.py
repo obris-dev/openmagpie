@@ -14,6 +14,15 @@ from ._runs import RunFeed, RunFeedItem, WatchActionRunWire
 RUN_EXCERPT_LENGTH = 400
 
 
+class RunJourneyStep(BaseModel):
+    """One step of a run's journey: a step of the watch's chain and the same
+    post's run there, or null when that step has no run for it (an earlier
+    step stopped the post, or the step came after the post went by)."""
+
+    step_id: str
+    run: WatchActionRunWire | None = None
+
+
 class WatchActionRunView(BaseModel):
     """`GET /v1/action-activity/<id>`: one run ("activity entry") in full, with
     the joined item / feed / action so a reader sees WHAT it judged and under
@@ -25,12 +34,18 @@ class WatchActionRunView(BaseModel):
     run still renders by `run.feed_item_id`); `action` is null only if it was
     removed.
 
-    `excerpt` is the start of the post's
-    own text (its `content`, whitespace folded, cut near RUN_EXCERPT_LENGTH
-    characters, at a word where one falls in the second half): "" when the post has no text of its own (a bare link) or is gone."""
+    `excerpt` is the start of the post's own text (its `content`, whitespace
+    folded, cut near RUN_EXCERPT_LENGTH characters, at a word where one falls
+    in the second half): "" when the post has no text of its own (a bare
+    link) or is gone.
+
+    `journey` is the post's way through the watch: every step of the watch's
+    chain as it is now, in order, each with the same post's run there (this
+    run in its own place). Empty when the watch is gone."""
 
     run: WatchActionRunWire
     feed_item: RunFeedItem | None = None
     feed: RunFeed | None = None
     action: WatchActionWire | None = None
     excerpt: str = ""
+    journey: list[RunJourneyStep] = []

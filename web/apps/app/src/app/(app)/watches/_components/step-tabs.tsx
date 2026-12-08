@@ -9,7 +9,7 @@ import { cn } from "@magpie/ui";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { Tabs } from "../../_components/tabs";
 import {
-  bindStep,
+  bindChain,
   isOutcomeKey,
   outcomeFilter,
   outcomeTabs,
@@ -39,18 +39,19 @@ const ALL = "all";
  * a server read that failed. */
 export function StepTabs({
   watchId,
+  steps,
   step,
   counts,
   range,
   rangeLabel,
   initialKey,
   initialRuns,
-  stepNumber,
 }: {
   watchId: string;
+  /** The watch's whole chain: a run drawer names this step by its place in
+   * it, and shows a post's journey through every step. */
+  steps: StepWire[];
   step: StepWire;
-  /** The step's place in its chain, for a run drawer's "Step N: Label". */
-  stepNumber: number;
   /** This step's counts from the watch summary; null when it couldn't be read. */
   counts: WatchStepRunCounts | null;
   /** The range the counts cover, which every tab's list is read with. */
@@ -60,10 +61,13 @@ export function StepTabs({
   initialKey: OutcomeKey | null;
   initialRuns: WatchActionRunListResponse | null;
 }) {
-  // The step read once for every row this page lists (the page read it too,
-  // on the server, for its header and Details: a bound step's readers are
-  // functions, which can't cross to the browser).
-  const bound = useMemo(() => bindStep(step), [step]);
+  // The chain read once for every row and drawer this page shows (the page
+  // read this step too, on the server, for its header and Details: a bound
+  // step's readers are functions, which can't cross to the browser).
+  const chain = useMemo(() => bindChain(steps), [steps]);
+  const here = chain.find((link) => link.bound.step.id === step.id);
+  if (!here) throw new Error(`step ${step.id} is not in its watch's chain`); // the page found it there
+  const bound = here.bound;
   const params = useSearchParams();
   // The server checked the key the page opened on (an unknown one is a 404);
   // later ones only come from these tabs (or Back to them).
@@ -154,8 +158,9 @@ export function StepTabs({
         />
       </div>
       <RunDrawer
-        step={bound}
-        stepNumber={stepNumber}
+        watchId={watchId}
+        chain={chain}
+        here={here}
         runId={runId}
         seed={runId ? (seeds.get(runId) ?? null) : null}
         onClose={closeRun}

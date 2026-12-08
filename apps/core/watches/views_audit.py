@@ -43,7 +43,7 @@ from .api import (
     WatchScopedAPIView,
     WatchSvcMixin,
 )
-from .models import WatchAction, WatchActionDelivery, WatchActionRun
+from .models import Watch, WatchAction, WatchActionDelivery, WatchActionRun
 from .serializers import watch_action_wire
 from .serializers_audit import (
     run_feed_item_wire,
@@ -296,12 +296,25 @@ class ActionActivityDetailView(WatchSvcMixin, AccountScopedAPIView):
             action: WatchAction | None = self.action_svc.get(str(run.action_id))
         except WatchAction.DoesNotExist:
             action = None
-        view = watch_action_run_view(run, feed_item=feed_item, feed=feed, action=action)
+        view = watch_action_run_view(run, feed_item=feed_item, feed=feed, action=action, journey=self._journey(run))
         if view is None:
             # An orphan whose kind can't be typed (the migration removes these);
             # unrenderable, so treat it as absent rather than 500.
             raise WatchActionRunNotFound(activity_id)
         return Response(view.model_dump(mode="json"))
+
+    def _journey(self, run: WatchActionRun) -> list[tuple[str, WatchActionRun | None]]:
+        """The post's way through the watch: each step of the watch's chain as
+        it is now, with the same post's run there (None for a step it never
+        reached). Three queries (the watch, its chain, the runs), whatever
+        the chain's length; empty when the watch is gone."""
+        try:
+            watch = self.watch_svc.get(str(run.watch_id))
+        except Watch.DoesNotExist:
+            return []
+        chain = [str(action.id) for action in self.watch_svc.initial_actions(watch)]
+        runs = self.run_svc.journey_runs(str(run.watch_id), str(run.feed_item_id), chain)
+        return [(step_id, runs.get(step_id)) for step_id in chain]
 
 
 class WatchSummaryView(WatchScopedAPIView):

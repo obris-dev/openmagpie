@@ -280,7 +280,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/actions/<id>/activity                          GET        run audit log ("activity", cursor; ?state= a comma list, ?finished=true|false (finished runs, or the live queue): with the completed_* window, a step page's outcome tab; reads one row past the page, so next_cursor is null exactly when nothing is left; the first page carries the summary, a projection of the watch summary's counts, except when finished or a row window is set)
 /v1/actions/<id>/deliveries                        GET        delivery audit log (cursor, ?state=)
 /v1/actions/<id>/backfill                          POST       queue a backfill of this action (?dry_run= for a preview)
-/v1/action-activity/<id>                           GET        one run by own id, with its post, feed and step joined in and the start of the post's own text (`excerpt`; a run's drawer, `magpie activity get`)
+/v1/action-activity/<id>                           GET        one run by own id, with its post, feed and step joined in the start of the post's own text (`excerpt`), and the post's `journey` (each step of the watch's chain with its run for the post, one query on the unique run key); a run's drawer, `magpie activity get`
 /v1/action-deliveries/<id>                         GET        one delivery by own id
 /v1/action-backfills[/<id>]                        GET        backfill jobs (list, cursor) + one job by own id
 

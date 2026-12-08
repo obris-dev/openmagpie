@@ -271,7 +271,15 @@ whether it read the linked article; a delivery's target and what came back)
 and the run's one time ("Processed" once it's done, "Queued" while it waits,
 never both, so they can't disagree); extract's every
 field, "not found" faint; the reason; and the post's own text ("The post",
-its start). The drawer is in the URL (`?run=<id>`): opened in place, Back closes
+its start). Last, its "Journey" (`WatchRunJourney`): every
+step of the watch in order, numbered as the watch page numbers them, each
+with what that step did with the post (its outcome as a dot and a word, its
+note on one line). The run being read is the selected row: its number
+filled with the accent and the row tinted. A step with no run for the post
+reads "Not yet" while an earlier step still holds it, and "Didn't process"
+otherwise (whatever the reason: an earlier step stopped it, or the step came
+after it went by). A step's run is a link row
+to that run on its own step's page. The drawer is in the URL (`?run=<id>`): opened in place, Back closes
 it, and a copied link opens the step's page with it open.
 
 **Copy describes data, not the page.** No muted line explaining what a page

@@ -261,6 +261,15 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         action."""
         return WatchActionRun.objects.get(id=run_id, account_id=self.account_id)
 
+    def journey_runs(self, watch_id: str, feed_item_id: str, action_ids: list[str], /) -> dict[str, WatchActionRun]:
+        """One post's runs across a watch's steps, by step id: at most one
+        each, by the unique `(account_id, watch_id, action_id, feed_item_id)`,
+        so ONE query on that index, bounded by the chain's length."""
+        runs = WatchActionRun.objects.filter(
+            account_id=self.account_id, watch_id=watch_id, action_id__in=action_ids, feed_item_id=feed_item_id
+        )
+        return {str(run.action_id): run for run in runs}
+
     def summary_for_action(
         self,
         action_id: str,
