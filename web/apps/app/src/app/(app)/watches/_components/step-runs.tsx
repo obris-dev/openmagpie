@@ -1,15 +1,17 @@
 "use client";
 
+import type { MouseEvent } from "react";
 import { RESULT, watchActions, type ApiResult, type StepRunsFilter } from "@magpie/api-utils";
 import type { WatchActionRunListResponse } from "@magpie/schema";
-import { EmptyState, MetaLine, RelativeTime, Skeleton, StatusDot } from "@magpie/ui";
+import { EmptyState, MetaLine, RelativeTime, Skeleton, StatusDot, cn } from "@magpie/ui";
 
+import { LINK_ROW, ROW_LINK } from "@/app/_lib/row-link";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
-import { RunValues } from "./named-list";
+import { RunNoteText } from "./run-note";
 import { rowsOf, runTitle, type RunRow } from "../_lib/run-rows";
-import { OUTCOME_TONE, outcomeTitle, runNote, runOutcome, type Outcome, type StepWire } from "../_lib/steps";
+import { OUTCOME_TONE, outcomeTitle, runOutcome, type BoundStep, type Outcome } from "../_lib/steps";
 
 const RUN_NOUN = { one: "run", many: "runs" };
 
@@ -29,28 +31,35 @@ function emptyTitle(outcome: Outcome | null, range: string): string {
   return outcome.finished ? `No runs ${outcome.label} in the ${range.toLowerCase()}` : `No runs ${outcome.label}`;
 }
 
-/** A step's runs on one tab, newest first: the post (linking out to it), its
- * feed, source and when the run happened, one line from the step's kind (a
- * filter's score and reason, extract's values, a delivery's HTTP status, or
- * where a queued run stands), and its outcome as a dot and a word. Every page
- * is read with the tab's `filter`. */
+/** How a run's row opens its drawer: the link (`?run=<id>`, a real URL, so a
+ * new tab works) and what a plain click does instead of navigating. */
+export type RunOpener = { href: (runId: string) => string; open: (row: RunRow, href: string) => void };
+
+/** A step's runs on one tab, newest first: the post (its title linking out
+ * to it), its feed, source and when the run happened, one line from the
+ * step's kind (a filter's score and reason, extract's values, a delivery's
+ * HTTP status, or where a queued run stands), and its outcome as a dot and a
+ * word. The rest of the row opens the run's drawer. Every page is read with
+ * the tab's `filter`. */
 export function StepRuns({
   step,
   outcome,
   range,
   filter,
   initialRuns,
+  opener,
 }: {
-  step: StepWire;
+  step: BoundStep;
   outcome: Outcome | null;
   range: string;
   filter: StepRunsFilter;
   initialRuns: WatchActionRunListResponse | null;
+  opener: RunOpener;
 }) {
   // A tab the page didn't open on has no server page: it reads its own.
   const list = useKeysetList<RunRow>(
     initialRuns ? rowsOf(initialRuns) : null,
-    (after) => readRows(step.id, after, filter),
+    (after) => readRows(step.step.id, after, filter),
     { loadFirst: true },
   );
   const { items, failed } = list;
@@ -68,7 +77,7 @@ export function StepRuns({
       {items !== null && items.length > 0 && (
         <ul className="divide-y divide-hairline">
           {items.map((row) => (
-            <RunItem key={row.run.id} step={step} row={row} />
+            <RunItem key={row.run.id} step={step} row={row} opener={opener} />
           ))}
         </ul>
       )}
@@ -77,25 +86,37 @@ export function StepRuns({
   );
 }
 
-function RunItem({ step, row }: { step: StepWire; row: RunRow }) {
+function RunItem({ step, row, opener }: { step: BoundStep; row: RunRow; opener: RunOpener }) {
   const { run, post, feedName } = row;
-  const outcome = runOutcome(step, run);
-  const note = runNote(step, run);
+  const outcome = runOutcome(step.step, run);
   const when = run.completed_at ?? run.started_at ?? run.created_at;
   const title = runTitle(row);
+  const href = opener.href(run.id);
+  const open = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    opener.open(row, href);
+  };
   return (
-    <li className="flex min-w-0 items-start gap-4 py-3 first:pt-0">
+    // The whole row opens the run's drawer (a link stretched over it); the
+    // post's title, above it, leaves the app.
+    <li className={cn(LINK_ROW, "flex min-w-0 items-start gap-4 py-3 first:pt-0")}>
+      <a href={href} onClick={open} data-row-link className={ROW_LINK}>
+        <span className="sr-only">Details: {title}</span>
+      </a>
       <div className="min-w-0 flex-1">
-        {post?.url ? (
-          <OutboundLink
-            href={post.url}
-            className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]"
-          >
-            {title}
-          </OutboundLink>
-        ) : (
-          <p className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{title}</p>
-        )}
+        {/* The clamp is on the line, not the link: the link stays inline, so
+            only its text leaves the app and the space beside a short title
+            still opens the drawer. */}
+        <p className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+          {post?.url ? (
+            <OutboundLink href={post.url} className="relative z-20">
+              {title}
+            </OutboundLink>
+          ) : (
+            title
+          )}
+        </p>
         <MetaLine
           className="mt-0.5 text-xs text-muted"
           items={[
@@ -106,18 +127,7 @@ function RunItem({ step, row }: { step: StepWire; row: RunRow }) {
             ...(when ? [{ key: "when", content: <RelativeTime iso={when} /> }] : []),
           ]}
         />
-        {typeof note === "string" ? (
-          note && <p className="mt-1 line-clamp-2 text-sm text-foreground [overflow-wrap:anywhere]">{note}</p>
-        ) : "values" in note ? (
-          <RunValues values={note.values} />
-        ) : (
-          // "Sending in 24m", "Retrying in 4m: <error>"; once due, "Sending
-          // now" (the exact time on hover).
-          <p className="mt-1 line-clamp-2 text-sm text-foreground [overflow-wrap:anywhere]">
-            {note.lead} <RelativeTime iso={note.at} pastLabel="now" />
-            {note.rest && `: ${note.rest}`}
-          </p>
-        )}
+        <RunNoteText note={step.note(run)} className="mt-1 line-clamp-2 text-sm text-foreground [overflow-wrap:anywhere]" />
       </div>
       {outcome && (
         <StatusDot

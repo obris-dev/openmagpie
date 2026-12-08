@@ -217,28 +217,30 @@ are one tap apart.
 **A step's activity** is its own page, not a tab: "Step N: Label" under the
 watch (the parent link), its runs newest first and paged on a tab per
 outcome, and Details with the step's settings and links to the previous and
-next step. Each run reads as a post: its title (linking out; "Untitled post"
-when the post has no title, "Post no longer stored" when it was pruned), a
-meta line (feed | source | when it ran, or when it was queued for a run
-still waiting), one line from the step kind (a filter's score and reason,
-extract's values, a delivery's HTTP status, or where a queued run stands:
-"Waiting for its turn"; on a step that sends in batches, when the batch goes
-out, "Sending in 24m", since every queued run goes out together; a retry,
-when it comes, "Retrying in 4m: <error>"; once due, "Sending now" /
-"Retrying now", the exact time on hover), and its outcome as a dot and a
-word in the kind's own words (Passed, Filtered out, Failed, Waiting), the
-same outcomes as the watch page's counts. Waiting is neutral, not a warning:
-a queue is normal. Internal words stay out of the copy: no "digest",
-"backoff" or "window" on a run, and a delivery's cadence reads "As each post
-comes" or "Every 1 h". The tabs are All, then the kind's outcomes in its own
-words with their counts (the watch summary's, so they match the watch page):
-All is every run finished in the page's range (the queue is Waiting's, a tab
-away), so its count is the sum of the finished tabs; a finished outcome's
-tab covers the range, Waiting the queue; an outcome the kind doesn't produce
-today gets a tab only when above 0. A tab is a query on the outcome's stable
-key (`?outcome=gated`), not its word, which varies by kind. An empty tab
-says what it covers ("No runs filtered out in the last 7 days", "No runs
-waiting").
+next step. Each run reads as a post: its title (linking out, so it
+underlines on hover; "Untitled post" when the post has no title, "Post no
+longer stored" when it was pruned), a meta line (feed | source | when it
+ran, or when it was queued for a run still waiting), one line from the step
+kind (a filter's score and reason, extract's values, a delivery's HTTP
+status, or where a queued run stands: "Waiting for its turn"; on a step that
+sends in batches, when the batch goes out, "Sending in 24m", since every
+queued run goes out together; a retry, when it comes, "Retrying in 4m:
+<error>"; once due, "Sending now" / "Retrying now", the exact time on
+hover), and its outcome as a dot and a word in the kind's own words (Passed,
+Filtered out, Failed, Waiting), the same outcomes as the watch page's
+counts. Waiting is neutral, not a warning: a queue is normal. Internal words
+stay out of the copy: no "digest", "backoff" or "window" on a run, and a
+delivery's cadence reads "As each post comes" or "Every 1 h". The tabs are
+All, then the kind's outcomes in its own words with their counts (the watch
+summary's, so they match the watch page): All is every run finished in the
+page's range (the queue is Waiting's, a tab away), so its count is the sum
+of the finished tabs; a finished outcome's tab covers the range, Waiting the
+queue; an outcome the kind doesn't produce today gets a tab only when above
+0. A tab is a query on the outcome's stable key (`?outcome=gated`), not its
+word, which varies by kind. An empty tab says what it covers ("No runs
+filtered out in the last 7 days", "No runs waiting"). The rest of a run's
+row opens its drawer (a row that is the link, like a step's row: it tints
+while hovered, the title doesn't).
 
 **Many of a thing in a small space** (extract's fields, up to 64): show the
 first few where they are, say how many more, and open the rest in place
@@ -251,6 +253,18 @@ the name muted, the value in full color (a long one cut short, whole on
 hover), one not found said faintly, every field in the step's order so
 rows line up; past four, the line starts with how many were found ("6 of 8
 found") and ends with "+N more".
+
+**A run's drawer** answers why it went the way it did, in this order: a
+line over the title with its outcome (dot and word) and its step ("Step 1:
+Filter"), the post's title (two lines at most) and its feed | source |
+when, "Open post", then what the step decided under the kind's own heading
+("What the filter decided": the score against its bar, whether it read the
+linked article, the reason; "What extract found": every field, "not found"
+faint; "The delivery": where it went and what came back), or where a run
+still in the queue stands, or what went wrong; the post's own text ("The
+post", its start); and "Timing" (published, queued, finished, attempts past
+one). The drawer is in the URL (`?run=<id>`): opened in place, Back closes
+it, and a copied link opens the step's page with it open.
 
 **Copy describes data, not the page.** No muted line explaining what a page
 or list is ("Each new post runs through these in order", "Newest first"):

@@ -1,5 +1,6 @@
 import {
   WatchActionRunStateSchema,
+  type ExternalContentStatus,
   type WatchActionRunListResponse,
   type WatchActionRunState,
   type WatchView,
@@ -34,6 +35,13 @@ export type NamedItem = { name: string; detail: string };
 export type RunNote = string | { values: NamedValue[] } | TimedNote;
 export type TimedNote = { lead: string; at: string; rest?: string };
 export type NamedValue = { name: string; value: string | null };
+
+/** What a step decided for one finished run, for its drawer: facts as label
+ * / value pairs ("Score: 0.91 (passes at 0.80)"), the values it produced
+ * (extract's fields), and its reason (a filter's), each when it has one.
+ * Data, not markup: one component renders every kind's. */
+export type Decision = { facts: StepFact[]; values?: NamedValue[]; reason?: string };
+export type StepFact = { label: string; value: string };
 
 /** The outcome keys: one per kind of result, the same across step kinds
  * (a filter's "filtered out" and a delivery's "stopped" are both `gated`),
@@ -115,6 +123,10 @@ export type StepView<C, R> = {
   result: Schema<R>;
   /** The note under a run that did its job or was stopped (its result). */
   note: (result: R, config: C) => RunNote;
+  /** What it decided, in full, for a finished run's drawer (its result),
+   * under this heading ("What the filter decided"). */
+  decision: (result: R, config: C) => Decision;
+  decisionHeading: string;
   /** Whether it's a digest delivery: a queued run waits for the digest (its
    * runs go out together when the window closes), not its turn. */
   digest?: (config: C) => boolean;
@@ -126,46 +138,72 @@ export type Mismatch = { part: ContractPart; mismatch: unknown };
 const PART = { CONFIG: "config", RESULT: "result" } as const;
 type ContractPart = (typeof PART)[keyof typeof PART];
 
+/** A step's config read once against its kind's schema: what the web shows
+ * about the step, and readers for its runs' results with the config already
+ * typed (a result off its schema hands back the parse error). */
+export type BoundConfig = {
+  display: Pick<StepDisplay, "facts" | "body">;
+  settings: StepSetting[];
+  digest: boolean;
+  note: (result: unknown) => RunNote | Mismatch;
+  decision: (result: unknown) => Decision | Mismatch;
+};
+
 /** A kind's view with its config and result types sealed in, so views of
- * different kinds sit in one table. Each read parses its input once and
+ * different kinds sit in one table. `bind` parses a step's config once and
  * hands back the parse error when it doesn't fit. */
 export type SealedStepView = {
   label: string;
   outcomes: Outcome[];
-  describe: (config: unknown) => Pick<StepDisplay, "facts" | "body"> | Mismatch;
-  settings: (config: unknown) => StepSetting[] | Mismatch;
-  note: (result: unknown, config: unknown) => RunNote | Mismatch;
-  digest: (config: unknown) => boolean;
+  decisionHeading: string;
+  bind: (config: unknown) => BoundConfig | Mismatch;
 };
 
 export function sealed<C, R>(view: StepView<C, R>): SealedStepView {
   return {
     label: view.label,
     outcomes: view.outcomes,
-    describe: (config) => {
-      const parsed = view.config.safeParse(config);
-      return parsed.success
-        ? { facts: view.facts(parsed.data), body: view.body(parsed.data) }
-        : { part: PART.CONFIG, mismatch: parsed.error };
-    },
-    settings: (config) => {
-      const parsed = view.config.safeParse(config);
-      return parsed.success ? view.settings(parsed.data) : { part: PART.CONFIG, mismatch: parsed.error };
-    },
-    note: (result, config) => {
-      const parsedConfig = view.config.safeParse(config);
-      if (!parsedConfig.success) return { part: PART.CONFIG, mismatch: parsedConfig.error };
-      const parsed = view.result.safeParse(result);
-      return parsed.success ? view.note(parsed.data, parsedConfig.data) : { part: PART.RESULT, mismatch: parsed.error };
-    },
-    digest: (config) => {
-      const parsed = view.config.safeParse(config);
-      return parsed.success ? (view.digest?.(parsed.data) ?? false) : false;
+    decisionHeading: view.decisionHeading,
+    bind: (raw) => {
+      const parsed = view.config.safeParse(raw);
+      if (!parsed.success) return { part: PART.CONFIG, mismatch: parsed.error };
+      const config = parsed.data;
+      function read<T>(result: unknown, reader: (typed: R) => T): T | Mismatch {
+        const typed = view.result.safeParse(result);
+        return typed.success ? reader(typed.data) : { part: PART.RESULT, mismatch: typed.error };
+      }
+      return {
+        display: { facts: view.facts(config), body: view.body(config) },
+        settings: view.settings(config),
+        digest: view.digest?.(config) ?? false,
+        note: (result) => read(result, (typed) => view.note(typed, config)),
+        decision: (result) => read(result, (typed) => view.decision(typed, config)),
+      };
     },
   };
+}
+
+/** Whether a read came back as a contract mismatch rather than its value. */
+export function isMismatch<T>(read: T | Mismatch): read is Mismatch {
+  return typeof read === "object" && read !== null && "mismatch" in read;
 }
 
 /** "Yes" / "No" for a setting that's on or off. */
 export function yesNo(on: boolean): string {
   return on ? "Yes" : "No";
+}
+
+/** How a run's linked-article read went, in a word (its result's
+ * `enrichment_status`). Typed over the contract's statuses, so a new one
+ * can't ship without words. */
+const ARTICLE: Record<ExternalContentStatus, string> = {
+  not_applicable: "None to read",
+  disabled: "Not read (off for this step)",
+  included: "Read",
+  included_via_fallback: "Read",
+  unavailable: "Could not be read",
+  missing: "No article text found",
+};
+export function articleRead(status: ExternalContentStatus): StepFact {
+  return { label: "Linked article", value: ARTICLE[status] };
 }

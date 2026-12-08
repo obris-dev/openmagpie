@@ -10,7 +10,8 @@ import type { NamedItem, NamedValue } from "../_lib/steps";
 const ITEMS_SHOWN = 5;
 const VALUES_SHOWN = 4;
 
-const TOGGLE_CLASS = "text-accent hover:underline";
+// Above a row's stretched link (a run's row opens its drawer), so it stays clickable.
+const TOGGLE_CLASS = "relative z-20 text-accent hover:underline";
 
 /** A setting that is a list (extract's fields), for Details: each name with
  * its line under it, the first few shown and the rest a click away in place

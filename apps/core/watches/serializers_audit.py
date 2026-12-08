@@ -120,6 +120,22 @@ def watch_action_run_wire(run: WatchActionRun) -> WatchActionRunWire | None:
         return base
 
 
+# How much of a post's own text a run's detail carries: enough to see what the
+# step read, not the whole post (the post is a link away).
+EXCERPT_LENGTH = 400
+
+
+def post_excerpt(item: FeedItem) -> str:
+    """The start of a post's own text (`content`, the poster's words), its
+    whitespace folded to single spaces and cut at a word near
+    EXCERPT_LENGTH with an ellipsis; "" for a post with none (a bare link)."""
+    text = " ".join(str((item.data or {}).get("content", "")).split())
+    if len(text) <= EXCERPT_LENGTH:
+        return text
+    cut = text[:EXCERPT_LENGTH].rsplit(" ", 1)[0]
+    return f"{cut}…"
+
+
 def watch_action_run_view(
     run: WatchActionRun,
     *,
@@ -140,6 +156,8 @@ def watch_action_run_view(
         feed_item=run_feed_item_wire(feed_item) if feed_item is not None else None,
         feed=run_feed_wire(feed) if feed is not None else None,
         action=watch_action_wire(action) if action is not None else None,
+        attempts=run.attempts,
+        excerpt=post_excerpt(feed_item) if feed_item is not None else "",
     )
 
 

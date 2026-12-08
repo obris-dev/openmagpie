@@ -5,7 +5,7 @@ import { WatchActionKindSchema, WatchActionRunStateSchema } from "@magpie/schema
 import {
   OUTCOME,
   countOutcomes,
-  describeStep,
+  bindStep,
   isOutcomeKey,
   outcomeFilter,
   outcomeTabs,
@@ -17,13 +17,18 @@ import {
 
 /** A step as the API sends it; any kind fits the wire's plugin member, so no
  * cast is needed. */
+/** What a step's row shows (the bound step's display). */
+function showStep(wire: StepWire) {
+  return bindStep(wire).display;
+}
+
 function step(kind: string, config: Record<string, unknown>, detail = ""): StepWire {
   return { id: "s1", kind, rank: 0, config, created_at: null, summary: { detail } };
 }
 
 describe("describeStep", () => {
   it("shows a filter's threshold, reading and criteria", () => {
-    const shown = describeStep(
+    const shown = showStep(
       step("semantic_filter", { instructions: "Posts asking for help", threshold: 0.8, fetch_external_content: true }),
     );
     expect(shown).toEqual({
@@ -34,7 +39,7 @@ describe("describeStep", () => {
   });
 
   it("names a filter's model only when one is pinned", () => {
-    const shown = describeStep(
+    const shown = showStep(
       step("semantic_filter", {
         instructions: "x",
         threshold: 0.5,
@@ -46,7 +51,7 @@ describe("describeStep", () => {
   });
 
   it("shows extract's fields as chips", () => {
-    const shown = describeStep(
+    const shown = showStep(
       step("extract", {
         fields: [
           { name: "service", description: "the service" },
@@ -60,7 +65,7 @@ describe("describeStep", () => {
   });
 
   it("shows a webhook's cadence, what it sends and its masked target", () => {
-    const shown = describeStep(
+    const shown = showStep(
       step("webhook", {
         url: "https://hooks.example.com/***",
         method: "POST",
@@ -77,19 +82,19 @@ describe("describeStep", () => {
   });
 
   it("shows a log step and an OpenBower step", () => {
-    expect(describeStep(step("log", { prefix: "[watch]", delivery: "instant" }))).toEqual({
+    expect(showStep(step("log", { prefix: "[watch]", delivery: "instant" }))).toEqual({
       label: "Log",
       facts: ["As each post comes", "Logs every field"],
       body: { kind: "code", text: "[watch]" },
     });
     expect(
-      describeStep(step("bower", { url: "https://bower.example.com/***", columns: { c_title: "title" }, delivery: "instant" })),
+      showStep(step("bower", { url: "https://bower.example.com/***", columns: { c_title: "title" }, delivery: "instant" })),
     ).toEqual({ label: "OpenBower", facts: ["As each post comes", "1 column"], body: { kind: "code", text: "https://bower.example.com/***" } });
   });
 
   it("reports a built-in config that doesn't fit its contract, and shows the server's summary", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(describeStep(step("webhook", {}, "POST hooks.example.com"))).toEqual({
+    expect(showStep(step("webhook", {}, "POST hooks.example.com"))).toEqual({
       label: "Webhook",
       facts: [],
       body: { kind: "quote", text: "POST hooks.example.com" },
@@ -99,12 +104,12 @@ describe("describeStep", () => {
   });
 
   it("shows a plugin's step by its kind and the server's summary", () => {
-    expect(describeStep(step("slack_post", { channel: "#x" }, "posts to #x"))).toEqual({
+    expect(showStep(step("slack_post", { channel: "#x" }, "posts to #x"))).toEqual({
       label: "slack_post",
       facts: [],
       body: { kind: "quote", text: "posts to #x" },
     });
-    expect(describeStep(step("slack_post", {})).body).toEqual({ kind: "none" });
+    expect(showStep(step("slack_post", {})).body).toEqual({ kind: "none" });
   });
 });
 

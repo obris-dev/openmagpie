@@ -16,8 +16,9 @@
 
 import type { StepRunsFilter } from "./types";
 
-/** What a step's page shows: an outcome's tab and a range, each optional. */
-export type StepView = { outcome?: string; since?: string; until?: string };
+/** What a step's page shows: an outcome's tab, a range, and an open run's
+ * drawer, each optional. */
+export type StepView = { outcome?: string; since?: string; until?: string; run?: string };
 
 const VERSION = process.env.NEXT_PUBLIC_API_VERSION ?? "v1";
 
@@ -54,6 +55,8 @@ export const apiRoutes = {
   actions: {
     /** The step's runs, newest first (keyset pages). */
     runs: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/activity`,
+    /** One run in full (`magpie activity get`, a run's drawer). */
+    run: (runId: string) => `/${VERSION}/action-activity/${encodeURIComponent(runId)}`,
   },
   // Checking a batch of sources before it is saved.
   feedSources: {

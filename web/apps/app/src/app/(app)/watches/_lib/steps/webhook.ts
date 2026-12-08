@@ -17,5 +17,12 @@ export const WEBHOOK_VIEW = sealed({
   ],
   result: WebhookResultSchema,
   note: (r) => `HTTP ${r.http_status}`,
+  decisionHeading: "The delivery",
+  decision: (r, c) => ({
+    facts: [
+      { label: "Sent to", value: `${c.method} ${c.url}` },
+      { label: "Result", value: `HTTP ${r.http_status}` },
+    ],
+  }),
   digest: isDigest,
 });

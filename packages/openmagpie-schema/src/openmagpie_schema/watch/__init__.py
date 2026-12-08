@@ -49,6 +49,7 @@ from ._nodes import (
     watch_action_input_adapter,
     watch_action_wire_adapter,
 )
+from ._run_view import WatchActionRunView
 from ._runs import (
     BowerRunWire,
     ExtractRunWire,
@@ -64,7 +65,6 @@ from ._runs import (
     WatchActionRunFields,
     WatchActionRunListResponse,
     WatchActionRunSummary,
-    WatchActionRunView,
     WatchActionRunWire,
     WebhookRunWire,
     build_watch_action_run_wire,

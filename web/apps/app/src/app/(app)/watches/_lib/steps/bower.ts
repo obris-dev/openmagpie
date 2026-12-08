@@ -27,5 +27,14 @@ export const BOWER_VIEW = sealed({
     [`HTTP ${r.http_status}`, ...(r.accepted != null ? [`${r.accepted} accepted`] : []), ...(r.error ? [r.error] : [])].join(
       " | ",
     ),
+  decisionHeading: "The delivery",
+  decision: (r, c) => ({
+    facts: [
+      { label: "Sent to", value: c.url },
+      { label: "Result", value: `HTTP ${r.http_status}` },
+      ...(r.accepted != null ? [{ label: "Accepted", value: String(r.accepted) }] : []),
+      ...(r.error ? [{ label: "OpenBower said", value: [r.error, r.detail].filter(Boolean).join(": ") }] : []),
+    ],
+  }),
   digest: isDigest,
 });

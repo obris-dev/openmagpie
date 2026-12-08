@@ -39,6 +39,8 @@ export function Drawer({
   open,
   onClose,
   title,
+  above,
+  wrapTitle = false,
   description,
   width = "xl",
   footer,
@@ -48,7 +50,13 @@ export function Drawer({
   open: boolean;
   onClose: () => void;
   title: ReactNode;
-  /** One line under the title saying what this is for. */
+  /** A line over the title (a record's status, where it belongs). */
+  above?: ReactNode;
+  /** Let the title wrap to two lines instead of truncating to one (a post's
+   * headline, which is the record's name and too long for one line). */
+  wrapTitle?: boolean;
+  /** One line under the title saying what this is for (or, for a record, its
+   * facts). */
   description?: ReactNode;
   width?: DrawerWidth;
   /** Pinned under the scrolling body; omitted leaves the body flush. */
@@ -74,8 +82,20 @@ export function Drawer({
         >
           <div className="flex shrink-0 items-start justify-between gap-2 border-b border-hairline px-6 py-4">
             <div className="min-w-0">
-              <DialogTitle className="truncate text-base font-semibold text-foreground">{title}</DialogTitle>
-              {description && <Description className="mt-0.5 text-sm text-muted">{description}</Description>}
+              {above && <div className="mb-1 text-sm text-muted">{above}</div>}
+              <DialogTitle
+                className={cn(
+                  "text-base font-semibold text-foreground",
+                  wrapTitle ? "line-clamp-2 [overflow-wrap:anywhere]" : "truncate",
+                )}
+              >
+                {title}
+              </DialogTitle>
+              {description && (
+                <Description as="div" className="mt-0.5 text-sm text-muted">
+                  {description}
+                </Description>
+              )}
             </div>
             <button
               type="button"
