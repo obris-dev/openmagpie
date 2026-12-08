@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
+from openmagpie_schema.watch import RUN_EXCERPT_LENGTH
 from watches.models import WatchAction, WatchActionRun
 
 
@@ -77,7 +78,7 @@ class ActionActivityDetailTests(TestCase):
     def test_unknown_activity_is_404(self) -> None:
         self.assertEqual(self.client.get(f"/v1/action-activity/{ulid.ulid()}").status_code, 404)
 
-    def test_detail_carries_attempts_and_the_posts_excerpt(self) -> None:
+    def test_detail_carries_the_posts_excerpt(self) -> None:
         feed = Feed.objects.create(account_id=self.account_id, user_id=ulid.ulid(), kind="rss", name="Athletics")
 
         def item(content: str) -> FeedItem:
@@ -91,13 +92,20 @@ class ActionActivityDetailTests(TestCase):
             )
 
         short = self._run(str(item("  We hired a\n\nnew coach.  ").id))
-        WatchActionRun.objects.filter(id=short.id).update(attempts=2)
         body = self.client.get(f"/v1/action-activity/{short.id}").json()
-        self.assertEqual((body["attempts"], body["excerpt"]), (2, "We hired a new coach."))
+        self.assertEqual(body["excerpt"], "We hired a new coach.")
 
-        long = self._run(str(item("word " * 200).id))
-        excerpt = self.client.get(f"/v1/action-activity/{long.id}").json()["excerpt"]
-        self.assertTrue(excerpt.endswith("word…") and len(excerpt) <= 401, excerpt)
+        def excerpt(content: str) -> str:
+            return self.client.get(f"/v1/action-activity/{self._run(str(item(content).id)).id}").json()["excerpt"]
+
+        # Cut at the last whole word: 7-character words put the limit mid-word.
+        self.assertEqual(excerpt("abcdef " * 100), " ".join(["abcdef"] * 57) + "…")
+        # Exactly the limit: whole, no ellipsis.
+        self.assertEqual(excerpt("x" * RUN_EXCERPT_LENGTH), "x" * RUN_EXCERPT_LENGTH)
+        # A long token after an early space: cut mid-token, not down to "a…".
+        self.assertEqual(excerpt("a " + "x" * 500), ("a " + "x" * 500)[:RUN_EXCERPT_LENGTH] + "…")
+        # A huge post folds only its start, and still reads as cut.
+        self.assertEqual(excerpt("word " * 20_000), " ".join(["word"] * 80) + "…")
 
         bare = self._run(str(item("").id))  # a bare link has no text of its own
         self.assertEqual(self.client.get(f"/v1/action-activity/{bare.id}").json()["excerpt"], "")

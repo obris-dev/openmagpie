@@ -67,6 +67,7 @@ export {
   BowerConfigSchema,
   BowerResultSchema,
   DeliveryCadenceSchema,
+  ExternalContentStatusSchema,
   ExtractConfigSchema,
   ExtractResultSchema,
   LogConfigSchema,

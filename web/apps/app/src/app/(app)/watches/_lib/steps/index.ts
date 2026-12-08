@@ -80,7 +80,10 @@ function serverSummary(step: StepWire): StepBody {
  * built-in kind's config is parsed here, once; a plugin's kind (which the web
  * knows nothing about) or a config off its contract shows the server's
  * summary instead, and its runs get only the state's words. Bind once per
- * render and pass it down, rather than re-reading the step per run. */
+ * render and pass it down, rather than re-reading the step per run: once on
+ * the server for what a page renders there, and once more in the browser
+ * for what reads runs (its readers are functions, which can't be sent
+ * across). */
 export type BoundStep = {
   step: StepWire;
   label: string;
@@ -200,10 +203,11 @@ export const OUTCOME_TONE: Record<OutcomeKey, StatusTone> = {
   [OUTCOME.WAITING]: STATUS_TONE.NEUTRAL,
 };
 
-/** The one line under a run on its step's page. Its state says most of it:
- * queued (or, for a digest delivery, when its digest goes out: a queued
- * digest run is scheduled for its window's close), running, retrying (when,
- * from its backoff), failed (its error), skipped. A run that did its job, or
+/** The one line under a run on its step's page, saying what its outcome
+ * word doesn't: running, retrying (when, from its backoff), a digest
+ * delivery's send time (a queued digest run is scheduled for its window's
+ * close), a failure's error. A plain wait or a skip says nothing more than
+ * its status ("Waiting", "Skipped"), so it gets no line. A run that did its job, or
  * was stopped, is described by its kind from its result (a filter's score
  * and reason, extract's values, a delivery's HTTP status); a step the web
  * can't read (a plugin's, or a config off its contract) has no words for its
@@ -216,11 +220,11 @@ function runNote(step: StepWire, bound: BoundConfig | null, run: RunWire): RunNo
       if (run.scheduled_at) return { lead: "Retrying", at: run.scheduled_at, ...(error ? { rest: error } : {}) };
       return error ? `Retrying: ${error}` : "Retrying";
     }
-    if (bound?.digest) return run.scheduled_at ? { lead: "Sending", at: run.scheduled_at } : "Waiting to send";
-    return "Waiting to process";
+    if (bound?.digest && run.scheduled_at) return { lead: "Sending", at: run.scheduled_at };
+    return "";
   }
-  if (run.state === RUN.failed || run.state === RUN.errored) return error || "Failed";
-  if (run.state === RUN.skipped) return "Skipped";
+  if (run.state === RUN.failed || run.state === RUN.errored) return error;
+  if (run.state === RUN.skipped) return "";
   if (bound === null || run.result == null) return "";
   const note = bound.note(run.result);
   if (!isMismatch(note)) return note;
@@ -229,11 +233,16 @@ function runNote(step: StepWire, bound: BoundConfig | null, run: RunWire): RunNo
 }
 
 /** What a finished run's step decided, for its drawer: the kind's reading of
- * its result, or a plugin's result as it came (each key and its value). None
- * for a run not finished, one that failed or was skipped (its state and error
- * say it), one with no result, or a built-in step whose config is off its
- * contract. */
+ * its result, or a plugin's result as it came (each key and its value). A
+ * failure's decision is its error, as the reason (the same look as a
+ * filter's reason for filtering a post out). None for a run not finished,
+ * one skipped, one with no result, or a built-in step whose config is off
+ * its contract. */
 function runDecision(step: StepWire, plugin: boolean, bound: BoundConfig | null, run: RunWire): Decision | null {
+  if (run.completed_at != null && (run.state === RUN.failed || run.state === RUN.errored)) {
+    const error = run.error?.trim();
+    return error ? { facts: [], reason: error } : null;
+  }
   const judged = run.state === RUN.succeeded || run.state === RUN.gated;
   if (run.completed_at == null || !judged || run.result == null) return null;
   if (plugin) return pluginDecision(run.result);
@@ -260,7 +269,7 @@ export type OutcomeCount = { key: OutcomeKey; label: string; count: number };
 /** A step's outcome counts from its runs by state (the watch summary), in
  * order, zeros kept; an optional outcome only when above 0. Runs in a state
  * no outcome counts (a state the contract gained, or one in the wrong half)
- * would drop out silently, so say so in development, the way `describeStep`
+ * would drop out silently, so say so in development, the way `bindStep`
  * reports a config that doesn't fit its contract. */
 export function countOutcomes(outcomes: Outcome[], counts: WatchStepRunCounts): OutcomeCount[] {
   const unclaimed = unclaimedStates(outcomes, counts);

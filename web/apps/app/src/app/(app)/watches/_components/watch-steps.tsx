@@ -5,10 +5,11 @@ import { webRoutes } from "@magpie/api-utils";
 import type { WatchStepRunCounts } from "@magpie/schema";
 import { CompactCount, EmptyState, MetaLine, cn } from "@magpie/ui";
 
-import { LINK_ROW, ROW_LINK } from "@/app/_lib/row-link";
+import { ABOVE_ROW_LINK, LINK_ROW, ROW_LINK, ROW_LINK_ATTR } from "@/app/_lib/row-link";
 import { TOUCH_TARGET } from "@/app/_lib/touch";
 import { bindStep, countOutcomes, stepOutcomes, type StepBody, type StepWire } from "../_lib/steps";
 import { useWatch, useWatchSummary } from "../_lib/watch-context";
+import { Chips } from "./named-list";
 
 /** The Steps tab: the watch's chain, in the order each post runs through it.
  * The numbers are that order. How each kind of step reads comes from the
@@ -47,7 +48,7 @@ export function WatchSteps() {
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <Link
                   href={webRoutes.watchStep(watch.id, step.id)}
-                  data-row-link
+                  {...ROW_LINK_ATTR}
                   className={cn(ROW_LINK, "font-semibold text-foreground")}
                 >
                   {/* The number beside it is hidden from screen readers, so
@@ -96,7 +97,8 @@ function StepRuns({
             href={webRoutes.watchStep(watchId, step.id, { outcome: outcome.key })}
             className={cn(
               TOUCH_TARGET,
-              "z-20 rounded-sm hover:text-foreground hover:underline",
+              ABOVE_ROW_LINK,
+              "rounded-sm hover:text-foreground hover:underline",
             )}
           >
             <CompactCount n={outcome.count} className="font-semibold tabular-nums text-foreground" />
@@ -115,15 +117,7 @@ function StepBodyView({ body }: { body: StepBody }) {
     case "code":
       return <p className="break-all font-mono text-[13px] text-foreground">{body.text}</p>;
     case "chips":
-      return (
-        <ul className="flex flex-wrap gap-1.5">
-          {body.items.map((item) => (
-            <li key={item} className="rounded-sm border border-hairline px-2 text-xs leading-5 text-foreground">
-              {item}
-            </li>
-          ))}
-        </ul>
-      );
+      return <Chips items={body.items} />;
     case "none":
       return null;
   }

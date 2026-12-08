@@ -27,8 +27,9 @@ the same rules.
 - **Accent.** `text-accent` (signal at a readable step) for links that lead
   somewhere in the app (a detail's parent link) and the current nav item's
   icon. Names that link to a detail stay `text-foreground` and underline on
-  hover. A row that is itself the link (a watch's steps) doesn't underline:
-  hovered, it tints with a soft wash (`wash` at 60%: 3% ink on light, 6%
+  hover. A row that is itself the link (a watch's steps, a step's runs)
+  doesn't underline: while its link is hovered (not something else in it,
+  like a run's title that leaves the app), it tints with a soft wash (`wash` at 60%: 3% ink on light, 6%
   paper on dark), a little wider than its column and inside its hairlines,
   so nothing moves.
 - **Leaving the app.** A link to another site (a post on its source) opens
@@ -36,9 +37,10 @@ the same rules.
   arrow out of a square, muted, before the first word): the first thing you
   see, so it reads as leaving before the click, and it never wraps alone
   onto a line or falls off a clamped end. A screen reader hears "opens in a
-  new tab". It stays inline, only as wide as its text: a clamp goes on the
-  line around it, never on the link (a clamped link is a block, so the
-  empty space beside a short title would leave the app too).
+  new tab". It is only as wide as its text, so the empty space beside a
+  short title doesn't leave the app. A title cut at two lines clamps on the
+  link itself as an inline box (`OutboundLink`'s `clamp`), never on a line
+  around it: that line's clip would cut the link's focus ring.
 - **Separators.** Space first, then a hairline. Between values in a meta
   line, a pipe (`|`) in muted text, the convention Magpie and OpenBower
   share (OpenBower's `LAYOUT.md`). A meta line that can wrap uses `MetaLine`,
@@ -224,11 +226,10 @@ underlines on hover; "Untitled post" when the post has no title, "Post no
 longer stored" when it was pruned), a meta line (feed | source | the run's
 time, named: "Processed 2h ago", or "Queued 3m ago" for a run still waiting), one line from the step
 kind (a filter's score and reason, extract's values, a delivery's HTTP
-status, or where a queued run stands: "Waiting to process"; on a step that
-sends in batches, when the batch goes out, "Sending in 24m", since every
-queued run goes out together; a retry, when it comes, "Retrying in 4m:
-<error>"; once due, "Sending now" / "Retrying now", the exact time on
-hover), and its outcome as a dot and a word in the kind's own words (Passed,
+status, or what a waiting run's status doesn't already say: "Running now";
+on a step that sends in batches, when the batch goes out, "Sending in 24m",
+since every queued run goes out together; a retry, when it comes, "Retrying in 4m:
+<error>"; once due, "Sending now" / "Retrying now"), and its outcome as a dot and a word in the kind's own words (Passed,
 Filtered out, Failed, Waiting), the same outcomes as the watch page's
 counts. Waiting is neutral, not a warning: a queue is normal. Internal words
 stay out of the copy: no "digest", "backoff" or "window" on a run, and a
@@ -251,22 +252,24 @@ nothing shows it holds more, and on a phone it fights the page's own scroll.
 In Details a step's fields read as the chips the watch page shows them as,
 each with its description under it and a hairline between. Under a run,
 extract's values read `project pq-seal | license not found | language Rust`:
-the name muted, the value in full color (a long one cut short, whole on
-hover), one not found said faintly, every field in the step's order so
+the name muted, the value in full color (a long one cut short, whole in
+the run's drawer), one not found said faintly, every field in the step's order so
 rows line up; past four, the line starts with how many were found ("6 of 8
 found") and ends with "+N more".
 
 **A run's drawer** answers why it went the way it did, in this order: a
 line over the title with its outcome (dot and word) and its step ("Step 1:
-Filter"), the post's title (two lines at most), linking out to the post
-icon first as its row's does (no separate "Open post"), and its feed |
+Filter"), the post's title (two lines at most), linking out to the post,
+icon first, as its row's does (no separate "Open post"), and its feed |
 source | when it was published (the post's time). The body is one level of
 small labels with no section headings (the status line already says how it
-went): a run with no decision first says where it stands or its error; then
+went): a run still waiting first says what its status doesn't (running
+now, when it sends or retries), and nothing for a plain wait; a failure's
+error reads as its "Reason", the same as a filtered-out post's; then
 one grid of the step's facts (a filter's confidence against its bar and
 whether it read the linked article; a delivery's target and what came back)
 and the run's one time ("Processed" once it's done, "Queued" while it waits,
-never both, so they can't disagree), with attempts past one; extract's every
+never both, so they can't disagree); extract's every
 field, "not found" faint; the reason; and the post's own text ("The post",
 its start). The drawer is in the URL (`?run=<id>`): opened in place, Back closes
 it, and a copied link opens the step's page with it open.
@@ -419,7 +422,9 @@ recency in rows and details; `LocalTime` for dates. Both render UTC on the
 server and the reader's zone after hydration; never hand-format a time. A
 moment expected ahead passes `pastLabel`: "Next poll" reads "in 2m", then
 "Due now" once it is under a minute off or past, never "just now" or
-"1m ago".
+"1m ago". In a row that is itself a link, the link covers the row, so
+nothing in it promises a hover (no exact time, no whole value on hover):
+what the row cuts short, the page it opens shows in full.
 
 A time in a meta line says what happened then, as a word before it:
 "Published 2h ago" (a post's own time), "Processed 2h ago" or "Queued 3m

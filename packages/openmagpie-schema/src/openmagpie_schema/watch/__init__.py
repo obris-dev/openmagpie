@@ -16,8 +16,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-# The action-node discriminated unions live in `_nodes` and the audit read-path
-# shapes in `_runs` (kept each module under the line cap); re-exported here so
+# The action-node discriminated unions live in `_nodes`, the audit read-path
+# shapes in `_runs`, and one run's full detail in `_run_view` (kept each module
+# under the line cap); re-exported here so
 # `from openmagpie_schema.watch import X` keeps working for every consumer.
 from ._bower_connect import (
     BowerConnectColumn,
@@ -49,7 +50,7 @@ from ._nodes import (
     watch_action_input_adapter,
     watch_action_wire_adapter,
 )
-from ._run_view import WatchActionRunView
+from ._run_view import RUN_EXCERPT_LENGTH, WatchActionRunView
 from ._runs import (
     BowerRunWire,
     ExtractRunWire,
@@ -81,6 +82,7 @@ WATCH_MAX_FEEDS = 100
 # unions re-exported from `_nodes`). Listed so the re-exports aren't seen as
 # unused and `from openmagpie_schema.watch import *` stays well-defined.
 __all__ = [
+    "RUN_EXCERPT_LENGTH",
     "WATCH_MAX_FEEDS",
     "BowerActionInput",
     "BowerActionWire",

@@ -25,6 +25,7 @@ const PROBE_TIMEOUT_MS = 5_000;
 const HEADLINE: Record<Failure, string> = {
   [FAILURE.UNREACHABLE]: "Can't reach the server",
   [FAILURE.REFUSED]: "The server ran into a problem",
+  [FAILURE.MISSING]: "The server ran into a problem",
   [FAILURE.CONTRACT]: "The server ran into a problem",
 };
 

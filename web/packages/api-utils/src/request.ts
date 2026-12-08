@@ -15,6 +15,9 @@ export const FAILURE = {
   UNREACHABLE: "unreachable",
   // The server answered with an error status.
   REFUSED: "refused",
+  // A 404: what was asked for isn't there (deleted, or a wrong link), so
+  // asking again won't help.
+  MISSING: "missing",
   // A success status whose body is off contract (web and API out of step).
   CONTRACT: "contract",
 } as const;
@@ -110,7 +113,7 @@ export async function request<T>(
   if (res.status === 401 || res.status === 403) return { status: RESULT.UNAUTHENTICATED };
   if (!res.ok) {
     const refusal = refusalOf(res.status, body);
-    return { status: RESULT.ERROR, reason: FAILURE.REFUSED, ...refusal };
+    return { status: RESULT.ERROR, reason: res.status === 404 ? FAILURE.MISSING : FAILURE.REFUSED, ...refusal };
   }
   if (schema === null) return { status: RESULT.OK, data: null };
   const parsed = schema.safeParse(body);
@@ -185,8 +188,12 @@ function bodyInit(method: string, body?: FormData | Record<string, unknown>): Re
 }
 
 export const http = {
-  get<T>(path: string, schema: ZodType<T>): Promise<ApiResult<T>> {
-    return request(path, schema);
+  /** `signal` aborts a read the caller no longer wants (a tab switched
+   * away from before its page came). */
+  get<T>(path: string, schema: ZodType<T>, signal?: AbortSignal): Promise<ApiResult<T>> {
+    // Joined with the usual timeout, not in place of it.
+    const abortable = signal ? { signal: AbortSignal.any([AbortSignal.timeout(REQUEST_TIMEOUT_MS), signal]) } : undefined;
+    return request(path, schema, abortable);
   },
   post<T>(path: string, schema: ZodType<T>, body?: FormData | Record<string, unknown>): Promise<ApiResult<T>> {
     return request(path, schema, bodyInit("POST", body));

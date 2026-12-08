@@ -15,11 +15,15 @@ export const watchActions = {
 
   /** A page of one step's runs, newest first, narrowed by `filter` (an
    * outcome tab's). */
-  stepRuns: (stepId: string, after?: string | null, filter?: StepRunsFilter) =>
-    http.get(pageAfter(apiRoutes.actions.runs(stepId), after, stepRunsParams(filter)), WatchActionRunListResponseSchema),
+  stepRuns: (stepId: string, after?: string | null, filter?: StepRunsFilter, signal?: AbortSignal) =>
+    http.get(
+      pageAfter(apiRoutes.actions.runs(stepId), after, stepRunsParams(filter)),
+      WatchActionRunListResponseSchema,
+      signal,
+    ),
 
-  /** One run in full: the run, its post, feed and step, its attempts and the
-   * post's excerpt (a run's drawer). */
+  /** One run in full: the run, its post, feed and step, and the post's
+   * excerpt (a run's drawer). */
   run: (runId: string) => http.get(apiRoutes.actions.run(runId), WatchActionRunViewSchema),
 
   /** Delete the watch with its steps and their run history. */

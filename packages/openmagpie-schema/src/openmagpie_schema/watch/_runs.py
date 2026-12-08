@@ -284,6 +284,9 @@ class WatchActionRunListResponse(BaseModel):
     summary: WatchActionRunSummary | None = None
 
 
+# ── Delivery (outbound HTTP call audit read path) ─────────────────────────
+
+
 class WatchActionDeliveryWire(BaseModel):
     """One WatchActionDelivery on the LIST wire
     (`GET /v1/actions/<action_id>/deliveries`).

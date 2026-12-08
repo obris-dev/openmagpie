@@ -1,4 +1,5 @@
 import {
+  ExternalContentStatusSchema,
   WatchActionRunStateSchema,
   type ExternalContentStatus,
   type WatchActionRunListResponse,
@@ -24,9 +25,13 @@ export type StepBody =
  * between), and its body. */
 export type StepDisplay = { label: string; facts: string[]; body: StepBody };
 
-/** One of a step's settings, as its page's Details shows it: a value, or a
- * list of named items, each with a line about it (extract's fields). */
-export type StepSetting = { label: string; value: string } | { label: string; list: NamedItem[] };
+/** One of a step's settings, as its page's Details shows it: a value; a
+ * list of named items, each with a line about it (extract's fields); or bare
+ * names as chips (the fields a delivery sends). */
+export type StepSetting =
+  | { label: string; value: string }
+  | { label: string; list: NamedItem[] }
+  | { label: string; chips: string[] };
 export type NamedItem = { name: string; detail: string };
 
 /** The line under a run: words; the named values a run produced, in the
@@ -200,6 +205,11 @@ const ARTICLE: Record<ExternalContentStatus, string> = {
   unavailable: "Could not be read",
   missing: "No article text found",
 };
-export function articleRead(status: ExternalContentStatus): StepFact {
-  return { label: "Linked article", value: ARTICLE[status] };
+/** The linked article as a fact, only when the step tried to read one: a
+ * post with nothing to read, or a step with reading off (its settings say
+ * so), adds nothing. */
+export function articleRead(status: ExternalContentStatus): StepFact[] {
+  if (status === ExternalContentStatusSchema.enum.not_applicable || status === ExternalContentStatusSchema.enum.disabled)
+    return [];
+  return [{ label: "Linked article", value: ARTICLE[status] }];
 }

@@ -9,6 +9,14 @@ function fieldValues(extracted: Record<string, string> | undefined, fields: { na
   return fields.map((field) => ({ name: field.name, value: found[field.name] ?? null }));
 }
 
+/** How many of its fields a run found, in words: "Found: 2 of 3", "All 3",
+ * "None"; a one-field step says "Yes" / "No". */
+function foundCount(found: number, of: number): string {
+  if (of === 1) return found === 1 ? "Yes" : "No";
+  if (found === 0) return "None";
+  return found === of ? `All ${of}` : `${found} of ${of}`;
+}
+
 /** Extract: reads each post for the fields it names and adds them to it. */
 export const EXTRACT_VIEW = sealed({
   label: "Extract",
@@ -38,7 +46,6 @@ export const EXTRACT_VIEW = sealed({
     const values = fieldValues(r.extracted, c.fields);
     const found = values.filter((field) => field.value !== null).length;
     const n = values.length;
-    const count = found === n ? `All ${n} fields` : found === 0 ? "None of its fields" : `${found} of ${n} fields`;
-    return { facts: [{ label: "Found", value: count }, articleRead(r.enrichment_status)], values };
+    return { facts: [{ label: "Found", value: foundCount(found, n) }, ...articleRead(r.enrichment_status)], values };
   },
 });

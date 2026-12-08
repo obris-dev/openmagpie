@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { MetaLine } from "@magpie/ui";
+import { MetaLine, cn } from "@magpie/ui";
 
+import { ABOVE_ROW_LINK } from "@/app/_lib/row-link";
 import type { NamedItem, NamedValue } from "../_lib/steps";
 
 /** How many named items show before "Show all" (Details), and how many of a
@@ -10,8 +11,25 @@ import type { NamedItem, NamedValue } from "../_lib/steps";
 const ITEMS_SHOWN = 5;
 const VALUES_SHOWN = 4;
 
+/** A field's name as a chip: the watch page's step body, Details' lists. */
+const CHIP = "inline-block rounded-sm border border-hairline px-2 text-xs leading-5 text-foreground [overflow-wrap:anywhere]";
+
+/** Names as chips, wrapping (extract's fields on the watch page, the fields
+ * a delivery sends in Details). */
+export function Chips({ items }: { items: string[] }) {
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {items.map((item) => (
+        <li key={item} className={CHIP}>
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // Above a row's stretched link (a run's row opens its drawer), so it stays clickable.
-const TOGGLE_CLASS = "relative z-20 text-accent hover:underline";
+const TOGGLE_CLASS = cn(ABOVE_ROW_LINK, "text-accent hover:underline");
 
 /** A setting that is a list (extract's fields), for Details: each name with
  * its line under it, the first few shown and the rest a click away in place
@@ -26,9 +44,7 @@ export function NamedItemList({ items }: { items: NamedItem[] }) {
       <ul className="divide-y divide-hairline">
         {shown.map((item) => (
           <li key={item.name} className="space-y-1 py-2 first:pt-0.5">
-            <span className="inline-block rounded-sm border border-hairline px-2 text-xs leading-5 [overflow-wrap:anywhere]">
-              {item.name}
-            </span>
+            <span className={CHIP}>{item.name}</span>
             <p className="line-clamp-2 text-xs text-muted">{item.detail}</p>
           </li>
         ))}
@@ -43,8 +59,9 @@ export function NamedItemList({ items }: { items: NamedItem[] }) {
 }
 
 /** A run's named values (what extract found), in the step's order: each
- * name muted and its value in full color, a long value cut short (whole on
- * hover), one not found said faintly. Past a few: how many were found up
+ * name muted and its value in full color, a long value cut short (whole in
+ * the run's drawer: the row's link covers a hover), one not found said
+ * faintly. Past a few: how many were found up
  * front, and "+N more" to show them all, in place. */
 export function RunValues({ values }: { values: NamedValue[] }) {
   const [open, setOpen] = useState(false);

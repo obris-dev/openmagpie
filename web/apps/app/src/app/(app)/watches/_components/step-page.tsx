@@ -8,7 +8,7 @@ import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING } from "../../_components/tabs";
 import { bindStep, stepLabel, type OutcomeKey, type RunRange, type StepWire } from "../_lib/steps";
-import { NamedItemList } from "./named-list";
+import { Chips, NamedItemList } from "./named-list";
 import { StepTabs } from "./step-tabs";
 
 /** A step's page (DESIGN.md, "A step's activity"): "Step N: Label" under its
@@ -53,7 +53,14 @@ export function StepPage({
   const details = [
     ...bound.settings.map((setting) => ({
       label: setting.label,
-      value: "list" in setting ? <NamedItemList items={setting.list} /> : setting.value,
+      value:
+        "list" in setting ? (
+          <NamedItemList items={setting.list} />
+        ) : "chips" in setting ? (
+          <Chips items={setting.chips} />
+        ) : (
+          setting.value
+        ),
     })),
     ...(previous ? [{ label: "Previous step", value: previous }] : []),
     ...(next ? [{ label: "Next step", value: next }] : []),
@@ -83,7 +90,6 @@ export function StepPage({
           <StepTabs
             watchId={watch.id}
             step={step}
-            label={label}
             counts={counts}
             range={range}
             rangeLabel={rangeLabel}

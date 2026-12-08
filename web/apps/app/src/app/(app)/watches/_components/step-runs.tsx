@@ -5,7 +5,8 @@ import { RESULT, watchActions, type ApiResult, type StepRunsFilter } from "@magp
 import type { WatchActionRunListResponse } from "@magpie/schema";
 import { EmptyState, MetaLine, RelativeTime, Skeleton, StatusDot, cn } from "@magpie/ui";
 
-import { LINK_ROW, ROW_LINK } from "@/app/_lib/row-link";
+import { isPlainClick } from "@/app/_lib/plain-click";
+import { ABOVE_ROW_LINK, LINK_ROW, ROW_LINK, ROW_LINK_ATTR } from "@/app/_lib/row-link";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
@@ -93,7 +94,7 @@ function RunItem({ step, row, opener }: { step: BoundStep; row: RunRow; opener: 
   const title = runTitle(row);
   const href = opener.href(run.id);
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!isPlainClick(event)) return;
     event.preventDefault();
     opener.open(row, href);
   };
@@ -101,20 +102,20 @@ function RunItem({ step, row, opener }: { step: BoundStep; row: RunRow; opener: 
     // The whole row opens the run's drawer (a link stretched over it); the
     // post's title, above it, leaves the app.
     <li className={cn(LINK_ROW, "flex min-w-0 items-start gap-4 py-3 first:pt-0")}>
-      <a href={href} onClick={open} data-row-link className={ROW_LINK}>
+      <a href={href} onClick={open} {...ROW_LINK_ATTR} className={ROW_LINK}>
         <span className="sr-only">Details: {title}</span>
       </a>
       <div className="min-w-0 flex-1">
-        {/* The clamp is on the line, not the link: the link stays inline, so
-            only its text leaves the app and the space beside a short title
-            still opens the drawer. */}
-        <p className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+        {/* Only the title's text leaves the app (`clamp` keeps the link as
+            wide as its words); the space beside a short title opens the
+            drawer. */}
+        <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
           {post?.url ? (
-            <OutboundLink href={post.url} className="relative z-20">
+            <OutboundLink href={post.url} clamp className={ABOVE_ROW_LINK}>
               {title}
             </OutboundLink>
           ) : (
-            title
+            <span className="line-clamp-2">{title}</span>
           )}
         </p>
         <MetaLine

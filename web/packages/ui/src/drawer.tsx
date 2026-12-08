@@ -20,7 +20,8 @@ const WIDTHS = {
 export type DrawerWidth = keyof typeof WIDTHS;
 
 /** The app's surface for a form over a page (DESIGN.md, "Forms and
- * drawers"; modals are only for a yes or no): a right-side panel with a
+ * drawers"; modals are only for a yes or no), and for one record's detail
+ * over its list (a run's drawer: `above`, `wrapTitle`): a right-side panel with a
  * pinned header, a scrolling body, and an optional pinned footer whose
  * buttons submit the body's form through the `form` attribute.
  *
@@ -52,8 +53,9 @@ export function Drawer({
   title: ReactNode;
   /** A line over the title (a record's status, where it belongs). */
   above?: ReactNode;
-  /** Let the title wrap to two lines instead of truncating to one (a post's
-   * headline, which is the record's name and too long for one line). */
+  /** Let the title wrap instead of truncating to one line (a post's
+   * headline, which is the record's name and too long for one line). The
+   * title clamps itself: a clamp here would clip a link's focus ring. */
   wrapTitle?: boolean;
   /** One line under the title saying what this is for (or, for a record, its
    * facts). */
@@ -86,7 +88,7 @@ export function Drawer({
               <DialogTitle
                 className={cn(
                   "text-base font-semibold text-foreground",
-                  wrapTitle ? "line-clamp-2 [overflow-wrap:anywhere]" : "truncate",
+                  wrapTitle ? "[overflow-wrap:anywhere]" : "truncate",
                 )}
               >
                 {title}

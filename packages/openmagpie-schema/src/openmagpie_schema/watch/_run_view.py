@@ -9,6 +9,10 @@ from pydantic import BaseModel
 from ._nodes import WatchActionWire
 from ._runs import RunFeed, RunFeedItem, WatchActionRunWire
 
+# How much of a post's own text a run's detail carries (`excerpt`): enough to
+# see what the step read, not the whole post (the post is a link away).
+RUN_EXCERPT_LENGTH = 400
+
 
 class WatchActionRunView(BaseModel):
     """`GET /v1/action-activity/<id>`: one run ("activity entry") in full, with
@@ -21,14 +25,12 @@ class WatchActionRunView(BaseModel):
     run still renders by `run.feed_item_id`); `action` is null only if it was
     removed.
 
-    `attempts` is how many times the run was tried (each claim counts; a run
-    that went through first time is 1). `excerpt` is the start of the post's
-    own text (its `content`, whitespace folded, cut near 400 characters at a
-    word): "" when the post has no text of its own (a bare link) or is gone."""
+    `excerpt` is the start of the post's
+    own text (its `content`, whitespace folded, cut near RUN_EXCERPT_LENGTH
+    characters, at a word where one falls in the second half): "" when the post has no text of its own (a bare link) or is gone."""
 
     run: WatchActionRunWire
     feed_item: RunFeedItem | None = None
     feed: RunFeed | None = None
     action: WatchActionWire | None = None
-    attempts: int = 0
     excerpt: str = ""

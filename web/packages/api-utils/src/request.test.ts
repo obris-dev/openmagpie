@@ -84,6 +84,14 @@ describe("request", () => {
     expect(calls).toEqual([ME, REFRESH]);
   });
 
+  it("tells a 404 apart from other refusals", async () => {
+    const { request, RESULT, FAILURE } = await funnel();
+    script(ME, { status: 404 });
+    expect(await request(ME, User)).toMatchObject({ status: RESULT.ERROR, reason: FAILURE.MISSING });
+    script(ME, { status: 500 });
+    expect(await request(ME, User)).toMatchObject({ status: RESULT.ERROR, reason: FAILURE.REFUSED });
+  });
+
   it("reports an unreachable refresh as unreachable", async () => {
     const { request, RESULT, FAILURE } = await funnel();
     script(ME, { status: 401 });

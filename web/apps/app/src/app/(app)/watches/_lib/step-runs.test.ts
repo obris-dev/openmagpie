@@ -54,7 +54,7 @@ const PLUGIN = step("slack_post", {}, "posts to #x");
 
 afterEach(() => vi.restoreAllMocks());
 
-describe("stepSettings", () => {
+describe("bindStep settings", () => {
   it("lists a filter's settings", () => {
     expect(bindStep(FILTER).settings).toEqual([
       { label: "Looks for", value: "Posts asking for help" },
@@ -91,7 +91,7 @@ describe("stepSettings", () => {
     expect(bindStep(LOG).settings).toEqual([
       { label: "Prefix", value: "[q]" },
       { label: "Delivery", value: "As each post comes" },
-      { label: "Logs", value: "title, url" },
+      { label: "Logs", chips: ["title", "url"] },
     ]);
   });
 
@@ -103,11 +103,17 @@ describe("stepSettings", () => {
     ]);
   });
 
-  it("lists OpenBower's target and columns", () => {
+  it("lists OpenBower's target and each column with the field that fills it", () => {
     expect(bindStep(BOWER).settings).toEqual([
       { label: "Target", value: "https://bower.example.com/***" },
       { label: "Delivery", value: "As each post comes" },
-      { label: "Columns", value: "2 columns" },
+      {
+        label: "Columns",
+        list: [
+          { name: "c_title", detail: "From title" },
+          { name: "c_url", detail: "From url" },
+        ],
+      },
     ]);
   });
 
@@ -116,7 +122,7 @@ describe("stepSettings", () => {
   });
 });
 
-describe("runNote", () => {
+describe("bindStep note", () => {
   it("gives a judged run's score and reason", () => {
     const result = { passed: true, score: 0.912, reason: "Asks for a lighter alternative", enrichment_status: "included" };
     expect(bindStep(FILTER).note(run(RUN.succeeded, { result }))).toBe("0.91 | Asks for a lighter alternative");
@@ -152,19 +158,19 @@ describe("runNote", () => {
     expect(bindStep(LOG).note(run(RUN.succeeded, { result: { rendered: "[q] x" } }))).toBe("");
   });
 
-  it("says where a queued, running or failed run stands", () => {
-    expect(bindStep(FILTER).note(run(RUN.pending, { queued: true }))).toBe("Waiting to process");
-    expect(bindStep(DIGEST).note(run(RUN.pending, { queued: true }))).toBe("Waiting to send");
+  it("says where a running or failed run stands, and nothing its status already says", () => {
+    expect(bindStep(FILTER).note(run(RUN.pending, { queued: true }))).toBe("");
+    expect(bindStep(DIGEST).note(run(RUN.pending, { queued: true }))).toBe("");
     expect(bindStep(FILTER).note(run(RUN.running, { queued: true }))).toBe("Running now");
     expect(bindStep(FILTER).note(run(RUN.failed, { queued: true, error: "Engine timed out" }))).toBe("Retrying: Engine timed out");
     expect(bindStep(FILTER).note(run(RUN.errored, { error: "The post can't be read" }))).toBe("The post can't be read");
-    expect(bindStep(FILTER).note(run(RUN.skipped))).toBe("Skipped");
+    expect(bindStep(FILTER).note(run(RUN.skipped))).toBe("");
   });
 
   it("says when a digest goes out, and when a retry comes", () => {
     const closes = "2026-12-08T15:40:00Z"; // a queued digest run is scheduled for its window's close
     expect(bindStep(DIGEST).note(run(RUN.pending, { queued: true, scheduled: closes }))).toEqual({ lead: "Sending", at: closes });
-    expect(bindStep(FILTER).note(run(RUN.pending, { queued: true, scheduled: closes }))).toBe("Waiting to process"); // not a digest
+    expect(bindStep(FILTER).note(run(RUN.pending, { queued: true, scheduled: closes }))).toBe(""); // not a digest
     const backoff = "2026-12-08T15:04:00Z";
     expect(bindStep(FILTER).note(run(RUN.failed, { queued: true, error: "Engine timed out", scheduled: backoff }))).toEqual({
       lead: "Retrying",
@@ -175,7 +181,7 @@ describe("runNote", () => {
   });
 
   it("gives a plugin's step only the state notes", () => {
-    expect(bindStep(PLUGIN).note(run(RUN.pending, { queued: true }))).toBe("Waiting to process");
+    expect(bindStep(PLUGIN).note(run(RUN.pending, { queued: true }))).toBe("");
     expect(bindStep(PLUGIN).note(run(RUN.errored, { error: "Slack said no" }))).toBe("Slack said no");
     expect(bindStep(PLUGIN).note(run(RUN.succeeded, { result: { ts: "1.2" } }))).toBe("");
   });
@@ -203,7 +209,7 @@ describe("runNote", () => {
   });
 });
 
-describe("decision", () => {
+describe("bindStep decision", () => {
   it("gives a filter's score against its bar, the article read and why", () => {
     const result = { passed: true, score: 0.912, reason: " Asks for a lighter alternative ", enrichment_status: "included" };
     expect(bindStep(FILTER).decision(run(RUN.succeeded, { result }))).toEqual({
@@ -219,7 +225,7 @@ describe("decision", () => {
     const result = { extracted: { urgency: "high" }, status: "partial", enrichment_status: "unavailable" };
     expect(bindStep(EXTRACT).decision(run(RUN.succeeded, { result }))).toEqual({
       facts: [
-        { label: "Found", value: "1 of 2 fields" },
+        { label: "Found", value: "1 of 2" },
         { label: "Linked article", value: "Could not be read" },
       ],
       values: [
@@ -227,6 +233,26 @@ describe("decision", () => {
         { name: "urgency", value: "high" },
       ],
     });
+  });
+
+  it("leaves out the linked article when there was none to read or reading is off", () => {
+    for (const enrichment_status of ["not_applicable", "disabled"]) {
+      const result = { passed: true, score: 0.9, reason: "", enrichment_status };
+      expect(bindStep(FILTER).decision(run(RUN.succeeded, { result }))?.facts).toEqual([
+        { label: "Confidence", value: "0.90 (passes at 0.80)" },
+      ]);
+    }
+  });
+
+  it("says how many fields extract found: all, none, or yes / no for one field", () => {
+    const found = (fields: string[], extracted: Record<string, string>) =>
+      bindStep(step("extract", { fields: fields.map((name) => ({ name, description: `the ${name}` })) })).decision(
+        run(RUN.succeeded, { result: { extracted, status: "partial", enrichment_status: "not_applicable" } }),
+      )?.facts[0]?.value;
+    expect(found(["a", "b"], { a: "1", b: "2" })).toBe("All 2");
+    expect(found(["a", "b"], {})).toBe("None");
+    expect(found(["a"], { a: "1" })).toBe("Yes");
+    expect(found(["a"], {})).toBe("No");
   });
 
   it("gives a delivery's target and result, and what OpenBower said", () => {
@@ -253,10 +279,17 @@ describe("decision", () => {
     });
   });
 
-  it("has none for a run not finished, failed or skipped", () => {
-    const result = { passed: true, score: 0.9, reason: "", enrichment_status: "disabled" };
+  it("gives a failure's error as its reason", () => {
+    expect(bindStep(FILTER).decision(run(RUN.errored, { error: " The post can't be read " }))).toEqual({
+      facts: [],
+      reason: "The post can't be read",
+    });
+    expect(bindStep(FILTER).decision(run(RUN.failed, { error: "" }))).toBeNull();
+  });
+
+  it("has none for a run not finished or skipped", () => {
     expect(bindStep(FILTER).decision(run(RUN.pending, { queued: true }))).toBeNull();
-    expect(bindStep(FILTER).decision(run(RUN.errored, { error: "x", result }))).toBeNull();
+    expect(bindStep(FILTER).decision(run(RUN.failed, { queued: true, error: "x" }))).toBeNull(); // retrying
     expect(bindStep(FILTER).decision(run(RUN.skipped))).toBeNull();
   });
 });

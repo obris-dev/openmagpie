@@ -1,6 +1,7 @@
 import { DeliveryCadenceSchema, type DeliveryCadence } from "@magpie/schema";
 
 import { formatInterval } from "@/app/_lib/interval";
+import type { StepSetting } from "./view";
 
 type Cadenced = { delivery: DeliveryCadence; digest_interval_seconds: number };
 
@@ -22,8 +23,9 @@ export function sends(verb: string, fields: string[] | undefined): string {
   return fields && fields.length > 0 ? `${verb} ${fields.join(", ")}` : `${verb} every field`;
 }
 
-/** The same fields as a Details value: "title, url", or "Every field". */
-export function fieldsSent(fields: string[] | undefined): string {
-  return fields && fields.length > 0 ? fields.join(", ") : "Every field";
+/** The same fields as a Details setting: each as a chip (extract's fields
+ * look), or "Every field". */
+export function fieldsSetting(label: string, fields: string[] | undefined): StepSetting {
+  return fields && fields.length > 0 ? { label, chips: fields } : { label, value: "Every field" };
 }
 

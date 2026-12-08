@@ -17,16 +17,16 @@ import {
 
 /** A step as the API sends it; any kind fits the wire's plugin member, so no
  * cast is needed. */
+function step(kind: string, config: Record<string, unknown>, detail = ""): StepWire {
+  return { id: "s1", kind, rank: 0, config, created_at: null, summary: { detail } };
+}
+
 /** What a step's row shows (the bound step's display). */
 function showStep(wire: StepWire) {
   return bindStep(wire).display;
 }
 
-function step(kind: string, config: Record<string, unknown>, detail = ""): StepWire {
-  return { id: "s1", kind, rank: 0, config, created_at: null, summary: { detail } };
-}
-
-describe("describeStep", () => {
+describe("bindStep display", () => {
   it("shows a filter's threshold, reading and criteria", () => {
     const shown = showStep(
       step("semantic_filter", { instructions: "Posts asking for help", threshold: 0.8, fetch_external_content: true }),

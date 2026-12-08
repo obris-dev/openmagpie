@@ -28,7 +28,7 @@ export const FILTER_VIEW = sealed({
   decision: (r, c) => ({
     facts: [
       { label: "Confidence", value: `${r.score.toFixed(2)} (passes at ${c.threshold.toFixed(2)})` },
-      articleRead(r.enrichment_status),
+      ...articleRead(r.enrichment_status),
     ],
     ...(r.reason.trim() ? { reason: r.reason.trim() } : {}),
   }),
