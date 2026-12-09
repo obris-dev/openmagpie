@@ -116,7 +116,7 @@ function readStep(step: StepWire, view: SealedStepView | null): StepRead {
   return { how: STEP_READ.OFF_CONTRACT };
 }
 
-export function bindStep(step: StepWire): BoundStep {
+export function bindStep(step: StepWire, { watchPaused = false }: { watchPaused?: boolean } = {}): BoundStep {
   const view = viewOf(step);
   const read = readStep(step, view);
   const bound = read.how === STEP_READ.BOUND ? read.config : null;
@@ -130,7 +130,7 @@ export function bindStep(step: StepWire): BoundStep {
     outcome: (run) => runOutcome(outcomes, run),
     display: bound ? { label, ...bound.display } : { label, facts: [], body: serverSummary(step) },
     settings: bound?.settings ?? (detail ? [{ label: "Does", value: detail }] : []),
-    note: (run) => runNote(step, read, run),
+    note: (run) => runNote(step, read, run, watchPaused),
     decision: (run) => runDecision(step, read, run),
   };
 }
@@ -138,8 +138,8 @@ export function bindStep(step: StepWire): BoundStep {
 /** A watch's chain bound once: each step with its place in it ("Step 2"). */
 export type ChainStep = { bound: BoundStep; number: number };
 
-export function bindChain(steps: StepWire[]): ChainStep[] {
-  return steps.map((step, index) => ({ bound: bindStep(step), number: index + 1 }));
+export function bindChain(steps: StepWire[], options: { watchPaused?: boolean } = {}): ChainStep[] {
+  return steps.map((step, index) => ({ bound: bindStep(step, options), number: index + 1 }));
 }
 
 /** How a step is named by its place ("Step 2: Filter"): a step page's
@@ -245,7 +245,8 @@ export const OUTCOME_TONE: Record<OutcomeKey, StatusTone> = {
 };
 
 /** The one line under a run on its step's page, saying what its outcome
- * word doesn't: running, retrying (when, from its backoff), a digest
+ * word doesn't: running, waiting on its paused watch (with the error a
+ * retry would have carried), retrying (when, from its backoff), a digest
  * delivery's send time (a queued digest run is scheduled for its window's
  * close), a failure's error. A plain wait or a skip says nothing more than
  * its status ("Waiting", "Skipped"), so it gets no line. A run that did its job, or
@@ -253,11 +254,14 @@ export const OUTCOME_TONE: Record<OutcomeKey, StatusTone> = {
  * and reason, extract's values, a delivery's HTTP status); a step the web
  * can't read (a plugin's, or a config off its contract) has no words for its
  * result, so that line is empty. */
-function runNote(step: StepWire, read: StepRead, run: RunWire): RunNote {
+function runNote(step: StepWire, read: StepRead, run: RunWire, watchPaused: boolean): RunNote {
   const bound = read.how === STEP_READ.BOUND ? read.config : null;
   const error = run.error?.trim() ?? "";
   if (run.completed_at == null) {
     if (run.state === RUN.running) return "Running now";
+    // A paused watch's queue waits for it (the server claims nothing of it),
+    // ahead of when it would otherwise send or retry.
+    if (watchPaused) return error ? `Paused with its watch: ${error}` : "Paused with its watch";
     if (run.state === RUN.failed) {
       if (run.scheduled_at) return { lead: "Retrying", at: run.scheduled_at, ...(error ? { rest: error } : {}) };
       return error ? `Retrying: ${error}` : "Retrying";

@@ -89,6 +89,7 @@ export function StepPage({
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <StepTabs
             watchId={watch.id}
+            watchPaused={!watch.is_active}
             steps={steps}
             index={index}
             counts={counts}

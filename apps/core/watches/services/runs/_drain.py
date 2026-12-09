@@ -13,20 +13,31 @@ from django.db.models import Count, Exists, F, OuterRef
 from django.utils import timezone
 
 from watches import run_messages
-from watches.models import WatchActionDigestWindow, WatchActionRun
+from watches.models import Watch, WatchActionDigestWindow, WatchActionRun
 
 from ._common import _CLAIMABLE, _FAILED, _RUNNING
 
 
+def _watch_on():
+    """The run's watch is on. A paused watch's runs stay as they are (pending,
+    or a failure waiting to retry) and simply aren't claimed until it
+    resumes: the watch's own flag is the one truth, read at claim time, so
+    nothing needs copying onto its runs when it pauses or resumes. Correlated
+    on the watch's (account_id, id), a primary-key probe."""
+    return Exists(Watch.objects.filter(account_id=OuterRef("account_id"), id=OuterRef("watch_id"), is_active=True))
+
+
 def _due_runs(ts: datetime):
     """Runs eligible to drain at `ts`: claimable state, under the attempts
-    cap, scheduled time elapsed, NOT a digest action's (those are the flush's,
-    derived from the action's window row). SINGLE source of truth for "due"
-    so `count_due` can't drift from what `claim_due` yields. Unordered."""
+    cap, scheduled time elapsed, their watch on (`_watch_on`), NOT a digest
+    action's (those are the flush's, derived from the action's window row).
+    SINGLE source of truth for "due" so `count_due` can't drift from what
+    `claim_due` yields. Unordered."""
     has_window = Exists(
         WatchActionDigestWindow.objects.filter(account_id=OuterRef("account_id"), action_id=OuterRef("action_id"))
     )
     return WatchActionRun.objects.filter(
+        _watch_on(),
         state__in=_CLAIMABLE,
         attempts__lt=settings.WATCH_RUN_MAX_ATTEMPTS,
         scheduled_at__lte=ts,
@@ -87,9 +98,12 @@ class WatchActionRunGlobal:
         # streamed (chunk_size) so a big backlog never materializes.
         candidates = _due_runs(ts).order_by("scheduled_at").iterator(chunk_size=100)
         for run in candidates:
-            claimed = WatchActionRun.objects.filter(id=run.id, state=run.state, attempts__lt=max_attempts).update(
-                state=_RUNNING, started_at=ts, attempts=F("attempts") + 1
-            )
+            # The watch is re-checked in the claim itself: a pause committed
+            # since the candidates were read leaves the run unclaimed. One
+            # committed after the claim finds it running, and it finishes.
+            claimed = WatchActionRun.objects.filter(
+                _watch_on(), id=run.id, state=run.state, attempts__lt=max_attempts
+            ).update(state=_RUNNING, started_at=ts, attempts=F("attempts") + 1)
             if claimed:
                 run.refresh_from_db()
                 yield run
