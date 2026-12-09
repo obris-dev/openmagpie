@@ -27,10 +27,10 @@ from django.utils import timezone
 
 from feeds.models import Feed
 from feeds.services import FeedItemService, FeedService
-from openmagpie_schema.watch_actions import DeliveryConfigBase
 from watches.models import Watch
-from watches.registry import load_config
-from watches.services import WatchActionRunService, WatchDigestWindowService, WatchService
+from watches.services import WatchActionRunService, WatchService
+
+from .schedule import run_due_at
 
 logger = logging.getLogger("watches")
 
@@ -73,10 +73,6 @@ class WatchTriggerOperation:
     def feed_item_svc(self) -> FeedItemService:
         return FeedItemService(account_id=self.account_id)
 
-    @cached_property
-    def digest_svc(self) -> WatchDigestWindowService:
-        return WatchDigestWindowService(account_id=self.account_id)
-
     def run(self) -> WatchTriggerResult:
         now = timezone.now()
 
@@ -91,19 +87,11 @@ class WatchTriggerOperation:
             return WatchTriggerResult(feeds_scanned=0, runs_enqueued=0)
         head = actions[0]
         first_action_id = str(head.id)
-        # A digest head has no preceding action to open its window on advance,
-        # so the trigger opens it here — else claim_due (which excludes only
-        # windowed actions) would deliver these rank-0 runs instant instead of
-        # batching them. Opened lazily on the first feed with new items
-        # (`_digest_scheduled_at`), so a no-op cycle doesn't churn a window.
-        head_cfg = load_config(head)
-        if isinstance(head_cfg, DeliveryConfigBase) and head_cfg.is_digest():
-            head_is_digest = True
-            digest_interval = head_cfg.digest_interval_seconds
-        else:
-            head_is_digest = False
-            digest_interval = 0
-        digest_scheduled_at: datetime | None = None
+        # When the head's runs are due (`run_due_at`: a digest head's window
+        # close, its window opened first, so claim_due leaves them to the
+        # flush). Asked lazily on the first feed with new items and shared by
+        # every feed, so a no-op cycle doesn't churn a window.
+        scheduled_at: datetime | None = None
 
         feeds_scanned = 0
         runs_enqueued = 0
@@ -133,19 +121,9 @@ class WatchTriggerOperation:
             if after_id == through_id:
                 continue
 
-            # A digest head: ensure its window is open BEFORE the runs land
-            # (so claim_due excludes them), in its own short txn — opened once
-            # per cycle and shared by every feed. scheduled_at is the window
-            # close, mirroring the advance path. Instant head: scheduled now.
-            if head_is_digest:
-                if digest_scheduled_at is None:
-                    with transaction.atomic():
-                        digest_scheduled_at = self.digest_svc.open_window(
-                            first_action_id, interval_seconds=digest_interval, now=now
-                        )
-                scheduled_at = digest_scheduled_at
-            else:
-                scheduled_at = now
+            if scheduled_at is None:
+                with transaction.atomic():  # a digest head's window row is locked
+                    scheduled_at = run_due_at(head, now=now)
 
             # The enqueue itself is NOT transactional, deliberately:
             # enqueue-before-advance keeps the watermark from moving past

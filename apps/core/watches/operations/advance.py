@@ -10,10 +10,10 @@ from __future__ import annotations
 import builtins
 from datetime import datetime
 
-from openmagpie_schema.watch_actions import DeliveryConfigBase
 from watches.models import WatchAction, WatchActionRun
-from watches.registry import load_config
-from watches.services import WatchActionRunService, WatchActionService, WatchDigestWindowService
+from watches.services import WatchActionRunService, WatchActionService
+
+from .schedule import run_due_at
 
 
 def enqueue_next(run: WatchActionRun, action: WatchAction, *, now: datetime) -> None:
@@ -37,13 +37,7 @@ def enqueue_next_batch(runs: builtins.list[WatchActionRun], action: WatchAction,
     nxt = WatchActionService(account_id=account_id).next_in_chain(action)
     if nxt is None:
         return
-    config = load_config(nxt)
-    if isinstance(config, DeliveryConfigBase) and config.is_digest():
-        scheduled_at = WatchDigestWindowService(account_id=account_id).open_window(
-            str(nxt.id), interval_seconds=config.digest_interval_seconds, now=now
-        )
-    else:
-        scheduled_at = now
+    scheduled_at = run_due_at(nxt, now=now)
     WatchActionRunService(account_id=account_id).enqueue_advance_batch(
         action_id=str(nxt.id),
         kind=str(nxt.kind),
