@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import itertools
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from datetime import datetime
 from typing import NamedTuple
 
@@ -19,11 +19,11 @@ from watches.models import WatchActionRun
 
 from .._run_batches import DigestBatchMixin
 from ._backfill_select import BackfillSelectMixin
-from ._common import _ENQUEUE_CHUNK, _PENDING, _RUNNING, completion_ts
+from ._common import _ENQUEUE_CHUNK, _RUNNING, completion_ts
 from ._counts import RunCountsMixin
 from ._drain import WatchActionRunGlobal
 from ._listing import RunListingMixin
-from ._pause import RunPauseMixin
+from ._pause import RunPauseMixin, queue_state_for
 
 logger = logging.getLogger("watches")
 
@@ -108,7 +108,12 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
             watch_id=watch_id,
             action_id=action_id,
             feed_item_id=feed_item_id,
-            defaults={"kind": kind, "state": _PENDING, "scheduled_at": scheduled_at, "prior_run_id": prior_run_id},
+            defaults={
+                "kind": kind,
+                "state": queue_state_for(self.account_id, watch_id).value,
+                "scheduled_at": scheduled_at,
+                "prior_run_id": prior_run_id,
+            },
         )
         return run if created else None
 
@@ -120,14 +125,13 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         kind: str,
         feed_item_ids: Iterable[str],
         scheduled_at: datetime,
-        queue_state: Callable[[], WatchActionRunState],
     ) -> int:
         """Batch-enqueue runs of one action over a STREAM of feed item ids
         (the trigger window, a backfill). Returns the count of NEW runs. Each
-        chunk is one short transaction that asks `queue_state` (the watch's
-        `WatchService.queue_state`) what its runs start as, so a chunk queued
-        while the watch is paused starts PAUSED and a pause can't slip in
-        between the read and the insert. `kind` is
+        chunk is one short transaction that asks `queue_state_for` what its
+        runs start as, so a chunk queued while the watch is paused starts
+        PAUSED and a pause can't slip in between the read and the insert.
+        `kind` is
         the action's kind, denormalized onto each run so its typed result stays
         renderable even if the action is later deleted.
 
@@ -154,7 +158,6 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
                 kind=kind,
                 feed_item_ids=chunk,
                 scheduled_at=scheduled_at,
-                queue_state=queue_state,
             )
         return created
 
@@ -166,10 +169,10 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         kind: str,
         feed_item_ids: tuple[str, ...],
         scheduled_at: datetime,
-        queue_state: Callable[[], WatchActionRunState],
     ) -> int:
         """One chunk, in one transaction: SELECT existing ids, bulk_create the
-        rest in the state `queue_state` gives. Returns the count of new rows.
+        rest in the state the watch gives (`queue_state_for`). Returns the
+        count of new rows.
 
         Precondition: len(feed_item_ids) <= _ENQUEUE_CHUNK ; the chunk
         feeds an `IN (...)` whose bind-param count must stay under the
@@ -181,50 +184,32 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         if len(feed_item_ids) > _ENQUEUE_CHUNK:
             raise ValueError(f"chunk of {len(feed_item_ids)} exceeds _ENQUEUE_CHUNK={_ENQUEUE_CHUNK}")
         with transaction.atomic():
-            return self._insert_chunk(
-                watch_id=watch_id,
-                action_id=action_id,
-                kind=kind,
-                feed_item_ids=feed_item_ids,
-                scheduled_at=scheduled_at,
-                state=queue_state(),
+            state = queue_state_for(self.account_id, watch_id)
+            have = set(
+                WatchActionRun.objects.filter(
+                    account_id=self.account_id,
+                    watch_id=watch_id,
+                    action_id=action_id,
+                    feed_item_id__in=feed_item_ids,
+                ).values_list("feed_item_id", flat=True)
             )
-
-    def _insert_chunk(
-        self,
-        *,
-        watch_id: str,
-        action_id: str,
-        kind: str,
-        feed_item_ids: tuple[str, ...],
-        scheduled_at: datetime,
-        state: WatchActionRunState,
-    ) -> int:
-        have = set(
-            WatchActionRun.objects.filter(
-                account_id=self.account_id,
-                watch_id=watch_id,
-                action_id=action_id,
-                feed_item_id__in=feed_item_ids,
-            ).values_list("feed_item_id", flat=True)
-        )
-        rows = [
-            WatchActionRun(
-                account_id=self.account_id,
-                watch_id=watch_id,
-                action_id=action_id,
-                kind=kind,
-                feed_item_id=fid,
-                state=state.value,
-                scheduled_at=scheduled_at,
-            )
-            for fid in feed_item_ids
-            if fid not in have
-        ]
-        if not rows:
-            return 0
-        WatchActionRun.objects.bulk_create(rows, ignore_conflicts=True)
-        return len(rows)
+            rows = [
+                WatchActionRun(
+                    account_id=self.account_id,
+                    watch_id=watch_id,
+                    action_id=action_id,
+                    kind=kind,
+                    feed_item_id=fid,
+                    state=state.value,
+                    scheduled_at=scheduled_at,
+                )
+                for fid in feed_item_ids
+                if fid not in have
+            ]
+            if not rows:
+                return 0
+            WatchActionRun.objects.bulk_create(rows, ignore_conflicts=True)
+            return len(rows)
 
     def complete(
         self,

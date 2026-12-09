@@ -46,14 +46,13 @@ class PauseRaceTests(TransactionTestCase):
         self.step = WatchAction.objects.get(path_id=self.watch.initial_path_id)
 
     def _queue_next(self) -> None:
-        """What a completion does for the next step: the queue state, then the run."""
-        state = WatchService(account_id=self.account_id).queue_state(str(self.watch.id))
+        """What a completion does for the next step (it asks the watch what the
+        run starts as, under the watch row's lock)."""
         WatchActionRunService(account_id=self.account_id).enqueue_advance_batch(
             action_id=str(self.step.id),
             kind="log",
             scheduled_at=self.watch.created_at,
             rows=[(str(self.watch.id), ulid.ulid(), ulid.ulid())],
-            state=state,
         )
 
     def _pause(self) -> None:
@@ -138,3 +137,10 @@ class PauseRaceTests(TransactionTestCase):
         stalled.refresh_from_db()
         self.assertEqual(stalled.state, "failed")  # back to the retry pool, not held
         self.assertIsNone(stalled.completed_at)
+
+    def test_queuing_outside_a_transaction_is_refused(self) -> None:
+        # The watch row's lock lasts until commit, so it only means something
+        # inside a transaction; outside one the queuing is refused, not unlocked.
+        with self.assertRaises(RuntimeError):
+            self._queue_next()
+        self.assertFalse(WatchActionRun.objects.filter(action_id=str(self.step.id)).exists())

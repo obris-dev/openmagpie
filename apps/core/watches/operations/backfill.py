@@ -17,7 +17,6 @@ enqueues rows.
 
 from __future__ import annotations
 
-import functools
 from collections.abc import Iterator
 from datetime import datetime
 from functools import cached_property
@@ -174,8 +173,6 @@ class WatchBackfillOperation:
             kind=str(target.kind),
             feed_item_ids=present.id_stream,
             scheduled_at=scheduled_at,
-            # Held when the watch is paused: they run once it resumes.
-            queue_state=functools.partial(WatchService(account_id=self.account_id).queue_state, str(self.job.watch_id)),
         )
         counts = BackfillCounts(
             matched=present.matched,

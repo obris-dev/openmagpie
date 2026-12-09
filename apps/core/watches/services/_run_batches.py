@@ -24,6 +24,8 @@ from openmagpie_schema.watch_enums import WatchActionRunState
 from watches import run_messages
 from watches.models import WatchActionRun
 
+from .runs._pause import queue_state_for
+
 _PENDING = WatchActionRunState.PENDING.value
 _FAILED = WatchActionRunState.FAILED.value
 
@@ -41,10 +43,9 @@ class DigestBatchMixin:
         kind: str,
         scheduled_at: datetime,
         rows: Iterable[tuple[str, str, str]],
-        state: WatchActionRunState = WatchActionRunState.PENDING,
     ) -> None:
-        """Batch-enqueue runs (`state`: PENDING, or PAUSED for a paused watch,
-        from `WatchService.queue_state`) for ONE successor `action_id`, one row
+        """Batch-enqueue runs for ONE successor `action_id`, each starting as
+        its watch gives (`queue_state_for`: PAUSED for a paused watch), one row
         per `(watch_id, feed_item_id, prior_run_id)`. `kind` is the successor
         action's kind, denormalized onto each run so its typed result stays
         renderable even if the action is later deleted. The chain advance (drain +
@@ -61,6 +62,9 @@ class DigestBatchMixin:
         one) ; bulk_create's default batch size splits the INSERT under the
         backend's bind-param ceiling. Distinct from `enqueue_many` (trigger
         fan-IN: one action over many feed items, no prior-run link)."""
+        rows = builtins.list(rows)
+        # One lookup per watch (a batch is one action's, so one watch).
+        states = {watch_id: queue_state_for(self.account_id, watch_id) for watch_id, _, _ in rows}
         objs = [
             WatchActionRun(
                 account_id=self.account_id,
@@ -68,7 +72,7 @@ class DigestBatchMixin:
                 action_id=action_id,
                 kind=kind,
                 feed_item_id=feed_item_id,
-                state=state.value,
+                state=states[watch_id].value,
                 scheduled_at=scheduled_at,
                 prior_run_id=prior_run_id,
             )

@@ -3,7 +3,6 @@ which neither the drain nor the digest flush picks up, and resuming moves them
 back. A run already running finishes; anything queued for the watch while it's
 paused (the next step, a backfill, a reaped run) starts held."""
 
-import functools
 from datetime import timedelta
 
 import ulid
@@ -107,8 +106,8 @@ class PauseQueueTests(_PauseHarness, TestCase):
         self.assertEqual(nxt.state, "paused")
 
     def test_runs_queued_for_a_paused_watch_start_held(self) -> None:
-        # The trigger and a backfill queue through enqueue_many with the
-        # watch's queue_state.
+        # The trigger and a backfill queue through enqueue_many, which asks the
+        # watch what its runs start as.
         watch, (step, _) = self._watch()
         item = self._run(watch, step, "succeeded", completed_at=self.now)  # just for an item id
         self.wsvc.set_active(watch, is_active=False)
@@ -118,7 +117,6 @@ class PauseQueueTests(_PauseHarness, TestCase):
             kind=str(step.kind),
             feed_item_ids=[ulid.ulid(), str(item.feed_item_id)],
             scheduled_at=self.now,
-            queue_state=functools.partial(self.wsvc.queue_state, str(watch.id)),
         )
         new = WatchActionRun.objects.filter(action_id=str(step.id)).exclude(id=item.id)
         self.assertEqual([r.state for r in new], ["paused"])
