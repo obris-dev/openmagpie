@@ -56,6 +56,8 @@ watches/
   registry.py             CONFIG registry: kind -> Pydantic config class (parse / validate / load_config)
   policy.py               write-time guards (engine registered, digest interval bound, webhook / bower URL SSRF, an action's kind fixed)
   run_messages.py         operator-facing WatchActionRun.error + backfill-job.error strings (sanitized; raw cause -> logs)
+  delivery_key.py         a post's key in a delivery body (webhook item `key` / OpenBower row `external_id`), built with the senders' inputs; the attempt records it per post (`entry_keys`)
+  delivered_item.py       what a delivery sent for one feed item, read back for the run detail: the optional hooks a delivery kind defines beside its body builder (`delivered_item`, `delivered_item_order`; `feed_item_entry` finds a feed item's entry; `check_delivered_item_hooks` refuses a plugin's that can't take the call), and the reads (`delivered_item_reader_for`, `delivered_item_order`, `delivered_item_values`)
   management/commands/    process_due_watches (trigger) / process_due_backfills (queue setup) / process_due_runs (drain) / process_due_digests (flush)
   api.py / views.py (watch/action CRUD) / views_audit.py (runs + deliveries read views, the watch summary) / views_backfill.py (backfill submit + status/list) / views_bower.py (connect-bower)
   serializers.py / urls.py / action_urls.py (leaf /v1/actions/<id>) / constants.py
@@ -127,6 +129,11 @@ WatchDigestFlushOperation(window, now=now).run()  # emit one digest batch
 - Generic helpers use PEP 695 type parameters (`def load_typed[T: WatchActionConfigBase](...)`), not `TypeVar`.
 - Run `make local-types` before declaring done. Don't reach for `# type: ignore`, `# noqa`, or workarounds to make checks pass; find the root cause.
 
+## Naming in code
+
+- **A part of a parent is named from its parent.** When a value lives inside another record, its variable, function, field, module and wire names say which parent it belongs to, so the hierarchy reads from the name alone: one feed item's entry in a delivery's body is a `delivered_item` (`delivered_item_values`, `delivered_item_order`, `RunDelivery.item`, `watches/delivered_item.py`), not `sent`; the lookup that finds it in the body is `feed_item_entry`. A bare verb or adjective (`sent`, `entry`, `reader`) doesn't say what it is part of.
+- **Code says the code's nouns, not the UI's.** A feed item is `feed_item` / `item` in names and docstrings, not "post"; UI copy keeps its own words ("What it sent").
+
 ## Typed-blob pattern (Feed, WatchAction, WatchActionRun)
 
 Each model carries queryable common fields top-level + a `data`/`config`/`result` `JSONField` whose schema is owned by a Pydantic class (registered per `kind`). The shared classes live in `packages/openmagpie-schema` so the server and CLI validate against one definition.
@@ -135,7 +142,7 @@ Each model carries queryable common fields top-level + a `data`/`config`/`result
 
 - **`Feed.data`** is validated by a Pydantic config keyed off `Feed.kind` (see `feeds.registry`). v1 kind is `"curated"` -> `CuratedFeedConfig` (retention + default_field_map). The actual source set lives on `feeds.Source` rows; each row owns its own watermark. The Feed owns the poll loop.
 - **`WatchAction.config`** is the PURE kind-specific blob; the discriminator `kind` is a sibling column, NOT nested in the blob (k8s-style adjacent tag). Validated by `watches.registry` (kind -> config class): `semantic_filter` -> `SemanticFilterConfig`, `webhook` -> `WebhookConfig`, `bower` -> `BowerConfig`, `log` -> `LogConfig`. Per-kind classes carry a `CONFIG_KIND` ClassVar and no `kind` field. Validation is a registry dict, NOT a Pydantic discriminated union.
-- **`WatchActionRun.result`** is the kind-specific result blob (validated per kind), stored for the run audit: `SemanticFilterResult {passed, score, reason}`, `WebhookResult {http_status}`, `BowerResult {http_status, accepted, error, detail}`, `LogResult {rendered}`.
+- **`WatchActionRun.result`** is the kind-specific result blob (validated per kind), stored for the run audit: `SemanticFilterResult {passed, score, reason, enrichment_status, threshold, model}` (the bar the run was judged by, and the model), `ExtractResult {extracted, status, enrichment_status, model}` (`extracted` holds every declared field, "" for an unfilled one), `WebhookResult {http_status}`, `BowerResult {http_status, accepted, error, detail}`, `LogResult {rendered}`.
 - **`FeedItem.data`** is the full `SourcePayload.model_dump()` of a polled item (the browsable log; all items). `FeedItem.source_kind` / `source_label` / `source_meta` denormalize the producing Source row for cheap read paths. Actions read live `FeedItem.data` at run time (the run row stores no item snapshot).
 - **Secret-bearing configs** (webhook url + header values, bower url) implement `redacted_dump()` (mask on read) and `merge_preserving()` (restore an unchanged masked secret from the prior row on edit). The server never returns a real secret; an edit that submits a still-masked secret with no prior to restore from (a new action) is rejected.
 
@@ -280,7 +287,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/actions/<id>/activity                          GET        run audit log ("activity", cursor; ?state= a comma list, ?finished=true|false (finished runs, or the live queue): with the completed_* window, a step page's outcome tab; reads one row past the page, so next_cursor is null exactly when nothing is left; the first page carries the summary, a projection of the watch summary's counts, except when finished or a row window is set)
 /v1/actions/<id>/deliveries                        GET        delivery audit log (cursor, ?state=)
 /v1/actions/<id>/backfill                          POST       queue a backfill of this action (?dry_run= for a preview)
-/v1/action-activity/<id>                           GET        one run by own id, with its post, feed and step joined in, the start of the post's own text (`excerpt`), and the post's `journey` (each step of the watch's chain with its run for the post, one query on the unique run key); a run's drawer, `magpie activity get`
+/v1/action-activity/<id>                           GET        one run by own id, with its post, feed and step joined in, the start of the post's own text (`excerpt`), the post's `journey` (each step of the watch's chain with its run for the post, one query on the unique run key), and for a delivery step its latest attempt (`delivery`, a `RunDelivery`) with this feed item's entry of what it sent (`delivery.item`, the delivered item, built in the serializer by `delivered_item_for`, read out of the stored body by the kind's own `delivered_item` reader, defined beside its body builder and read through `delivered_item.py`, in the order the kind keeps when it has one (`delivered_item_order` beside it, the webhook's `include_fields`; else by name), by the post's key, which the attempt records with its body (`WatchActionDelivery.entry_keys`, feed item id -> key; migration 0014 filled older rows from the posts still stored), so it outlives the post; each value cut at RUN_DELIVERED_ITEM_VALUE_LENGTH; a kind without a reader has no `delivery.item` and its body isn't loaded); a run's drawer, `magpie activity get`
 /v1/action-deliveries/<id>                         GET        one delivery by own id
 /v1/action-backfills[/<id>]                        GET        backfill jobs (list, cursor) + one job by own id
 

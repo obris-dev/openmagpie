@@ -117,6 +117,9 @@ class WebhookDeliveryRecordTests(TestCase):
         run = WatchActionRun.objects.get(action_id=str(action.id))
         self.assertEqual(run.state, "succeeded")
         self.assertEqual(run.delivery_id, str(delivery.id))
+        self.assertEqual(
+            delivery.entry_keys, {str(fi.id): f"{fi.source_kind}:{fi.external_id}"}
+        )  # its key in that body
 
     def test_digest_one_delivery_covers_whole_batch(self) -> None:
         now = timezone.now()
@@ -134,6 +137,8 @@ class WebhookDeliveryRecordTests(TestCase):
         runs = WatchActionRun.objects.filter(action_id=str(a1.id))
         self.assertEqual(runs.count(), 3)
         self.assertTrue(all(r.state == "succeeded" and r.delivery_id == str(delivery.id) for r in runs))
+        items = FeedItem.objects.filter(id__in=[r.feed_item_id for r in runs])
+        self.assertEqual(delivery.entry_keys, {str(i.id): f"{i.source_kind}:{i.external_id}" for i in items})
 
     def test_digest_replay_is_at_least_once(self) -> None:
         # No server-side dedup: a crash AFTER the POST but BEFORE the runs were

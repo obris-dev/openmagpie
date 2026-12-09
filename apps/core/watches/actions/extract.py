@@ -56,6 +56,7 @@ class ExtractAction(EngineActionMixin, Action):
             extracted=extraction.extracted,
             status=_extract_status(extraction.extracted, fields=config.fields),
             enrichment_status=prepared.enrichment_status,
+            model=extraction.model or None,
         )
         # Pure hydration: never gates, never errors on an empty extraction. The run
         # SUCCEEDS so the chain advances and downstream / the report see the result.

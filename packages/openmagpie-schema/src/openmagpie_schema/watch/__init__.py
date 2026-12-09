@@ -50,7 +50,13 @@ from ._nodes import (
     watch_action_input_adapter,
     watch_action_wire_adapter,
 )
-from ._run_view import RUN_EXCERPT_LENGTH, WatchActionRunView, WatchRunJourneyStep
+from ._run_view import (
+    RUN_DELIVERED_ITEM_VALUE_LENGTH,
+    RUN_EXCERPT_LENGTH,
+    RunDelivery,
+    WatchActionRunView,
+    WatchRunJourneyStep,
+)
 from ._runs import (
     BowerRunWire,
     ExtractRunWire,
@@ -82,6 +88,7 @@ WATCH_MAX_FEEDS = 100
 # unions re-exported from `_nodes`). Listed so the re-exports aren't seen as
 # unused and `from openmagpie_schema.watch import *` stays well-defined.
 __all__ = [
+    "RUN_DELIVERED_ITEM_VALUE_LENGTH",
     "RUN_EXCERPT_LENGTH",
     "WATCH_MAX_FEEDS",
     "BowerActionInput",
@@ -103,6 +110,7 @@ __all__ = [
     "PluginConfigBlob",
     "PluginRunWire",
     "ResultBlob",
+    "RunDelivery",
     "RunFeed",
     "RunFeedItem",
     "SemanticFilterActionInput",

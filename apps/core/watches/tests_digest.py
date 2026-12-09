@@ -2,7 +2,6 @@ from datetime import timedelta
 from unittest import mock
 
 import ulid
-from django.conf import settings
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from pydantic import BaseModel, ValidationError
@@ -25,10 +24,10 @@ class _ScoreResult(BaseModel):
     score: int
 
 
-class DigestDeliveryTests(TestCase):
-    """A digest delivery batches a fixed window: the drain advances into
-    the window (runs excluded from per-item draining), the flush emits one
-    batch when the window is due and closes it."""
+class _DigestHarness:
+    """The digest tests' shared setup: an account's services, a watch whose
+    second step is a digest log with n runs waiting in its window, and the
+    drain / flush ticks (tests_digest_failure reuses it)."""
 
     _DIGEST_CFG = {"delivery": "digest", "digest_interval_seconds": 3600}
 
@@ -85,6 +84,12 @@ class DigestDeliveryTests(TestCase):
         self._drain(now)
         window = WatchActionDigestWindow.objects.get(account_id=self.account_id, action_id=str(a1.id))
         return watch, a1, window
+
+
+class DigestDeliveryTests(_DigestHarness, TestCase):
+    """A digest delivery batches a fixed window: the drain advances into
+    the window (runs excluded from per-item draining), the flush emits one
+    batch when the window is due and closes it."""
 
     def test_advance_into_window_then_flush(self) -> None:
         now = timezone.now()
@@ -143,34 +148,6 @@ class DigestDeliveryTests(TestCase):
             self._flush_due(later)
         self.assertEqual(self._count(str(a1.id), "errored"), 2)
         self.assertTrue(WatchActionDelivery.objects.filter(action_id=str(a1.id)).exists())
-
-    def test_persistent_failure_exhausts_and_closes_window(self) -> None:
-        # A down destination must not spiral: each failed flush burns one
-        # attempt ; after WATCH_RUN_MAX_ATTEMPTS the batch goes terminal FAILED
-        # and the window closes, instead of re-emitting a growing batch forever.
-        now = timezone.now()
-        _, a1, window = self._digest_window_with_items(2, now=now)
-        max_attempts = settings.WATCH_RUN_MAX_ATTEMPTS
-        later = window.close_at + timedelta(seconds=1)
-
-        with mock.patch.object(LogAction, "run", side_effect=RuntimeError("destination down")):
-            for _ in range(max_attempts):
-                # Window stays due (open + past close_at) until it goes terminal.
-                self.assertEqual(self._count(str(a1.id), "pending"), 2)
-                due = list(WatchDigestWindowService.Global.iter_due(now=later))
-                self.assertEqual(len(due), 1)
-                for w in due:
-                    WatchDigestFlushOperation(w, now=later).run()
-
-        # Exhausted: every run terminal FAILED, none left pending, window closed.
-        self.assertEqual(self._count(str(a1.id), "failed"), 2)
-        self.assertEqual(self._count(str(a1.id), "pending"), 0)
-        failed = WatchActionRun.objects.filter(action_id=str(a1.id), state="failed")
-        self.assertTrue(all(r.attempts == max_attempts for r in failed))
-        window.refresh_from_db()
-        self.assertIsNone(window.close_at)
-        # And it's no longer due (won't be re-flushed).
-        self.assertEqual(list(WatchDigestWindowService.Global.iter_due(now=later)), [])
 
     def test_delete_watch_removes_digest_windows(self) -> None:
         # Digest windows are keyed on action_id, so they don't fall out of the

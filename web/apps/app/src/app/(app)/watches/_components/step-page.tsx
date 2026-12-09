@@ -55,7 +55,7 @@ export function StepPage({
       label: setting.label,
       value:
         "list" in setting ? (
-          <NamedItemList items={setting.list} />
+          <NamedItemList items={setting.list} label={setting.label} />
         ) : "chips" in setting ? (
           <Chips items={setting.chips} />
         ) : (

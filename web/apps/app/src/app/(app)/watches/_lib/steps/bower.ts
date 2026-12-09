@@ -32,10 +32,10 @@ export const BOWER_VIEW = sealed({
     [`HTTP ${r.http_status}`, ...(r.accepted != null ? [`${formatCount(r.accepted)} accepted`] : []), ...(r.error ? [r.error] : [])].join(
       " | ",
     ),
-  decision: (r, c) => ({
+  // What OpenBower said. Where it went, how it was answered and what it sent
+  // are the delivery's (the run detail's `delivery`), as for every kind.
+  decision: (r) => ({
     facts: [
-      { label: "Sent to", value: c.url },
-      { label: "Result", value: `HTTP ${r.http_status}` },
       ...(r.accepted != null ? [{ label: "Accepted", value: formatCount(r.accepted) }] : []),
       ...(r.error ? [{ label: "OpenBower said", value: [r.error, r.detail].filter(Boolean).join(": ") }] : []),
     ],

@@ -15,6 +15,7 @@
 // directed there); if "log" is ever removed from WatchActionKind, retarget them.
 import {
   AuthUserSchema,
+  SemanticFilterConfigSchema,
   SourceInputSchema,
   WatchActionMutationResponseSchema,
   WatchActionRunViewSchema,
@@ -165,6 +166,18 @@ check(
 check(
   "whitespace-padded source kind accepted client-side (server rejects)",
   SourceInputSchema.safeParse({ spec: { kind: "rss " } }).success,
+);
+
+// A filter's bar is above 0 (a 0 bar would pass everything). Pinned because the
+// generator keeps only `minimum` when a schema carries it beside
+// `exclusiveMinimum`, which once turned this into a `gte(0)`.
+check(
+  "a filter's bar of 0 rejected",
+  !SemanticFilterConfigSchema.safeParse({ instructions: "x", threshold: 0 }).success,
+);
+check(
+  "a filter's bar above 0 accepted",
+  SemanticFilterConfigSchema.safeParse({ instructions: "x", threshold: 0.01 }).success,
 );
 
 console.log("smoke ok");

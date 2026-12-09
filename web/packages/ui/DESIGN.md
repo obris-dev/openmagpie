@@ -251,36 +251,58 @@ processed in the last 7 days", "No runs filtered out in the last 7 days", "No
 runs waiting"). The rest of a run's row opens its drawer (a row that is the
 link, like a step's row: it tints while hovered, the title doesn't).
 
-**Many of a thing in a small space** (extract's fields, up to 64): show the
-first few where they are, say how many more, and open the rest in place ("Show
-all 8", "+4 more", "Show fewer"). Never a scroll box inside the page: nothing
-shows it holds more, and on a phone it fights the page's own scroll. Long text
-in a drawer (the line a log step wrote) is the same: four lines, then "Show
-more" / "Show less" in place (`ClampedText`), the toggle only when it's cut.
-In Details a step's fields read as the chips the watch page shows them as,
-each with its description under it and a hairline between. Under a run,
-extract's values read `project pq-seal | license not found | language Rust`:
-the name muted, the value in full color (a long one cut short, whole in the
-run's drawer), one not found said faintly, every field in the step's order so
-rows line up; past four, the line starts with how many were found ("6 of 8
-found") and ends with "+N more".
+**Many of a thing in a small space** (extract's fields, up to 64; what a
+delivery sent): show the first few where they are, say how many more, and open
+the rest in place ("Show all 8", "+4 more", "Show fewer"). Never a scroll box
+inside the page: nothing shows it holds more, and on a phone it fights the
+page's own scroll. Long text in a drawer (the line a log step wrote) is the
+same: four lines, then "Show more" / "Show less" in place (`ClampedText`), the
+toggle only when it's cut. The words on screen stay the standard ones; for a
+screen reader each toggle is named by what it opens, with the rest unseen
+(`sr-only`): "Show more of body", "Show all 12 of What it sent" (pointing at
+its list), "+4 more of <the post's title>". Several in one place would
+otherwise read as the same button, and the visible words come first, so voice
+control still finds "Show more". In a run's drawer, named values (extract's fields,
+what a delivery sent) show five, then "Show all N" (as Details' lists do),
+each value four lines, then "Show more". In Details a step's fields read as
+the chips the watch page shows them as, each with its description under it and
+a hairline between. Under a run, extract's values read `project pq-seal |
+license not found | language Rust`: the name muted, the value in full color (a
+long one cut short; the run's drawer shows more), one not found said faintly,
+the fields that run looked for in the step's order (a field added to the step
+later isn't on an older run, one since removed comes last); past four, the
+line starts with how many were found ("6 of 8 found") and ends with "+N more".
 
-**A run's drawer** answers why it went the way it did, in this order: a
-line over the title with its outcome (dot and word) and its step ("Step 1:
-Filter"), the post's title (two lines at most), linking out to the post,
-icon first, as its row's does (no separate "Open post"), and its feed |
-source | when it was published (the post's time). The body is one level of
-small labels with no section headings (the status line already says how it
-went): a run still waiting first says what its status doesn't (running
-now, when it sends or retries), and nothing for a plain wait; a failure's
-error reads as its "Reason", the same as a filtered-out post's. Then one
-grid of the step's short facts (a filter's confidence against its bar and
-whether it read the linked article; a delivery's target and what came
-back) with the run's one time, always in the same place ("Processed" once
-it's done, "Queued" while it waits, never both, so they can't disagree); a
-fact too long for the grid on its own line (the line a log step wrote,
-four lines then "Show more"); extract's every field, "not found" faint;
-the reason; and the post's own text ("The post", its start).
+**A run's drawer** answers why it went the way it did, in this order: a line
+over the title with its outcome (dot and word) and its step ("Step 1:
+Filter"), the post's title (two lines at most), linking out to the post, icon
+first, as its row's does (no separate "Open post"), and its feed | source |
+when it was published (the post's time). The body is one level of small labels
+with no section headings (the status line already says how it went): a run
+still waiting first says what its status doesn't (running now, when it sends
+or retries), and nothing for a plain wait; a failure's error reads as its
+"Reason", the same as a filtered-out post's. Then one grid: the step's short
+facts, each as the run had it, not the step's settings today (a filter's
+confidence against the bar it was judged by, stored on the run, "0.91 (passes
+at 0.80)"; a run from before the bar was stored shows the score alone,
+"0.91", never today's bar beside it; whether it read the linked article, and
+the model that judged or read it; how many rows OpenBower accepted), then the
+run's one time ("Processed" once it's done, "Queued" while it waits, never
+both, so they can't disagree), then where a delivery's latest attempt went as
+hit ("Sent to POST hooks.example.com", "Tried" when that attempt failed; an
+attempt is recorded once it's answered, so none reads as under way), how it
+was answered
+("Result HTTP 200", from the attempt for every kind alike, unless it never
+was), and "In a batch of 12 posts". The
+delivery comes with the full read after the drawer opens, so it adds a row
+below rather than moving the time. Then a fact too long for the grid on its
+own line (the line a log step wrote, four lines then "Show more"); extract's
+every field it looked for, "not found" faint, and what a delivery sent for
+this post ("What it sent": OpenBower's columns, a webhook's fields, read from
+the body it sent; "What it tried to send" when that attempt failed; a webhook
+field sent with nothing reads "empty", faint, while OpenBower leaves a blank
+column out; in the step's listed fields' order, then by name), each five then
+"Show all N"; the reason; and the post's own text ("The post", its start).
 
 Last, its "Journey" (`WatchRunJourney`): every step of the watch in order,
 numbered as the watch page numbers them, each with what that step did with

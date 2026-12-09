@@ -1,10 +1,10 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from openmagpie_schema.engine import EngineStatus
-from openmagpie_schema.watch_actions import ExtractField
+from openmagpie_schema.watch_actions import ExtractField, ScoreScale
 from sources.payloads import SourcePayload
 
 
@@ -17,7 +17,8 @@ class JudgmentJSON(BaseModel):
     shape they map into `JudgmentResult` is this one.
     """
 
-    score: float = Field(ge=0.0, le=1.0)
+    # The score's scale, shared with what a filter run records and its bar.
+    score: ScoreScale
     reason: str
 
 

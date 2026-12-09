@@ -7,11 +7,37 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from ._nodes import WatchActionWire
-from ._runs import RunFeed, RunFeedItem, WatchActionRunWire
+from ._runs import RunFeed, RunFeedItem, WatchActionDeliveryWire, WatchActionRunWire
 
 # How much of a post's own text a run's detail carries (`excerpt`): enough to
 # see what the step read, not the whole post (the post is a link away).
 RUN_EXCERPT_LENGTH = 400
+
+# How much of each value a run's detail carries of its delivered item
+# (`delivery.item`): a long field (a post's body) is cut, the delivery itself
+# keeps it.
+RUN_DELIVERED_ITEM_VALUE_LENGTH = 1000
+
+
+class RunDelivery(WatchActionDeliveryWire):
+    """A run's latest delivery attempt, with the run's own feed item as that
+    attempt carried it (`item`, its delivered item). The attempt is shared by
+    every run in its batch; the item is this run's alone.
+
+    `item` is read from the stored body (OpenBower: its row's cells by column;
+    a webhook: its item's fields), each value cut at
+    RUN_DELIVERED_ITEM_VALUE_LENGTH (the cut one ends in "…" within that
+    length); a non-text value as its JSON text. The entry is found by the key
+    the attempt recorded for the item when it was sent, so it still reads once
+    the item itself is pruned. A webhook field sent as null or empty reads
+    null; OpenBower leaves a blank column out of its row, so it has no nulls (a
+    column that went blank is absent). Keys in the webhook step's
+    `include_fields` order, then by name (the body's own order isn't kept).
+    Null for a kind with no reader for its body, an attempt with no key for
+    the item (one sent before keys were recorded, whose item was already
+    pruned), or a body with no readable entry for it."""
+
+    item: dict[str, str | None] | None = None
 
 
 class WatchRunJourneyStep(BaseModel):
@@ -43,7 +69,11 @@ class WatchActionRunView(BaseModel):
     chain as it is now, in order, each with the same post's run there (this
     run in its own place, unless its step has since been removed from the
     chain: its runs outlive it, so it opens, but has no place in today's
-    chain). Empty when the watch is gone."""
+    chain). Empty when the watch is gone.
+
+    `delivery` is the run's latest delivery attempt (a webhook or OpenBower
+    step's; null for a step that delivers nothing, or before its first
+    attempt), with what it carried for this run's item (`RunDelivery.item`)."""
 
     run: WatchActionRunWire
     feed_item: RunFeedItem | None = None
@@ -51,3 +81,4 @@ class WatchActionRunView(BaseModel):
     action: WatchActionWire | None = None
     excerpt: str = ""
     journey: list[WatchRunJourneyStep] = Field(default_factory=list)
+    delivery: RunDelivery | None = None

@@ -25,7 +25,6 @@ from ..watch_enums import (
     WatchActionKind,
     WatchActionRunState,
     WatchActivityWindow,
-    WebhookMethod,
 )
 from ._nodes import WatchActionWire
 
@@ -296,13 +295,18 @@ class WatchActionDeliveryWire(BaseModel):
     URL or any secret). `http_status` is null until the call returns. The full
     `request_payload` is NOT here (it can be a large batch body) ; fetch one
     delivery's detail (WatchActionDeliveryView) for it. Datetimes real; renderer
-    encodes."""
+    encodes.
+
+    `method` is any HTTP verb, as the call went: the built-in webhook only
+    sends POST / PUT / PATCH (its config's `WebhookMethod`), but a plugin's
+    outbound call can be anything (a GET ping, a query-string call), and the
+    log records what went out rather than refusing it."""
 
     id: str
     watch_id: str
     action_id: str
     delivery: DeliveryCadence
-    method: WebhookMethod
+    method: str
     state: WatchActionDeliveryState
     http_status: int | None = None
     target_host: str = ""
@@ -312,6 +316,12 @@ class WatchActionDeliveryWire(BaseModel):
     started_at: datetime | None = None
     completed_at: datetime | None = None
     created_at: datetime | None = None
+
+    @field_validator("method")
+    @classmethod
+    def _method_upper(cls, value: str) -> str:
+        """One spelling per verb (`get` and `GET` are one method)."""
+        return value.strip().upper()
 
 
 class WatchActionDeliveryView(WatchActionDeliveryWire):

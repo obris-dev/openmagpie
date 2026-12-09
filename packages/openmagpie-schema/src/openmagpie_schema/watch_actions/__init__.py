@@ -46,7 +46,7 @@ from .extract import (
     ExtractStatus,
 )
 from .log import LogConfig, LogResult
-from .semantic_filter import SemanticFilterConfig, SemanticFilterResult
+from .semantic_filter import ScoreScale, SemanticFilterConfig, SemanticFilterResult
 from .webhook import (
     WebhookConfig,
     WebhookItem,
@@ -82,6 +82,7 @@ __all__ = [
     "ExtractStatus",
     "LogConfig",
     "LogResult",
+    "ScoreScale",
     "SemanticFilterConfig",
     "SemanticFilterResult",
     "WatchActionConfigBase",

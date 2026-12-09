@@ -26,7 +26,7 @@ promise, not a contract):
 
 import json
 import time
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 from openai import OpenAI, OpenAIError
 
@@ -59,6 +59,15 @@ _CHAT_TIMEOUT = 120.0
 # carry bare literals.
 _JUDGMENT_SCHEMA_NAME = "judgment"
 _EXTRACTION_SCHEMA_NAME = "extraction"
+
+
+class _Completion(NamedTuple):
+    """One chat completion: its reply text, the model that answered (the
+    response's own `model`, else the one asked for), and how long it took."""
+
+    content: str
+    model: str
+    elapsed_ms: int
 
 
 class OpenAICompatEngine:
@@ -115,8 +124,12 @@ class OpenAICompatEngine:
             )
         return resolved_model
 
-    def _complete(self, params: dict[str, Any]) -> tuple[str, int]:
-        """Run one chat completion and return (reply_text, elapsed_ms). An SDK error is
+    def _complete(self, params: dict[str, Any]) -> _Completion:
+        """Run one chat completion: its reply text, the model that answered, and
+        the time it took. The answering model is the response's own `model`
+        (often more specific than the name asked for: an alias's dated
+        snapshot), so a provider moving an alias shows on the runs; a backend
+        that omits it reports the model asked for. An SDK error is
         classified by `raise_for_completion_error`: a permanent 4xx config defect becomes
         EngineRequestRejected (ERRORED, not retried), a transient one (RateLimit / 5xx /
         timeout / connection) is re-raised -> the drain's recoverable FAILED. A loosely
@@ -132,7 +145,9 @@ class OpenAICompatEngine:
         choice = completion.choices[0] if completion.choices else None
         message = choice.message if choice else None
         content = (message.content if message else None) or ""
-        return content, elapsed_ms
+        answered = getattr(completion, "model", None)
+        model = answered if isinstance(answered, str) and answered else str(params["model"])
+        return _Completion(content=content, model=model, elapsed_ms=elapsed_ms)
 
     def _base_params(self, *, model: str, system_prompt: str, user_prompt: str) -> dict[str, Any]:
         """The typed base chat request (model, greedy temperature, system+user
@@ -214,7 +229,7 @@ class OpenAICompatEngine:
         params = self._chat_params(
             model=resolved_model, instructions=instructions, payload=payload, external_content=external_content
         )
-        content, elapsed_ms = self._complete(params)
+        content, answered_model, elapsed_ms = self._complete(params)
         # Missing/short field -> JudgmentJSON validation raises -> recoverable
         # transient FAILED (the lenient-parse backstop for backends that ignore
         # response_format).
@@ -222,7 +237,7 @@ class OpenAICompatEngine:
         return JudgmentResult(
             score=parsed.score,
             reason=parsed.reason,
-            model=resolved_model,
+            model=answered_model,
             latency_ms=elapsed_ms,
             raw_response=content,
         )
@@ -244,14 +259,14 @@ class OpenAICompatEngine:
             payload=payload,
             external_content=external_content,
         )
-        content, elapsed_ms = self._complete(params)
+        content, answered_model, elapsed_ms = self._complete(params)
         # Malformed / non-JSON reply -> json.loads raises -> recoverable transient
         # FAILED (mirrors judge's validation backstop for backends that ignore the
         # json_schema). A valid-JSON-but-wrong-shape reply is coerced below.
         raw = json.loads(content)
         return ExtractionResult(
             extracted=self._coerce_extracted(raw, fields),
-            model=resolved_model,
+            model=answered_model,
             latency_ms=elapsed_ms,
             raw_response=content,
         )

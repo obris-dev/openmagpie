@@ -35,7 +35,8 @@ export type StepSetting =
 export type NamedItem = { name: string; detail: string };
 
 /** The line under a run: words; the named values a run produced, in the
- * step's order (extract's fields; `null` for one it didn't find); or a moment
+ * step's order where they overlap (extract's fields it looked for; `null` for
+ * one it didn't find); or a moment
  * ahead, read relative to now ("Sending in 24m", "Retrying in 4m: <error>"). */
 export type RunNote = string | { values: NamedValue[] } | TimedNote;
 export type TimedNote = { lead: string; at: string; rest?: string };

@@ -1055,6 +1055,18 @@
           "title": "Extracted",
           "type": "object"
         },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
         "status": {
           "$ref": "#/$defs/ExtractStatus",
           "default": "empty"
@@ -3095,6 +3107,136 @@
       "title": "RssSourceSpec",
       "type": "object"
     },
+    "RunDelivery": {
+      "description": "A run's latest delivery attempt, with the run's own feed item as that\nattempt carried it (`item`, its delivered item). The attempt is shared by\nevery run in its batch; the item is this run's alone.\n\n`item` is read from the stored body (OpenBower: its row's cells by column;\na webhook: its item's fields), each value cut at\nRUN_DELIVERED_ITEM_VALUE_LENGTH (the cut one ends in \"\u2026\" within that\nlength); a non-text value as its JSON text. The entry is found by the key\nthe attempt recorded for the item when it was sent, so it still reads once\nthe item itself is pruned. A webhook field sent as null or empty reads\nnull; OpenBower leaves a blank column out of its row, so it has no nulls (a\ncolumn that went blank is absent). Keys in the webhook step's\n`include_fields` order, then by name (the body's own order isn't kept).\nNull for a kind with no reader for its body, an attempt with no key for\nthe item (one sent before keys were recorded, whose item was already\npruned), or a body with no readable entry for it.",
+      "properties": {
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "attempt": {
+          "default": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "completed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completed At"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "delivery": {
+          "$ref": "#/$defs/DeliveryCadence"
+        },
+        "error": {
+          "default": "",
+          "title": "Error",
+          "type": "string"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Http Status"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item"
+        },
+        "item_count": {
+          "default": 0,
+          "title": "Item Count",
+          "type": "integer"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "state": {
+          "$ref": "#/$defs/WatchActionDeliveryState"
+        },
+        "target_host": {
+          "default": "",
+          "title": "Target Host",
+          "type": "string"
+        },
+        "watch_id": {
+          "title": "Watch Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "watch_id",
+        "action_id",
+        "delivery",
+        "method",
+        "state"
+      ],
+      "title": "RunDelivery",
+      "type": "object"
+    },
     "RunFeed": {
       "description": "A feed referenced by the audited runs, returned once in the response's\n`feeds` map (keyed by id). Feeds are far fewer than runs, so this normalizes\nthe many runs -> few feeds relationship instead of repeating the feed per\nrow.",
       "properties": {
@@ -3277,11 +3419,23 @@
       "type": "object"
     },
     "SemanticFilterResult": {
-      "description": "Result a semantic-filter run writes to WatchActionRun.result.\n\n`passed` is the gate decision (False -> the run is GATED, the chain\nstops) ; `score` is the engine's relevance in [0.0, 1.0] (kept for the\naudit log + threshold tuning), bounded to match the engine contract +\n`SemanticFilterConfig.threshold` so an out-of-range score is rejected\nat the write boundary, not silently logged. `passed` not `pass`\nbecause `pass` is a Python keyword. `enrichment_status` records the STATUS of\nthe linked-article fetch (provenance for the score) ; the article TEXT itself\nis never stored here, the fetch is lazy and ephemeral.",
+      "description": "Result a semantic-filter run writes to WatchActionRun.result.\n\n`passed` is the gate decision (False -> the run is GATED, the chain\nstops) ; `score` is the engine's relevance in [0.0, 1.0] (kept for the\naudit log + threshold tuning), on the ScoreScale the engine contract and\nthe threshold share, so an out-of-range score is rejected at the write\nboundary, not silently logged. `passed` not `pass`\nbecause `pass` is a Python keyword. `enrichment_status` records the STATUS of\nthe linked-article fetch (provenance for the score) ; the article TEXT itself\nis never stored here, the fetch is lazy and ephemeral.",
       "properties": {
         "enrichment_status": {
           "$ref": "#/$defs/ExternalContentStatus",
           "default": "not_applicable"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
         },
         "passed": {
           "title": "Passed",
@@ -3297,6 +3451,20 @@
           "minimum": 0.0,
           "title": "Score",
           "type": "number"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
         }
       },
       "required": [
@@ -4072,7 +4240,8 @@
           "type": "integer"
         },
         "method": {
-          "$ref": "#/$defs/WebhookMethod"
+          "title": "Method",
+          "type": "string"
         },
         "request_payload": {
           "additionalProperties": true,
@@ -4117,7 +4286,7 @@
       "type": "object"
     },
     "WatchActionDeliveryWire": {
-      "description": "One WatchActionDelivery on the LIST wire\n(`GET /v1/actions/<action_id>/deliveries`).\n\nOne outbound HTTP call ATTEMPT (a digest that retries makes several, one\nrow each). `target_host` is the redacted destination host (never the full\nURL or any secret). `http_status` is null until the call returns. The full\n`request_payload` is NOT here (it can be a large batch body) ; fetch one\ndelivery's detail (WatchActionDeliveryView) for it. Datetimes real; renderer\nencodes.",
+      "description": "One WatchActionDelivery on the LIST wire\n(`GET /v1/actions/<action_id>/deliveries`).\n\nOne outbound HTTP call ATTEMPT (a digest that retries makes several, one\nrow each). `target_host` is the redacted destination host (never the full\nURL or any secret). `http_status` is null until the call returns. The full\n`request_payload` is NOT here (it can be a large batch body) ; fetch one\ndelivery's detail (WatchActionDeliveryView) for it. Datetimes real; renderer\nencodes.\n\n`method` is any HTTP verb, as the call went: the built-in webhook only\nsends POST / PUT / PATCH (its config's `WebhookMethod`), but a plugin's\noutbound call can be anything (a GET ping, a query-string call), and the\nlog records what went out rather than refusing it.",
       "properties": {
         "action_id": {
           "title": "Action Id",
@@ -4184,7 +4353,8 @@
           "type": "integer"
         },
         "method": {
-          "$ref": "#/$defs/WebhookMethod"
+          "title": "Method",
+          "type": "string"
         },
         "started_at": {
           "anyOf": [
@@ -4484,7 +4654,7 @@
       "type": "object"
     },
     "WatchActionRunView": {
-      "description": "`GET /v1/action-activity/<id>`: one run (\"activity entry\") in full, with\nthe joined item / feed / action so a reader sees WHAT it judged and under\nWHICH action without a second call. `run` is NESTED (not inherited the way\nWatchActionDeliveryView extends its wire) because the item / feed / action are\npeer joins onto the run, not extra columns on it. The list returns the same\njoin as keyed side tables; the detail inlines the one item + feed it needs.\n`feed_item` / `feed` are null when the item has been pruned by retention (the\nrun still renders by `run.feed_item_id`); `action` is null only if it was\nremoved.\n\n`excerpt` is the start of the post's own text (its `content`, whitespace\nfolded, cut near RUN_EXCERPT_LENGTH characters, at a word where one falls\nin the second half): \"\" when the post has no text of its own (a bare\nlink) or is gone.\n\n`journey` is the post's way through the watch: every step of the watch's\nchain as it is now, in order, each with the same post's run there (this\nrun in its own place, unless its step has since been removed from the\nchain: its runs outlive it, so it opens, but has no place in today's\nchain). Empty when the watch is gone.",
+      "description": "`GET /v1/action-activity/<id>`: one run (\"activity entry\") in full, with\nthe joined item / feed / action so a reader sees WHAT it judged and under\nWHICH action without a second call. `run` is NESTED (not inherited the way\nWatchActionDeliveryView extends its wire) because the item / feed / action are\npeer joins onto the run, not extra columns on it. The list returns the same\njoin as keyed side tables; the detail inlines the one item + feed it needs.\n`feed_item` / `feed` are null when the item has been pruned by retention (the\nrun still renders by `run.feed_item_id`); `action` is null only if it was\nremoved.\n\n`excerpt` is the start of the post's own text (its `content`, whitespace\nfolded, cut near RUN_EXCERPT_LENGTH characters, at a word where one falls\nin the second half): \"\" when the post has no text of its own (a bare\nlink) or is gone.\n\n`journey` is the post's way through the watch: every step of the watch's\nchain as it is now, in order, each with the same post's run there (this\nrun in its own place, unless its step has since been removed from the\nchain: its runs outlive it, so it opens, but has no place in today's\nchain). Empty when the watch is gone.\n\n`delivery` is the run's latest delivery attempt (a webhook or OpenBower\nstep's; null for a step that delivers nothing, or before its first\nattempt), with what it carried for this run's item (`RunDelivery.item`).",
       "properties": {
         "action": {
           "anyOf": [
@@ -4526,6 +4696,17 @@
           ],
           "default": null,
           "title": "Action"
+        },
+        "delivery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunDelivery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "excerpt": {
           "default": "",

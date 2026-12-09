@@ -53,7 +53,12 @@ class SemanticFilterAction(EngineActionMixin, Action):
 
         passed = judgment.score >= config.threshold
         result = SemanticFilterResult(
-            passed=passed, score=judgment.score, reason=judgment.reason, enrichment_status=prepared.enrichment_status
+            passed=passed,
+            score=judgment.score,
+            reason=judgment.reason,
+            enrichment_status=prepared.enrichment_status,
+            threshold=config.threshold,
+            model=judgment.model or None,
         )
         state = WatchActionRunState.SUCCEEDED if passed else WatchActionRunState.GATED
         return ActionResult(state=state, result=result.model_dump(mode="json"))

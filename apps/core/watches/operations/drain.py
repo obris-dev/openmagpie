@@ -78,7 +78,7 @@ class WatchDrainOperation:
         reaper. The terminal write is a guarded CAS; the chain only advances
         (next action enqueued in the SAME txn) when that write WON, so a stale
         completer never double-enqueues."""
-        action, result = self._resolve()
+        action, result, entry_keys = self._resolve()
         # An outbound call (webhook) is recorded in its OWN commit BEFORE the
         # run CAS (matching the flush), so the audit row is a true record of a
         # real POST even if the completion below loses the claim OR raises. Only
@@ -93,6 +93,7 @@ class WatchDrainOperation:
                 outcome_state=result.state,
                 error=result.error,
                 attempt=self.action_run.attempts,
+                entry_keys=entry_keys,
                 now=self.now,
             )
             delivery_id = str(delivery.id)
@@ -129,9 +130,11 @@ class WatchDrainOperation:
             return outcome
         return enforce_result_schema(str(action.kind), outcome, label=f"run {self.action_run.id}")
 
-    def _resolve(self) -> tuple[WatchAction | None, ActionResult]:
+    def _resolve(self) -> tuple[WatchAction | None, ActionResult, dict[str, str]]:
         """Load the run's action + item, run the kind's impl, and return
-        (action, result). The action is returned even on a downstream failure
+        (action, result, entry_keys): `entry_keys` is the post's key in a
+        delivery body (feed item id -> key), recorded with an attempt the run
+        makes; empty when it never got as far as building its input. The action is returned even on a downstream failure
         so `run` can resolve 'next in chain' ; it is None only when the action
         row itself is gone.
 
@@ -142,17 +145,17 @@ class WatchDrainOperation:
             action = self.action_svc.get(str(run.action_id))
         except WatchAction.DoesNotExist:
             logger.warning("run=%s action=%s no longer exists", run.id, run.action_id)
-            return None, ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ACTION_GONE)
+            return None, ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ACTION_GONE), {}
         try:
             item = self.feed_item_svc.get(str(run.feed_item_id))
         except FeedItem.DoesNotExist:
             logger.warning("run=%s feed_item=%s no longer exists", run.id, run.feed_item_id)
-            return action, ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ITEM_GONE)
+            return action, ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ITEM_GONE), {}
         try:
             impl = actions_registry.get(action.kind)
         except KeyError:
             logger.warning("run=%s has no executor for kind=%s", run.id, action.kind)
-            return action, ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.NO_EXECUTOR)
+            return action, ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.NO_EXECUTOR), {}
         # Uniform dispatch: one item, built like the flush builds a batch, so
         # filter + delivery share the call site. The impl reads what it needs.
         items, context = build_run_inputs(
@@ -160,6 +163,7 @@ class WatchDrainOperation:
             watch_id=str(run.watch_id),
             delivery=DeliveryCadence.INSTANT,
         )
+        entry_keys = {str(run.feed_item_id): items[0].key}
         try:
             result = impl.run(action, items=items, context=context)
         except Exception as exc:
@@ -169,10 +173,10 @@ class WatchDrainOperation:
             # transient delivery failure is RETURNED as FAILED, not raised, so
             # the failed attempt is still logged ; this catch is the backstop.)
             logger.exception("run=%s kind=%s failed: %s", run.id, action.kind, exc)
-            return action, ActionResult(state=WatchActionRunState.FAILED, error=run_messages.TRANSIENT)
+            return action, ActionResult(state=WatchActionRunState.FAILED, error=run_messages.TRANSIENT), entry_keys
         # A SUCCEEDED result that violates the kind's registered result schema is a
         # defect, normalized to ERRORED here alongside the other terminal outcomes.
-        return action, self._enforce_result_schema(action, result)
+        return action, self._enforce_result_schema(action, result), entry_keys
 
     def _maybe_emit_first_match(self, action: WatchAction | None) -> None:
         """Called on EVERY successful run; emits the `first_match` milestone only on

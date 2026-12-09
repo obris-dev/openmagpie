@@ -57,10 +57,12 @@ class WatchActionDeliveryService:
         outcome_state: WatchActionRunState,
         error: str,
         attempt: int,
+        entry_keys: dict[str, str],
         now: datetime | None = None,
     ) -> WatchActionDelivery:
         """Persist one HTTP attempt as a terminal WatchActionDelivery row (the
-        call already happened, so it lands terminal in one write)."""
+        call already happened, so it lands terminal in one write), with each
+        post's key in its body (`entry_keys`: feed item id -> key)."""
         ts = now or timezone.now()
         state = _OUTCOME_TO_DELIVERY.get(outcome_state, WatchActionDeliveryState.ERRORED)
         return WatchActionDelivery.objects.create(
@@ -75,15 +77,20 @@ class WatchActionDeliveryService:
             item_count=call.item_count,
             attempt=attempt,
             request_payload=call.request_payload,
+            entry_keys=entry_keys,
             error="" if state == WatchActionDeliveryState.SUCCEEDED else error,
             started_at=ts,
             completed_at=ts,
         )
 
-    def get(self, delivery_id: str, /) -> WatchActionDelivery:
-        """One delivery by its id (account-scoped). Raises
-        WatchActionDelivery.DoesNotExist if missing / another account's."""
-        return WatchActionDelivery.objects.get(id=delivery_id, account_id=self.account_id)
+    def get(self, delivery_id: str, /, *, with_body: bool = True) -> WatchActionDelivery:
+        """One delivery by its id (account-scoped). `with_body=False` leaves
+        out the body it sent (`request_payload`, a batch's can be MiB) and the
+        keys that index it (`entry_keys`, one per post) for a reader that only
+        shows the attempt. Raises WatchActionDelivery.DoesNotExist if missing /
+        another account's."""
+        rows = WatchActionDelivery.objects.filter(id=delivery_id, account_id=self.account_id)
+        return (rows if with_body else rows.defer("request_payload", "entry_keys")).get()
 
     def list_for_action(
         self,
@@ -105,4 +112,6 @@ class WatchActionDeliveryService:
             qs = qs.filter(state=state)
         if after:
             qs = qs.filter(id__lt=after)
-        return builtins.list(qs.defer("request_payload").order_by("-id")[:limit])
+        # The log shows each attempt, not what it carried: its body and its
+        # posts' keys (a digest's run to tens of KB) stay out.
+        return builtins.list(qs.defer("request_payload", "entry_keys").order_by("-id")[:limit])
