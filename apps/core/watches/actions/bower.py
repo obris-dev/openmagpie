@@ -24,6 +24,7 @@ from openmagpie_schema.watch_actions import (
 )
 from openmagpie_schema.watch_enums import WatchActionKind, WatchActionRunState
 from watches import run_messages
+from watches.delivered_item import feed_item_entry
 from watches.models import WatchAction
 
 from ._config import load_typed
@@ -60,6 +61,13 @@ class BowerAction(Action):
             messages=_MESSAGES,
         )
         return deliver(delivery, _result_for)
+
+    def delivered_item(self, delivery_body: dict[str, Any], /, *, key: str) -> dict[str, Any] | None:
+        """One post's cells as a push (`build_push`) carried them: its row by
+        `external_id`, column -> value. A blank mapped field isn't in a row
+        (`_cells` leaves it out), so a column that went blank is absent."""
+        row = feed_item_entry(delivery_body, entries="rows", key_field="external_id", key=key)
+        return dict(BowerRow.model_validate(row).cells) if row is not None else None
 
 
 def build_push(action_id: str, config: BowerConfig, items: list[ActionItem]) -> BowerPush:

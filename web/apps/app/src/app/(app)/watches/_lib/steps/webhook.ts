@@ -17,11 +17,8 @@ export const WEBHOOK_VIEW = sealed({
   ],
   result: WebhookResultSchema,
   note: (r) => `HTTP ${r.http_status}`,
-  decision: (r, c) => ({
-    facts: [
-      { label: "Sent to", value: `${c.method} ${c.url}` },
-      { label: "Result", value: `HTTP ${r.http_status}` },
-    ],
-  }),
+  // Nothing of its own: where it went, how it was answered and what it sent
+  // are the delivery's (the run detail's `delivery`), as for every kind.
+  decision: () => ({ facts: [] }),
   digest: isDigest,
 });

@@ -17,6 +17,7 @@ from pydantic import ValidationError as PydanticValidationError
 from feeds.models import Feed, FeedItem
 from openmagpie_schema.watch import (
     RUN_EXCERPT_LENGTH,
+    RunDelivery,
     RunFeed,
     RunFeedItem,
     WatchActionDeliveryView,
@@ -29,6 +30,7 @@ from openmagpie_schema.watch import (
 from openmagpie_schema.watch_enums import WatchActionRunState
 from watches.models import WatchAction, WatchActionDelivery, WatchActionRun
 
+from .delivered_item import delivered_item_for
 from .serializers import watch_action_wire
 
 logger = logging.getLogger("watches")
@@ -150,6 +152,7 @@ def watch_action_run_view(
     feed: Feed | None = None,
     action: WatchAction | None = None,
     journey: list[tuple[str, WatchActionRun | None]] | None = None,
+    delivery: WatchActionDelivery | None = None,
 ) -> WatchActionRunView | None:
     """One run's DETAIL shape (`GET /v1/action-activity/<id>`): the run wire plus
     the joined item / feed / action it was judged against. Each is null when
@@ -157,7 +160,8 @@ def watch_action_run_view(
     `run.feed_item_id`. Returns None when the run itself is unrenderable (an
     orphan with an unusable kind); the view turns that into a 404. `journey`
     is each step of the watch's chain with the post's run there (or None); a
-    run there that can't be typed reads as none."""
+    run there that can't be typed reads as none. `delivery` is the run's latest
+    attempt, with its delivered item (`delivered_item_for`) for the run's feed item."""
     wire = watch_action_run_wire(run)
     if wire is None:
         return None
@@ -171,13 +175,19 @@ def watch_action_run_view(
             WatchRunJourneyStep(id=step_id, run=watch_action_run_wire(step_run) if step_run is not None else None)
             for step_id, step_run in journey or []
         ],
+        delivery=_run_delivery(run, delivery, action) if delivery is not None else None,
     )
+
+
+def _run_delivery(run: WatchActionRun, delivery: WatchActionDelivery, action: WatchAction | None) -> RunDelivery:
+    """The run's latest attempt with what it carried for the run's feed item."""
+    return RunDelivery(**_delivery_fields(delivery), item=delivered_item_for(run, delivery, action))
 
 
 def _delivery_fields(delivery: WatchActionDelivery) -> dict[str, Any]:
     """The shared list-row fields of a delivery (everything but the payload).
-    The string columns (delivery / method / state) coerce to their enums on
-    the wire models."""
+    The delivery cadence and state coerce to their enums on the wire models;
+    the method stays a string (a plugin may use any verb), upper-cased."""
     return {
         "id": str(delivery.id),
         "watch_id": str(delivery.watch_id),

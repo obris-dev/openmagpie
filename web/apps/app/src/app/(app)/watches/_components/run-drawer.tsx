@@ -20,8 +20,10 @@ import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { ClampedText } from "../../_components/clamped-text";
 import { OutboundLink } from "../../_components/outbound-link";
+import { carriedLabel, deliveryFacts } from "../_lib/run-delivery";
 import { runTime, runTitle, type RunRow } from "../_lib/run-rows";
-import { OUTCOME_TONE, outcomeTitle, stepName, type BoundStep, type ChainStep, type Decision } from "../_lib/steps";
+import { OUTCOME_TONE, outcomeTitle, stepName, type BoundStep, type ChainStep } from "../_lib/steps";
+import { NamedValueList } from "./named-list";
 import { RunNoteText } from "./run-note";
 import { WatchRunJourney } from "./watch-run-journey";
 
@@ -124,7 +126,9 @@ export function RunDrawer({
       description={row && <RunMeta row={row} />}
     >
       {row ? (
-        <RunBody watchId={watchId} chain={chain} step={step} row={row} view={view} />
+        // Keyed by run: an expanded list or value ("Show all", "Show more")
+        // starts folded for the next run, not carried over from this one.
+        <RunBody key={row.run.id} watchId={watchId} chain={chain} step={step} row={row} view={view} />
       ) : read === READ.MISSING ? (
         // Gone (deleted, or a wrong link): asking again won't bring it back.
         <p className="text-sm text-foreground">This run is no longer here.</p>
@@ -205,9 +209,11 @@ function RunMeta({ row }: { row: RunRow }) {
 
 /** The drawer's body, one level of small labels and no section headings
  * (the status line already says how it went): where a waiting run stands
- * (its note, as its row says it); the step's facts and the run's time in
- * one grid; extract's values; the reason (a filter's, or a failure's
- * error); the post's own text; and last its journey through the watch. */
+ * (its note, as its row says it); one grid of the step's facts, the run's
+ * time, then where a delivery went (it comes with the full read, so it adds
+ * a row below); extract's values; what a delivery sent (or tried to); the
+ * reason (a filter's, or a failure's error); the post's own text; and last
+ * its journey through the watch. */
 function RunBody({
   watchId,
   chain,
@@ -226,14 +232,21 @@ function RunBody({
   const facts = [
     ...(decision?.facts.map((fact) => ({ label: fact.label, value: fact.value })) ?? []),
     ...timing(row),
+    // After the time: the delivery comes with the full read, so it adds a row
+    // below rather than moving what the drawer opened with.
+    ...deliveryFacts(view?.delivery ?? null),
   ];
+  // What its delivery sent for this post, as it went (read from the stored
+  // body; OpenBower's columns, a webhook's fields).
+  const delivered = view?.delivery?.item;
+  const sent = delivered ? Object.entries(delivered).map(([name, value]) => ({ name, value })) : null;
   // The post's way through the watch (none from an API older than the field).
   const journey = view?.journey ?? [];
   // Full width, one under the other: the step's long facts (a log's line),
   // its reason, and the post's own text.
   const prose = [
     // A long line (a log's, every field it sends) cuts at a few lines.
-    ...(decision?.lines ?? []).map((line) => ({ label: line.label, value: <ClampedText text={line.value} /> })),
+    ...(decision?.lines ?? []).map((line) => ({ label: line.label, value: <ClampedText text={line.value} label={line.label} /> })),
     ...(decision?.reason ? [{ label: "Reason", value: decision.reason }] : []),
     ...(view?.excerpt ? [{ label: "The post", value: view.excerpt }] : []),
   ];
@@ -243,7 +256,19 @@ function RunBody({
           row (nothing for a plain wait: the status says it). */}
       {!decision && <RunNoteText note={step.note(run)} className="text-sm text-foreground [overflow-wrap:anywhere]" />}
       <DescriptionList items={facts} className="grid-cols-2" />
-      {decision?.values && <FieldValues values={decision.values} />}
+      {decision?.values && <NamedValueList values={decision.values} label="the fields it looked for" />}
+      {sent && sent.length > 0 && (
+        <DescriptionList
+          items={[
+            {
+              label: carriedLabel(view?.delivery ?? null),
+              value: <NamedValueList values={sent} label={carriedLabel(view?.delivery ?? null)} missing="empty" />,
+            },
+          ]}
+          // One track that can shrink, so a long value wraps inside the drawer.
+          className="grid-cols-1"
+        />
+      )}
       {prose.length > 0 && <DescriptionList items={prose} />}
       {/* Last, below the post's capped text: where the post has been and
           where it can go next, for a waiting run too (a way to the other
@@ -262,22 +287,6 @@ function RunBody({
         />
       )}
     </div>
-  );
-}
-
-/** Extract's values, every field ("not found" faint). */
-function FieldValues({ values }: { values: NonNullable<Decision["values"]> }) {
-  return (
-    <dl className="divide-y divide-hairline text-sm">
-      {values.map((field) => (
-        <div key={field.name} className="flex gap-4 py-2 first:pt-0">
-          <dt className="w-32 shrink-0 text-muted [overflow-wrap:anywhere]">{field.name}</dt>
-          <dd className="min-w-0 [overflow-wrap:anywhere]">
-            {field.value === null ? <span className="text-faint">not found</span> : field.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 

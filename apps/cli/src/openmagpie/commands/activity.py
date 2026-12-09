@@ -16,13 +16,7 @@ import typer
 
 from openmagpie_schema.watch import (
     WatchActionRunListResponse,
-    WatchActionRunView,
     WatchActionRunWire,
-)
-from openmagpie_schema.watch_actions import (
-    ExternalContentStatus,
-    ExtractResult,
-    SemanticFilterResult,
 )
 from openmagpie_schema.watch_enums import (
     BACKLOG_STATES,
@@ -41,15 +35,16 @@ from ._shared import (
     _columns_option,
     _emit_columns_paginated,
     _emit_detail,
+    _fmt_score,
     _handle_api_errors,
     _jsonl_rows_option,
     _list_output_option,
     _print_columns_option,
-    _print_detail,
     _transpose_option,
     _ts,
     col,
 )
+from .activity_detail import _print_activity_detail
 
 activity_app = typer.Typer(no_args_is_help=True)
 
@@ -72,97 +67,6 @@ def _evaluated_label(state: WatchActionRunState) -> str:
     (terminal); the transient/retry-pending FAILED is the separate `retrying`
     backlog row, so spell it out to keep the two counts distinct."""
     return "failed (exhausted)" if state is WatchActionRunState.FAILED else state.value
-
-
-def _fmt_score(value: object) -> str:
-    """A score to 2dp, or '-' for a non-numeric / absent value. Shared by the
-    `list` SCORE column (`fmt`) and `get`'s score field so the two never disagree."""
-    return f"{value:.2f}" if isinstance(value, (int, float)) else console.EMPTY
-
-
-def _score(run: WatchActionRunWire) -> str:
-    """The semantic-filter score from the typed result, 2dp ; '-' for kinds that
-    don't score (`run.result` is not a SemanticFilterResult) or runs that never
-    produced one (`run.result` is None)."""
-    result = run.result
-    score = result.score if isinstance(result, SemanticFilterResult) else None
-    return _fmt_score(score)
-
-
-# ── Per-kind run rendering ──────────────────────────────────────────────────
-#
-# A run's `result` is a per-kind blob (SemanticFilterResult, WebhookResult,
-# LogResult), so the columns / fields worth surfacing are kind-specific. Each
-# kind gets a RunFormatter contributing its EXTRA columns (the list view) and
-# fields (the detail view) ; the base contributes none, so an unmapped / unknown
-# kind still renders the common skeleton. A registry, not an if/elif chain, so a
-# new kind is one entry. Mirrors the server's per-kind typed-blob registry.
-
-
-class RunFormatter:
-    """Base: no kind-specific DETAIL fields (the `get` view). The list view is a
-    dot-path projection of the run record, so it needs no per-kind columns."""
-
-    def detail_fields(self, run: WatchActionRunWire) -> list[tuple[str, str]]:
-        return []
-
-
-class FilterRunFormatter(RunFormatter):
-    """`semantic_filter`: relevance score + reason + enrichment on the `get` detail."""
-
-    def detail_fields(self, run: WatchActionRunWire) -> list[tuple[str, str]]:
-        result = run.result
-        # Score is emitted unconditionally ('-' when absent, via _score) so the
-        # detail agrees with the list SCORE column even for a pending / errored run;
-        # reason + enrichment need the typed result and are gated on it.
-        fields = [("score", _score(run))]
-        if not isinstance(result, SemanticFilterResult):
-            return fields
-        if result.reason:
-            fields.append(("reason", result.reason))
-        # Linked-article enrichment provenance, shown only when there's something
-        # to say: NOT_APPLICABLE (no off-site link) is omitted, so a title-only
-        # score is explained (included / unavailable / missing / disabled).
-        if result.enrichment_status != ExternalContentStatus.NOT_APPLICABLE:
-            fields.append(("enrichment", str(result.enrichment_status)))
-        return fields
-
-
-class ExtractRunFormatter(RunFormatter):
-    """`extract`: the hydrated fields + completeness `status` + enrichment on the
-    `get` detail (so the interactive view surfaces the same blob the export does,
-    not a state-only row)."""
-
-    def detail_fields(self, run: WatchActionRunWire) -> list[tuple[str, str]]:
-        result = run.result
-        # A pending / errored run (result is None) or a non-extract row: no fields.
-        if not isinstance(result, ExtractResult):
-            return []
-        fields = [(name, str(value)) for name, value in result.extracted.items()]
-        # ExtractStatus is a StrEnum (always set + truthy), so status always shows.
-        fields.append(("status", str(result.status)))
-        # Enrichment provenance, shown only when meaningful (NOT_APPLICABLE
-        # omitted), mirroring FilterRunFormatter.
-        if result.enrichment_status != ExternalContentStatus.NOT_APPLICABLE:
-            fields.append(("enrichment", str(result.enrichment_status)))
-        return fields
-
-
-_RUN_FORMATTERS: dict[WatchActionKind, RunFormatter] = {
-    WatchActionKind.SEMANTIC_FILTER: FilterRunFormatter(),
-    WatchActionKind.EXTRACT: ExtractRunFormatter(),
-}
-_BASE_RUN_FORMATTER = RunFormatter()
-
-
-def _run_formatter(run_kind: WatchActionKind | str) -> RunFormatter:
-    """The formatter for the RUN's OWN kind (denormalized on the wire), so it's
-    right even for an orphan (deleted-action) run or one whose action's kind was
-    edited after it ran. Base formatter when the kind is unknown to this build."""
-    kind = _as_enum(run_kind, WatchActionKind)
-    if kind is None:
-        return _BASE_RUN_FORMATTER
-    return _RUN_FORMATTERS.get(kind, _BASE_RUN_FORMATTER)
 
 
 @activity_app.command("summary")
@@ -308,31 +212,3 @@ def _run_record(run: WatchActionRunWire, resp: WatchActionRunListResponse) -> di
         "feed": feed.model_dump(mode="json") if feed is not None else None,
         "action": resp.action.model_dump(mode="json") if resp.action is not None else None,
     }
-
-
-def _print_activity_detail(view: WatchActionRunView) -> None:
-    run = view.run
-    # state, then the kind-specific fields (e.g. filter score + reason), then the
-    # common item / feed / action / timing skeleton.
-    fields: list[tuple[str, str]] = [("state", str(run.state)), *_run_formatter(run.kind).detail_fields(run)]
-    # Honest item fields: each shown only when the connector populated it (no
-    # substituting one for another). The item id always identifies the row, even
-    # when the item itself was pruned by retention.
-    if view.feed_item is not None:
-        item = view.feed_item
-        if item.title:
-            fields.append(("title", item.title))
-        if item.url:
-            fields.append(("url", item.url))
-        if item.source_label:
-            fields.append(("source", item.source_label))
-    fields.append(("item id", run.feed_item_id))
-    if view.feed is not None:
-        fields.append(("feed", view.feed.name))
-    if view.action is not None:
-        fields.append(("action", f"{view.action.kind} (rank {view.action.rank})"))
-    fields.append(("scheduled", console.timestamp(run.scheduled_at)))
-    fields.append(("completed", console.timestamp(run.completed_at)))
-    if run.error:
-        fields.append(("error", run.error))
-    _print_detail(f"activity {run.id}", fields)

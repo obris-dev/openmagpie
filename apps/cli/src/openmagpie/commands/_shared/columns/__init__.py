@@ -13,7 +13,7 @@ This `__init__` only re-exports the flat surface the views import via `_shared`.
 
 from __future__ import annotations
 
-from .extract import _Col, _ts, col
+from .extract import _Col, _fmt_score, _ts, col
 from .options import (
     _columns_option,
     _jsonl_rows_option,
@@ -29,6 +29,7 @@ __all__ = [
     "_emit_columns_items",
     "_emit_columns_paginated",
     "_emit_columns_stream",
+    "_fmt_score",
     "_jsonl_rows_option",
     "_list_output_option",
     "_print_columns_option",

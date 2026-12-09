@@ -156,7 +156,7 @@ class DigestBatchMixin:
             )
         return written
 
-    def fail_batch(self, run_ids: builtins.list[str], *, now: datetime | None = None) -> int:
+    def fail_batch(self, run_ids: builtins.list[str], *, delivery_id: str = "", now: datetime | None = None) -> int:
         """Record a TRANSIENT digest-flush failure: burn one attempt on each
         still-pending run in the batch. A run that reaches
         WATCH_RUN_MAX_ATTEMPTS is marked terminally FAILED so it drops out of
@@ -175,15 +175,23 @@ class DigestBatchMixin:
         bounded and terminates. Acceptable: bounded per item is the contract,
         and a steady arrival stream means the watch is live, not stuck.
 
+        `delivery_id` (the failed attempt's audit row, when the call went out)
+        links each run to it, as `complete_batch` links a settled one, so a run
+        points at the latest attempt that went out: one still retrying or given
+        up at the cap shows where its last call went and what it sent. A try
+        that failed before any call (no `delivery_id`) keeps the earlier link,
+        since nothing newer went out; its error is on the run.
+
         Chunked under the DB's per-statement parameter ceiling
         (common.db.ID_IN_CHUNK) ; the increment + exhaust pair runs per chunk
         so each run is handled once."""
         ts = now or timezone.now()
+        link = {"delivery_id": delivery_id} if delivery_id else {}
         max_attempts = settings.WATCH_RUN_MAX_ATTEMPTS
         exhausted = 0
         for chunk in itertools.batched(run_ids, ID_IN_CHUNK, strict=False):
             WatchActionRun.objects.filter(id__in=chunk, account_id=self.account_id, state=_PENDING).update(
-                attempts=F("attempts") + 1, error=run_messages.TRANSIENT, updated_at=ts
+                attempts=F("attempts") + 1, error=run_messages.TRANSIENT, updated_at=ts, **link
             )
             exhausted += WatchActionRun.objects.filter(
                 id__in=chunk, account_id=self.account_id, state=_PENDING, attempts__gte=max_attempts

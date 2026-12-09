@@ -11,12 +11,24 @@ import { RunValues } from "./named-list";
  * journey) keeps extract's values to one line too: each name and value in
  * the same words, cut at the end, with no "+N more" (the step's own drawer
  * shows them all). */
-export function RunNoteText({ note, className, oneLine = false }: { note: RunNote; className?: string; oneLine?: boolean }) {
+export function RunNoteText({
+  note,
+  label,
+  className,
+  oneLine = false,
+}: {
+  note: RunNote;
+  /** What the note is about (the post's title), naming extract's "+N more"
+   * for a screen reader where a list of rows shows several. */
+  label?: string;
+  className?: string;
+  oneLine?: boolean;
+}) {
   if (typeof note === "string") {
     return note ? <p className={className}>{note}</p> : null;
   }
   if ("values" in note) {
-    if (!oneLine) return <RunValues values={note.values} />;
+    if (!oneLine) return <RunValues values={note.values} label={label} />;
     return (
       <p className={className}>
         {note.values.map((field, index) => (

@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from common.models import reject_bad_plugin_kind
 from openmagpie_schema.watch_actions import WatchActionConfigBase
+from watches.delivered_item import check_delivered_item_hooks
 
 from .bower import BowerAction
 from .extract import ExtractAction
@@ -41,7 +42,8 @@ def get(kind: str) -> Action:
 def register(action: Action) -> None:
     """Register a plugin action impl by its `kind`. Raises if `kind` is empty (mirrors
     the config registry) or a built-in (a plugin can't silently replace a core
-    executor; pick a distinct kind)."""
+    executor; pick a distinct kind), or if a batch limit or a `delivered_item` /
+    `delivered_item_order` it has is the wrong shape."""
     reject_bad_plugin_kind(
         action.kind, builtin_kinds=_BUILTIN_KINDS, noun="action", owner=f"{type(action).__name__}.kind"
     )
@@ -50,6 +52,7 @@ def register(action: Action) -> None:
         # A zero limit would gather an empty slice and close a window with runs still pending.
         if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0):
             raise ValueError(f"{type(action).__name__}.{name} must be a positive int or None, got {limit!r}")
+    check_delivered_item_hooks(action)
     existing = _REGISTRY.get(action.kind)
     if existing is not None and type(existing) is not type(action):
         # Fail loud on a collision (two plugins claiming the same kind); re-registering

@@ -42,7 +42,7 @@ pyproject.toml + uv.lock    uv workspace root (one lock for all members)
 - **Resource names qualify by parent only when dependent.** A first-class entity, a hub other resources are addressed relative to, is named bare (`Watch`, `Feed`, `WatchAction`). A dependent record or component, meaningless apart from its parent, is qualified by it (a feed's items / sources, an action's activity / deliveries). This drives both REST route names ([apps/core/AGENTS.md](apps/core/AGENTS.md)) and CLI command nouns ([apps/cli/AGENTS.md](apps/cli/AGENTS.md)).
 - Source connectors are named for the variant: **`RedditSubRedditConnector`** (kind=`"reddit_subreddit"`). Future Reddit variants get their own connector + kind.
 - Payloads from sources are named for *what happened*: **`NewRedditPostPayload`** (`PAYLOAD_KIND="new_post"`).
-- An action's typed result is a per-kind model: **`SemanticFilterResult`** (`{passed, score, reason}`), `WebhookResult`, `BowerResult`, `LogResult`.
+- An action's typed result is a per-kind model: **`SemanticFilterResult`** (`{passed, score, reason, enrichment_status, threshold, model}`), `ExtractResult` (`{extracted, status, enrichment_status, model}`), `WebhookResult`, `BowerResult`, `LogResult`.
 
 ## Cross-cutting code rules
 

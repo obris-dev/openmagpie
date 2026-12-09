@@ -23,16 +23,12 @@ from openmagpie_schema.watch_actions import (
 )
 from openmagpie_schema.watch_enums import WatchActionKind, WatchActionRunState
 from watches import run_messages
+from watches.delivered_item import feed_item_entry
 from watches.models import WatchAction
 
 from ._config import load_typed
 from ._http_delivery import DeliveryMessages, HttpDelivery, deliver
-from .protocol import (
-    Action,
-    ActionContext,
-    ActionItem,
-    ActionResult,
-)
+from .protocol import Action, ActionContext, ActionItem, ActionResult
 
 
 class WebhookAction(Action):
@@ -61,6 +57,18 @@ class WebhookAction(Action):
             messages=_MESSAGES,
         )
         return deliver(delivery, _result_for)
+
+    def delivered_item(self, delivery_body: dict[str, Any], /, *, key: str) -> dict[str, Any] | None:
+        """One post's fields as a payload (`_build_payload`) carried them: its
+        item by `key`, field -> value as sent."""
+        item = feed_item_entry(delivery_body, entries="items", key_field="key", key=key)
+        return WebhookItem.model_validate(item).item if item is not None else None
+
+    def delivered_item_order(self, config: WebhookConfig, /) -> list[str]:
+        """The order the step lists its fields in (`include_fields`): the
+        body's own order isn't kept (stored as jsonb), so this is the one
+        the step was given."""
+        return list(config.include_fields)
 
 
 _MESSAGES = DeliveryMessages(

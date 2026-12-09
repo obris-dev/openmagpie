@@ -18,6 +18,11 @@ import typer
 from ... import console
 from .files import _maybe_to_file
 
+# A `get` table's FIELD cap: the column sizes to its longest label, so a long
+# one (a delivery's "sent: c_title", an extract field's name) reads in full
+# up to this, while every short-labelled `get` keeps its look.
+_DETAIL_FIELD_WIDTH = 28
+
 
 def _print_detail(header: str, fields: list[tuple[str, str]]) -> None:
     """A key/value detail table (the `get` views' shape): a header line then a
@@ -28,7 +33,7 @@ def _print_detail(header: str, fields: list[tuple[str, str]]) -> None:
     full and lets the terminal soft-wrap ; truncation + its escape hatches
     (`--transpose`, `--jsonl`) belong to the list views."""
     cols: list[console.Column[tuple[str, str]]] = [
-        console.Column("FIELD", lambda kv: kv[0], width=12),
+        console.Column("FIELD", lambda kv: kv[0], width=_DETAIL_FIELD_WIDTH),
         console.Column("VALUE", lambda kv: kv[1], width=0),
     ]
     console.header(header)

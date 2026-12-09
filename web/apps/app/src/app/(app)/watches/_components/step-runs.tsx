@@ -128,7 +128,7 @@ function RunItem({ step, row, opener }: { step: BoundStep; row: RunRow; opener: 
             ...(when ? [{ key: "when", content: <>{when.label} <RelativeTime iso={when.iso} /></> }] : []),
           ]}
         />
-        <RunNoteText note={step.note(run)} className="mt-1 line-clamp-2 text-sm text-foreground [overflow-wrap:anywhere]" />
+        <RunNoteText note={step.note(run)} label={title} className="mt-1 line-clamp-2 text-sm text-foreground [overflow-wrap:anywhere]" />
       </div>
       {outcome && (
         <StatusDot

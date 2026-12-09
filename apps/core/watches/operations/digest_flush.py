@@ -33,7 +33,7 @@ from openmagpie_schema.watch_actions import DeliveryConfigBase
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches import run_messages
 from watches.actions import registry as actions_registry
-from watches.actions.protocol import Action, ActionResult, OutboundActionResult, OutboundCall, batch_limit
+from watches.actions.protocol import Action, ActionItem, ActionResult, OutboundActionResult, OutboundCall, batch_limit
 from watches.models import WatchAction, WatchActionDigestWindow, WatchActionRun
 from watches.registry import load_config
 from watches.services import (
@@ -210,15 +210,12 @@ class WatchDigestFlushOperation:
         )
 
         # Emit OUTSIDE any transaction (network). A transient failure is
-        # RETURNED as FAILED (so the failed attempt can be logged) ; an
-        # unexpected bug raises. Both -> _fail_slice: burn an attempt on the
-        # batch, leave still-retryable runs pending + window open for the next
-        # cron flush, and STOP the loop. Runs that hit the attempts cap go
-        # terminal FAILED so a down destination drains the window instead of
-        # re-emitting forever. Stopping matters: the failed runs sink behind
-        # never-tried runs (gather is least-tried-first), so looping would
-        # re-emit a lower-priority slice and hammer a likely-down destination ;
-        # the next cron tick retries, with the cron interval as backoff.
+        # RETURNED as FAILED (so the attempt is logged); an unexpected bug
+        # raises. Both -> _fail_slice: burn an attempt on the batch (terminal at
+        # the cap, so a down destination drains), keep the window open, and
+        # STOP: the failed runs sink behind never-tried ones (gather is
+        # least-tried-first), so looping would hammer a likely-down destination
+        # with a lower-priority slice; the next cron tick is the backoff.
         try:
             result = impl.run(action, items=items, context=context)
         except Exception as exc:
@@ -234,15 +231,18 @@ class WatchDigestFlushOperation:
         # re-emits next flush) ; receivers dedup on the body's own keys, so
         # there is no server-side dedup to do here.
         delivery_id = (
-            self._record(batch_runs, result.outbound, result) if isinstance(result, OutboundActionResult) else ""
+            self._record(batch_runs, items, result.outbound, result) if isinstance(result, OutboundActionResult) else ""
         )
         if result.state == WatchActionRunState.FAILED:
-            return self._fail_slice(batch_runs, gone_ids)
+            return self._fail_slice(batch_runs, gone_ids, delivery_id=delivery_id)
         return self._complete_slice(batch_runs, action, result, delivery_id, len(runs))
 
-    def _record(self, batch_runs: list[WatchActionRun], call: OutboundCall, result: ActionResult) -> str:
-        """Persist one HTTP attempt as a WatchActionDelivery and return its id.
-        attempt = the batch's max prior attempts + 1 (this call's number)."""
+    def _record(
+        self, batch_runs: list[WatchActionRun], items: list[ActionItem], call: OutboundCall, result: ActionResult
+    ) -> str:
+        """Persist one HTTP attempt as a WatchActionDelivery and return its id,
+        with each post's key in its body (`items`, in `batch_runs`' order).
+        attempt = the batch's max prior attempts + 1."""
         delivery = self.delivery_svc.record(
             watch_id=str(batch_runs[0].watch_id),
             action_id=self.action_id,
@@ -251,6 +251,7 @@ class WatchDigestFlushOperation:
             outcome_state=result.state,
             error=result.error,
             attempt=max(r.attempts for r in batch_runs) + 1,
+            entry_keys={str(r.feed_item_id): it.key for r, it in zip(batch_runs, items, strict=True)},
             now=self.now,
         )
         return str(delivery.id)
@@ -286,13 +287,17 @@ class WatchDigestFlushOperation:
             closed = self.digest_svc.close_if_drained(self.action_id)
         return _SliceResult(outcome=result, more=not closed, count=total)
 
-    def _fail_slice(self, batch_runs: list[WatchActionRun], gone_ids: list[str]) -> _SliceResult:
+    def _fail_slice(
+        self, batch_runs: list[WatchActionRun], gone_ids: list[str], *, delivery_id: str = ""
+    ) -> _SliceResult:
         """A transient batch failure: burn one attempt per run (terminal at the
-        cap), close the window if that drained it, and STOP the loop. Only the
-        gone runs went terminal this slice, so they are the drained count ; the
-        batch stays pending for the next cron flush."""
+        cap), linking each to the failed attempt when a call went out
+        (`delivery_id`; none when the action raised before sending), close the
+        window if that drained it, and STOP the loop. Only the gone runs went
+        terminal this slice, so they are the drained count ; the batch stays
+        pending for the next cron flush."""
         with transaction.atomic():
-            self.run_svc.fail_batch([str(r.id) for r in batch_runs], now=self.now)
+            self.run_svc.fail_batch([str(r.id) for r in batch_runs], delivery_id=delivery_id, now=self.now)
             self.digest_svc.close_if_drained(self.action_id)
         return _SliceResult(
             outcome=ActionResult(state=WatchActionRunState.FAILED, error=run_messages.TRANSIENT),

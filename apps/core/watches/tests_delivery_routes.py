@@ -64,6 +64,19 @@ class ActionDeliveriesRouteTests(TestCase):
         self.assertEqual(item["item_count"], 1)
         self.assertNotIn("request_payload", item)  # lean list ; payload is on the detail only
 
+    def test_any_http_method_a_call_used_is_listed(self) -> None:
+        # A plugin's outbound call can be a GET (a ping, a query-string call):
+        # the log shows what went out, in one spelling, rather than failing.
+        watch_id, action_id = self._webhook_action()
+        delivery_id = self._make_delivery(watch_id, action_id)
+        WatchActionDelivery.objects.filter(id=delivery_id).update(method="get")
+        listed = self.client.get(f"/v1/actions/{action_id}/deliveries")
+        self.assertEqual(listed.status_code, 200, listed.content)
+        self.assertEqual(listed.json()["items"][0]["method"], "GET")
+        detail = self.client.get(f"/v1/action-deliveries/{delivery_id}")
+        self.assertEqual(detail.status_code, 200, detail.content)
+        self.assertEqual(detail.json()["method"], "GET")
+
     def test_list_rows_never_load_the_payload(self) -> None:
         # The list reads no payload column at all (it can be large), and a row of
         # it would cost a query per row if anything read the field.

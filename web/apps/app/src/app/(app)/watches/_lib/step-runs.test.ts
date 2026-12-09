@@ -130,15 +130,18 @@ describe("bindStep note", () => {
     expect(bindStep(FILTER).note(run(RUN.gated, { result: gated }))).toBe("0.10");
   });
 
-  it("gives what extract found for each field, in the step's order", () => {
+  it("gives what extract found for each field it looked for, in the step's order", () => {
+    // `other` is a field the step had when this run looked for it.
     const result = { extracted: { urgency: "high", service: "Nextcloud", other: "x" }, status: "partial", enrichment_status: "disabled" };
     expect(bindStep(EXTRACT).note(run(RUN.succeeded, { result }))).toEqual({
       values: [
         { name: "service", value: "Nextcloud" },
         { name: "urgency", value: "high" },
+        { name: "other", value: "x" },
       ],
     });
-    const partial = { extracted: { urgency: "low" }, status: "partial", enrichment_status: "disabled" };
+    // The engine returns every field asked for, "" for one it couldn't fill.
+    const partial = { extracted: { service: "", urgency: "low" }, status: "partial", enrichment_status: "disabled" };
     expect(bindStep(EXTRACT).note(run(RUN.succeeded, { result: partial }))).toEqual({
       values: [
         { name: "service", value: null },
@@ -210,11 +213,17 @@ describe("bindStep note", () => {
 });
 
 describe("bindStep decision", () => {
-  it("gives a filter's score against its bar, the article read and why", () => {
-    const result = { passed: true, score: 0.912, reason: " Asks for a lighter alternative ", enrichment_status: "included" };
+  it("gives a filter's score against the bar the run was judged by, the article read and why", () => {
+    const result = {
+      passed: true,
+      score: 0.912,
+      reason: " Asks for a lighter alternative ",
+      enrichment_status: "included",
+      threshold: 0.75, // the run's own bar, not the step's 0.80 today
+    };
     expect(bindStep(FILTER).decision(run(RUN.succeeded, { result }))).toEqual({
       facts: [
-        { label: "Confidence", value: "0.91 (passes at 0.80)" },
+        { label: "Confidence", value: "0.91 (passes at 0.75)" },
         { label: "Linked article", value: "Read" },
       ],
       reason: "Asks for a lighter alternative",
@@ -222,7 +231,7 @@ describe("bindStep decision", () => {
   });
 
   it("gives every extract field, found or not, and how many it found", () => {
-    const result = { extracted: { urgency: "high" }, status: "partial", enrichment_status: "unavailable" };
+    const result = { extracted: { service: "", urgency: "high" }, status: "partial", enrichment_status: "unavailable" };
     expect(bindStep(EXTRACT).decision(run(RUN.succeeded, { result }))).toEqual({
       facts: [
         { label: "Found", value: "1 of 2" },
@@ -239,7 +248,7 @@ describe("bindStep decision", () => {
     for (const enrichment_status of ["not_applicable", "disabled"]) {
       const result = { passed: true, score: 0.9, reason: "", enrichment_status };
       expect(bindStep(FILTER).decision(run(RUN.succeeded, { result }))?.facts).toEqual([
-        { label: "Confidence", value: "0.90 (passes at 0.80)" },
+        { label: "Confidence", value: "0.90" }, // an older run: no bar stored, its score alone
       ]);
     }
   });
@@ -250,25 +259,59 @@ describe("bindStep decision", () => {
         run(RUN.succeeded, { result: { extracted, status: "partial", enrichment_status: "not_applicable" } }),
       )?.facts[0]?.value;
     expect(found(["a", "b"], { a: "1", b: "2" })).toBe("All 2");
-    expect(found(["a", "b"], {})).toBe("None");
+    expect(found(["a", "b"], { a: "", b: "" })).toBe("None");
     expect(found(["a"], { a: "1" })).toBe("Yes");
-    expect(found(["a"], {})).toBe("No");
+    expect(found(["a"], { a: "" })).toBe("No");
   });
 
-  it("gives a delivery's target and result, and what OpenBower said", () => {
-    expect(bindStep(DIGEST).decision(run(RUN.succeeded, { result: { http_status: 200 } }))?.facts).toEqual([
-      { label: "Sent to", value: "POST https://hooks.example.com/***" },
-      { label: "Result", value: "HTTP 200" },
-    ]);
+  it("leaves a delivery's status to the delivery, keeping what OpenBower said", () => {
+    expect(bindStep(DIGEST).decision(run(RUN.succeeded, { result: { http_status: 200 } }))?.facts).toEqual([]);
     const refused = { http_status: 207, accepted: 0, error: "bad_column", detail: "c_x is not a column" };
-    expect(bindStep(BOWER).decision(run(RUN.succeeded, { result: refused }))?.facts).toContainEqual({
-      label: "OpenBower said",
-      value: "bad_column: c_x is not a column",
-    });
+    expect(bindStep(BOWER).decision(run(RUN.succeeded, { result: refused }))?.facts).toEqual([
+      { label: "Accepted", value: "0" },
+      { label: "OpenBower said", value: "bad_column: c_x is not a column" },
+    ]);
     expect(bindStep(LOG).decision(run(RUN.succeeded, { result: { rendered: "[q] A post" } }))).toEqual({
       facts: [],
       lines: [{ label: "Wrote", value: "[q] A post" }], // its own line, not a grid cell
     });
+  });
+
+  it("names the model a filter or extract run used, when it was recorded", () => {
+    const judged = { passed: true, score: 0.9, reason: "", enrichment_status: "not_applicable", threshold: 0.8, model: "gpt-x" };
+    expect(bindStep(FILTER).decision(run(RUN.succeeded, { result: judged }))?.facts).toContainEqual({ label: "Model", value: "gpt-x" });
+    const read = { extracted: { service: "x", urgency: "" }, status: "partial", enrichment_status: "not_applicable", model: "gpt-x" };
+    expect(bindStep(EXTRACT).decision(run(RUN.succeeded, { result: read }))?.facts).toContainEqual({ label: "Model", value: "gpt-x" });
+  });
+
+  it("doesn't take a field named like an Object built-in as found", () => {
+    const step = { ...EXTRACT, config: { ...EXTRACT.config, fields: [{ name: "constructor", description: "d" }, { name: "service", description: "d" }] } };
+    const older = { extracted: { service: "x" }, status: "complete", enrichment_status: "not_applicable" };
+    const bound = bindStep(step);
+    expect(() => bound.note(run(RUN.succeeded, { result: older }))).not.toThrow();
+    expect(bound.decision(run(RUN.succeeded, { result: older }))?.values).toEqual([{ name: "service", value: "x" }]);
+  });
+
+  it("reads an empty value as not found, as the server counts it", () => {
+    const result = { extracted: { service: "x", urgency: "  " }, status: "partial", enrichment_status: "not_applicable" };
+    const decision = bindStep(EXTRACT).decision(run(RUN.succeeded, { result }));
+    expect(decision?.values).toEqual([
+      { name: "service", value: "x" },
+      { name: "urgency", value: null },
+    ]);
+    expect(decision?.facts[0]).toEqual({ label: "Found", value: "1 of 2" });
+  });
+
+  it("lists the fields an extract run looked for (its own keys), in the step's order", () => {
+    // The step today has service and urgency; this run looked for budget (since
+    // removed) and service, and never for urgency (added after it ran).
+    const result = { extracted: { budget: "", service: "x" }, status: "partial", enrichment_status: "not_applicable" };
+    const expected = [
+      { name: "service", value: "x" }, // the step's order first
+      { name: "budget", value: null }, // then one the step no longer has
+    ];
+    expect(bindStep(EXTRACT).decision(run(RUN.succeeded, { result }))?.values).toEqual(expected);
+    expect(bindStep(EXTRACT).note(run(RUN.succeeded, { result }))).toEqual({ values: expected }); // the row agrees
   });
 
   it("gives a plugin's result as it came", () => {

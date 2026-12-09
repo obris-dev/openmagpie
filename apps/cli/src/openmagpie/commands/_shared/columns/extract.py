@@ -98,6 +98,12 @@ def _dedupe_headers(cols: list[_Col]) -> list[_Col]:
     return out
 
 
+def _fmt_score(value: object) -> str:
+    """A score to 2dp, or '-' for a non-numeric / absent value. Shared by the
+    `list` SCORE column (`fmt`) and `get`'s score field so the two never disagree."""
+    return f"{value:.2f}" if isinstance(value, (int, float)) else console.EMPTY
+
+
 def _ts(value: Any) -> str:
     """Collapse a datetime to seconds in the caller's LOCAL zone, else `-`. Accepts
     either a `datetime` (a typed model attribute read on a detail view) or an

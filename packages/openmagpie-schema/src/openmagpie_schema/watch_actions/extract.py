@@ -139,6 +139,11 @@ class ExtractResult(BaseModel):
     extracted: dict[str, str] = Field(default_factory=dict)
     status: ExtractStatus = ExtractStatus.EMPTY
     enrichment_status: ExternalContentStatus = ExternalContentStatus.NOT_APPLICABLE
+    # The model that read this run, as the API answered (often an alias's
+    # dated snapshot; the name asked for when a backend doesn't say), so a
+    # switch shows on the runs it touched, ours or the provider's. None on
+    # results written before it was recorded.
+    model: str | None = None
 
 
 # The key the field map lives under on a run result (`ExtractResult.extracted`).

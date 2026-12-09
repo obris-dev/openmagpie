@@ -7,8 +7,10 @@ import { cn } from "@magpie/ui";
  * lines with "Show more" to open the rest in place and "Show less" to fold
  * it back (DESIGN.md, "Many of a thing in a small space": never a scroll
  * box). The toggle shows only when the text is cut: it measures, and again
- * when its width changes. */
-export function ClampedText({ text, className }: { text: string; className?: string }) {
+ * when its width changes. `label` names what the text is (a field's name, a
+ * fact's label) for a screen reader: the button reads "Show more of body", so
+ * several in one place aren't the same button (DESIGN.md). */
+export function ClampedText({ text, label, className }: { text: string; label: string; className?: string }) {
   const box = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);
   const [cut, setCut] = useState(false);
@@ -38,6 +40,7 @@ export function ClampedText({ text, className }: { text: string; className?: str
           className="mt-1 text-sm text-accent hover:underline"
         >
           {open ? "Show less" : "Show more"}
+          <span className="sr-only"> of {label}</span>
         </button>
       )}
     </div>

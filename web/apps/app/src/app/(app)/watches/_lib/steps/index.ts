@@ -96,11 +96,30 @@ export type BoundStep = {
   decision: (run: RunWire) => Decision | null;
 };
 
+/** How a step's config read, the one thing its readers branch on: a
+ * plugin's kind (the web has no view for it: the server's summary, the
+ * result as it came), a built-in kind's config off its contract (reported
+ * once: the server's summary, no words for its result), or bound. */
+const STEP_READ = { PLUGIN: "plugin", OFF_CONTRACT: "off_contract", BOUND: "bound" } as const;
+type StepReadHow = (typeof STEP_READ)[keyof typeof STEP_READ];
+type StepRead =
+  | { how: Exclude<StepReadHow, typeof STEP_READ.BOUND> }
+  | { how: typeof STEP_READ.BOUND; config: BoundConfig };
+
+/** Read a step's config against its kind's view (`view`: null for a plugin's
+ * kind), reporting a config off its contract once. */
+function readStep(step: StepWire, view: SealedStepView | null): StepRead {
+  if (view === null) return { how: STEP_READ.PLUGIN };
+  const read = view.bind(step.config);
+  if (!isMismatch(read)) return { how: STEP_READ.BOUND, config: read };
+  reportMismatch(step.kind, read);
+  return { how: STEP_READ.OFF_CONTRACT };
+}
+
 export function bindStep(step: StepWire): BoundStep {
   const view = viewOf(step);
-  const read = view?.bind(step.config) ?? null;
-  if (read !== null && isMismatch(read)) reportMismatch(step.kind, read);
-  const bound = read !== null && !isMismatch(read) ? read : null;
+  const read = readStep(step, view);
+  const bound = read.how === STEP_READ.BOUND ? read.config : null;
   const label = view?.label ?? step.kind;
   const detail = step.summary?.detail?.trim();
   const outcomes = view?.outcomes ?? GENERIC_OUTCOMES;
@@ -111,8 +130,8 @@ export function bindStep(step: StepWire): BoundStep {
     outcome: (run) => runOutcome(outcomes, run),
     display: bound ? { label, ...bound.display } : { label, facts: [], body: serverSummary(step) },
     settings: bound?.settings ?? (detail ? [{ label: "Does", value: detail }] : []),
-    note: (run) => runNote(step, bound, run),
-    decision: (run) => runDecision(step, view === null, bound, run),
+    note: (run) => runNote(step, read, run),
+    decision: (run) => runDecision(step, read, run),
   };
 }
 
@@ -234,7 +253,8 @@ export const OUTCOME_TONE: Record<OutcomeKey, StatusTone> = {
  * and reason, extract's values, a delivery's HTTP status); a step the web
  * can't read (a plugin's, or a config off its contract) has no words for its
  * result, so that line is empty. */
-function runNote(step: StepWire, bound: BoundConfig | null, run: RunWire): RunNote {
+function runNote(step: StepWire, read: StepRead, run: RunWire): RunNote {
+  const bound = read.how === STEP_READ.BOUND ? read.config : null;
   const error = run.error?.trim() ?? "";
   if (run.completed_at == null) {
     if (run.state === RUN.running) return "Running now";
@@ -260,16 +280,16 @@ function runNote(step: StepWire, bound: BoundConfig | null, run: RunWire): RunNo
  * filter's reason for filtering a post out). None for a run not finished,
  * one skipped, one with no result, or a built-in step whose config is off
  * its contract. */
-function runDecision(step: StepWire, plugin: boolean, bound: BoundConfig | null, run: RunWire): Decision | null {
+function runDecision(step: StepWire, read: StepRead, run: RunWire): Decision | null {
   if (run.completed_at != null && (run.state === RUN.failed || run.state === RUN.errored)) {
     const error = run.error?.trim();
     return error ? { facts: [], reason: error } : null;
   }
   const judged = run.state === RUN.succeeded || run.state === RUN.gated;
   if (run.completed_at == null || !judged || run.result == null) return null;
-  if (plugin) return pluginDecision(run.result);
-  if (bound === null) return null;
-  const decision = bound.decision(run.result);
+  // A plugin's result as it came; a config off its contract has no words for it.
+  if (read.how !== STEP_READ.BOUND) return read.how === STEP_READ.PLUGIN ? pluginDecision(run.result) : null;
+  const decision = read.config.decision(run.result);
   if (!isMismatch(decision)) return decision;
   reportMismatch(step.kind, decision);
   return null;

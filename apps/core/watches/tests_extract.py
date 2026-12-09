@@ -35,14 +35,18 @@ FIELDS = [{"name": "person", "description": "who"}, {"name": "org", "description
 
 class _StubEngine:
     """Stands in for the registered engine: extract() returns a canned result (or
-    raises). Signatures match the Engine protocol; judge()/status() are unused
-    here but present so the stub is structurally an Engine."""
+    raises), judge() a canned `score` (the filter's tests, tests_semantic_filter).
+    Signatures match the Engine protocol; status() is unused but present so the
+    stub is structurally an Engine."""
 
     kind = "openai_compat"
 
-    def __init__(self, *, extracted: dict[str, str] | None = None, raises: Exception | None = None) -> None:
+    def __init__(
+        self, *, extracted: dict[str, str] | None = None, raises: Exception | None = None, score: float | None = None
+    ) -> None:
         self._extracted = extracted or {}
         self._raises = raises
+        self._score = score
 
     def extract(
         self,
@@ -64,8 +68,10 @@ class _StubEngine:
         instructions: str,
         model: str | None = None,
         external_content: str | None = None,
-    ) -> JudgmentResult:  # pragma: no cover - unused by these tests
-        raise NotImplementedError
+    ) -> JudgmentResult:
+        if self._score is None:  # pragma: no cover - only the filter's tests judge
+            raise NotImplementedError
+        return JudgmentResult(score=self._score, reason="r", model="m", latency_ms=1, raw_response="{}")
 
     def status(self) -> EngineStatus:  # pragma: no cover - unused by these tests
         raise NotImplementedError
@@ -105,6 +111,7 @@ class ExtractRunTests(SimpleTestCase):
         self.assertEqual(out.state, WatchActionRunState.SUCCEEDED)
         self.assertEqual(out.result["extracted"], {"person": "Pat", "org": "Acme"})
         self.assertEqual(out.result["status"], "complete")
+        self.assertEqual(out.result["model"], "m")  # the model that read it, as the engine answered
 
     def test_partial_status(self) -> None:
         out = self._run(_StubEngine(extracted={"person": "Pat", "org": ""}))
