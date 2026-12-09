@@ -6,10 +6,13 @@ of that row waits on, and the other way round."""
 import threading
 import time
 from collections.abc import Callable
+from datetime import timedelta
 
 import ulid
+from django.conf import settings
 from django.db import connection, transaction
 from django.test import TransactionTestCase
+from django.utils import timezone
 
 from openmagpie_schema.watch import build_watch_action_input
 from watches.models import WatchAction, WatchActionRun
@@ -19,7 +22,7 @@ from watches.services import WatchActionRunService, WatchService
 _WAIT = 0.3
 
 
-def _in_thread(work: Callable[[], None]) -> threading.Thread:
+def _in_thread(work: Callable[[], object]) -> threading.Thread:
     def run() -> None:
         try:
             work()
@@ -98,3 +101,40 @@ class PauseRaceTests(TransactionTestCase):
         first.join(5)
         second.join(5)
         self.assertEqual(self._queued(), "paused")
+
+    def test_a_run_reaped_while_its_watch_resumes_isnt_left_held(self) -> None:
+        # A stalled run of a paused watch, reaped while a resume commits: the
+        # resume's release doesn't see it (it's still running), so the reaper
+        # must see the resume, or the run stays held on an active watch.
+        service = WatchService(account_id=self.account_id)
+        service.set_active(self.watch, is_active=False)
+        now = timezone.now()
+        stalled = WatchActionRun.objects.create(
+            account_id=self.account_id,
+            watch_id=str(self.watch.id),
+            action_id=str(self.step.id),
+            kind="log",
+            feed_item_id=ulid.ulid(),
+            state="running",
+            attempts=1,
+            scheduled_at=now,
+            started_at=now - timedelta(seconds=settings.WATCH_RUN_STALE_SECONDS + 1),
+        )
+        holding, commit = threading.Event(), threading.Event()
+
+        def resume() -> None:
+            with transaction.atomic():
+                WatchService(account_id=self.account_id).set_active(self.watch, is_active=True)
+                holding.set()
+                commit.wait(5)
+
+        first = _in_thread(resume)
+        holding.wait(5)
+        second = _in_thread(lambda: WatchActionRunService.Global.reap_stale(now=now))  # waits on the watch row
+        time.sleep(_WAIT)
+        commit.set()
+        first.join(5)
+        second.join(5)
+        stalled.refresh_from_db()
+        self.assertEqual(stalled.state, "failed")  # back to the retry pool, not held
+        self.assertIsNone(stalled.completed_at)

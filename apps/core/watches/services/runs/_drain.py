@@ -9,9 +9,11 @@ from collections.abc import Iterator
 from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.db.models import Count, Exists, F, OuterRef
+from django.db import transaction
+from django.db.models import Count, Exists, F, OuterRef, QuerySet
 from django.utils import timezone
 
+from openmagpie_schema.watch_enums import WatchActionRunState
 from watches import run_messages
 from watches.models import Watch, WatchActionDigestWindow, WatchActionRun
 
@@ -31,6 +33,40 @@ def _due_runs(ts: datetime):
         attempts__lt=settings.WATCH_RUN_MAX_ATTEMPTS,
         scheduled_at__lte=ts,
     ).filter(~has_window)
+
+
+def _hold_stale_of_paused_watches(retryable: QuerySet[WatchActionRun]) -> int:
+    """Of the stale runs with attempts left, put those of a paused watch with
+    the rest of its held queue (PAUSED, attempts kept, so the cap still holds
+    after a resume), instead of back in the drain's pool. Returns how many.
+
+    Decided per watch under its row lock (`WatchService.queue_state`), like
+    every path that queues a run, so a resume committing meanwhile can't leave
+    a run held on an active watch: whichever commits first, the other sees
+    it. A watch resumed by then has its runs left to the plain retry. Stale
+    runs are few (crashed workers), so a short transaction per watch is cheap."""
+    # Imported here: the watch service imports the run service, which imports
+    # this module.
+    from watches.services.watches import WatchService
+
+    watch_paused = Exists(
+        Watch.objects.filter(account_id=OuterRef("account_id"), id=OuterRef("watch_id"), is_active=False)
+    )
+    by_watch: dict[tuple[str, str], list[str]] = {}
+    for run_id, account_id, watch_id in retryable.filter(watch_paused).values_list("id", "account_id", "watch_id"):
+        by_watch.setdefault((str(account_id), str(watch_id)), []).append(str(run_id))
+    held = 0
+    for (account_id, watch_id), run_ids in by_watch.items():
+        with transaction.atomic():
+            try:
+                state = WatchService(account_id=account_id).queue_state(watch_id)
+            except Watch.DoesNotExist:
+                continue  # deleted meanwhile, its runs with it
+            if state == WatchActionRunState.PAUSED:
+                held += retryable.filter(id__in=run_ids).update(
+                    state=_PAUSED, error=run_messages.TIMED_OUT_HELD, completed_at=None
+                )
+    return held
 
 
 class WatchActionRunGlobal:
@@ -59,18 +95,7 @@ class WatchActionRunGlobal:
             error=run_messages.TIMED_OUT_EXHAUSTED,
             completed_at=ts,
         )
-        # Retryable on a paused watch: held with the rest of its queue, not
-        # put back in the drain's pool (attempts kept, so the cap still holds
-        # after a resume). Before the plain retryable branch, which would
-        # otherwise take it.
-        watch_paused = Exists(
-            Watch.objects.filter(account_id=OuterRef("account_id"), id=OuterRef("watch_id"), is_active=False)
-        )
-        held = stale.filter(watch_paused, attempts__lt=max_attempts).update(
-            state=_PAUSED,
-            error=run_messages.TIMED_OUT,
-            completed_at=None,
-        )
+        held = _hold_stale_of_paused_watches(stale.filter(attempts__lt=max_attempts))
         # Retryable: attempts left -> rejoins the pool. completed_at cleared
         # (not done yet), 'will retry' message. Disjoint from `exhausted` on
         # attempts, so order is irrelevant.

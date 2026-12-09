@@ -14,6 +14,7 @@ from django.utils import timezone
 from feeds.models import FeedItem
 from openmagpie_schema.watch import build_watch_action_input
 from openmagpie_schema.watch_enums import WatchActionRunState
+from watches import run_messages
 from watches.models import Watch, WatchAction, WatchActionDigestWindow, WatchActionRun
 from watches.operations.drain import WatchDrainOperation
 from watches.services import WatchActionRunService, WatchService
@@ -131,7 +132,7 @@ class PauseQueueTests(_PauseHarness, TestCase):
 
         WatchActionRunService.Global.reap_stale(now=self.now)
         self.assertEqual(self._state(stalled), "paused")
-        self.assertEqual(stalled.attempts, 1)
+        self.assertEqual((stalled.attempts, stalled.error), (1, run_messages.TIMED_OUT_HELD))
 
     def test_an_edit_that_turns_the_watch_off_and_on_holds_and_releases(self) -> None:
         watch, (step,) = self._watch(steps=1)

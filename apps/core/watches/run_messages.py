@@ -41,6 +41,8 @@ BOWER_REJECTED = (
 # Transient failures (run state FAILED) ; retried until attempts run out.
 TRANSIENT = "A temporary problem occurred while running this action; it will be retried."
 TIMED_OUT = "The run exceeded its time limit and was reset to retry."
+# Timed out while its watch is paused: held with the rest of the queue.
+TIMED_OUT_HELD = "The run exceeded its time limit; it will retry when its watch resumes."
 # Terminal: timed out AND ran out of retries (claim won't re-take it). NOT
 # "will retry" ; that lie is exactly what this distinct message exists to avoid.
 TIMED_OUT_EXHAUSTED = "The run repeatedly timed out and has exhausted its retry attempts."
