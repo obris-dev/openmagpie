@@ -183,6 +183,12 @@ describe("bindStep note", () => {
     expect(bindStep(FILTER).note(run(RUN.failed, { queued: true, scheduled: backoff }))).toEqual({ lead: "Retrying", at: backoff });
   });
 
+  it("says a held run waits for its watch, a digest's too", () => {
+    const closes = "2026-12-08T15:40:00Z";
+    expect(bindStep(FILTER).note(run(RUN.paused, { queued: true }))).toBe("Paused with its watch");
+    expect(bindStep(DIGEST).note(run(RUN.paused, { queued: true, scheduled: closes }))).toBe("Paused with its watch"); // not "Sending in"
+  });
+
   it("gives a plugin's step only the state notes", () => {
     expect(bindStep(PLUGIN).note(run(RUN.pending, { queued: true }))).toBe("");
     expect(bindStep(PLUGIN).note(run(RUN.errored, { error: "Slack said no" }))).toBe("Slack said no");

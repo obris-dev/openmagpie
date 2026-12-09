@@ -16,6 +16,7 @@ A new subscription and a resumed watch start at the feed's newest item
 collected).
 """
 
+import functools
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -139,6 +140,8 @@ class WatchTriggerOperation:
                     feed, after_id=after_id, through_id=through_id
                 ),
                 scheduled_at=scheduled_at,
+                # A pause landing mid-pass holds what this pass queues after it.
+                queue_state=functools.partial(self.watch_svc.queue_state, str(self.watch.id)),
             )
             self.watch_svc.advance_watermark(watch_feed, last_item_id=through_id)
             runs_enqueued += enqueued

@@ -257,6 +257,8 @@ function runNote(step: StepWire, read: StepRead, run: RunWire): RunNote {
   const bound = read.how === STEP_READ.BOUND ? read.config : null;
   const error = run.error?.trim() ?? "";
   if (run.completed_at == null) {
+    // Before the digest's "Sending in": a held run isn't going anywhere yet.
+    if (run.state === RUN.paused) return "Paused with its watch";
     if (run.state === RUN.running) return "Running now";
     if (run.state === RUN.failed) {
       if (run.scheduled_at) return { lead: "Retrying", at: run.scheduled_at, ...(error ? { rest: error } : {}) };

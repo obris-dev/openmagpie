@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { WatchActionKindSchema, WatchActionRunStateSchema } from "@magpie/schema";
+import { WatchActionKindSchema, WatchActionRunStateSchema, type WatchActionRunState } from "@magpie/schema";
 
 import {
   OUTCOME,
@@ -116,13 +116,17 @@ describe("bindStep display", () => {
 });
 
 const RUN = WatchActionRunStateSchema.enum;
-// The live queue: queued, running, or a failure still retrying (the server's
-// `completed_at IS NULL`).
-const UNFINISHED = [RUN.pending, RUN.running, RUN.failed];
-// Any state a finished run can have: every state the contract knows except
-// the two that are never finished. Derived from the schema, so a state the
-// contract gains fails "counts every run" until an outcome counts it.
-const FINISHED = WatchActionRunStateSchema.options.filter((state) => state !== RUN.pending && state !== RUN.running);
+// The states a run is never finished in: queued, running, or held on a paused
+// watch.
+const NEVER_FINISHED: WatchActionRunState[] = [RUN.pending, RUN.running, RUN.paused];
+// The live queue (the server's `completed_at IS NULL`): those, and a failure
+// still retrying.
+const UNFINISHED = [...NEVER_FINISHED, RUN.failed];
+// Any state a finished run can have: every state the contract knows except the
+// never-finished ones. Derived from the schema, so a state the contract gains
+// fails "counts every run" until an outcome counts it (and a never-finished
+// one goes in NEVER_FINISHED).
+const FINISHED = WatchActionRunStateSchema.options.filter((state) => !NEVER_FINISHED.includes(state));
 
 describe("stepOutcomes", () => {
   const kinds = [...WatchActionKindSchema.options, "slack_post"];
@@ -255,7 +259,7 @@ describe("a step page's tabs", () => {
       completed_since: since,
     });
     expect(outcomeFilter(stepOutcome(filter, OUTCOME.WAITING), { since, until: "2026-12-02T00:00:00Z" })).toEqual({
-      state: ["pending", "running", "failed"],
+      state: ["pending", "running", "failed", "paused"],
       finished: false,
     });
   });

@@ -233,7 +233,8 @@ class WatchActionRunSummary(BaseModel):
 
     `evaluated` is the per-terminal-state breakdown of runs JUDGED within
     [since, until), windowed on completion (evaluation) time, not enqueue
-    time. `pending` / `running` / `retrying` are the CURRENT live backlog,
+    time. `pending` / `running` / `retrying` / `paused` are the CURRENT live
+    backlog,
     NOT time-bound (those runs have no completion time yet), surfaced so the
     queue stays visible. `window` is the requested preset ; `since` / `until`
     are the concrete bounds the server resolved it to.
@@ -257,6 +258,8 @@ class WatchActionRunSummary(BaseModel):
     pending: int = 0
     running: int = 0
     retrying: int = 0
+    # Held on a paused watch until it resumes (then pending again).
+    paused: int = 0
 
 
 class WatchActionRunListResponse(BaseModel):

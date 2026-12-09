@@ -13,9 +13,9 @@ from django.db.models import Count, Exists, F, OuterRef
 from django.utils import timezone
 
 from watches import run_messages
-from watches.models import WatchActionDigestWindow, WatchActionRun
+from watches.models import Watch, WatchActionDigestWindow, WatchActionRun
 
-from ._common import _CLAIMABLE, _FAILED, _RUNNING
+from ._common import _CLAIMABLE, _FAILED, _PAUSED, _RUNNING
 
 
 def _due_runs(ts: datetime):
@@ -39,7 +39,8 @@ class WatchActionRunGlobal:
     @staticmethod
     def reap_stale(*, now: datetime | None = None) -> int:
         """Reset runs stuck in RUNNING past WATCH_RUN_STALE_SECONDS to
-        FAILED (presumed crashed worker). Their attempt was already burned
+        FAILED (presumed crashed worker), or to PAUSED when its watch is paused
+        and it has attempts left. Their attempt was already burned
         at claim, so this can't loop forever. Returns the count reaped.
         Runs first in each drain pass so a crashed run rejoins the retry
         pool (or hits the attempts cap and stays FAILED terminally).
@@ -58,6 +59,18 @@ class WatchActionRunGlobal:
             error=run_messages.TIMED_OUT_EXHAUSTED,
             completed_at=ts,
         )
+        # Retryable on a paused watch: held with the rest of its queue, not
+        # put back in the drain's pool (attempts kept, so the cap still holds
+        # after a resume). Before the plain retryable branch, which would
+        # otherwise take it.
+        watch_paused = Exists(
+            Watch.objects.filter(account_id=OuterRef("account_id"), id=OuterRef("watch_id"), is_active=False)
+        )
+        held = stale.filter(watch_paused, attempts__lt=max_attempts).update(
+            state=_PAUSED,
+            error=run_messages.TIMED_OUT,
+            completed_at=None,
+        )
         # Retryable: attempts left -> rejoins the pool. completed_at cleared
         # (not done yet), 'will retry' message. Disjoint from `exhausted` on
         # attempts, so order is irrelevant.
@@ -66,7 +79,7 @@ class WatchActionRunGlobal:
             error=run_messages.TIMED_OUT,
             completed_at=None,
         )
-        return exhausted + retryable
+        return exhausted + held + retryable
 
     @staticmethod
     def claim_due(*, now: datetime | None = None) -> Iterator[WatchActionRun]:

@@ -26,6 +26,9 @@ from openmagpie_schema.watch_enums import WatchActionRunState
 from watches.models import WatchActionDigestWindow, WatchActionRun
 
 _PENDING = WatchActionRunState.PENDING.value
+# A window holding either still has a batch to send (a paused watch's runs
+# go back to pending when it resumes, and out with this window then).
+_WAITING = (_PENDING, WatchActionRunState.PAUSED.value)
 
 
 class WatchDigestWindowGlobal:
@@ -78,7 +81,9 @@ class WatchDigestWindowService:
 
     def close_if_drained(self, action_id: str) -> bool:
         """After a flush emitted a window's batch: close it (close_at=null,
-        so the next arrival reopens) iff no pending runs remain. Returns
+        so the next arrival reopens) iff no pending or paused runs remain (a
+        paused watch's runs keep their window open, so they go out as a
+        digest after resume, not one by one through the drain). Returns
         whether it closed. The pending check runs UNDER the row lock, which
         serializes against an arrival's open_window (whose run-enqueue is
         committed while it holds the lock) — so a straggler that joined during
@@ -99,7 +104,7 @@ class WatchDigestWindowService:
         )
         if window is None:
             return True
-        if WatchActionRun.objects.filter(account_id=self.account_id, action_id=action_id, state=_PENDING).exists():
+        if WatchActionRun.objects.filter(account_id=self.account_id, action_id=action_id, state__in=_WAITING).exists():
             return False
         window.close_at = None
         window.save(update_fields=["close_at", "updated_at"])

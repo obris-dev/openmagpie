@@ -11,7 +11,7 @@ import builtins
 from datetime import datetime
 
 from watches.models import WatchAction, WatchActionRun
-from watches.services import WatchActionRunService, WatchActionService
+from watches.services import WatchActionRunService, WatchActionService, WatchService
 
 from .schedule import run_due_at
 
@@ -34,6 +34,9 @@ def enqueue_next_batch(runs: builtins.list[WatchActionRun], action: WatchAction,
     if not runs:
         return
     account_id = str(runs[0].account_id)
+    watch_id = str(runs[0].watch_id)
+    if any(str(run.watch_id) != watch_id for run in runs):
+        raise ValueError(f"a batch advance spans watches (action {action.id}); its runs share one action's watch")
     nxt = WatchActionService(account_id=account_id).next_in_chain(action)
     if nxt is None:
         return
@@ -42,5 +45,8 @@ def enqueue_next_batch(runs: builtins.list[WatchActionRun], action: WatchAction,
         action_id=str(nxt.id),
         kind=str(nxt.kind),
         scheduled_at=scheduled_at,
+        # Held when the watch was paused while the run ran (locks the watch
+        # row, so a pause committing meanwhile is serialized with this).
+        state=WatchService(account_id=account_id).queue_state(watch_id),
         rows=[(str(run.watch_id), str(run.feed_item_id), str(run.id)) for run in runs],
     )

@@ -41,8 +41,10 @@ class DigestBatchMixin:
         kind: str,
         scheduled_at: datetime,
         rows: Iterable[tuple[str, str, str]],
+        state: WatchActionRunState = WatchActionRunState.PENDING,
     ) -> None:
-        """Batch-enqueue PENDING runs for ONE successor `action_id`, one row
+        """Batch-enqueue runs (`state`: PENDING, or PAUSED for a paused watch,
+        from `WatchService.queue_state`) for ONE successor `action_id`, one row
         per `(watch_id, feed_item_id, prior_run_id)`. `kind` is the successor
         action's kind, denormalized onto each run so its typed result stays
         renderable even if the action is later deleted. The chain advance (drain +
@@ -66,7 +68,7 @@ class DigestBatchMixin:
                 action_id=action_id,
                 kind=kind,
                 feed_item_id=feed_item_id,
-                state=_PENDING,
+                state=state.value,
                 scheduled_at=scheduled_at,
                 prior_run_id=prior_run_id,
             )

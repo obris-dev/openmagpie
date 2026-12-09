@@ -11,6 +11,7 @@ _PENDING = WatchActionRunState.PENDING.value
 _RUNNING = WatchActionRunState.RUNNING.value
 _FAILED = WatchActionRunState.FAILED.value
 _SUCCEEDED = WatchActionRunState.SUCCEEDED.value
+_PAUSED = WatchActionRunState.PAUSED.value
 
 # Value-string views of the shared enum classification (queries compare the
 # bare CharField). _CLAIMABLE: states the drain may re-claim (PENDING +

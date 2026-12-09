@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import itertools
 import logging
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from typing import NamedTuple
 
+from django.db import transaction
 from django.utils import timezone
 
 from openmagpie_schema.watch_enums import WatchActionRunState
@@ -22,12 +23,15 @@ from ._common import _ENQUEUE_CHUNK, _PENDING, _RUNNING, completion_ts
 from ._counts import RunCountsMixin
 from ._drain import WatchActionRunGlobal
 from ._listing import RunListingMixin
+from ._pause import RunPauseMixin
 
 logger = logging.getLogger("watches")
 
 # The states a run can rest in unfinished (no completed_at, per completion_ts),
 # each a backlog bucket of the per-action summary.
-_QUEUE_STATES = frozenset({WatchActionRunState.PENDING, WatchActionRunState.RUNNING, WatchActionRunState.FAILED})
+_QUEUE_STATES = frozenset(
+    {WatchActionRunState.PENDING, WatchActionRunState.RUNNING, WatchActionRunState.FAILED, WatchActionRunState.PAUSED}
+)
 
 
 class ActivitySummary(NamedTuple):
@@ -38,14 +42,15 @@ class ActivitySummary(NamedTuple):
     pending: int
     running: int
     retrying: int
+    paused: int
 
 
-class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMixin, RunCountsMixin):
+class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMixin, RunCountsMixin, RunPauseMixin):
     """Account-scoped run reads + writes (enqueue, complete). The digest-batch
     surface (digest_batch / complete_batch / fail_batch) is DigestBatchMixin; an
     action's run list is RunListingMixin; the backfill source-selection +
     terminal-delete surface is BackfillSelectMixin; a watch summary's per-step
-    counts are RunCountsMixin."""
+    counts are RunCountsMixin; holding a paused watch's queue is RunPauseMixin."""
 
     Global = WatchActionRunGlobal
 
@@ -115,9 +120,14 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         kind: str,
         feed_item_ids: Iterable[str],
         scheduled_at: datetime,
+        queue_state: Callable[[], WatchActionRunState],
     ) -> int:
-        """Batch-enqueue PENDING runs of one action over a STREAM of feed
-        item ids (the trigger window). Returns the count of NEW runs. `kind` is
+        """Batch-enqueue runs of one action over a STREAM of feed item ids
+        (the trigger window, a backfill). Returns the count of NEW runs. Each
+        chunk is one short transaction that asks `queue_state` (the watch's
+        `WatchService.queue_state`) what its runs start as, so a chunk queued
+        while the watch is paused starts PAUSED and a pause can't slip in
+        between the read and the insert. `kind` is
         the action's kind, denormalized onto each run so its typed result stays
         renderable even if the action is later deleted.
 
@@ -139,7 +149,12 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         # raise on the remainder.
         for chunk in itertools.batched(feed_item_ids, _ENQUEUE_CHUNK, strict=False):
             created += self._enqueue_chunk(
-                watch_id=watch_id, action_id=action_id, kind=kind, feed_item_ids=chunk, scheduled_at=scheduled_at
+                watch_id=watch_id,
+                action_id=action_id,
+                kind=kind,
+                feed_item_ids=chunk,
+                scheduled_at=scheduled_at,
+                queue_state=queue_state,
             )
         return created
 
@@ -151,9 +166,10 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         kind: str,
         feed_item_ids: tuple[str, ...],
         scheduled_at: datetime,
+        queue_state: Callable[[], WatchActionRunState],
     ) -> int:
-        """One chunk: SELECT existing ids, bulk_create the rest. Returns
-        the count of new rows.
+        """One chunk, in one transaction: SELECT existing ids, bulk_create the
+        rest in the state `queue_state` gives. Returns the count of new rows.
 
         Precondition: len(feed_item_ids) <= _ENQUEUE_CHUNK ; the chunk
         feeds an `IN (...)` whose bind-param count must stay under the
@@ -164,6 +180,26 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         `batch_size` split needed."""
         if len(feed_item_ids) > _ENQUEUE_CHUNK:
             raise ValueError(f"chunk of {len(feed_item_ids)} exceeds _ENQUEUE_CHUNK={_ENQUEUE_CHUNK}")
+        with transaction.atomic():
+            return self._insert_chunk(
+                watch_id=watch_id,
+                action_id=action_id,
+                kind=kind,
+                feed_item_ids=feed_item_ids,
+                scheduled_at=scheduled_at,
+                state=queue_state(),
+            )
+
+    def _insert_chunk(
+        self,
+        *,
+        watch_id: str,
+        action_id: str,
+        kind: str,
+        feed_item_ids: tuple[str, ...],
+        scheduled_at: datetime,
+        state: WatchActionRunState,
+    ) -> int:
         have = set(
             WatchActionRun.objects.filter(
                 account_id=self.account_id,
@@ -179,7 +215,7 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
                 action_id=action_id,
                 kind=kind,
                 feed_item_id=fid,
-                state=_PENDING,
+                state=state.value,
                 scheduled_at=scheduled_at,
             )
             for fid in feed_item_ids
@@ -278,13 +314,15 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         since: datetime,
         until: datetime | None = None,
     ) -> ActivitySummary:
-        """Activity for one action: `(evaluated, pending, running, retrying)`.
+        """Activity for one action: `(evaluated, pending, running, retrying,
+        paused)`.
         `evaluated` is a per-terminal-state `{state: count}` (enum-keyed) of
         runs JUDGED in [since, until), windowed on `completed_at` (evaluation
         time, NOT enqueue). The rest are the CURRENT (un-windowed) backlog:
         `pending`/`running` haven't run to a resting state; `retrying` is an
         INSTANT-path transient FAILED still under the attempts cap (FAILED
-        with no completed_at), surfaced so a retry-pending run isn't invisible.
+        with no completed_at), surfaced so a retry-pending run isn't invisible;
+        `paused` is held on a paused watch until it resumes.
         NOTE digest-path transient retries stay PENDING (fail_batch keeps them
         there), so they count under `pending`, not `retrying`. `since`
         required (no all-time scan).
@@ -293,7 +331,7 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         queue" across both summaries; two grouped queries): `evaluated` is the
         finished half, and the backlog reads the unfinished half by state
         (`completion_ts` leaves `completed_at` unset exactly for pending,
-        running and a failure still retrying)."""
+        running, paused and a failure still retrying)."""
         counts = self.counts_for_actions([action_id], since=since, until=until)[action_id]
         queue = counts.unfinished
         # A state that rests unfinished but has no bucket here (one the contract
@@ -306,4 +344,5 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
             pending=queue.get(WatchActionRunState.PENDING, 0),
             running=queue.get(WatchActionRunState.RUNNING, 0),
             retrying=queue.get(WatchActionRunState.FAILED, 0),
+            paused=queue.get(WatchActionRunState.PAUSED, 0),
         )

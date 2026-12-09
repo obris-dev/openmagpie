@@ -4583,7 +4583,7 @@
       "type": "object"
     },
     "WatchActionRunState": {
-      "description": "Lifecycle of one WatchActionRun (one action executing one item).\n\nThe runner advances the chain to the next action IFF a run reaches\n`SUCCEEDED`. The control-flow fact lives in this column so the audit\nlog is self-documenting (the score etc. stay in `result`).\n\nTerminal states, and how the drain treats each:\n  - SUCCEEDED : ran, score met threshold -> advance the chain.\n  - GATED     : ran cleanly, score below threshold -> chain stops. Not\n                a failure ; the expected \"didn't pass the filter\" path.\n  - FAILED    : a TRANSIENT error (engine down, timeout, bad response).\n                Retryable -> the drain re-claims it until attempts hit\n                WATCH_RUN_MAX_ATTEMPTS, then it stays FAILED.\n  - ERRORED   : a PERMANENT backend defect (e.g. a feed item whose\n                stored data can't be rehydrated). Terminal, NEVER\n                retried ; distinct from FAILED so an audit query can\n                tell \"broken, look at it\" from \"transient, gave up\".\n  - SKIPPED   : a DELIBERATE non-run (operator paused the watch, a\n                policy chose not to run this action). Reserved for that\n                intent ; NOT used for defects (use ERRORED).\nNon-terminal: PENDING (queued) -> RUNNING (claimed by the drain).",
+      "description": "Lifecycle of one WatchActionRun (one action executing one item).\n\nThe runner advances the chain to the next action IFF a run reaches\n`SUCCEEDED`. The control-flow fact lives in this column so the audit\nlog is self-documenting (the score etc. stay in `result`).\n\nTerminal states, and how the drain treats each:\n  - SUCCEEDED : ran, score met threshold -> advance the chain.\n  - GATED     : ran cleanly, score below threshold -> chain stops. Not\n                a failure ; the expected \"didn't pass the filter\" path.\n  - FAILED    : a TRANSIENT error (engine down, timeout, bad response).\n                Retryable -> the drain re-claims it until attempts hit\n                WATCH_RUN_MAX_ATTEMPTS, then it stays FAILED.\n  - ERRORED   : a PERMANENT backend defect (e.g. a feed item whose\n                stored data can't be rehydrated). Terminal, NEVER\n                retried ; distinct from FAILED so an audit query can\n                tell \"broken, look at it\" from \"transient, gave up\".\n  - SKIPPED   : a DELIBERATE non-run (a policy chose not to run this\n                action). Reserved for that intent ; NOT used for defects\n                (use ERRORED).\nNon-terminal: PENDING (queued) -> RUNNING (claimed by the drain), and\nPAUSED: queued on a paused watch, held until it resumes (back to\nPENDING). Neither the drain nor the digest flush picks it up.",
       "enum": [
         "pending",
         "running",
@@ -4591,13 +4591,14 @@
         "gated",
         "failed",
         "errored",
-        "skipped"
+        "skipped",
+        "paused"
       ],
       "title": "WatchActionRunState",
       "type": "string"
     },
     "WatchActionRunSummary": {
-      "description": "Activity over an action's runs, so an operator sees \"what is this\naction doing?\" without scrolling the log.\n\n`evaluated` is the per-terminal-state breakdown of runs JUDGED within\n[since, until), windowed on completion (evaluation) time, not enqueue\ntime. `pending` / `running` / `retrying` are the CURRENT live backlog,\nNOT time-bound (those runs have no completion time yet), surfaced so the\nqueue stays visible. `window` is the requested preset ; `since` / `until`\nare the concrete bounds the server resolved it to.\n\nDISJOINT by `completed_at`: a FAILED run is counted in `evaluated[failed]`\niff it's terminal (attempts exhausted -> has a completion time) and in\n`retrying` iff it's not (still under the cap -> no completion time). So a\nconsumer can sum across buckets without double-counting.",
+      "description": "Activity over an action's runs, so an operator sees \"what is this\naction doing?\" without scrolling the log.\n\n`evaluated` is the per-terminal-state breakdown of runs JUDGED within\n[since, until), windowed on completion (evaluation) time, not enqueue\ntime. `pending` / `running` / `retrying` / `paused` are the CURRENT live\nbacklog,\nNOT time-bound (those runs have no completion time yet), surfaced so the\nqueue stays visible. `window` is the requested preset ; `since` / `until`\nare the concrete bounds the server resolved it to.\n\nDISJOINT by `completed_at`: a FAILED run is counted in `evaluated[failed]`\niff it's terminal (attempts exhausted -> has a completion time) and in\n`retrying` iff it's not (still under the cap -> no completion time). So a\nconsumer can sum across buckets without double-counting.",
       "properties": {
         "evaluated": {
           "additionalProperties": {
@@ -4608,6 +4609,11 @@
           },
           "title": "Evaluated",
           "type": "object"
+        },
+        "paused": {
+          "default": 0,
+          "title": "Paused",
+          "type": "integer"
         },
         "pending": {
           "default": 0,
@@ -5122,7 +5128,7 @@
       "type": "object"
     },
     "WatchStepRunCounts": {
-      "description": "One step's runs, split by whether they finished: `finished` counts runs\nby state that completed within the summary's [since, until); `unfinished`\nis the live queue now (pending, running, and a failed run still under its\nretry cap), not bound by the range. A failed run that gave up has a\ncompletion time, so it's in `finished`, never both.",
+      "description": "One step's runs, split by whether they finished: `finished` counts runs\nby state that completed within the summary's [since, until); `unfinished`\nis the live queue now (pending, running, a failed run still under its\nretry cap, and a run held on a paused watch), not bound by the range. A failed run that gave up has a\ncompletion time, so it's in `finished`, never both.",
       "properties": {
         "finished": {
           "additionalProperties": {

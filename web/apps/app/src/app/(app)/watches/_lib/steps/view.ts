@@ -102,11 +102,12 @@ export const SKIPPED: Outcome = {
   finished: true,
   optional: true,
 };
-/** The live queue: queued, running, or a failure still retrying. */
+/** The live queue: queued, running, a failure still retrying, or held on a
+ * paused watch until it resumes. */
 export const WAITING: Outcome = {
   key: OUTCOME.WAITING,
   label: "waiting",
-  states: [RUN.pending, RUN.running, RUN.failed],
+  states: [RUN.pending, RUN.running, RUN.failed, RUN.paused],
   finished: false,
 };
 

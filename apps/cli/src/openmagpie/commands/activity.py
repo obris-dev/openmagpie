@@ -166,7 +166,12 @@ def _print_summary(action_id: str, resp: WatchActionRunListResponse) -> None:
         console.Column("BACKLOG (now)", lambda kv: kv[0], width=24),
         console.Column("RUNS", lambda kv: kv[1]),
     ]
-    backlog = [("pending", str(s.pending)), ("running", str(s.running)), ("retrying", str(s.retrying))]
+    backlog = [
+        ("pending", str(s.pending)),
+        ("running", str(s.running)),
+        ("retrying", str(s.retrying)),
+        ("paused", str(s.paused)),  # held on a paused watch until it resumes
+    ]
     console.table(backlog, backlog_cols)
     # Two distinct verbs, each with its own flags (don't imply `list` takes
     # `--window` or `summary` takes `-s`).

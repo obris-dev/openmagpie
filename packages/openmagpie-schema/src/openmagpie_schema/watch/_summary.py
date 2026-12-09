@@ -13,8 +13,8 @@ from ..watch_enums import WatchActionRunState, WatchActivityWindow
 class WatchStepRunCounts(BaseModel):
     """One step's runs, split by whether they finished: `finished` counts runs
     by state that completed within the summary's [since, until); `unfinished`
-    is the live queue now (pending, running, and a failed run still under its
-    retry cap), not bound by the range. A failed run that gave up has a
+    is the live queue now (pending, running, a failed run still under its
+    retry cap, and a run held on a paused watch), not bound by the range. A failed run that gave up has a
     completion time, so it's in `finished`, never both."""
 
     id: str

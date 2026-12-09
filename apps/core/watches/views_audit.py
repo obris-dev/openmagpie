@@ -215,6 +215,7 @@ class ActionRunsView(ActionScopedAPIView):
                 pending=summ.pending,
                 running=summ.running,
                 retrying=summ.retrying,
+                paused=summ.paused,
             )
         return Response(
             WatchActionRunListResponse(

@@ -217,7 +217,8 @@ can't carry. Every outcome the kind produces shows, zeros included; one it
 doesn't produce today (a skipped run) shows only when it happened. Finished
 outcomes cover the page's time range ("Last 7 days" in the header, where
 the range picker will sit); "waiting" is the queue as the page loaded
-(runs not finished yet), whatever the range: it doesn't refresh on its own
+(runs not finished yet, a paused watch's held runs included), whatever the
+range: it doesn't refresh on its own
 until a later change gives it a reload or polling. Each count is a link to
 that outcome's tab on the step's page, so a number and the runs behind it
 are one tap apart.
@@ -230,7 +231,8 @@ Each run reads as a post: its title (linking out, so it underlines on hover;
 was pruned), a meta line (feed | source | the run's time, named: "Processed 2h
 ago", or "Queued 3m ago" for a run still waiting), one line from the step kind
 (a filter's score and reason, extract's values, a delivery's HTTP status, or
-what a waiting run's status doesn't already say: "Running now"; on a step that
+what a waiting run's status doesn't already say: "Running now"; "Paused with
+its watch" for a run held while its watch is paused; on a step that
 sends in batches, when the batch goes out, "Sending in 24m", since every
 queued run goes out together; a retry, when it comes, "Retrying in 4m:
 <error>"; once due, "Sending now" / "Retrying now"), and its outcome as a dot

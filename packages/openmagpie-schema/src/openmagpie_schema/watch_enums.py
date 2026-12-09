@@ -128,10 +128,12 @@ class WatchActionRunState(StrEnum):
                     stored data can't be rehydrated). Terminal, NEVER
                     retried ; distinct from FAILED so an audit query can
                     tell "broken, look at it" from "transient, gave up".
-      - SKIPPED   : a DELIBERATE non-run (operator paused the watch, a
-                    policy chose not to run this action). Reserved for that
-                    intent ; NOT used for defects (use ERRORED).
-    Non-terminal: PENDING (queued) -> RUNNING (claimed by the drain).
+      - SKIPPED   : a DELIBERATE non-run (a policy chose not to run this
+                    action). Reserved for that intent ; NOT used for defects
+                    (use ERRORED).
+    Non-terminal: PENDING (queued) -> RUNNING (claimed by the drain), and
+    PAUSED: queued on a paused watch, held until it resumes (back to
+    PENDING). Neither the drain nor the digest flush picks it up.
     """
 
     PENDING = "pending"
@@ -141,6 +143,7 @@ class WatchActionRunState(StrEnum):
     FAILED = "failed"
     ERRORED = "errored"
     SKIPPED = "skipped"
+    PAUSED = "paused"
 
 
 # State classification — the SINGLE source of truth, referenced instead of
@@ -158,10 +161,11 @@ class WatchActionRunState(StrEnum):
 # A retryable FAILED (transient, under the cap) is therefore in NEITHER
 # BACKLOG_STATES nor TERMINAL_STATES — it's classified positionally by
 # completion_ts (no completed_at => "retrying"). So BACKLOG_STATES is the
-# pending+running queue only and deliberately UNDERCOUNTS the live work ; a
+# pending, running and paused queue only and deliberately UNDERCOUNTS the live
+# work ; a
 # caller wanting the full live queue adds the retry-pending failures
 # (FAILED with no completed_at) — what the summary's `retrying` bucket is.
-BACKLOG_STATES = frozenset({WatchActionRunState.PENDING, WatchActionRunState.RUNNING})
+BACKLOG_STATES = frozenset({WatchActionRunState.PENDING, WatchActionRunState.RUNNING, WatchActionRunState.PAUSED})
 CLAIMABLE_STATES = frozenset({WatchActionRunState.PENDING, WatchActionRunState.FAILED})
 TERMINAL_STATES = frozenset(
     {
