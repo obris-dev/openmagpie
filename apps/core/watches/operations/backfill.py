@@ -23,6 +23,7 @@ from functools import cached_property
 from typing import NamedTuple
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Subquery
 from django.utils import timezone
 
@@ -31,6 +32,8 @@ from openmagpie_schema.watch_enums import WatchActionBackfillState
 from watches import run_messages
 from watches.models import Watch, WatchAction, WatchActionBackfill
 from watches.services import WatchActionRunService, WatchActionService, WatchService
+
+from .schedule import run_due_at
 
 _RUNNING = WatchActionBackfillState.RUNNING.value
 _DONE = WatchActionBackfillState.DONE.value
@@ -159,12 +162,17 @@ class WatchBackfillOperation:
         # enqueue_many leaves prior_run_id blank on these runs, by design: a BACKFILL
         # JOB queued them, not an upstream run's enqueue_next advance, which matches
         # prior_run_id's contract (the run that caused this one; there isn't one here).
+        # When they're due, as the trigger and the advance decide it: a digest
+        # step's window close, its window opened first, so they go out as one
+        # batch, not one call per item through the drain.
+        with transaction.atomic():
+            scheduled_at = run_due_at(target, now=self.now)
         enqueued = self.run_svc.enqueue_many(
             watch_id=str(self.job.watch_id),
             action_id=str(target.id),
             kind=str(target.kind),
             feed_item_ids=present.id_stream,
-            scheduled_at=self.now,
+            scheduled_at=scheduled_at,
         )
         counts = BackfillCounts(
             matched=present.matched,
