@@ -2,6 +2,7 @@ import { WatchActionKindSchema, type WatchActionKind, type WatchStepRunCounts } 
 import type { StepRunsFilter } from "@magpie/api-utils";
 import { STATUS_TONE, type StatusTone } from "@magpie/ui";
 
+import { PAUSED } from "@/app/_lib/status";
 import { BOWER_VIEW } from "./bower";
 import { EXTRACT_VIEW } from "./extract";
 import { FILTER_VIEW } from "./filter";
@@ -90,8 +91,11 @@ export type BoundStep = {
   outcomes: Outcome[];
   display: StepDisplay;
   settings: StepSetting[];
-  /** The outcome a run of this step falls under (its dot and word). */
+  /** The outcome a run of this step falls under. */
   outcome: (run: RunWire) => Outcome | null;
+  /** A run's status as a dot and a word, wherever it's shown (its row, its
+   * drawer, a journey): its outcome, held as "Paused" on a paused watch. */
+  status: (run: RunWire) => RunStatus | null;
   note: (run: RunWire) => RunNote;
   decision: (run: RunWire) => Decision | null;
 };
@@ -116,7 +120,12 @@ function readStep(step: StepWire, view: SealedStepView | null): StepRead {
   return { how: STEP_READ.OFF_CONTRACT };
 }
 
-export function bindStep(step: StepWire): BoundStep {
+/** How the watch's own state shapes how its runs read (their notes, status,
+ * counts and journey): a paused watch's unfinished runs are held, with no
+ * send, retry or running time. */
+export type WatchStateOptions = { watchPaused?: boolean };
+
+export function bindStep(step: StepWire, { watchPaused = false }: WatchStateOptions = {}): BoundStep {
   const view = viewOf(step);
   const read = readStep(step, view);
   const bound = read.how === STEP_READ.BOUND ? read.config : null;
@@ -128,9 +137,13 @@ export function bindStep(step: StepWire): BoundStep {
     label,
     outcomes,
     outcome: (run) => runOutcome(outcomes, run),
+    status: (run) => {
+      const outcome = runOutcome(outcomes, run);
+      return outcome && runStatus(outcome, { watchPaused });
+    },
     display: bound ? { label, ...bound.display } : { label, facts: [], body: serverSummary(step) },
     settings: bound?.settings ?? (detail ? [{ label: "Does", value: detail }] : []),
-    note: (run) => runNote(step, read, run),
+    note: (run) => runNote(step, read, run, watchPaused),
     decision: (run) => runDecision(step, read, run),
   };
 }
@@ -138,8 +151,10 @@ export function bindStep(step: StepWire): BoundStep {
 /** A watch's chain bound once: each step with its place in it ("Step 2"). */
 export type ChainStep = { bound: BoundStep; number: number };
 
-export function bindChain(steps: StepWire[]): ChainStep[] {
-  return steps.map((step, index) => ({ bound: bindStep(step), number: index + 1 }));
+/** The watch's state is required here: a chain is bound to read its runs, and
+ * every reader (note, status, journey) takes the paused rule from this one bind. */
+export function bindChain(steps: StepWire[], options: Required<WatchStateOptions>): ChainStep[] {
+  return steps.map((step, index) => ({ bound: bindStep(step, options), number: index + 1 }));
 }
 
 /** How a step is named by its place ("Step 2: Filter"): a step page's
@@ -205,14 +220,19 @@ export type OutcomeTab = { key: OutcomeKey | null; label: string; count?: number
  * count (the watch summary's, so they match the watch page). An optional
  * outcome (stopped, skipped) gets a tab only above 0, or when it's open. Processed
  * counts every run finished in the range. */
-export function outcomeTabs(step: StepWire, counts: WatchStepRunCounts | null, open: OutcomeKey | null): OutcomeTab[] {
+export function outcomeTabs(
+  step: StepWire,
+  counts: WatchStepRunCounts | null,
+  open: OutcomeKey | null,
+  options: WatchStateOptions = {},
+): OutcomeTab[] {
   const outcomes = stepOutcomes(step);
   const shown = counts ? countOutcomes(outcomes, counts) : null;
   const tabs = outcomes
     .filter((outcome) => !outcome.optional || outcome.key === open || shown?.some((s) => s.key === outcome.key))
     .map((outcome) => ({
       key: outcome.key,
-      label: outcomeTitle(outcome),
+      label: outcomeTitle(shownOutcome(outcome, options)),
       ...(shown ? { count: shown.find((s) => s.key === outcome.key)?.count ?? 0 } : {}),
     }));
   const total = counts ? Object.values(counts.finished ?? {}).reduce((sum, n) => sum + n, 0) : undefined;
@@ -244,8 +264,31 @@ export const OUTCOME_TONE: Record<OutcomeKey, StatusTone> = {
   [OUTCOME.WAITING]: STATUS_TONE.NEUTRAL,
 };
 
+/** Whether an outcome is held by a paused watch: its unfinished runs aren't
+ * waiting to go, so that outcome reads "paused" instead of "waiting". */
+function isHeld(key: OutcomeKey | null, { watchPaused = false }: WatchStateOptions): boolean {
+  return watchPaused && key === OUTCOME.WAITING;
+}
+
+/** An outcome (or a count or tab of one) as it's shown: on a paused watch the
+ * waiting one is named "paused", the held state it's in. The one place that
+ * word is swapped, for a step's counts, its tabs and an empty tab. */
+export function shownOutcome<T extends { key: OutcomeKey | null; label: string }>(outcome: T, options: WatchStateOptions): T {
+  return isHeld(outcome.key, options) ? { ...outcome, label: PAUSED.label.toLowerCase() } : outcome;
+}
+
+export type RunStatus = { label: string; tone: StatusTone };
+
+/** An outcome's dot and word: the watch's own "Paused" when it's held (a run
+ * still running included: it's finishing or stale, held either way). */
+function runStatus(outcome: Outcome, options: WatchStateOptions): RunStatus {
+  if (isHeld(outcome.key, options)) return PAUSED;
+  return { label: outcomeTitle(outcome), tone: OUTCOME_TONE[outcome.key] };
+}
+
 /** The one line under a run on its step's page, saying what its outcome
- * word doesn't: running, retrying (when, from its backoff), a digest
+ * word doesn't: running, a failure's cause while its watch is paused (no
+ * send or retry time, since none is true then), retrying (when, from its backoff), a digest
  * delivery's send time (a queued digest run is scheduled for its window's
  * close), a failure's error. A plain wait or a skip says nothing more than
  * its status ("Waiting", "Skipped"), so it gets no line. A run that did its job, or
@@ -253,10 +296,15 @@ export const OUTCOME_TONE: Record<OutcomeKey, StatusTone> = {
  * and reason, extract's values, a delivery's HTTP status); a step the web
  * can't read (a plugin's, or a config off its contract) has no words for its
  * result, so that line is empty. */
-function runNote(step: StepWire, read: StepRead, run: RunWire): RunNote {
+function runNote(step: StepWire, read: StepRead, run: RunWire, watchPaused: boolean): RunNote {
   const bound = read.how === STEP_READ.BOUND ? read.config : null;
   const error = run.error?.trim() ?? "";
   if (run.completed_at == null) {
+    // A paused watch holds its unfinished runs (the server claims nothing of
+    // it), so no running, send or retry time is true: just the cause of a
+    // failure, if any (only a failed run's error is its cause, as below).
+    // The page says once that the watch is paused.
+    if (watchPaused) return run.state === RUN.failed ? error : "";
     if (run.state === RUN.running) return "Running now";
     if (run.state === RUN.failed) {
       if (run.scheduled_at) return { lead: "Retrying", at: run.scheduled_at, ...(error ? { rest: error } : {}) };

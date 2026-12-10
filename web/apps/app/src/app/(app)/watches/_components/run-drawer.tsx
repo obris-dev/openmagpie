@@ -22,7 +22,7 @@ import { ClampedText } from "../../_components/clamped-text";
 import { OutboundLink } from "../../_components/outbound-link";
 import { carriedLabel, deliveryFacts } from "../_lib/run-delivery";
 import { runTime, runTitle, type RunRow } from "../_lib/run-rows";
-import { OUTCOME_TONE, outcomeTitle, stepName, type BoundStep, type ChainStep } from "../_lib/steps";
+import { stepName, type BoundStep, type ChainStep } from "../_lib/steps";
 import { NamedValueList } from "./named-list";
 import { RunNoteText } from "./run-note";
 import { WatchRunJourney } from "./watch-run-journey";
@@ -46,7 +46,8 @@ export function RunDrawer({
   onClose,
 }: {
   watchId: string;
-  /** The watch's chain bound once (a post's journey names every step). */
+  /** The watch's chain bound once (with its paused state: a run's status,
+   * note and journey all read it from here) (a post's journey names every step). */
   chain: ChainStep[];
   /** This page's step in it: the runs it opens are this step's. */
   here: ChainStep;
@@ -176,13 +177,11 @@ function RunTitle({ row }: { row: RunRow }) {
  * step it belongs to. */
 function RunStatus({ here, row }: { here: ChainStep; row: RunRow }) {
   const { bound: step, number: stepNumber } = here;
-  const outcome = step.outcome(row.run);
+  const status = step.status(row.run);
   return (
     <MetaLine
       items={[
-        ...(outcome
-          ? [{ key: "outcome", content: <StatusDot label={outcomeTitle(outcome)} tone={OUTCOME_TONE[outcome.key]} /> }]
-          : []),
+        ...(status ? [{ key: "outcome", content: <StatusDot {...status} /> }] : []),
         { key: "step", content: stepName(stepNumber, step.label) },
       ]}
     />
@@ -278,7 +277,12 @@ function RunBody({
           items={[
             {
               label: "Journey",
-              value: <WatchRunJourney watchId={watchId} chain={chain} journey={journey} currentRunId={run.id} />,
+              value: <WatchRunJourney
+                  watchId={watchId}
+                  chain={chain}
+                  journey={journey}
+                  currentRunId={run.id}
+                />,
             },
           ]}
           // One track that can shrink: a long note cuts short instead of

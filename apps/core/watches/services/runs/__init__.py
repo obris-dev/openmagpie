@@ -17,7 +17,7 @@ left RUNNING and recovered by `reap_stale`. Retries are bounded by
 `attempts < WATCH_RUN_MAX_ATTEMPTS`.
 
 Split across the subpackage: `_common` (state constants), `_drain`
-(`WatchActionRunGlobal` + the `_due_runs` filter, the cross-tenant cron
+(`WatchActionRunGlobal` + the `_due` filter, the cross-tenant cron
 surface), `_service` (`WatchActionRunService`, the account-scoped surface).
 """
 

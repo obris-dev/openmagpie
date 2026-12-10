@@ -46,7 +46,8 @@ class WatchActionRun(BaseModel):
         default=WatchActionRunState.PENDING.value,
         help_text=_("WatchActionRunState value"),
     )
-    # When this run becomes relevant (the drain claims scheduled_at <= now).
+    # When this run becomes relevant (the drain claims scheduled_at <= now);
+    # for a retryable failure, its next attempt (`retry_at`).
     # A run is "digest" not by any field here but by its ACTION having a
     # WatchActionDigestWindow ; the drain excludes those and the flush
     # batches them, so digest-ness is the action's property, not the run's.
@@ -82,9 +83,10 @@ class WatchActionRun(BaseModel):
             ),
         ]
         indexes = [
-            # The cron drain pulls due PENDING runs ordered by schedule;
-            # DELIBERATELY account-agnostic ; the drain is a Global
-            # cross-tenant scan, so no account_id prefix here.
+            # Cross-tenant reads by state: the reaper's scan of running runs
+            # (`reap_stale`, its `state` prefix). Account-agnostic, since the
+            # reaper is a Global scan. The drain itself finds work through
+            # watchrun_watch_due_idx below.
             models.Index(fields=["state", "scheduled_at"], name="watchrun_state_sched_idx"),
             # Per-action audit log (magpie watch action runs <id>).
             models.Index(fields=["account_id", "action_id", "id"], name="watchrun_acct_action_idx"),
@@ -114,6 +116,21 @@ class WatchActionRun(BaseModel):
             # agnostic (a Global scan, like watchrun_state_sched_idx) -- the
             # account-first indexes above can't serve a bare completed_at range.
             models.Index(fields=["completed_at", "state"], name="watchrun_completed_state_idx"),
+            # The drain finds work by watch (services/runs/_drain.py): for each
+            # active watch, its oldest due run is one probe here, and a batch
+            # of watches' due runs is a range per watch. Only queued runs
+            # (pending, or a failure still due a retry) are in it, so a paused
+            # watch's backlog is skipped as a whole by skipping its watch, and
+            # finished history never enters. The condition must match the
+            # drain's filter exactly for the planner to use it.
+            models.Index(
+                fields=["account_id", "watch_id", "scheduled_at"],
+                name="watchrun_watch_due_idx",
+                condition=models.Q(
+                    state__in=[WatchActionRunState.PENDING.value, WatchActionRunState.FAILED.value],
+                    completed_at__isnull=True,
+                ),
+            ),
         ]
 
     def __str__(self) -> str:

@@ -7,7 +7,7 @@ import { StatusDot, cn } from "@magpie/ui";
 
 import { LINK_ROW, ROW_LINK, ROW_LINK_ATTR, SELECTED_ROW } from "@/app/_lib/row-link";
 import { journeyRows } from "../_lib/journey";
-import { OUTCOME_TONE, outcomeTitle, stepPrefix, type ChainStep } from "../_lib/steps";
+import { stepPrefix, type ChainStep } from "../_lib/steps";
 import { RunNoteText } from "./run-note";
 import { StepNumber } from "./step-number";
 
@@ -19,7 +19,8 @@ import { StepNumber } from "./step-number";
  * (`currentRunId`) is the selected row instead (its number filled with the
  * accent, the tint held). A step with no run for the post reads "Not yet"
  * while an earlier step still holds it, else "Didn't process"
- * (`journeyRows`). The list alone, under a caller's label ("Journey");
+ * (`journeyRows`). Each run's status is its bound step's `status`, as its row
+ * and drawer read it (a chain bound paused reads an unfinished run "Paused"). The list alone, under a caller's label ("Journey");
  * nothing here is drawer-only, so a post's own page can show it too. */
 export function WatchRunJourney({
   watchId,
@@ -36,7 +37,7 @@ export function WatchRunJourney({
     <ol className="divide-y divide-hairline text-sm">
       {journeyRows(chain, journey, currentRunId).map(({ link, run, current, upstreamWaiting }) => {
         const { bound, number } = link;
-        const outcome = run ? bound.outcome(run) : null;
+        const status = run ? bound.status(run) : null;
         const linked = run !== null && !current;
         return (
           <li
@@ -72,9 +73,7 @@ export function WatchRunJourney({
                 {run === null ? (
                   <span className="shrink-0 text-faint">{upstreamWaiting ? "Not yet" : "Didn't process"}</span>
                 ) : (
-                  outcome && (
-                    <StatusDot className="shrink-0" label={outcomeTitle(outcome)} tone={OUTCOME_TONE[outcome.key]} />
-                  )
+                  status && <StatusDot className="shrink-0" {...status} />
                 )}
               </div>
               {run && <RunNoteText note={bound.note(run)} oneLine className="mt-0.5 truncate text-foreground" />}

@@ -18,7 +18,7 @@ from watches.models import WatchActionRun
 
 from .._run_batches import DigestBatchMixin
 from ._backfill_select import BackfillSelectMixin
-from ._common import _ENQUEUE_CHUNK, _PENDING, _RUNNING, completion_ts
+from ._common import _ENQUEUE_CHUNK, _PENDING, _RUNNING, completion_ts, retry_at
 from ._counts import RunCountsMixin
 from ._drain import WatchActionRunGlobal
 from ._listing import RunListingMixin
@@ -226,7 +226,11 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         `.update()` bypasses auto_now, so updated_at is set explicitly."""
         if str(run.account_id) != self.account_id:
             raise ValueError(f"run account_id mismatch: {run.account_id!r} not in scope {self.account_id!r}")
-        ts = now or timezone.now()
+        # When it actually finished: `now` is the drain pass's start (one for
+        # the whole pass), so a run finishing an hour into a long pass would
+        # otherwise read as done before it started, and a retry's backoff
+        # would already be over.
+        ts = max(now, timezone.now()) if now else timezone.now()
         # completed_at only when this outcome is TERMINAL: a retryable FAILED
         # (transient, under the attempts cap) is NOT done, so it stays null and
         # reads as "retrying", not "evaluated". One rule for every site.
@@ -243,6 +247,11 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         }
         if delivery_id:
             fields["delivery_id"] = delivery_id
+        # A retry (failed, not finished) is due again only after its backoff,
+        # counted from when it failed.
+        retry = ct is None and state == WatchActionRunState.FAILED
+        if retry:
+            fields["scheduled_at"] = retry_at(run.attempts, ts)
         won = WatchActionRun.objects.filter(id=run.id, state=_RUNNING, attempts=run.attempts).update(**fields)
         if not won:
             return None
@@ -250,6 +259,8 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         run.result = result or {}
         run.error = error
         run.completed_at = ct
+        if retry:
+            run.scheduled_at = fields["scheduled_at"]
         if delivery_id:
             run.delivery_id = delivery_id
         return run

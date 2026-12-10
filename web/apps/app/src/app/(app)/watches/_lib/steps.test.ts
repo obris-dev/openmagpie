@@ -266,7 +266,7 @@ describe("bindChain", () => {
     const chain = bindChain([
       { ...step("semantic_filter", { instructions: "x", threshold: 0.8 }), id: "a" },
       { ...step("log", { prefix: "[x]" }), id: "b" },
-    ]);
+    ], { watchPaused: false });
     expect(chain.map((link) => [link.bound.step.id, link.number, link.bound.label])).toEqual([
       ["a", 1, "Filter"],
       ["b", 2, "Log"],

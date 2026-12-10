@@ -225,6 +225,15 @@ are one tap apart.
 **A step's activity** is its own page, not a tab: "Step N: Label" under the
 watch (the parent link), its runs newest first and paged on a tab per outcome,
 and Details with the step's settings and links to the previous and next step.
+When the watch is paused, its status leads the header's range ("● Paused |
+Last 7 days"), said once for the page rather than on each waiting run, and
+what was waiting reads as held: the Waiting tab is "Paused" (the same runs
+and count) and each unfinished run's status is "● Paused", a running one
+included (it's finishing or stale, and the watch holds it either way). The
+watch page's counts say the same: "3 paused" in place of "3 waiting" under
+each step. One rule decides it everywhere: the chain is bound with the
+watch's state, and a run's status comes from its bound step (`status`); the
+count, tab and empty-tab words from `shownOutcome`.
 Each run reads as a post: its title (linking out, so it underlines on hover;
 "Untitled post" when the post has no title, "Post no longer stored" when it
 was pruned), a meta line (feed | source | the run's time, named: "Processed 2h
@@ -233,7 +242,8 @@ ago", or "Queued 3m ago" for a run still waiting), one line from the step kind
 what a waiting run's status doesn't already say: "Running now"; on a step that
 sends in batches, when the batch goes out, "Sending in 24m", since every
 queued run goes out together; a retry, when it comes, "Retrying in 4m:
-<error>"; once due, "Sending now" / "Retrying now"), and its outcome as a dot
+<error>"; once due, "Sending now" / "Retrying now"; on a paused watch, no send
+or retry time, since none is true then: only a failure's cause), and its outcome as a dot
 and a word in the kind's own words (Passed, Filtered out, Failed, Waiting),
 the same outcomes as the watch page's counts. Waiting is neutral, not a
 warning: a queue is normal. Internal words stay out of the copy: no "digest",
@@ -248,7 +258,7 @@ the queue; an outcome the kind doesn't produce today gets a tab only when
 above 0. A tab is a query on the outcome's stable key (`?outcome=gated`), not
 its word, which varies by kind. An empty tab says what it covers ("No runs
 processed in the last 7 days", "No runs filtered out in the last 7 days", "No
-runs waiting"). The rest of a run's row opens its drawer (a row that is the
+runs waiting", or "No runs paused" on a paused watch's held tab). The rest of a run's row opens its drawer (a row that is the
 link, like a step's row: it tints while hovered, the title doesn't).
 
 **Many of a thing in a small space** (extract's fields, up to 64; what a
@@ -280,7 +290,8 @@ first, as its row's does (no separate "Open post"), and its feed | source |
 when it was published (the post's time). The body is one level of small labels
 with no section headings (the status line already says how it went): a run
 still waiting first says what its status doesn't (running now, when it sends
-or retries), and nothing for a plain wait; a failure's error reads as its
+or retries; on a paused watch only a failure's cause, since no time is true
+then), and nothing for a plain wait; a failure's error reads as its
 "Reason", the same as a filtered-out post's. Then one grid: the step's short
 facts, each as the run had it, not the step's settings today (a filter's
 confidence against the bar it was judged by, stored on the run, "0.91 (passes
@@ -312,7 +323,9 @@ the run being read is the selected row instead (its number filled with the
 accent, the row tinted, not a link). A step with no run for the post reads
 "Not yet" while an earlier step still holds it, and "Didn't process"
 otherwise (whatever the reason: an earlier step stopped it, or the step
-came after it went by). The drawer is in the URL (`?run=<id>`): opened in
+came after it went by). While the watch is paused, the step where the post
+waits reads "Paused" (the watch's own dot and word) in place of "Waiting",
+as its row and drawer do. The drawer is in the URL (`?run=<id>`): opened in
 place, Back closes it, and a copied link opens the step's page with it
 open.
 

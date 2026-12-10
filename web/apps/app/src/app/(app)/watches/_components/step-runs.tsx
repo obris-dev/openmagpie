@@ -12,7 +12,7 @@ import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
 import { RunNoteText } from "./run-note";
 import { rowsOf, runTime, runTitle, type RunRow } from "../_lib/run-rows";
-import { OUTCOME_TONE, outcomeTitle, type BoundStep, type Outcome } from "../_lib/steps";
+import { type BoundStep, type Outcome } from "../_lib/steps";
 
 const RUN_NOUN = { one: "run", many: "runs" };
 
@@ -87,9 +87,17 @@ export function StepRuns({
   );
 }
 
-function RunItem({ step, row, opener }: { step: BoundStep; row: RunRow; opener: RunOpener }) {
+function RunItem({
+  step,
+  row,
+  opener,
+}: {
+  step: BoundStep;
+  row: RunRow;
+  opener: RunOpener;
+}) {
   const { run, post, feedName } = row;
-  const outcome = step.outcome(run);
+  const status = step.status(run);
   const when = runTime(run);
   const title = runTitle(row);
   const href = opener.href(run.id);
@@ -130,13 +138,7 @@ function RunItem({ step, row, opener }: { step: BoundStep; row: RunRow; opener: 
         />
         <RunNoteText note={step.note(run)} label={title} className="mt-1 line-clamp-2 text-sm text-foreground [overflow-wrap:anywhere]" />
       </div>
-      {outcome && (
-        <StatusDot
-          className="shrink-0 pt-0.5 text-sm"
-          label={outcomeTitle(outcome)}
-          tone={OUTCOME_TONE[outcome.key]}
-        />
-      )}
+      {status && <StatusDot className="shrink-0 pt-0.5 text-sm" {...status} />}
     </li>
   );
 }

@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { webRoutes } from "@magpie/api-utils";
 import type { WatchActionRunListResponse, WatchActivityWindow, WatchStepRunCounts, WatchView } from "@magpie/schema";
-import { DescriptionList } from "@magpie/ui";
+import { DescriptionList, MetaLine, StatusDot } from "@magpie/ui";
 
 import { windowLabel } from "@/app/_lib/activity-window";
+import { PAUSED } from "@/app/_lib/status";
 import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING } from "../../_components/tabs";
@@ -75,7 +76,16 @@ export function StepPage({
         title={stepName(index + 1, label)}
         // The range the tabs cover (the server's window for now); the range
         // picker takes this place.
-        range={<span className="text-sm text-muted">{rangeLabel}</span>}
+        // A paused watch says so once for the page, before the range.
+        range={
+          <MetaLine
+            className="text-sm text-muted"
+            items={[
+              ...(watch.is_active ? [] : [{ key: "status", content: <StatusDot {...PAUSED} /> }]),
+              { key: "range", content: rangeLabel },
+            ]}
+          />
+        }
       />
       {/* Details first in the document (a narrow screen reads the step's
           settings before its runs); from lg it moves to the right column. */}
@@ -89,6 +99,7 @@ export function StepPage({
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <StepTabs
             watchId={watch.id}
+            watchPaused={!watch.is_active}
             steps={steps}
             index={index}
             counts={counts}

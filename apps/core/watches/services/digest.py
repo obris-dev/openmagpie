@@ -20,12 +20,33 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 
+from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 
 from openmagpie_schema.watch_enums import WatchActionRunState
-from watches.models import WatchActionDigestWindow, WatchActionRun
+from watches.models import Watch, WatchAction, WatchActionDigestWindow, WatchActionRun, WatchPath
 
 _PENDING = WatchActionRunState.PENDING.value
+
+
+def _flushable():
+    """A window the flush may start: its step's watch is on, or its step is
+    gone (so the flush can settle its runs). The window's step, through its
+    path, to its watch: three primary-key probes, each on the full key. One
+    definition, read by the due list and again right before a window starts,
+    so the two can't disagree."""
+    step = WatchAction.objects.filter(account_id=OuterRef("account_id"), id=OuterRef("action_id"))
+    path_of_step = WatchAction.objects.filter(
+        account_id=OuterRef(OuterRef("account_id")), id=OuterRef(OuterRef("action_id"))
+    ).values("path_id")[:1]
+    watch_on = Exists(
+        WatchPath.objects.filter(
+            Exists(Watch.objects.filter(account_id=OuterRef("account_id"), id=OuterRef("watch_id"), is_active=True)),
+            account_id=OuterRef("account_id"),
+            id=Subquery(path_of_step),
+        )
+    )
+    return watch_on | ~Exists(step)
 
 
 class WatchDigestWindowGlobal:
@@ -33,16 +54,29 @@ class WatchDigestWindowGlobal:
 
     @staticmethod
     def iter_due(*, now: datetime | None = None) -> Iterator[WatchActionDigestWindow]:
-        """Open windows whose close time has elapsed (the flush's worklist).
-        order_by(close_at) for deterministic oldest-first flushing ; the
-        single-flight cron already rules out starvation, this is just cheap
-        determinism."""
+        """Open windows whose close time has elapsed (the flush's worklist),
+        except a paused watch's: its window stays open and due, and goes out
+        as one batch once the watch resumes, like the drain leaving a paused
+        watch's runs unclaimed. A window whose step is gone stays in the list,
+        so the flush can settle its runs. order_by(close_at) for
+        deterministic oldest-first flushing ; the single-flight cron already
+        rules out starvation, this is just cheap determinism."""
         ts = now or timezone.now()
         return (
             WatchActionDigestWindow.objects.filter(close_at__isnull=False, close_at__lte=ts)
+            .filter(_flushable())
             .order_by("close_at")
             .iterator(chunk_size=100)
         )
+
+    @staticmethod
+    def is_flushable(window: WatchActionDigestWindow, /) -> bool:
+        """Whether the flush may start this window now. The due list is read
+        once, when a pass starts, so a watch paused during a long pass is
+        caught here, right before its window would start. A window already
+        sending isn't asked again: it's one delivery in flight, and finishes,
+        like a run already running."""
+        return WatchActionDigestWindow.objects.filter(_flushable(), id=window.id).exists()
 
 
 class WatchDigestWindowService:

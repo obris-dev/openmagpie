@@ -5,3 +5,7 @@ import { STATUS_TONE, type StatusTone } from "@magpie/ui";
 export function activeStatus(isActive: boolean): { label: string; tone: StatusTone } {
   return isActive ? { label: "Active", tone: STATUS_TONE.POSITIVE } : { label: "Paused", tone: STATUS_TONE.NEUTRAL };
 }
+
+/** How a paused watch reads, and the queued work it holds: the header's
+ * status, a held run's status, the waiting tab and the journey's held step. */
+export const PAUSED = activeStatus(false);
