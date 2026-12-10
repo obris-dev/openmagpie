@@ -7,7 +7,7 @@ import { CompactCount, EmptyState, MetaLine, cn } from "@magpie/ui";
 
 import { ABOVE_ROW_LINK, LINK_ROW, ROW_LINK, ROW_LINK_ATTR } from "@/app/_lib/row-link";
 import { TOUCH_TARGET } from "@/app/_lib/touch";
-import { bindStep, countOutcomes, stepOutcomes, stepPrefix, type StepBody, type StepWire } from "../_lib/steps";
+import { bindStep, countOutcomes, shownOutcome, stepOutcomes, stepPrefix, type StepBody, type StepWire } from "../_lib/steps";
 import { useWatch, useWatchSummary } from "../_lib/watch-context";
 import { Chips } from "./named-list";
 import { StepNumber } from "./step-number";
@@ -58,7 +58,9 @@ export function WatchSteps() {
                 />
               </div>
               <StepBodyView body={shown.body} />
-              {counts && <StepRuns watchId={watch.id} step={step} label={shown.label} counts={counts} />}
+              {counts && (
+                <StepRuns watchId={watch.id} step={step} label={shown.label} counts={counts} watchPaused={!watch.is_active} />
+              )}
             </div>
           </li>
         );
@@ -75,11 +77,13 @@ function StepRuns({
   step,
   label,
   counts,
+  watchPaused,
 }: {
   watchId: string;
   step: StepWire;
   label: string;
   counts: WatchStepRunCounts;
+  watchPaused: boolean;
 }) {
   return (
     <MetaLine
@@ -98,7 +102,7 @@ function StepRuns({
             )}
           >
             <CompactCount n={outcome.count} className="font-semibold tabular-nums text-foreground" />
-            {`\u00a0${outcome.label.replaceAll(" ", "\u00a0")}`}
+            {`\u00a0${shownOutcome(outcome, { watchPaused }).label.replaceAll(" ", "\u00a0")}`}
           </Link>
         ),
       }))}

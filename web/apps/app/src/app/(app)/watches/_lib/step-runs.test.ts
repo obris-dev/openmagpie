@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WatchActionRunStateSchema, type PluginRunWire, type WatchActionRunState } from "@magpie/schema";
 
-import { OUTCOME, bindStep, type StepWire } from "./steps";
+import { OUTCOME, bindChain, bindStep, shownOutcome, type StepWire } from "./steps";
 
 const RUN = WatchActionRunStateSchema.enum;
 
@@ -183,6 +183,22 @@ describe("bindStep note", () => {
     expect(bindStep(FILTER).note(run(RUN.failed, { queued: true, scheduled: backoff }))).toEqual({ lead: "Retrying", at: backoff });
   });
 
+  it("gives a waiting run of a paused watch no send or retry time, only a failure's cause", () => {
+    // The page says once that the watch is paused; its rows don't repeat it.
+    const paused = { watchPaused: true };
+    const closes = "2026-12-08T15:40:00Z";
+    expect(bindStep(FILTER, paused).note(run(RUN.pending, { queued: true }))).toBe("");
+    expect(bindStep(DIGEST, paused).note(run(RUN.pending, { queued: true, scheduled: closes }))).toBe(""); // not "Sending in"
+    expect(bindStep(FILTER, paused).note(run(RUN.failed, { queued: true, error: "Engine timed out", scheduled: closes }))).toBe(
+      "Engine timed out", // not "Retrying in"
+    );
+    expect(bindChain([FILTER, DIGEST], paused)[1]!.bound.note(run(RUN.pending, { queued: true, scheduled: closes }))).toBe("");
+    expect(bindStep(FILTER, paused).note(run(RUN.running, { queued: true }))).toBe(""); // held with the rest
+    expect(bindStep(FILTER, paused).note(run(RUN.pending, { queued: true, error: "stale" }))).toBe(""); // not a failure's cause
+    expect(bindStep(FILTER, paused).note(run(RUN.failed, { queued: true, scheduled: closes }))).toBe(""); // no cause stored
+    expect(bindStep(FILTER, paused).note(run(RUN.errored, { error: "gone" }))).toBe("gone"); // finished runs are unchanged
+  });
+
   it("gives a plugin's step only the state notes", () => {
     expect(bindStep(PLUGIN).note(run(RUN.pending, { queued: true }))).toBe("");
     expect(bindStep(PLUGIN).note(run(RUN.errored, { error: "Slack said no" }))).toBe("Slack said no");
@@ -353,5 +369,19 @@ describe("bindStep outcome", () => {
     // A succeeded run with no completion time: in no outcome's half.
     expect(bindStep(FILTER).outcome(run(RUN.succeeded, { queued: true }))).toBeNull();
     expect(error).toHaveBeenCalledWith("run state no outcome counts:", RUN.succeeded, "unfinished");
+  });
+
+  it("reads Paused for anything unfinished on a paused watch, and only then", () => {
+    const active = bindStep(FILTER);
+    const paused = bindChain([FILTER], { watchPaused: true })[0]!.bound;
+    expect(active.status(run(RUN.running, { queued: true }))?.label).toBe("Waiting");
+    expect(paused.status(run(RUN.running, { queued: true }))?.label).toBe("Paused");
+    expect(paused.status(run(RUN.succeeded))?.label).toBe("Passed"); // finished runs keep theirs
+    // The same word for a step's counts, its tabs and an empty tab: only the waiting outcome.
+    const held = { watchPaused: true };
+    expect(shownOutcome({ key: OUTCOME.WAITING, label: "waiting" }, held).label).toBe("paused");
+    expect(shownOutcome({ key: OUTCOME.WAITING, label: "waiting" }, {}).label).toBe("waiting");
+    expect(shownOutcome({ key: OUTCOME.FAILED, label: "failed" }, held).label).toBe("failed");
+    expect(shownOutcome({ key: null, label: "Processed" }, held).label).toBe("Processed"); // All
   });
 });

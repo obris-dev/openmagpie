@@ -128,9 +128,10 @@ class WatchActionRunState(StrEnum):
                     stored data can't be rehydrated). Terminal, NEVER
                     retried ; distinct from FAILED so an audit query can
                     tell "broken, look at it" from "transient, gave up".
-      - SKIPPED   : a DELIBERATE non-run (operator paused the watch, a
-                    policy chose not to run this action). Reserved for that
-                    intent ; NOT used for defects (use ERRORED).
+      - SKIPPED   : a DELIBERATE non-run (a policy chose not to run this
+                    action). Reserved for that intent ; NOT used for defects
+                    (use ERRORED). Pausing a watch writes nothing to its runs:
+                    they stay as they are and simply aren't picked up.
     Non-terminal: PENDING (queued) -> RUNNING (claimed by the drain).
     """
 

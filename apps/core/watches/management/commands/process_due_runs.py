@@ -48,10 +48,11 @@ def _fmt_duration(seconds: float) -> str:
 
 
 def _progress(processed: int, total: int, t_start: float) -> str:
-    """`[12/345, ~10m04s left]` — ETA = running average wall-time per run
-    times the runs still queued. `total` is the due count snapshotted at
-    pass start ; if more fell due mid-pass the remaining floors at 0 (ETA
-    just reads ~0s near the end) rather than going negative."""
+    """`[12/345, ~10m04s left]`: ETA = running average wall-time per run
+    times the runs still queued. `total` is what's been handled plus what's
+    due now, recounted about once a minute (a pass also runs the next steps
+    it queues); between recounts the remaining floors at 0 rather than going
+    negative."""
     elapsed = time.monotonic() - t_start
     avg = elapsed / processed if processed else 0.0
     remaining = max(total - processed, 0)
@@ -128,8 +129,8 @@ class Command(SingleFlightCommand):
         # ever-growing running total. The grand total is the final summary.
         chunk: dict[str, dict[str, int]] = {}
 
-        # Snapshot the due count up front so the checkpoint can show position
-        # + ETA. A semantic_filter run is a slow (~120s) LLM call, so a
+        # Count the due runs up front (recounted about once a minute below)
+        # so the progress line can show position + ETA. A semantic_filter run is a slow (~120s) LLM call, so a
         # backlog can take hours. Cheap COUNT, no rows materialized.
         total_due = WatchActionRunService.Global.count_due(now=now)
         # First paint: announce the work + count immediately, BEFORE the
@@ -149,7 +150,7 @@ class Command(SingleFlightCommand):
             else:
                 logger.info("No runs due.")
         t_start = time.monotonic()
-        last_checkpoint = t_start
+        last_checkpoint = last_recount = t_start
         processed = 0
 
         # Serial (concurrency=1) and threaded paths feed ONE consumer loop, so the
@@ -183,6 +184,12 @@ class Command(SingleFlightCommand):
                 tally[detail] = tally.get(detail, 0) + 1
             if quiet:
                 continue
+            if time.monotonic() - last_recount >= _CHECKPOINT_SECONDS:
+                # About once a minute, in either mode: a pass also runs what it
+                # queues (a passed post's next step), so the count it started
+                # with would be outrun and the time left read ~0 too soon.
+                total_due = processed + WatchActionRunService.Global.count_due(now=now)
+                last_recount = time.monotonic()
             if verbose:
                 # `action=` so an operator can pivot to `magpie activity list --action`.
                 logger.info(
@@ -200,6 +207,7 @@ class Command(SingleFlightCommand):
         # Flush the final partial window (the per-action view the one-line
         # summary doesn't carry), then the global totals.
         if not quiet and not verbose and chunk:
+            total_due = processed + WatchActionRunService.Global.count_due(now=now)
             self._checkpoint(processed, total_due, t_start, chunk)
         logger.info(
             "Reaped %d, executed %d run(s) (%s), %d claim(s) lost, %d infra-failed in %s",
@@ -226,9 +234,9 @@ class Command(SingleFlightCommand):
         exception would be buried in the pool (concurrent), so both get the failure as
         a value. `outcome` is the drain's ActionResult, or None when the claim was lost
         mid-judge. Deliberately does NOT touch connections: the serial path runs this on
-        the MAIN thread while it iterates claim_due's server-side cursor, so closing that
-        connection (CONN_MAX_AGE) would break the cursor's next fetch. Pool-thread
-        connection hygiene lives in _drain_worker instead."""
+        the MAIN thread, which also runs claim_due's rounds and claims, and keeps its one
+        connection for the whole pass. Pool-thread connection hygiene lives in
+        _drain_worker instead."""
         try:
             return WatchDrainOperation(run, now=now).run(), None
         except Exception as exc:  # deliberate blanket catch: isolate one run's failure
@@ -237,9 +245,9 @@ class Command(SingleFlightCommand):
     def _drain_worker(self, run: WatchActionRun, now: datetime) -> _DrainOutcome:
         """Pool-thread entry point: run _safe_drain, then close this worker's DB
         connections so a pooled thread never leaves one open between tasks. Only the
-        pool threads do this ; the main thread must NOT (it holds claim_due's server-side
-        cursor, see _safe_drain). `connections` is thread-local, so close_all() here
-        touches only this worker's own connections, never the main thread's cursor."""
+        pool threads do this ; the main thread keeps its connection (it runs claim_due's
+        rounds and claims, see _safe_drain). `connections` is thread-local, so close_all()
+        here touches only this worker's own connections, never the main thread's."""
         try:
             return self._safe_drain(run, now)
         finally:

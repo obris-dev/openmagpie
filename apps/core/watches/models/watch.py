@@ -32,7 +32,8 @@ class Watch(BaseModel):
         verbose_name_plural = _("watches")
         indexes = [
             models.Index(fields=["account_id", "id"], name="watch_acct_id_idx"),
-            # The trigger pass scans active watches across accounts.
+            # Active watches across accounts: the trigger pass's scan, the
+            # drain's rounds (`_watches_with_work`) and its progress count.
             models.Index(fields=["is_active"], name="watch_is_active_idx"),
         ]
 

@@ -39,8 +39,11 @@ BOWER_REJECTED = (
 )
 
 # Transient failures (run state FAILED) ; retried until attempts run out.
-TRANSIENT = "A temporary problem occurred while running this action; it will be retried."
-TIMED_OUT = "The run exceeded its time limit and was reset to retry."
+# Only the cause: what happens next (a retry at its backoff, or nothing until
+# a paused watch resumes) is said by whoever shows it, from the run's state
+# and its watch, so the stored text can't contradict it.
+TRANSIENT = "A temporary problem occurred while running this action."
+TIMED_OUT = "The run exceeded its time limit."
 # Terminal: timed out AND ran out of retries (claim won't re-take it). NOT
 # "will retry" ; that lie is exactly what this distinct message exists to avoid.
 TIMED_OUT_EXHAUSTED = "The run repeatedly timed out and has exhausted its retry attempts."

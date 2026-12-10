@@ -18,7 +18,7 @@ const CHAIN = bindChain([
   step("filter", "semantic_filter", { instructions: "x", threshold: 0.8 }),
   step("log", "log", { prefix: "[x]", delivery: "instant" }),
   step("hook", "webhook", { url: "https://hooks.example.com/***", method: "POST", delivery: "instant" }),
-]);
+], { watchPaused: false });
 
 const run = (id: string, stepId: string, state: string, finished = true) =>
   ({

@@ -399,6 +399,13 @@ PATH_CHAIN_LOCK_TIMEOUT_SECONDS = int(os.environ.get("PATH_CHAIN_LOCK_TIMEOUT_SE
 # claim burns one) ; past it the run stays terminally FAILED so a broken
 # or worker-crashing run can't retry forever.
 WATCH_RUN_MAX_ATTEMPTS = int(os.environ.get("WATCH_RUN_MAX_ATTEMPTS", "3"))
+# RETRY_BACKOFF_SECONDS: how long a transient failure waits before its next
+# attempt, times the attempts it has used (60s, then 120s, ...). It's the
+# failed run's new scheduled_at, so the drain's "due" filter leaves it alone
+# until then: a destination that's down isn't hit again straight away, and a
+# run that failed this pass waits for a later one. At least 1s: at 0 a pass
+# would retry a failure straight away until its attempts ran out.
+WATCH_RUN_RETRY_BACKOFF_SECONDS = max(1, int(os.environ.get("WATCH_RUN_RETRY_BACKOFF_SECONDS", "60")))
 # STALE_SECONDS: a run stuck in RUNNING longer than this is presumed crashed and
 # reaped to FAILED. Sized above a run's worst-case wall-clock: the engine judge, up to
 # (ENGINE_MAX_RETRIES + 1) x ~120s when the SDK retries a timing-out / 5xx backend (so

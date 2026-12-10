@@ -13,6 +13,7 @@ import {
   isOutcomeKey,
   outcomeFilter,
   outcomeTabs,
+  shownOutcome,
   stepOutcome,
   type OutcomeKey,
   type RunRange,
@@ -39,6 +40,7 @@ const ALL = "all";
  * a server read that failed. */
 export function StepTabs({
   watchId,
+  watchPaused,
   steps,
   index,
   counts,
@@ -48,6 +50,8 @@ export function StepTabs({
   initialRuns,
 }: {
   watchId: string;
+  /** The watch is paused: its waiting runs say so, since none of them runs. */
+  watchPaused: boolean;
   /** The watch's whole chain: a run drawer names this step by its place in
    * it, and shows a post's journey through every step. */
   steps: StepWire[];
@@ -65,7 +69,7 @@ export function StepTabs({
   // The chain read once for every row and drawer this page shows (the page
   // read this step too, on the server, for its header and Details: a bound
   // step's readers are functions, which can't cross to the browser).
-  const chain = useMemo(() => bindChain(steps), [steps]);
+  const chain = useMemo(() => bindChain(steps, { watchPaused }), [steps, watchPaused]);
   const here = chain[index];
   if (!here) throw new Error(`no step ${index} in the chain`); // the page found it there
   const bound = here.bound;
@@ -78,7 +82,9 @@ export function StepTabs({
   const outcome = raw !== null && isOutcomeKey(raw) ? stepOutcome(step, raw) : null;
   const key = outcome?.key ?? null;
   const filter = outcomeFilter(outcome, range);
-  const tabs = outcomeTabs(step, counts, key).map((tab) => ({
+  // A paused watch's queue isn't waiting to go, it's held: the tab and its
+  // empty state say so (the same runs and count).
+  const tabs = outcomeTabs(step, counts, key, { watchPaused }).map((tab) => ({
     key: tab.key,
     label: tab.label,
     href: webRoutes.watchStep(watchId, step.id, { outcome: tab.key ?? undefined }),
@@ -152,7 +158,7 @@ export function StepTabs({
         <StepRuns
           key={[step.id, key ?? ALL, filter.completed_since, filter.completed_until].join(":")}
           step={bound}
-          outcome={outcome}
+          outcome={outcome && shownOutcome(outcome, { watchPaused })}
           range={rangeLabel}
           filter={filter}
           initialRuns={pages.get(key ?? ALL) ?? null}

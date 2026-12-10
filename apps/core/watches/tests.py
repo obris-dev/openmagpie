@@ -233,15 +233,18 @@ class ActionRunListTests(TestCase):
 
 class CountDueTests(TestCase):
     """count_due (sizes the drain's progress/ETA line) must report exactly
-    what claim_due would yield — same `_due_runs` filter, no claim."""
+    what claim_due would yield: same `_due` filter, no claim."""
 
     def setUp(self) -> None:
         self.now = timezone.now()
+        self.account_id = ulid.ulid()
+        self.watch = Watch.objects.create(account_id=self.account_id, user_id=ulid.ulid(), name="w")
+        self.paused = Watch.objects.create(account_id=self.account_id, user_id=ulid.ulid(), name="p", is_active=False)
 
-    def _run(self, *, state: str, scheduled_at, attempts: int = 0) -> WatchActionRun:
+    def _run(self, *, state: str, scheduled_at, attempts: int = 0, watch: Watch | None = None) -> WatchActionRun:
         return WatchActionRun.objects.create(
-            account_id=ulid.ulid(),
-            watch_id=ulid.ulid(),
+            account_id=self.account_id,
+            watch_id=str((watch or self.watch).id),
             action_id=ulid.ulid(),
             feed_item_id=ulid.ulid(),
             state=state,
@@ -259,6 +262,7 @@ class CountDueTests(TestCase):
         self._run(state="succeeded", scheduled_at=past)
         self._run(state="gated", scheduled_at=past)
         self._run(state="pending", scheduled_at=past, attempts=settings.WATCH_RUN_MAX_ATTEMPTS)
+        self._run(state="pending", scheduled_at=past, watch=self.paused)  # its watch is paused
 
         self.assertEqual(WatchActionRunService.Global.count_due(now=self.now), 2)
         # claim_due drains (mutates) the same set, so count it last.

@@ -1,9 +1,11 @@
 """Shared run-state constants + the `completed_at` rule for the `runs`
 subpackage (drain + service)."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.conf import settings
+from django.db.models import DateTimeField, ExpressionWrapper, F, Value
+from django.db.models.functions import Greatest
 
 from openmagpie_schema.watch_enums import CLAIMABLE_STATES, TERMINAL_STATES, WatchActionRunState
 
@@ -30,6 +32,21 @@ def completion_ts(state: str, attempts: int, now: datetime) -> datetime | None:
     if state in _TERMINAL or (state == _FAILED and attempts >= settings.WATCH_RUN_MAX_ATTEMPTS):
         return now
     return None
+
+
+def retry_at(attempts: int, now: datetime) -> datetime:
+    """When a run that failed transiently after `attempts` attempts is next
+    due: WATCH_RUN_RETRY_BACKOFF_SECONDS times its attempts, from `now` (when
+    it failed). Its new scheduled_at, so the drain doesn't claim it again
+    before then. `retry_at_sql` is the same rule for a bulk update."""
+    return now + timedelta(seconds=settings.WATCH_RUN_RETRY_BACKOFF_SECONDS * max(attempts, 1))
+
+
+def retry_at_sql(now: datetime) -> ExpressionWrapper:
+    """`retry_at` as a SQL expression over each row's own attempts, for a bulk
+    update (the reaper resetting stalled runs)."""
+    backoff = timedelta(seconds=settings.WATCH_RUN_RETRY_BACKOFF_SECONDS)
+    return ExpressionWrapper(Value(now) + Greatest(F("attempts"), 1) * Value(backoff), output_field=DateTimeField())
 
 
 # Trigger-enqueue chunk: feed-item ids per SELECT-have + bulk_create round.

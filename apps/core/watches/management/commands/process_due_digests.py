@@ -25,6 +25,7 @@ class Command(SingleFlightCommand):
         emitted = 0
         empty = 0
         skipped = 0
+        paused = 0
         failed = 0
         by_state: dict[str, int] = {}
 
@@ -38,6 +39,16 @@ class Command(SingleFlightCommand):
                     skipped += 1
                     if not quiet:
                         self.stdout.write(f"  action {window.action_id}: skipped (flush held by another pass)")
+                    continue
+                # Its watch was paused after the due list was read (left open
+                # for after the resume), or the window is gone (its watch was
+                # deleted): not started either way.
+                if not WatchDigestWindowService.Global.is_flushable(window):
+                    paused += 1
+                    if not quiet:
+                        self.stdout.write(
+                            f"  action {window.action_id}: not started (its watch was paused, or it was removed)"
+                        )
                     continue
                 # Per-window try/except: one window raising must not abort the pass.
                 try:
@@ -58,5 +69,6 @@ class Command(SingleFlightCommand):
 
         breakdown = ", ".join(f"{n} {s}" for s, n in sorted(by_state.items())) or "none"
         self.stdout.write(
-            f"\nFlushed {emitted} window(s) ({breakdown}), {empty} empty, {skipped} skipped, {failed} failed"
+            f"\nFlushed {emitted} window(s) ({breakdown}), {empty} empty, {skipped} skipped, "
+            f"{paused} not started (watch paused or removed), {failed} failed"
         )
