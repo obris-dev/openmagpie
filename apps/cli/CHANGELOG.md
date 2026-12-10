@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.0](https://github.com/obris-dev/openmagpie/compare/cli-v0.10.0...cli-v0.11.0) (2026-12-10)
+
+
+### ✨ Features
+
+* a feed's watches in the web and CLI, and a delete refusal that links to them ([#211](https://github.com/obris-dev/openmagpie/issues/211)) ([8706698](https://github.com/obris-dev/openmagpie/commit/8706698895f2bf328dfa7c320da4b5afcd8b6140))
+* a run's drawer shows what it used and what it sent ([#217](https://github.com/obris-dev/openmagpie/issues/217)) ([041ba9a](https://github.com/obris-dev/openmagpie/commit/041ba9ab147da9db0c16451208b93d16b553e99c))
+* **core:** resuming or creating a feed or watch starts from now ([#209](https://github.com/obris-dev/openmagpie/issues/209)) ([6f2646e](https://github.com/obris-dev/openmagpie/commit/6f2646eb7b4689e2b32d869faf13dece8e1a55e6))
+* each watch step's run counts on the watch page ([#212](https://github.com/obris-dev/openmagpie/issues/212)) ([d6af265](https://github.com/obris-dev/openmagpie/commit/d6af2653f55a6e3bee9002f6d6d423f17ba7ce67))
+* **web:** an app shell with self-renewing sessions ([#201](https://github.com/obris-dev/openmagpie/issues/201)) ([03db0dc](https://github.com/obris-dev/openmagpie/commit/03db0dc0648463d9c167a60697709e2cc53a1d5e))
+* **web:** create, edit and delete feeds; add, remove and move sources ([#207](https://github.com/obris-dev/openmagpie/issues/207)) ([9220da1](https://github.com/obris-dev/openmagpie/commit/9220da1305dd1662c2874557873c31d3648b8e6d))
+* **web:** Feeds screens, a cleaner app look, and time-ordered feed lists ([#206](https://github.com/obris-dev/openmagpie/issues/206)) ([52621a6](https://github.com/obris-dev/openmagpie/commit/52621a6492b647fbc4d32afb70fe2fc40669d02a))
+
 ## [0.10.0](https://github.com/obris-dev/openmagpie/compare/cli-v0.9.0...cli-v0.10.0) (2026-11-17)
 
 
