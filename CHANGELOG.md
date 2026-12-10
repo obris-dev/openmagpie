@@ -5,6 +5,33 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0](https://github.com/obris-dev/openmagpie/compare/v0.13.0...v0.14.0) (2026-12-10)
+
+
+### ✨ Features
+
+* a feed's watches in the web and CLI, and a delete refusal that links to them ([#211](https://github.com/obris-dev/openmagpie/issues/211)) ([8706698](https://github.com/obris-dev/openmagpie/commit/8706698895f2bf328dfa7c320da4b5afcd8b6140))
+* a run's drawer on a step's page, with what the step decided ([#215](https://github.com/obris-dev/openmagpie/issues/215)) ([2686faf](https://github.com/obris-dev/openmagpie/commit/2686faf3ea5e824a4725c79a20cd967d0c5f4b6e))
+* a run's drawer shows what it used and what it sent ([#217](https://github.com/obris-dev/openmagpie/issues/217)) ([041ba9a](https://github.com/obris-dev/openmagpie/commit/041ba9ab147da9db0c16451208b93d16b553e99c))
+* a run's journey through its watch, in the run drawer ([#216](https://github.com/obris-dev/openmagpie/issues/216)) ([519525d](https://github.com/obris-dev/openmagpie/commit/519525db6324d0200d67f42d71f0529f8e054af2))
+* a time range picker on a watch's pages ([#223](https://github.com/obris-dev/openmagpie/issues/223)) ([1da29ad](https://github.com/obris-dev/openmagpie/commit/1da29addc2d144c4e35423a6dd1a154b01b98f41))
+* a watch step's page, with its runs and settings ([#213](https://github.com/obris-dev/openmagpie/issues/213)) ([713422e](https://github.com/obris-dev/openmagpie/commit/713422e17318b56362db2ff28fba29cdcf394ab2))
+* **core:** resuming or creating a feed or watch starts from now ([#209](https://github.com/obris-dev/openmagpie/issues/209)) ([6f2646e](https://github.com/obris-dev/openmagpie/commit/6f2646eb7b4689e2b32d869faf13dece8e1a55e6))
+* each watch step's run counts on the watch page ([#212](https://github.com/obris-dev/openmagpie/issues/212)) ([d6af265](https://github.com/obris-dev/openmagpie/commit/d6af2653f55a6e3bee9002f6d6d423f17ba7ce67))
+* outcome tabs on a step's page, and each count links to its tab ([#214](https://github.com/obris-dev/openmagpie/issues/214)) ([4c3f6da](https://github.com/obris-dev/openmagpie/commit/4c3f6da52df5815ced8fa61d82b8efb5a88bdbfb))
+* **web:** a watch page with its steps and feeds ([#210](https://github.com/obris-dev/openmagpie/issues/210)) ([9e6c9ed](https://github.com/obris-dev/openmagpie/commit/9e6c9ed8c73c09f108734ae4241ab66c77f594e4))
+* **web:** a watches list with each watch's feeds and steps ([#208](https://github.com/obris-dev/openmagpie/issues/208)) ([9d789bf](https://github.com/obris-dev/openmagpie/commit/9d789bf001d6393ca141ddde317fb296b0af6618))
+* **web:** an app shell with self-renewing sessions ([#201](https://github.com/obris-dev/openmagpie/issues/201)) ([03db0dc](https://github.com/obris-dev/openmagpie/commit/03db0dc0648463d9c167a60697709e2cc53a1d5e))
+* **web:** create, edit and delete feeds; add, remove and move sources ([#207](https://github.com/obris-dev/openmagpie/issues/207)) ([9220da1](https://github.com/obris-dev/openmagpie/commit/9220da1305dd1662c2874557873c31d3648b8e6d))
+* **web:** Feeds screens, a cleaner app look, and time-ordered feed lists ([#206](https://github.com/obris-dev/openmagpie/issues/206)) ([52621a6](https://github.com/obris-dev/openmagpie/commit/52621a6492b647fbc4d32afb70fe2fc40669d02a))
+
+
+### 🐛 Bug Fixes
+
+* a backfill of a digest step goes out as one batch ([#220](https://github.com/obris-dev/openmagpie/issues/220)) ([21a2a7b](https://github.com/obris-dev/openmagpie/commit/21a2a7b542c15522f6efee61b0feea1670c04ac2))
+* a paused watch runs nothing ([#222](https://github.com/obris-dev/openmagpie/issues/222)) ([41710fc](https://github.com/obris-dev/openmagpie/commit/41710fcbcdb4e21ca30733ae57ca463078efd750))
+* **marketing:** offer a UI notification instead of a hosted version ([#202](https://github.com/obris-dev/openmagpie/issues/202)) ([aeed273](https://github.com/obris-dev/openmagpie/commit/aeed27397be002fe8165f12b3deb817e64b8fe1f))
+
 ## [0.13.0](https://github.com/obris-dev/openmagpie/compare/v0.12.2...v0.13.0) (2026-11-20)
 
 
