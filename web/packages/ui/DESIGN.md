@@ -215,18 +215,43 @@ Under each step, what its runs came to, in its kind's own words: "18 passed
 names its outcomes differently (passed, extracted, sent), which an icon set
 can't carry. Every outcome the kind produces shows, zeros included; one it
 doesn't produce today (a skipped run) shows only when it happened. Finished
-outcomes cover the page's time range ("Last 7 days" in the header, where
-the range picker will sit); "waiting" is the queue as the page loaded
+outcomes cover the page's time range (the header's range picker, below);
+"waiting" is the queue as the page loaded
 (runs not finished yet), whatever the range: it doesn't refresh on its own
 until a later change gives it a reload or polling. Each count is a link to
 that outcome's tab on the step's page, so a number and the runs behind it
 are one tap apart.
 
+**Time range.** A page whose numbers cover a range (a watch's Steps tab, a
+step) has one range picker in its header, before the actions: a button naming the
+range ("Last 7 days", "Last 36 hours", "Dec 1 to 7"; a calendar icon, cut
+short with an ellipsis), opening one popover. Its left column holds the
+presets (Today, Yesterday, This week, Last 24 hours, Last 7 days, Last 30
+days), each applied as it's clicked, and a "Last [N] [minutes | hours |
+days]" row; its right a month calendar (react-day-picker in `RangeCalendar`,
+on the theme's roles: a range is a band with filled ends, today is outlined,
+days after today can't be picked) with optional start and end times; its
+footer the exact range about to apply, Cancel and Apply. A day range runs
+from its first day's start to its last day's end; one reaching today runs up
+to now. Days are worked out in the reader's own time zone. The range lives in
+the URL (`?since=` / `?until=`, none the last 7 days), so every link the
+page builds (counts, tabs, a run, the next step, back to the watch) keeps
+it, and a reload or a copied link shows the same range; the page reads its
+numbers for that range on the server, so they're right from the first paint.
+A range reaches back a year at most (the calendar stops there, and the server
+refuses an older start), and a link the picker couldn't have made (a
+hand-edited one) reads as the last 7 days. A "Last N" range is measured from
+when each page loads. When the button's label drops detail (a
+time of day), the exact range is the line under the title ("Dec 7, 9:00 AM
+to 5:30 PM"). An empty tab ends with the range as a phrase ("No runs passed
+from Dec 1 to 7"). Resyncing a feed is a different job (one point in time,
+with a preview) and keeps its drawer form; it shares the same time-zone math.
+
 **A step's activity** is its own page, not a tab: "Step N: Label" under the
 watch (the parent link), its runs newest first and paged on a tab per outcome,
 and Details with the step's settings and links to the previous and next step.
-When the watch is paused, its status leads the header's range ("● Paused |
-Last 7 days"), said once for the page rather than on each waiting run, and
+When the watch is paused, its status leads the header's range picker ("●
+Paused | Last 7 days"), said once for the page rather than on each waiting run, and
 what was waiting reads as held: the Waiting tab is "Paused" (the same runs
 and count) and each unfinished run's status is "● Paused", a running one
 included (it's finishing or stale, and the watch holds it either way). The
@@ -236,8 +261,12 @@ watch's state, and a run's status comes from its bound step (`status`); the
 count, tab and empty-tab words from `shownOutcome`.
 Each run reads as a post: its title (linking out, so it underlines on hover;
 "Untitled post" when the post has no title, "Post no longer stored" when it
-was pruned), a meta line (feed | source | the run's time, named: "Processed 2h
-ago", or "Queued 3m ago" for a run still waiting), one line from the step kind
+was pruned), a meta line (feed | source | the run's time, named: "Processed
+Dec 7, 10:08 PM", the exact minute in the reader's time zone, since the page's
+range filters on it and the rows must line up with "Dec 1 to 7"; the year
+only when it isn't this one; or "Queued 3m ago" for a run still waiting,
+which no range bounds; the time one unbroken piece that wraps whole), one
+line from the step kind
 (a filter's score and reason, extract's values, a delivery's HTTP status, or
 what a waiting run's status doesn't already say: "Running now"; on a step that
 sends in batches, when the batch goes out, "Sending in 24m", since every
@@ -482,8 +511,9 @@ nothing in it promises a hover (no exact time, no whole value on hover):
 what the row cuts short, the page it opens shows in full.
 
 A time in a meta line says what happened then, as a word before it:
-"Published 2h ago" (a post's own time), "Processed 2h ago" or "Queued 3m
-ago" (a run's), "Polled 5m ago". A bare "2h ago" leaves the reader to
+"Published 2h ago" (a post's own time), "Processed Dec 7, 10:08 PM" (a
+finished run's, exact where a range filters on it) or "Queued 3m ago" (a
+waiting run's), "Polled 5m ago". A bare "2h ago" leaves the reader to
 guess, and two bare times for one post (published, processed) read as a
 disagreement. Under a label (a Details row, a column head) the label says
 it.

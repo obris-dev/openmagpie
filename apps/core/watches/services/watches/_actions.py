@@ -16,7 +16,7 @@ add-first-action race a row lock would miss. The loser of the race gets
 import builtins
 
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, QuerySet
 from django.utils import timezone
 from pydantic import ValidationError
 
@@ -55,14 +55,17 @@ class WatchActionService:
 
     # ── Reads ──────────────────────────────────────────────────────────
 
+    def chain_for_path(self, path_id: str, /) -> QuerySet[WatchAction]:
+        """The path's actions in rank order (the chain), as a query: its rows, its ids, or a count."""
+        return WatchAction.objects.filter(account_id=self.account_id, path_id=path_id).order_by("rank")
+
     def list_for_path(self, path_id: str, /) -> builtins.list[WatchAction]:
         """The path's actions, dense rank order (the chain)."""
-        return builtins.list(WatchAction.objects.filter(account_id=self.account_id, path_id=path_id).order_by("rank"))
+        return builtins.list(self.chain_for_path(path_id))
 
     def count_for_path(self, path_id: str, /) -> int:
-        """How many actions are on the path's chain - a COUNT, no row fetch (the
-        dry-run add only needs the length to place the would-be rank)."""
-        return WatchAction.objects.filter(account_id=self.account_id, path_id=path_id).count()
+        """How many actions the chain has: a COUNT, no rows (a dry-run add places its rank)."""
+        return self.chain_for_path(path_id).count()
 
     def get(self, action_id: str, /) -> WatchAction:
         """Raises WatchAction.DoesNotExist if missing / other-account."""
@@ -86,11 +89,8 @@ class WatchActionService:
         sparse-rank chain (the planned gap/rebalance) traverses correctly, not
         dead-ends on a gap; rides `(account, path, rank)` as a range seek."""
         rank_filter = {"rank__gt": action.rank} if forward else {"rank__lt": action.rank}
-        return (
-            WatchAction.objects.filter(account_id=self.account_id, path_id=action.path_id, **rank_filter)
-            .order_by("rank" if forward else "-rank")
-            .first()
-        )
+        chain = self.chain_for_path(str(action.path_id)).filter(**rank_filter)
+        return chain.order_by("rank" if forward else "-rank").first()
 
     # ── Writes ─────────────────────────────────────────────────────────
 

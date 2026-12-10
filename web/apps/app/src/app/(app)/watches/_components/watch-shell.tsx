@@ -2,8 +2,9 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { watchActions, webRoutes } from "@magpie/api-utils";
-import type { WatchRunSummary, WatchView } from "@magpie/schema";
+import type { WatchView } from "@magpie/schema";
 import {
   Button,
   CompactCount,
@@ -15,13 +16,14 @@ import {
 } from "@magpie/ui";
 
 import { ensureOk } from "@/app/_lib/ensure-ok";
-import { windowLabel } from "@/app/_lib/activity-window";
 import { activeStatus } from "@/app/_lib/status";
 import { PageFrame } from "../../_components/page-frame";
 import { HEADER_BUTTON_CLASS, PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING, Tabs } from "../../_components/tabs";
 import { WatchContext } from "../_lib/watch-context";
 import { DeleteWatchDialog } from "./delete-watch-dialog";
+import { useRange } from "../_lib/use-range";
+import { RangeExact, RangePicker } from "./range-picker";
 
 /** One watch's frame (see DESIGN.md, "Detail"), built like a feed's: the
  * header with Pause / Resume and Delete, the Details column, and the Steps /
@@ -29,11 +31,9 @@ import { DeleteWatchDialog } from "./delete-watch-dialog";
  * the one holder of the watch: the tabs read it through WatchContext. */
 export function WatchShell({
   initialWatch,
-  summary,
   children,
 }: {
   initialWatch: WatchView;
-  summary: WatchRunSummary | null;
   children: ReactNode;
 }) {
   const notify = useNotification();
@@ -41,6 +41,13 @@ export function WatchShell({
   const [switching, setSwitching] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const status = activeStatus(watch.is_active);
+
+  // The range is the Steps tab's (only it shows numbers over one): the
+  // picker sits in the header there, and both tabs' links keep it, so going
+  // to Feeds and back doesn't lose it.
+  const range = useRange().query;
+  const pathname = usePathname();
+  const onSteps = pathname === webRoutes.watch(watch.id);
   const stepCount = watch.actions?.length ?? 0;
   const feedCount = watch.feeds?.length ?? 0;
 
@@ -57,7 +64,7 @@ export function WatchShell({
     {
       label: "Feeds",
       value: (
-        <Link href={webRoutes.watchFeeds(watch.id)} className="text-accent hover:underline">
+        <Link href={webRoutes.watchFeeds(watch.id, range)} className="text-accent hover:underline">
           <CompactCount n={feedCount} />
         </Link>
       ),
@@ -69,14 +76,13 @@ export function WatchShell({
   ];
 
   return (
-    <WatchContext value={{ watch, summary }}>
+    <WatchContext value={{ watch }}>
       <PageFrame>
         <PageHeader
           parent={{ label: "Watches", href: webRoutes.watches }}
           title={watch.name}
-          // The range the counts cover (the server's window for now); the
-          // range picker takes this place.
-          range={summary && <span className="text-sm text-muted">{windowLabel(summary.window)}</span>}
+          description={onSteps ? <RangeExact /> : undefined}
+          range={onSteps ? <RangePicker /> : undefined}
           actions={
             <Button
               variant="outline"
@@ -103,8 +109,14 @@ export function WatchShell({
             <Tabs
               label="Watch"
               tabs={[
-                { label: "Steps", href: webRoutes.watch(watch.id), count: stepCount },
-                { label: "Feeds", href: webRoutes.watchFeeds(watch.id), count: feedCount },
+                // Each carries the range, so a tab's path alone says which is open.
+                { label: "Steps", href: webRoutes.watch(watch.id, range), count: stepCount, current: onSteps },
+                {
+                  label: "Feeds",
+                  href: webRoutes.watchFeeds(watch.id, range),
+                  count: feedCount,
+                  current: pathname === webRoutes.watchFeeds(watch.id),
+                },
               ]}
             />
             {children}

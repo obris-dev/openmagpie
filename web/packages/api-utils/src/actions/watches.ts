@@ -1,4 +1,9 @@
-import { WatchActionRunListResponseSchema, WatchActionRunViewSchema, WatchListResponseSchema, WatchViewSchema } from "@magpie/schema";
+import {
+  WatchActionRunListResponseSchema,
+  WatchActionRunViewSchema,
+  WatchListResponseSchema,
+  WatchViewSchema,
+} from "@magpie/schema";
 
 import { http } from "../request";
 import { LIST_PAGE, apiRoutes, pageAfter, stepRunsParams } from "../routes";

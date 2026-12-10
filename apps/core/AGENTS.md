@@ -59,7 +59,7 @@ watches/
   delivery_key.py         a post's key in a delivery body (webhook item `key` / OpenBower row `external_id`), built with the senders' inputs; the attempt records it per post (`entry_keys`)
   delivered_item.py       what a delivery sent for one feed item, read back for the run detail: the optional hooks a delivery kind defines beside its body builder (`delivered_item`, `delivered_item_order`; `feed_item_entry` finds a feed item's entry; `check_delivered_item_hooks` refuses a plugin's that can't take the call), and the reads (`delivered_item_reader_for`, `delivered_item_order`, `delivered_item_values`)
   management/commands/    process_due_watches (trigger) / process_due_backfills (queue setup) / process_due_runs (drain) / process_due_digests (flush)
-  api.py / views.py (watch/action CRUD) / views_audit.py (runs + deliveries read views, the watch summary) / views_backfill.py (backfill submit + status/list) / views_bower.py (connect-bower)
+  api.py / views.py (watch/action CRUD) / views_audit.py (runs + deliveries read views) / views_summary.py (the watch summary and its range) / views_backfill.py (backfill submit + status/list) / views_bower.py (connect-bower)
   serializers.py / urls.py / action_urls.py (leaf /v1/actions/<id>) / constants.py
 ```
 
@@ -284,7 +284,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/watches                                        GET/POST   watches in account
 /v1/watches/<id>                                   GET/PUT/PATCH/DELETE   (PATCH pauses / resumes; every answer, real or preview, carries `feeds`: name, is_active, source_count)
 /v1/watches/<id>/actions                           POST       add an action (rank insert or append)
-/v1/watches/<id>/summary                           GET        every step's runs by state: finished in `?window=` (a preset, default 7d), and the queue (no completed_at), with the `window` they cover
+/v1/watches/<id>/summary                           GET        every step's runs by state: finished in `?window=` (a preset, default 7d) or `?completed_since=` / `?completed_until=` (when runs finished: relative or ISO, at most 365 days back, not in the future; a lone end reaches back 7 days; window null), and the queue (no completed_at), with the range they cover
 /v1/watches/<id>/connect-bower                     POST       add a bower action to an existing OpenBower signal (webhook_url) or a created one (?dry_run)
 /v1/actions/<id>                                   GET/PUT/DELETE  one action by own id
 /v1/actions/<id>/activity                          GET        run audit log ("activity", cursor; ?state= a comma list, ?finished=true|false (finished runs, or the live queue): with the completed_* window, a step page's outcome tab; reads one row past the page, so next_cursor is null exactly when nothing is left; the first page carries the summary, a projection of the watch summary's counts, except when finished or a row window is set)

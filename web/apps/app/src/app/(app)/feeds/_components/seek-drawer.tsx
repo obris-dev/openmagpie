@@ -17,11 +17,11 @@ import {
 } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { localInput, startOfDay, startOfWeek } from "@/app/_lib/local-time";
 import { POLL_UNIT, secondsOf, type PollInterval, type PollUnit } from "../_lib/poll-interval";
 
-// Where a resync starts. Day starts are worked out here, in the reader's own
-// time zone, and sent as exact times (the server's day keywords mean UTC
-// midnight, which isn't anyone's "today"), as is a chosen date and time;
+// Where a resync starts. Day starts are worked out in the reader's own time
+// zone (`local-time`) and sent as exact times, as is a chosen date and time;
 // `now`, `oldest` and a time relative to now mean the same everywhere, so
 // they go as the server's own values.
 const SEEK_TO = {
@@ -59,31 +59,6 @@ const SEEK_LABEL: Record<SeekTo, string> = {
   [SEEK_TO.AT]: "A date and time…",
 };
 
-/** Local midnight `daysBack` days ago. */
-function startOfDay(daysBack: number): Date {
-  const day = new Date();
-  day.setHours(0, 0, 0, 0);
-  day.setDate(day.getDate() - daysBack);
-  return day;
-}
-
-/** The first day of the reader's week (their locale's, else Monday). */
-function weekStartDay(): number {
-  try {
-    const locale = new Intl.Locale(navigator.language) as Intl.Locale & { getWeekInfo?: () => { firstDay: number } };
-    const firstDay = locale.getWeekInfo?.().firstDay;
-    if (firstDay) return firstDay % 7; // Intl counts Monday 1 .. Sunday 7; Date counts Sunday 0.
-  } catch {
-    // An unknown locale falls back to Monday.
-  }
-  return 1;
-}
-
-function startOfWeek(): Date {
-  const today = startOfDay(0);
-  return startOfDay((today.getDay() - weekStartDay() + 7) % 7);
-}
-
 /** "1 day", "30 days". */
 function daysOf(days: number): string {
   return `${formatCount(days)} ${days === 1 ? "day" : "days"}`;
@@ -94,12 +69,6 @@ function daysOf(days: number): string {
  * itself pass the check). */
 function earliestFrom(now: number, retentionDays: number): Date {
   return new Date(Math.ceil((now - retentionDays * 86400 * 1000) / 60_000) * 60_000);
-}
-
-/** A `datetime-local` value ("2026-12-05T09:30") for a Date, in local time. */
-function localInput(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** What's resyncing: a feed's sources, all of them (no `ids`) or some, and

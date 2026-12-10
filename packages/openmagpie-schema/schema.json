@@ -5083,7 +5083,7 @@
       "type": "object"
     },
     "WatchRunSummary": {
-      "description": "`GET /v1/watches/<id>/summary`: what every step of a watch did, in one\nanswer. `steps` follows the chain's order and lists every step (empty\ncounts when it has no runs). Counts are by run state, not by a step\nkind's outcomes: the web groups states into outcomes (passed, filtered\nout, ...) per kind. `window` is the range preset the counts cover (`?window=`,\ndefault the last 7 days), and `since` / `until` the bounds the server\nresolved it to.",
+      "description": "`GET /v1/watches/<id>/summary`: what every step of a watch did, in one\nanswer. `steps` follows the chain's order and lists every step (empty\ncounts when it has no runs). Counts are by run state, not by a step\nkind's outcomes: the web groups states into outcomes (passed, filtered\nout, ...) per kind. `window` is the range preset the counts cover (`?window=`,\ndefault the last 7 days), or None for a range asked for by its bounds\n(`?completed_since=` / `?completed_until=`, when runs finished); `since`\n/ `until` are the bounds the server resolved it to either way.",
       "properties": {
         "since": {
           "format": "date-time",
@@ -5111,11 +5111,18 @@
           "title": "Until"
         },
         "window": {
-          "$ref": "#/$defs/WatchActivityWindow"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WatchActivityWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
-        "window",
         "since"
       ],
       "title": "WatchRunSummary",

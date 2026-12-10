@@ -61,7 +61,9 @@ export function PageHeader({
             </h1>
             {status}
           </div>
-          {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+          {/* `empty:hidden`: a description that renders nothing (a range with no
+              exact times to add) leaves no gap. */}
+          {description && <p className="mt-1 text-sm text-muted empty:hidden">{description}</p>}
         </div>
         {hasRow && (
           <div className="flex shrink-0 items-center justify-end gap-2 sm:justify-start">

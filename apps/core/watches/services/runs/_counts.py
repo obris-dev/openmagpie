@@ -20,6 +20,7 @@ import builtins
 import logging
 from collections.abc import Iterable
 from datetime import datetime
+from itertools import batched
 from typing import NamedTuple
 
 from django.db.models import Count, QuerySet
@@ -28,6 +29,11 @@ from openmagpie_schema.watch_enums import WatchActionRunState
 from watches.models import WatchActionRun
 
 logger = logging.getLogger("watches")
+
+# Steps counted per pair of queries: a backstop that keeps each IN list and
+# each grouped result bounded whatever a chain's length, folding every batch
+# into the same counts.
+COUNT_BATCH = 1000
 
 
 class StepRunCounts(NamedTuple):
@@ -43,10 +49,12 @@ class RunCountsMixin:
     which provides `self.account_id`.
 
     What bounds each query: the finished one reads every run the steps
-    completed in the range (a week of their throughput times the chain's
-    length, at most); the unfinished one reads the current queue (its depth
-    grows when a backfill is queued or a delivery's target is down). Neither
-    pages, so a very busy watch over a long range is the case to watch."""
+    completed in the range (up to SUMMARY_MAX_DAYS of their throughput times
+    the chain's length: the watch summary refuses an older start); the unfinished one reads the current queue (its depth
+    grows when a backfill is queued or a delivery's target is down). Both
+    read grouped rows (a step and state each), never runs, and go
+    COUNT_BATCH steps at a time; a very busy watch over a long range is the
+    case to watch for time, not memory."""
 
     account_id: str
 
@@ -54,20 +62,20 @@ class RunCountsMixin:
         self, action_ids: Iterable[str], /, *, since: datetime, until: datetime | None = None
     ) -> builtins.dict[str, StepRunCounts]:
         """Each step's counts, as {action id: StepRunCounts}: two grouped
-        queries whatever the number of steps. Every given id has an entry
-        (empty maps when it has no runs)."""
-        ids = builtins.list(action_ids)
-        counts = {action_id: StepRunCounts(finished={}, unfinished={}) for action_id in ids}
-        if not ids:
-            return counts
-        steps = WatchActionRun.objects.filter(account_id=self.account_id, action_id__in=ids)
-        finished = steps.filter(completed_at__gte=since)
-        if until is not None:
-            finished = finished.filter(completed_at__lt=until)
-        for action_id, state, n in _by_step_and_state(finished):
-            counts[action_id].finished[state] = n
-        for action_id, state, n in _by_step_and_state(steps.filter(completed_at__isnull=True)):
-            counts[action_id].unfinished[state] = n
+        queries per COUNT_BATCH steps (one pair for any real chain). Every
+        given id has an entry (empty maps when it has no runs)."""
+        counts: dict[str, StepRunCounts] = {}
+        for batch in batched(action_ids, COUNT_BATCH, strict=False):
+            for action_id in batch:
+                counts[action_id] = StepRunCounts(finished={}, unfinished={})
+            steps = WatchActionRun.objects.filter(account_id=self.account_id, action_id__in=batch)
+            finished = steps.filter(completed_at__gte=since)
+            if until is not None:
+                finished = finished.filter(completed_at__lt=until)
+            for action_id, state, n in _by_step_and_state(finished):
+                counts[action_id].finished[state] = n
+            for action_id, state, n in _by_step_and_state(steps.filter(completed_at__isnull=True)):
+                counts[action_id].unfinished[state] = n
         return counts
 
 

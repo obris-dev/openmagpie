@@ -27,7 +27,7 @@ import type { ZodType } from "zod";
 import { FEED_LEAN } from "./actions/feeds";
 import { GENERIC_FAILURE, UNREACHABLE_FAILURE, fetchJson, refusalOf } from "./request";
 import { RESULT } from "./result";
-import { LIST_PAGE, apiRoutes, pageAfter, stepRunsParams } from "./routes";
+import { LIST_PAGE, apiRoutes, pageAfter, stepRunsParams, type RangeView } from "./routes";
 import { classifyMe, type MeResult } from "./session";
 import { SESSION_LAPSED_DIGEST } from "./session-lapse";
 import type { StepRunsFilter } from "./types";
@@ -124,13 +124,14 @@ export async function fetchWatchWithCookie(cookieHeader: string, id: string): Pr
   return fetchParsedWithCookie(apiRoutes.watches.detail(id), cookieHeader, WatchViewSchema);
 }
 
-/** What each of a watch's steps did (runs by state, finished in the last 7
- * days and the live queue) and how many posts it matched. */
+/** What each of a watch's steps did (runs by state, finished over `range`,
+ * none the last 7 days, and the live queue) and how many posts it matched. */
 export async function fetchWatchSummaryWithCookie(
   cookieHeader: string,
   id: string,
+  range: RangeView = {},
 ): Promise<ServerFetchResult<WatchRunSummary>> {
-  return fetchParsedWithCookie(apiRoutes.watches.summary(id), cookieHeader, WatchRunSummarySchema);
+  return fetchParsedWithCookie(apiRoutes.watches.summary(id, range), cookieHeader, WatchRunSummarySchema);
 }
 
 /** The first page of one step's runs, for its page. */

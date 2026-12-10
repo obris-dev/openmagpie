@@ -1,25 +1,49 @@
 // How a moment reads: the pure half of LocalTime and RelativeTime, so the
 // formats are testable in any zone and at any "now" a test names.
 
-/** The ways the app shows a moment: the day it happened, the day and the
- * minute, or a STAMP, the minute with its year (for a moment that can
- * fall in any year). */
-export const TIME_FORMAT = { DAY: "day", MINUTE: "minute", STAMP: "stamp" } as const;
+/** The ways the app shows a moment: the day it happened (DATE with its
+ * year), the day and the minute, a STAMP (the minute with its year, for a
+ * moment that can fall in any year), a MOMENT (the minute, with the year only
+ * when it isn't this one, decided in the zone it's shown in), or the CLOCK
+ * (the time of day alone). */
+export const TIME_FORMAT = {
+  DAY: "day",
+  DATE: "date",
+  MINUTE: "minute",
+  STAMP: "stamp",
+  MOMENT: "moment",
+  CLOCK: "clock",
+} as const;
 export type TimeFormat = (typeof TIME_FORMAT)[keyof typeof TIME_FORMAT];
 
-const OPTIONS: Record<TimeFormat, Intl.DateTimeFormatOptions> = {
+type FixedFormat = Exclude<TimeFormat, typeof TIME_FORMAT.MOMENT>;
+
+const OPTIONS: Record<FixedFormat, Intl.DateTimeFormatOptions> = {
   [TIME_FORMAT.DAY]: { month: "short", day: "numeric" },
+  [TIME_FORMAT.DATE]: { year: "numeric", month: "short", day: "numeric" },
   [TIME_FORMAT.MINUTE]: { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" },
   [TIME_FORMAT.STAMP]: { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" },
+  [TIME_FORMAT.CLOCK]: { hour: "numeric", minute: "2-digit" },
 };
+
+/** The year a moment falls in, in `timeZone` (the reader's own when undefined). */
+function yearIn(at: Date, timeZone?: string): string {
+  return at.toLocaleString("en-US", { year: "numeric", timeZone });
+}
 
 /** The moment in `timeZone` (the reader's own when undefined), or "" for
  * a value that is not a time. A time of day names its zone only when
  * it is not the reader's, since a bare time reads as local. */
-export function formatMoment(iso: string, format: TimeFormat, timeZone?: string): string {
+export function formatMoment(iso: string, format: TimeFormat, timeZone?: string, now: Date = new Date()): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return "";
-  const options = OPTIONS[format];
+  const fixed =
+    format === TIME_FORMAT.MOMENT
+      ? yearIn(at, timeZone) === yearIn(now, timeZone)
+        ? TIME_FORMAT.MINUTE
+        : TIME_FORMAT.STAMP
+      : format;
+  const options = OPTIONS[fixed];
   const named = timeZone !== undefined && options.hour !== undefined;
   return at.toLocaleString("en-US", { ...options, timeZone, timeZoneName: named ? "short" : undefined });
 }

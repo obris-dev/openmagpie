@@ -9,6 +9,7 @@ import { LINK_ROW, ROW_LINK, ROW_LINK_ATTR, SELECTED_ROW } from "@/app/_lib/row-
 import { journeyRows } from "../_lib/journey";
 import { stepPrefix, type ChainStep } from "../_lib/steps";
 import { RunNoteText } from "./run-note";
+import { useRange } from "../_lib/use-range";
 import { StepNumber } from "./step-number";
 
 /** A post's journey through its watch (DESIGN.md, "A run's drawer"): every
@@ -33,6 +34,8 @@ export function WatchRunJourney({
   journey: WatchRunJourneyStep[];
   currentRunId: string;
 }) {
+  // A step's run opens on the page's range, as the rest of the page does.
+  const range = useRange().query;
   return (
     <ol className="divide-y divide-hairline text-sm">
       {journeyRows(chain, journey, currentRunId).map(({ link, run, current, upstreamWaiting }) => {
@@ -55,7 +58,7 @@ export function WatchRunJourney({
               <div className="flex items-baseline justify-between gap-3">
                 {linked ? (
                   <Link
-                    href={webRoutes.watchStep(watchId, bound.step.id, { run: run.id })}
+                    href={webRoutes.watchStep(watchId, bound.step.id, { ...range, run: run.id })}
                     {...ROW_LINK_ATTR}
                     // The link's area matches the tint (not 12px above the first row).
                     className={cn(ROW_LINK, "group-first:after:top-0 font-medium text-foreground")}
