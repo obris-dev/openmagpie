@@ -21,6 +21,7 @@ import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { ClampedText } from "../../_components/clamped-text";
 import { OutboundLink } from "../../_components/outbound-link";
 import { carriedLabel, deliveryFacts } from "../_lib/run-delivery";
+import { rangeOf } from "../_lib/range";
 import { runTime, runTitle, type RunRow } from "../_lib/run-rows";
 import { stepName, type BoundStep, type ChainStep } from "../_lib/steps";
 import { NamedValueList } from "./named-list";
@@ -91,7 +92,9 @@ export function RunDrawer({
       // page rather than read it with this step's settings.
       const { run } = res.data;
       if (run.action_id !== step.step.id) {
-        router.replace(webRoutes.watchStep(run.watch_id, run.action_id, { run: run.id }));
+        // On the page's range (read from the URL now: not a dependency).
+        const range = rangeOf(new URLSearchParams(window.location.search));
+        router.replace(webRoutes.watchStep(run.watch_id, run.action_id, { ...range, run: run.id }));
         return;
       }
       setView(res.data);
@@ -299,5 +302,5 @@ function RunBody({
  * and one still coming or given up says so in its note or reason. */
 function timing(row: RunRow) {
   const when = runTime(row.run);
-  return when ? [{ label: when.label, value: <LocalTime iso={when.iso} format={TIME_FORMAT.MINUTE} /> }] : [];
+  return when ? [{ label: when.label, value: <LocalTime iso={when.iso} format={TIME_FORMAT.MOMENT} /> }] : [];
 }

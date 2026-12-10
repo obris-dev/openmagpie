@@ -15,19 +15,23 @@ export function MetaLine({
   items,
   className,
   label,
+  centered = false,
 }: {
   items: MetaLineItem[];
   className?: string;
   /** Names the group for screen readers ("Filter runs"). */
   label?: string;
+  /** Center each item and its `|` on the row: for a line holding a control
+   * taller than text (a header's status beside its range picker). */
+  centered?: boolean;
 }) {
   if (items.length === 0) return null;
   return (
     <div role={label ? "group" : undefined} aria-label={label} className={cn("-mx-1 overflow-x-clip px-1", className)}>
-      <ul className="-ml-4 flex flex-wrap gap-y-0.5">
+      <ul className={cn("-ml-4 flex flex-wrap gap-y-0.5", centered && "items-center")}>
         {items.map((item) => (
-          <li key={item.key} className="relative min-w-0 pl-4">
-            <span aria-hidden className="absolute left-1.5">
+          <li key={item.key} className={cn("relative min-w-0 pl-4", centered && "flex items-center")}>
+            <span aria-hidden className={cn("absolute left-1.5", centered && "top-1/2 -translate-y-1/2")}>
               |
             </span>
             {item.content}

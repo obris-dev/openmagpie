@@ -1,7 +1,7 @@
 // safeNext: a `?next=` value may only ever lead to a path on this origin.
 import { describe, expect, it } from "vitest";
 
-import { safeNext, stepRunsParams, webRoutes } from "./routes";
+import { safeNext, stepRunsParams, apiRoutes, webRoutes } from "./routes";
 
 const ORIGIN = "http://localhost:3001";
 
@@ -62,5 +62,15 @@ describe("a step's runs and tabs", () => {
       "/watches/w1/steps/s1?outcome=done&since=7d",
     );
     expect(webRoutes.watchStep("w1", "s1", { outcome: undefined })).toBe("/watches/w1/steps/s1");
+  });
+
+  it("asks a watch's summary for a range, or none for the default", () => {
+    expect(apiRoutes.watches.summary("w1")).toBe("/v1/watches/w1/summary");
+    expect(apiRoutes.watches.summary("w1", { since: "36h" })).toBe("/v1/watches/w1/summary?completed_since=36h");
+    expect(
+      apiRoutes.watches.summary("w1", { since: "2026-12-01T00:00:00.000Z", until: "2026-12-08T00:00:00.000Z" }),
+    ).toBe(
+      "/v1/watches/w1/summary?completed_since=2026-12-01T00%3A00%3A00.000Z&completed_until=2026-12-08T00%3A00%3A00.000Z",
+    );
   });
 });

@@ -28,10 +28,11 @@ class WatchRunSummary(BaseModel):
     counts when it has no runs). Counts are by run state, not by a step
     kind's outcomes: the web groups states into outcomes (passed, filtered
     out, ...) per kind. `window` is the range preset the counts cover (`?window=`,
-    default the last 7 days), and `since` / `until` the bounds the server
-    resolved it to."""
+    default the last 7 days), or None for a range asked for by its bounds
+    (`?completed_since=` / `?completed_until=`, when runs finished); `since`
+    / `until` are the bounds the server resolved it to either way."""
 
-    window: WatchActivityWindow
+    window: WatchActivityWindow | None = None
     since: datetime
     until: datetime | None = None
     steps: list[WatchStepRunCounts] = Field(default_factory=list)

@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { webRoutes } from "@magpie/api-utils";
-import type { WatchStepRunCounts } from "@magpie/schema";
+import type { WatchRunSummary, WatchStepRunCounts } from "@magpie/schema";
 import { CompactCount, EmptyState, MetaLine, cn } from "@magpie/ui";
 
 import { ABOVE_ROW_LINK, LINK_ROW, ROW_LINK, ROW_LINK_ATTR } from "@/app/_lib/row-link";
 import { TOUCH_TARGET } from "@/app/_lib/touch";
 import { bindStep, countOutcomes, shownOutcome, stepOutcomes, stepPrefix, type StepBody, type StepWire } from "../_lib/steps";
-import { useWatch, useWatchSummary } from "../_lib/watch-context";
+import type { RangeQuery } from "../_lib/range";
+import { useWatch } from "../_lib/watch-context";
+import { useRange } from "../_lib/use-range";
 import { Chips } from "./named-list";
 import { StepNumber } from "./step-number";
 
@@ -17,9 +19,10 @@ import { StepNumber } from "./step-number";
  * step registry (`_lib/steps/`), never from this component. Under each,
  * what its runs came to (the watch summary), when that could be read. The
  * whole row opens the step's own page (its runs). */
-export function WatchSteps() {
+export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
   const watch = useWatch();
-  const summary = useWatchSummary();
+  // The page's range: a step's page opens on the same one.
+  const range = useRange().query;
   const steps = watch.actions ?? [];
   const runs = new Map(summary?.steps?.map((counts) => [counts.id, counts]));
 
@@ -43,7 +46,7 @@ export function WatchSteps() {
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <Link
-                  href={webRoutes.watchStep(watch.id, step.id)}
+                  href={webRoutes.watchStep(watch.id, step.id, range)}
                   {...ROW_LINK_ATTR}
                   className={cn(ROW_LINK, "font-semibold text-foreground")}
                 >
@@ -59,7 +62,14 @@ export function WatchSteps() {
               </div>
               <StepBodyView body={shown.body} />
               {counts && (
-                <StepRuns watchId={watch.id} step={step} label={shown.label} counts={counts} watchPaused={!watch.is_active} />
+                <StepRuns
+                  watchId={watch.id}
+                  step={step}
+                  label={shown.label}
+                  counts={counts}
+                  watchPaused={!watch.is_active}
+                  range={range}
+                />
               )}
             </div>
           </li>
@@ -78,12 +88,15 @@ function StepRuns({
   label,
   counts,
   watchPaused,
+  range,
 }: {
   watchId: string;
   step: StepWire;
   label: string;
   counts: WatchStepRunCounts;
   watchPaused: boolean;
+  /** The page's range, which each count's tab opens on. */
+  range: RangeQuery;
 }) {
   return (
     <MetaLine
@@ -94,7 +107,7 @@ function StepRuns({
         // Non-breaking spaces keep a count with its words ("394 filtered out").
         content: (
           <Link
-            href={webRoutes.watchStep(watchId, step.id, { outcome: outcome.key })}
+            href={webRoutes.watchStep(watchId, step.id, { ...range, outcome: outcome.key })}
             className={cn(
               TOUCH_TARGET,
               ABOVE_ROW_LINK,

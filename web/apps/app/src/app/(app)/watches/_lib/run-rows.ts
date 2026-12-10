@@ -32,7 +32,7 @@ export function runTitle({ post }: RunRow): string {
 /** A run's one time, named: when it was processed once it's done, when it
  * was queued while it waits. The row and the drawer both say it this way,
  * so it's never mistaken for the post's own time (when it was published). */
-export function runTime(run: RunWire): { label: "Processed" | "Queued"; iso: string } | null {
-  if (run.completed_at) return { label: "Processed", iso: run.completed_at };
-  return run.created_at ? { label: "Queued", iso: run.created_at } : null;
+export function runTime(run: RunWire): { finished: boolean; label: "Processed" | "Queued"; iso: string } | null {
+  if (run.completed_at) return { finished: true, label: "Processed", iso: run.completed_at };
+  return run.created_at ? { finished: false, label: "Queued", iso: run.created_at } : null;
 }

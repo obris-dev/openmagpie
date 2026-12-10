@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { webRoutes } from "@magpie/api-utils";
-import type { WatchActionRunListResponse, WatchActivityWindow, WatchStepRunCounts, WatchView } from "@magpie/schema";
+import type { WatchActionRunListResponse, WatchStepRunCounts, WatchView } from "@magpie/schema";
 import { DescriptionList, MetaLine, StatusDot } from "@magpie/ui";
 
-import { windowLabel } from "@/app/_lib/activity-window";
 import { PAUSED } from "@/app/_lib/status";
 import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING } from "../../_components/tabs";
+import { rangeKey, type RangeQuery } from "../_lib/range";
 import { bindStep, stepLabel, stepName, type OutcomeKey, type RunRange, type StepWire } from "../_lib/steps";
+import { RangeExact, RangePicker } from "./range-picker";
 import { Chips, NamedItemList } from "./named-list";
 import { StepTabs } from "./step-tabs";
 
@@ -21,7 +22,7 @@ export function StepPage({
   index,
   initialKey,
   counts,
-  window,
+  asked,
   range,
   initialRuns,
 }: {
@@ -31,8 +32,8 @@ export function StepPage({
   initialKey: OutcomeKey | null;
   /** This step's counts from the watch summary; null when it couldn't be read. */
   counts: WatchStepRunCounts | null;
-  /** The window the counts cover (the default when the summary couldn't be read). */
-  window: WatchActivityWindow;
+  /** The range the URL asks for, kept by the links to the other steps. */
+  asked: RangeQuery;
   /** The range the counts cover, which every tab's list is read with. */
   range: RunRange;
   /** The opening tab's first page. */
@@ -45,7 +46,7 @@ export function StepPage({
   const label = bound.label;
   const neighbour = (other: StepWire | undefined, offset: number) =>
     other ? (
-      <Link href={webRoutes.watchStep(watch.id, other.id)} className="text-accent hover:underline">
+      <Link href={webRoutes.watchStep(watch.id, other.id, asked)} className="text-accent hover:underline">
         {index + offset + 1}: {stepLabel(other)}
       </Link>
     ) : null;
@@ -67,22 +68,21 @@ export function StepPage({
     ...(next ? [{ label: "Next step", value: next }] : []),
   ];
 
-  const rangeLabel = windowLabel(window);
-
   return (
     <PageFrame>
       <PageHeader
-        parent={{ label: watch.name, href: webRoutes.watch(watch.id) }}
+        parent={{ label: watch.name, href: webRoutes.watch(watch.id, asked) }}
         title={stepName(index + 1, label)}
-        // The range the tabs cover (the server's window for now); the range
-        // picker takes this place.
-        // A paused watch says so once for the page, before the range.
+        description={<RangeExact />}
+        // A paused watch says so once for the page, before the range picker.
         range={
           <MetaLine
+            centered
             className="text-sm text-muted"
             items={[
               ...(watch.is_active ? [] : [{ key: "status", content: <StatusDot {...PAUSED} /> }]),
-              { key: "range", content: rangeLabel },
+              // A new range drops an open run: it may not be in it.
+              { key: "range", content: <RangePicker clears={["run"]} /> },
             ]}
           />
         }
@@ -98,13 +98,14 @@ export function StepPage({
         </aside>
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <StepTabs
+            // A new range is a new list: each tab's pages were read for the old one.
+            key={rangeKey(range)}
             watchId={watch.id}
             watchPaused={!watch.is_active}
             steps={steps}
             index={index}
             counts={counts}
             range={range}
-            rangeLabel={rangeLabel}
             initialKey={initialKey}
             initialRuns={initialRuns}
           />

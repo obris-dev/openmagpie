@@ -16,9 +16,24 @@
 
 import type { StepRunsFilter } from "./types";
 
+/** A time range as a page's URL and the watch summary take it: `since` /
+ * `until`, each relative (`7d`, `36h`) or an ISO time; none is the last 7 days. */
+export type RangeView = { since?: string; until?: string };
+
 /** What a step's page shows: an outcome's tab, a range, and an open run's
  * drawer, each optional. */
-export type StepView = { outcome?: string; since?: string; until?: string; run?: string };
+export type StepView = RangeView & { outcome?: string; run?: string };
+
+/** The set values of a view, as query params. */
+function viewParams(view: Record<string, string | undefined>): Record<string, string> {
+  return Object.fromEntries(Object.entries(view).filter((entry): entry is [string, string] => Boolean(entry[1])));
+}
+
+/** A page path with a view's set values as its query. */
+function withView(path: string, view: Record<string, string | undefined>): string {
+  const query = new URLSearchParams(viewParams(view)).toString();
+  return query ? `${path}?${query}` : path;
+}
 
 const VERSION = process.env.NEXT_PUBLIC_API_VERSION ?? "v1";
 
@@ -48,8 +63,14 @@ export const apiRoutes = {
   watches: {
     index: `/${VERSION}/watches`,
     detail: (id: string) => `/${VERSION}/watches/${encodeURIComponent(id)}`,
-    /** What every step did in the last 7 days, and the live queue. */
-    summary: (id: string) => `/${VERSION}/watches/${encodeURIComponent(id)}/summary`,
+    /** What every step did over a range (`since` / `until`; none is the last 7
+     * days), and the live queue. The server names the range by what it
+     * bounds: when runs finished. */
+    summary: (id: string, range: RangeView = {}) =>
+      withView(`/${VERSION}/watches/${encodeURIComponent(id)}/summary`, {
+        completed_since: range.since,
+        completed_until: range.until,
+      }),
   },
   // A watch step (an action), addressed by its own id.
   actions: {
@@ -128,17 +149,15 @@ export const webRoutes = {
   feedSources: (id: string) => `/feeds/${encodeURIComponent(id)}/sources`,
   feedWatches: (id: string) => `/feeds/${encodeURIComponent(id)}/watches`,
   watches: "/watches",
-  watch: (id: string) => `/watches/${encodeURIComponent(id)}`,
-  watchFeeds: (id: string) => `/watches/${encodeURIComponent(id)}/feeds`,
+  /** A watch's page (its Steps tab), over a range when given. */
+  watch: (id: string, range: RangeView = {}) => withView(`/watches/${encodeURIComponent(id)}`, range),
+  /** A watch's Feeds tab; a range rides along so going back to Steps keeps it. */
+  watchFeeds: (id: string, range: RangeView = {}) => withView(`/watches/${encodeURIComponent(id)}/feeds`, range),
   /** A step's page: on one outcome's tab (`done`, `gated`, ...) when given,
    * over a range when given (the range picker's `since` / `until`), with a
    * run's drawer open when `run` names one. */
-  watchStep: (id: string, stepId: string, view: StepView = {}) => {
-    const query = new URLSearchParams(
-      Object.entries(view).filter((entry): entry is [string, string] => Boolean(entry[1])),
-    ).toString();
-    return `/watches/${encodeURIComponent(id)}/steps/${encodeURIComponent(stepId)}` + (query ? `?${query}` : "");
-  },
+  watchStep: (id: string, stepId: string, view: StepView = {}) =>
+    withView(`/watches/${encodeURIComponent(id)}/steps/${encodeURIComponent(stepId)}`, view),
   settings: "/settings",
   // A hosted deployment's only page (the middleware rewrites every route to it).
   selfHost: "/self-host",

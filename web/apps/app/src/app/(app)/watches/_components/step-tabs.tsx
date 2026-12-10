@@ -21,6 +21,7 @@ import {
 } from "../_lib/steps";
 import { type RunRow } from "../_lib/run-rows";
 import { RunDrawer } from "./run-drawer";
+import { useRange } from "../_lib/use-range";
 import { StepRuns, type RunOpener } from "./step-runs";
 
 /** The cache key for a tab's first page (Processed has no outcome key). */
@@ -45,7 +46,6 @@ export function StepTabs({
   index,
   counts,
   range,
-  rangeLabel,
   initialKey,
   initialRuns,
 }: {
@@ -61,7 +61,6 @@ export function StepTabs({
   counts: WatchStepRunCounts | null;
   /** The range the counts cover, which every tab's list is read with. */
   range: RunRange;
-  rangeLabel: string;
   /** The tab the page opened on (null is Processed), and its first page. */
   initialKey: OutcomeKey | null;
   initialRuns: WatchActionRunListResponse | null;
@@ -75,6 +74,8 @@ export function StepTabs({
   const bound = here.bound;
   const step = bound.step;
   const params = useSearchParams();
+  // The range the page's URL asks for: every link this page builds keeps it.
+  const shown = useRange();
   // The server checked the key the page opened on (an unknown one is a 404);
   // later ones only come from these tabs (or Back to them).
   const raw = params.get("outcome") || null;
@@ -87,7 +88,7 @@ export function StepTabs({
   const tabs = outcomeTabs(step, counts, key, { watchPaused }).map((tab) => ({
     key: tab.key,
     label: tab.label,
-    href: webRoutes.watchStep(watchId, step.id, { outcome: tab.key ?? undefined }),
+    href: webRoutes.watchStep(watchId, step.id, { ...shown.query, outcome: tab.key ?? undefined }),
     count: tab.count,
     current: tab.key === key,
   }));
@@ -130,7 +131,7 @@ export function StepTabs({
     if (runId === null) openedHere.current = false;
   }, [runId]);
   const opener: RunOpener = {
-    href: (id) => webRoutes.watchStep(watchId, step.id, { outcome: key ?? undefined, run: id }),
+    href: (id) => webRoutes.watchStep(watchId, step.id, { ...shown.query, outcome: key ?? undefined, run: id }),
     open: (row, href) => {
       setSeeds((had) => new Map(had).set(row.run.id, row));
       openedHere.current = true;
@@ -145,7 +146,11 @@ export function StepTabs({
     }
     // Opened from a link: no entry of ours to go back to, so this one loses
     // `run` in place (a new entry would let Back reopen the drawer).
-    window.history.replaceState(null, "", webRoutes.watchStep(watchId, step.id, { outcome: key ?? undefined }));
+    window.history.replaceState(
+      null,
+      "",
+      webRoutes.watchStep(watchId, step.id, { ...shown.query, outcome: key ?? undefined }),
+    );
   }
 
   return (
@@ -159,7 +164,7 @@ export function StepTabs({
           key={[step.id, key ?? ALL, filter.completed_since, filter.completed_until].join(":")}
           step={bound}
           outcome={outcome && shownOutcome(outcome, { watchPaused })}
-          range={rangeLabel}
+          range={shown.text.phrase}
           filter={filter}
           initialRuns={pages.get(key ?? ALL) ?? null}
           opener={opener}

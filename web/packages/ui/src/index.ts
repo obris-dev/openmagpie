@@ -44,6 +44,9 @@ export type { NotifyOptions } from "./notification";
 // out of this barrel and off framework-agnostic consumers.
 export { cn } from "./cn";
 export { Dropdown, DropdownButton, DropdownItem, DropdownMenu } from "./dropdown";
+export { RangeCalendar } from "./range-calendar";
+export { Popover, PopoverButton, PopoverPanel } from "./popover";
+export type { DateRange } from "./range-calendar";
 export { Spinner } from "./spinner";
 export { Skeleton } from "./skeleton";
 export { PageState } from "./page-state";

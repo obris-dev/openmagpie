@@ -14,6 +14,7 @@ from collections.abc import Iterable
 from functools import cached_property
 
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from feeds.services import FeedService
@@ -157,11 +158,19 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin):
         `initial_path_id` is corruption, not a normal empty state ; raise
         loudly so a create-path bug surfaces instead of masquerading as a
         watch with no actions. (An actionless watch returns [] from
-        `list_for_path` finding no rows, which is the legit empty case.)"""
+        the chain query finding no rows, which is the legit empty case.)"""
+        return builtins.list(self._initial_chain(watch))
+
+    def initial_action_ids(self, watch: Watch, /) -> builtins.list[str]:
+        """The chain's action ids alone, in rank order (no step rows loaded)."""
+        return [str(action_id) for action_id in self._initial_chain(watch).values_list("id", flat=True)]
+
+    def _initial_chain(self, watch: Watch, /) -> QuerySet[WatchAction]:
+        """The one query both chain reads build on (rows or ids)."""
         self._assert_scope(str(watch.account_id), "watch")
         if not watch.initial_path_id:
             raise ValueError(f"watch {watch.id} has no initial_path_id (corrupt; every watch gets one at create)")
-        return self.action_svc.list_for_path(watch.initial_path_id)
+        return self.action_svc.chain_for_path(str(watch.initial_path_id))
 
     # ── Writes ─────────────────────────────────────────────────────────
 
