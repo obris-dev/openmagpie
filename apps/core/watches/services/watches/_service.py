@@ -237,7 +237,7 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin):
         so a PUT body that OMITS it resets the watch to active (the same full-replace
         rule by which an omitted feed_ids / actions resets the subscription set /
         chain to empty). The targeted change is patch() (PATCH /
-        `watch pause|resume`), which leaves the chain and feeds untouched.
+        `watch pause|resume`, rename, the feed set), which leaves the chain untouched.
 
         Two scopes, not one: the scalar + feed writes are one transaction;
         the chain replace is a SEPARATE lock+transaction owned by

@@ -149,8 +149,8 @@ class ReplaceChainUpsertTests(TestCase):
         self.assertTrue(WatchAction.objects.filter(id=chain[0].id).exists())  # not deleted
 
 
-class SetActiveTests(TestCase):
-    """patch is the lightweight pause/resume: it flips is_active and leaves the
+class PatchOnOffTests(TestCase):
+    """patch with is_active alone is the lightweight pause/resume: it flips is_active and leaves the
     action chain alone (unlike update(), which full-replaces and recreates it)."""
 
     def setUp(self) -> None:

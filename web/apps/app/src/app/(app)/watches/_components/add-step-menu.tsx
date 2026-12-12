@@ -4,7 +4,7 @@ import { PlusIcon } from "@heroicons/react/16/solid";
 import type { WatchActionKind } from "@magpie/schema";
 import { Dialog, Dropdown, DropdownButton, DropdownItem, DropdownMenu, buttonClasses, cn } from "@magpie/ui";
 
-import { STEP_KINDS } from "../_lib/step-forms";
+import { NOT_AVAILABLE_YET, STEP_KINDS } from "../_lib/step-forms";
 import { kindLabel } from "../_lib/steps";
 import { STEP_EDITORS } from "./step-forms";
 
@@ -63,7 +63,7 @@ export function AddStepMenu({
             <DropdownItem key={kind} disabled={!ready} onClick={() => onPick(kind)}>
               <span className="block">{kindLabel(kind)}</span>
               <span className="block text-xs font-normal text-muted">
-                {ready ? STEP_KINDS[kind].description : "Not available yet"}
+                {ready ? STEP_KINDS[kind].description : NOT_AVAILABLE_YET}
               </span>
             </DropdownItem>
           );
@@ -116,7 +116,7 @@ export function AddStepDialog({
               >
                 <span className="block text-sm font-medium text-foreground">{kindLabel(kind)}</span>
                 <span className="block text-xs text-muted">
-                  {ready ? STEP_KINDS[kind].description : "Not available yet"}
+                  {ready ? STEP_KINDS[kind].description : NOT_AVAILABLE_YET}
                 </span>
               </button>
             </li>

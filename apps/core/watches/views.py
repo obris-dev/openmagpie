@@ -4,8 +4,7 @@
 PUT / PATCH / DELETE on `/v1/watches/<id>`. One step's routes (add, edit,
 remove) are in `views_actions.py`; the read-only run views and the watch
 summary are in `views_audit.py` and `views_summary.py`.
-`WatchScopedAPIView` / `ActionScopedAPIView` give `self.watch` /
-`self.action`, a missing one a 404.
+`WatchScopedAPIView` (in `api.py`) gives `self.watch`, a missing one a 404.
 """
 
 from __future__ import annotations
@@ -132,7 +131,7 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
 
 
 class WatchDetailView(WatchScopedAPIView):
-    """GET / PUT / DELETE /v1/watches/<id>, account-scoped."""
+    """GET / PUT / PATCH / DELETE /v1/watches/<id>, account-scoped."""
 
     def _view(self) -> WatchView:
         """The detail view of this watch: its chain and the feeds it reads."""

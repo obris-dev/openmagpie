@@ -7,11 +7,17 @@ import { RESULT, fieldErrors, watchActions, webRoutes } from "@magpie/api-utils"
 import { Button, Drawer, FormActions, FormField, Input, formatCount } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { REQUIRED } from "@/app/_lib/form-copy";
 import { REMOVE_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { AddFeedMenu, type PickedFeed } from "./add-feed-menu";
 
 const FORM_ID = "watch-form";
 const NEEDS_A_FEED = "Add at least one feed.";
+
+/** The form's fields, as its errors are keyed and its ids end. */
+const FIELD = { NAME: "name", FEEDS: "feeds" } as const;
+/** Where the server says what's wrong with the feeds (or one of them). */
+const FEED_IDS = "feed_ids";
 
 /** A new watch: its name and the feeds it reads (at least one; the server
  * takes none, as the CLI may, but a watch with no feeds runs nothing). It's
@@ -38,9 +44,8 @@ export function WatchDrawer({
     event.preventDefault();
     // A watch reads its feeds; one with none would run nothing.
     if (blank || feeds.length === 0) {
-      setErrors({ name: blank ? "Required" : "", feeds: feeds.length ? "" : NEEDS_A_FEED });
-      if (blank) document.getElementById(`${FORM_ID}-name`)?.focus();
-      else document.querySelector<HTMLElement>(`#${FORM_ID}-feeds button`)?.focus();
+      setErrors({ [FIELD.NAME]: blank ? REQUIRED : "", [FIELD.FEEDS]: feeds.length ? "" : NEEDS_A_FEED });
+      document.getElementById(`${FORM_ID}-${blank ? FIELD.NAME : FIELD.FEEDS}`)?.focus();
       return;
     }
     setSaving(true);
@@ -54,9 +59,10 @@ export function WatchDrawer({
     if (redirectIfUnauthenticated(res)) return;
     if (res.status !== RESULT.OK) {
       const fields = fieldErrors(res.body);
-      const feedsProblem = Object.entries(fields).find(([key]) => key.startsWith("feed_ids"))?.[1];
-      setErrors({ name: fields.name ?? "", feeds: feedsProblem ?? "" });
-      setFormError(fields.name || feedsProblem ? "" : res.message);
+      const nameProblem = fields[FIELD.NAME];
+      const feedsProblem = Object.entries(fields).find(([key]) => key.startsWith(FEED_IDS))?.[1];
+      setErrors({ [FIELD.NAME]: nameProblem ?? "", [FIELD.FEEDS]: feedsProblem ?? "" });
+      setFormError(nameProblem || feedsProblem ? "" : res.message);
       return;
     }
     onClose();
@@ -90,32 +96,27 @@ export function WatchDrawer({
     >
       <form id={FORM_ID} onSubmit={(event) => void create(event)} noValidate>
         <fieldset disabled={saving} className="min-w-0 space-y-6">
-          <FormField label="Name" htmlFor={`${FORM_ID}-name`} error={errors.name || undefined}>
+          <FormField label="Name" htmlFor={`${FORM_ID}-${FIELD.NAME}`} error={errors[FIELD.NAME] || undefined}>
             <Input
-              id={`${FORM_ID}-name`}
+              id={`${FORM_ID}-${FIELD.NAME}`}
               value={name}
               maxLength={255}
-              invalid={Boolean(errors.name)}
+              invalid={Boolean(errors[FIELD.NAME])}
               onChange={(event) => {
                 setName(event.target.value);
-                setErrors((current) => ({ ...current, name: "" }));
+                setErrors((current) => ({ ...current, [FIELD.NAME]: "" }));
               }}
             />
           </FormField>
-          <div id={`${FORM_ID}-feeds`} className="space-y-2">
-            <p className="text-sm font-medium text-foreground">Feeds</p>
+          <FormField label="Feeds" htmlFor={`${FORM_ID}-${FIELD.FEEDS}`} error={errors[FIELD.FEEDS] || undefined}>
             <AddFeedMenu
+              id={`${FORM_ID}-${FIELD.FEEDS}`}
               picked={feeds}
               onPick={(feed) => {
                 setFeeds((current) => [...current, feed]);
-                setErrors((current) => ({ ...current, feeds: "" }));
+                setErrors((current) => ({ ...current, [FIELD.FEEDS]: "" }));
               }}
             />
-            {errors.feeds && (
-              <p role="alert" className="text-sm text-danger">
-                {errors.feeds}
-              </p>
-            )}
             {feeds.length > 0 && (
               <ul className="divide-y divide-hairline rounded-sm border border-hairline">
                 {feeds.map((feed) => (
@@ -138,7 +139,7 @@ export function WatchDrawer({
                 ))}
               </ul>
             )}
-          </div>
+          </FormField>
         </fieldset>
       </form>
     </Drawer>

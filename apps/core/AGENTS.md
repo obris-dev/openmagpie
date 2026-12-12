@@ -26,7 +26,7 @@ delivery is another). The `watches/` sub-structure:
 watches/
   models/                 one file per model (Watch, WatchFeed, WatchPath, WatchAction, WatchActionRun, WatchActionDigestWindow, WatchActionDelivery)
   services/
-    watches/              WatchService (+ _actions.py chain ops, _cursors.py where a watch starts reading, _feeds.py feeds <-> watches reads, _global.py cross-tenant)
+    watches/              WatchService (+ _actions.py chain ops, _chain_inputs.py a submitted step's prior config and masked secrets, _cursors.py where a watch starts reading, _feeds.py feeds <-> watches reads, _global.py cross-tenant)
     runs/                 WatchActionRunService + Global (_service.py enqueue / claim / complete;
                           _drain.py cross-tenant drain; _backfill_select.py BackfillSelectMixin: backfill
                           source-select + terminal-delete over a `present` Subquery; _counts.py
@@ -271,7 +271,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 ```
 /v1/auth/...                                       (see Auth section)
 
-/v1/feeds                                          GET/POST   feeds in account (rows carry source_count and watch_count; `?q=` narrows to names containing it, any case)
+/v1/feeds                                          GET/POST   feeds in account (rows carry source_count and watch_count; `?q=` narrows to names containing it, any case, at most 255 characters like a name)
 /v1/feeds/<id>                                     GET/PUT/PATCH/DELETE   (?sources=none: source_count without the rows; PUT with `?replace_sources=true` also replaces the source set with the body's `sources` in the same transaction, 400 keyed `sources` if one is refused; without the flag PUT ignores `sources`; every answer carries `watch_count`; DELETE is 409 feed_in_use while a watch subscribes, with `watch_count` and the newest few watches named (the Watches tab lists them all); otherwise removes the feed and its sources and queues its items for `clean_deleted_feeds`)
 /v1/feeds/<id>/sources                             GET/PUT/DELETE  source set: list (configured order; pages only with ?limit= / ?after=), replace (PUT), remove some or all (DELETE {ids} or {all: true}, never neither)
 /v1/feeds/<id>/sources/seek                        POST       resync the feed's sources from a time: all, or only `ids`, in one transaction (body {to, dry_run?, ids?})
@@ -284,7 +284,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 
 /v1/watches                                        GET/POST   watches in account
 /v1/watches/<id>                                   GET/PUT/PATCH/DELETE   (PATCH changes any of `is_active`, `name`, `feed_ids` and never the chain: pause / resume sends `is_active` alone; every answer, real or preview, carries `feeds`: name, is_active, source_count)
-/v1/watches/<id>/actions                           POST       add an action (rank insert or append; a chain already at `PATH_MAX_ACTIONS` is a 400 `detail`)
+/v1/watches/<id>/actions                           GET/POST   the chain in rank order / add an action (rank insert or append; a chain already at `PATH_MAX_ACTIONS` is a 400 `{"error": "chain_full", "detail"}`, and create / PUT refuse more under `actions` in the same words)
 /v1/watches/<id>/summary                           GET        every step's runs by state: finished in `?window=` (a preset, default 7d) or `?completed_since=` / `?completed_until=` (when runs finished: relative or ISO, at most 365 days back, not in the future; a lone end reaches back 7 days; window null), and the queue (no completed_at), with the range they cover
 /v1/watches/<id>/connect-bower                     POST       add a bower action to an existing OpenBower signal (webhook_url) or a created one (?dry_run)
 /v1/actions/<id>                                   GET/PUT/DELETE  one action by own id

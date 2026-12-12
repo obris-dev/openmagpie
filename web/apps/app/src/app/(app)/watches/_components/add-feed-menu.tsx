@@ -19,11 +19,14 @@ export type PickedFeed = { id: string; name: string; source_count?: number };
  * Picking one hands it over. One page per search: people type to narrow, and
  * the menu says so when this page is all picked but more exist. */
 export function AddFeedMenu({
+  id,
   picked,
   onPick,
   variant,
   disabled,
 }: {
+  /** The button's id, for a form's label. */
+  id?: string;
   picked: readonly PickedFeed[];
   onPick: (feed: PickedFeed) => void;
   variant?: ButtonVariant;
@@ -79,6 +82,7 @@ export function AddFeedMenu({
 
   return (
     <SearchMenu
+      id={id}
       label="Add a feed"
       placeholder="Search feeds"
       noMatch={feedSearchLine(

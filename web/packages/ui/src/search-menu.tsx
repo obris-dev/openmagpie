@@ -26,6 +26,7 @@ function Opened({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
  * open: `onOpenChange`) and leaves out what's already added. `noMatch` is the
  * line shown when there are no choices (searching, nothing found, ...). */
 export function SearchMenu<T>({
+  id,
   label,
   query,
   onQueryChange,
@@ -37,6 +38,9 @@ export function SearchMenu<T>({
   disabled = false,
   onOpenChange,
 }: {
+  /** The button's id, for a form's label (pressing the label opens the
+   * menu; the button keeps its own words as its name). */
+  id?: string;
   /** The button's words ("Add a feed"), also the search field's name. */
   label: string;
   query: string;
@@ -55,7 +59,7 @@ export function SearchMenu<T>({
 }) {
   return (
     <Popover className="relative">
-      <PopoverButton disabled={disabled} className={buttonClasses({ variant, size: "sm" }, "gap-1.5")}>
+      <PopoverButton id={id} aria-label={label} disabled={disabled} className={buttonClasses({ variant, size: "sm" }, "gap-1.5")}>
         <PlusIcon aria-hidden className="size-4" />
         {label}
       </PopoverButton>

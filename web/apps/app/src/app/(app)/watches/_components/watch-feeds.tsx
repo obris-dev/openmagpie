@@ -5,9 +5,9 @@ import Link from "next/link";
 import { XMarkIcon } from "@heroicons/react/16/solid";
 import { watchActions, webRoutes } from "@magpie/api-utils";
 import {
-  ConfirmDialog,
   EmptyState,
   StatusDot,
+  RemoveDialog,
   Table,
   TableBody,
   TableCell,
@@ -66,17 +66,16 @@ export function WatchFeeds() {
     </div>
   );
   const confirm = (
-    <ConfirmDialog
-      open={removing !== null}
+    <RemoveDialog
+      target={removing}
       onClose={() => setRemoving(null)}
-      title={removing ? `Remove ${removing.name} from this watch?` : ""}
-      confirmLabel="Remove feed"
-      busyLabel="Removing…"
+      noun="feed"
+      name={(feed) => feed.name}
+      from=" from this watch"
+      note={() => "New posts from it stop reaching this watch. Adding it back starts from then."}
       busy={saving === "remove"}
-      onConfirm={() => removing && void remove(removing)}
-    >
-      <p>New posts from it stop reaching this watch. Adding it back starts from then.</p>
-    </ConfirmDialog>
+      onConfirm={(feed) => void remove(feed)}
+    />
   );
 
   if (feeds.length === 0) {

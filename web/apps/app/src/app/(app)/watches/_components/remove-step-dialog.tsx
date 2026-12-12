@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { watchActions } from "@magpie/api-utils";
-import { ConfirmDialog, useNotification } from "@magpie/ui";
+import { FAILURE, RESULT, watchActions } from "@magpie/api-utils";
+import { RemoveDialog, useNotification } from "@magpie/ui";
 
 import { ensureOk } from "@/app/_lib/ensure-ok";
 import { removeNote } from "../_lib/step-forms";
@@ -13,7 +13,9 @@ import { removeNote } from "../_lib/step-forms";
  * whether it's the last. */
 export type RemovedStep = { id: string; name: string; waiting: number | null; last: boolean };
 
-/** Remove a step, after a yes or no, then re-read the page. */
+/** Remove a step, after a yes or no, then re-read the page. One already
+ * gone (removed elsewhere) is what was asked for: the dialog closes and the
+ * page catches up, no error. */
 export function RemoveStepDialog({ step, onClose }: { step: RemovedStep | null; onClose: () => void }) {
   const router = useRouter();
   const notify = useNotification();
@@ -23,23 +25,22 @@ export function RemoveStepDialog({ step, onClose }: { step: RemovedStep | null; 
     setBusy(true);
     const res = await watchActions.removeStep(target.id);
     setBusy(false);
-    if (!ensureOk(res, notify, "Couldn't remove the step")) return;
+    const gone = res.status === RESULT.ERROR && res.reason === FAILURE.MISSING;
+    if (!gone && !ensureOk(res, notify, "Couldn't remove the step")) return;
     // The step leaving the list is the confirmation.
     onClose();
     router.refresh();
   }
 
   return (
-    <ConfirmDialog
-      open={step !== null}
+    <RemoveDialog
+      target={step}
       onClose={onClose}
-      title={step ? `Remove ${step.name}?` : ""}
-      confirmLabel="Remove step"
-      busyLabel="Removing…"
+      noun="step"
+      name={(target) => target.name}
+      note={(target) => removeNote(target.waiting, { last: target.last })}
       busy={busy}
-      onConfirm={() => step && void remove(step)}
-    >
-      {step && <p>{removeNote(step.waiting, { last: step.last })}</p>}
-    </ConfirmDialog>
+      onConfirm={(target) => void remove(target)}
+    />
   );
 }

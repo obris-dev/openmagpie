@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { WatchInputSchema } from "@magpie/schema";
 
-import { FILTER_FORM, PATH_MAX_ACTIONS, engineOf, engineValue, insertRank, removeNote, stepFieldErrors } from ".";
+import { FILTER_FIELD, FILTER_FORM, PATH_MAX_ACTIONS, STEP_KINDS, editedFields, engineOf, engineValue, insertRank, removeNote, stepFieldErrors } from ".";
 
 describe("the filter's form", () => {
   it("starts at the defaults and needs what it looks for", () => {
@@ -118,5 +118,27 @@ describe("removing a step", () => {
     expect(removeNote(1, { last: true })).toBe("Its 1 waiting post won't be processed.");
     expect(removeNote(0, { last: false })).toBe("The steps after it move up.");
     expect(removeNote(null, { last: true })).toBe("Posts stop going through it.");
+  });
+});
+
+describe("an edit clears the server's message under its field", () => {
+  it("names the field each changed value shows under", () => {
+    const before = FILTER_FORM.empty();
+    expect(editedFields(FILTER_FORM, before, before)).toEqual([]);
+    expect(editedFields(FILTER_FORM, before, { ...before, threshold: "0.9", model: engineValue("openai", "m") })).toEqual([
+      FILTER_FIELD.THRESHOLD,
+      FILTER_FIELD.ENGINE,
+    ]);
+  });
+
+  it("maps every value to a field the form shows", () => {
+    expect(Object.values(FILTER_FORM.fieldOf).every((field) => FILTER_FORM.fields.includes(field))).toBe(true);
+  });
+});
+
+describe("each kind's name", () => {
+  it("carries its article, never 'a extract step'", () => {
+    for (const { noun, one } of Object.values(STEP_KINDS)) expect(one).toMatch(new RegExp(`^an? ${noun}$`));
+    expect(STEP_KINDS.extract.one).toBe("an extract step");
   });
 });

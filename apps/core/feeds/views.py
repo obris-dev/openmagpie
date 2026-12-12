@@ -36,6 +36,7 @@ from .api import (
     FeedSvcMixin,
 )
 from .models import FeedItem
+from .models.feed import NAME_MAX_LENGTH
 from .operations.delete import FeedDeleteOperation, FeedInUseError
 from .operations.watches import FeedWatches
 from .policy import PolicyError, SourcesRefused, validate_source_specs
@@ -121,6 +122,9 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
         # only ever sent when more rows exist (never an empty last page).
         # `?q=`: names containing it (a picker's search box); absent, every feed.
         name_contains = (request.query_params.get("q") or "").strip()
+        if len(name_contains) > NAME_MAX_LENGTH:
+            # No name is longer, so a longer search matches nothing; refused, not scanned.
+            return Response({"q": [f"at most {NAME_MAX_LENGTH} characters"]}, status=status.HTTP_400_BAD_REQUEST)
         feeds = self.feed_svc.list(after=after, limit=limit + 1, name_contains=name_contains)
         has_more = len(feeds) > limit
         feeds = feeds[:limit]

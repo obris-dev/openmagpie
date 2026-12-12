@@ -14,7 +14,7 @@ from common.api_params import wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import build_watch_action_input
 
-from .api import ActionScopedAPIView, WatchActionNotFound, WatchScopedAPIView, kind_immutable
+from .api import ActionScopedAPIView, WatchActionNotFound, WatchScopedAPIView, chain_full, kind_immutable
 from .policy import PolicyError, kind_change_refusal
 from .registry import known_kinds, parse_config
 from .serializers import watch_action_mutation, watch_action_wire
@@ -91,7 +91,7 @@ class WatchActionsView(WatchScopedAPIView):
         except PydanticValidationError as exc:
             return Response({"config": pydantic_errors_to_drf(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except ChainFullError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return chain_full(str(exc))
         except PolicyError as exc:
             return Response({"config": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except ConcurrentChainError as exc:

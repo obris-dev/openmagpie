@@ -47,7 +47,7 @@ class WatchEditTests(TestCase):
         self.assertEqual(full.status_code, 201, full.content)
         over = self._create([LOG] * (PATH_MAX_ACTIONS + 1))
         self.assertEqual(over.status_code, 400, over.content)
-        self.assertIn("actions", over.json())
+        self.assertEqual(over.json()["actions"], [f"a watch has at most {PATH_MAX_ACTIONS} steps"])
         self.assertEqual(Watch.objects.count(), 1)  # refused before anything is written
         watch_id = full.json()["id"]
         put = self.client.put(
@@ -64,7 +64,9 @@ class WatchEditTests(TestCase):
         self.assertEqual(last.status_code, 201, last.content)
         refused = self.client.post(f"/v1/watches/{watch_id}/actions", FILTER, format="json")
         self.assertEqual(refused.status_code, 400, refused.content)
-        self.assertEqual(refused.json(), {"detail": f"a watch has at most {PATH_MAX_ACTIONS} steps"})
+        self.assertEqual(
+            refused.json(), {"error": "chain_full", "detail": f"a watch has at most {PATH_MAX_ACTIONS} steps"}
+        )
         self.assertEqual(len(self._chain(watch_id)), PATH_MAX_ACTIONS)
 
     def test_a_dry_run_add_to_a_full_chain_is_refused_too(self) -> None:
@@ -72,7 +74,9 @@ class WatchEditTests(TestCase):
         watch_id = self._create([LOG] * PATH_MAX_ACTIONS).json()["id"]
         preview = self.client.post(f"/v1/watches/{watch_id}/actions?dry_run=true", FILTER, format="json")
         self.assertEqual(preview.status_code, 400, preview.content)
-        self.assertEqual(preview.json(), {"detail": f"a watch has at most {PATH_MAX_ACTIONS} steps"})
+        self.assertEqual(
+            preview.json(), {"error": "chain_full", "detail": f"a watch has at most {PATH_MAX_ACTIONS} steps"}
+        )
 
     def test_a_step_is_added_where_asked(self) -> None:
         watch_id = self._create([LOG, LOG]).json()["id"]

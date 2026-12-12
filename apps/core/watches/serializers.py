@@ -39,6 +39,7 @@ from openmagpie_schema.watch_actions import WatchActionConfigSummary
 from watches.models import Watch, WatchAction
 from watches.policy import PolicyError
 from watches.registry import known_kinds, load_config, validate_config
+from watches.services.watches._actions import ChainFullError
 
 logger = logging.getLogger("watches")
 
@@ -63,7 +64,13 @@ class WatchCreateSerializer(serializers.Serializer):
     feed_ids = serializers.ListField(
         child=serializers.CharField(max_length=26), default=list, max_length=WATCH_MAX_FEEDS
     )
-    actions = serializers.ListField(child=serializers.DictField(), default=list, max_length=PATH_MAX_ACTIONS)
+    # Refused in the words a single add uses (ChainFullError), before anything is written.
+    actions = serializers.ListField(
+        child=serializers.DictField(),
+        default=list,
+        max_length=PATH_MAX_ACTIONS,
+        error_messages={"max_length": str(ChainFullError())},
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         validate_feed_ids(attrs.get("feed_ids") or [], account_id=self.context["account_id"])

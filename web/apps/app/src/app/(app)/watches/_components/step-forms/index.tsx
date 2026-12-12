@@ -2,9 +2,9 @@
 
 import { useState, type ComponentType } from "react";
 import type { StepWrite } from "@magpie/api-utils";
-import type { WatchActionKind } from "@magpie/schema";
+import { WatchActionKindSchema, type WatchActionKind } from "@magpie/schema";
 
-import { FILTER_FORM, type StepConfig, type StepForm } from "../../_lib/step-forms";
+import { FILTER_FORM, editedFields, type StepConfig, type StepForm } from "../../_lib/step-forms";
 import { FilterFields } from "./filter-fields";
 import type { FieldsProps, FormState, StepEditorProps } from "./view";
 
@@ -35,14 +35,16 @@ function editor<D, C>(
     return { body: ready ? write(form.toConfig(values, prior)) : null, check };
   };
   const initial = (prior?: StepConfig) => (prior ? form.fromConfig(prior) : form.empty());
-  function StepFields({ prior, errors, idPrefix, onState }: StepEditorProps) {
+  function StepFields({ prior, errors, idPrefix, onState, onEdited }: StepEditorProps) {
     const [values, setValues] = useState<D>(() => initial(prior));
     return (
       <Fields
         values={values}
         onChange={(next) => {
+          const edited = editedFields(form, values, next);
           setValues(next);
           onState(state(next, prior));
+          if (edited.length) onEdited(edited);
         }}
         errors={{ ...form.check(values).problems, ...errors }}
         idPrefix={idPrefix}
@@ -65,5 +67,6 @@ export const STEP_EDITORS: Record<WatchActionKind, StepEditor | null> = {
 
 /** A kind's editor, or null for one without (a plugin's step among them). */
 export function stepEditor(kind: string): StepEditor | null {
-  return kind in STEP_EDITORS ? STEP_EDITORS[kind as WatchActionKind] : null;
+  const known = WatchActionKindSchema.safeParse(kind);
+  return known.success ? STEP_EDITORS[known.data] : null;
 }

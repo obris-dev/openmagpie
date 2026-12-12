@@ -419,7 +419,10 @@ chart or number.
   permanent ("Are you sure you want to delete **Quickstart feed**? This
   can't be undone."). Deleting a record takes its parts with it, so the body
   doesn't list them; a destructive action is the red button and keeps its
-  verb ("Delete", busy: "Deleting…"). When the server refuses, it says why
+  verb ("Delete", busy: "Deleting…"). Taking one part out of a record (a
+  step, a feed from a watch) uses `RemoveDialog`, worded the same way: "Remove
+  step", then "Remove **Step 3: Filter**?" and what goes with it. A confirm
+  keeps its words while it fades out, never going blank on the way out. When the server refuses, it says why
   and what to do instead of a toast: a refusal the user can act on stays in
   `ConfirmDialog`'s body; one that leaves nothing to confirm (a feed in use)
   says how many are in the way, with Close and a link to them ("See its

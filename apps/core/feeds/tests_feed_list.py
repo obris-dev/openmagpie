@@ -114,6 +114,12 @@ class FeedListSearchTests(TestCase):
         self.assertEqual(self._names("q=nothing"), [])
         self.assertEqual(len(self._names("q=")), 3)
 
+    def test_a_search_longer_than_any_name_is_refused(self) -> None:
+        self.assertEqual(self.client.get(f"/v1/feeds?q={'h' * 255}").status_code, 200)
+        refused = self.client.get(f"/v1/feeds?q={'h' * 256}")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("q", refused.json())
+
     def test_pages_within_the_search(self) -> None:
         first = self.client.get("/v1/feeds?q=hn&limit=1").json()
         self.assertEqual([row["name"] for row in first["items"]], ["Ask HN"])

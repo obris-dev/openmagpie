@@ -44,6 +44,12 @@ function threshold(text: string): number | null {
 
 export const FILTER_FORM: StepForm<FilterValues, FilterConfig> = {
   fields: Object.values(FILTER_FIELD),
+  fieldOf: {
+    instructions: FILTER_FIELD.INSTRUCTIONS,
+    threshold: FILTER_FIELD.THRESHOLD,
+    readLinked: FILTER_FIELD.READ_LINKED,
+    model: FILTER_FIELD.ENGINE,
+  },
   empty: () => ({ instructions: "", threshold: DEFAULT_THRESHOLD.toFixed(2), readLinked: true, model: "" }),
   fromConfig: (config) => {
     const engine = (config.engine ?? {}) as { kind?: string; model?: string };

@@ -25,4 +25,7 @@ export type StepEditorProps = {
   errors: Record<string, string>;
   idPrefix: string;
   onState: (state: FormState) => void;
+  /** The fields an edit changed, so the drawer drops the server's message
+   * under each (it was about the old value). */
+  onEdited: (fields: string[]) => void;
 };

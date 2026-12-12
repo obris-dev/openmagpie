@@ -7,6 +7,7 @@ import type { WatchActionKind } from "@magpie/schema";
 import { Button, Drawer, FormActions, MetaLine } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { REQUIRED } from "@/app/_lib/form-copy";
 import { STEP_KINDS, stepFieldErrors } from "../_lib/step-forms";
 import type { StepWire } from "../_lib/steps";
 import { STEP_EDITORS, type FormState } from "./step-forms";
@@ -48,7 +49,7 @@ export function StepDrawer({
   const [saving, setSaving] = useState(false);
   // Pressed Save with something still to fill in: the empty fields say so.
   const [tried, setTried] = useState(false);
-  const { noun } = STEP_KINDS[target.kind];
+  const { noun, one } = STEP_KINDS[target.kind];
   const editing = target.step !== undefined;
 
   async function save(event: FormEvent) {
@@ -83,7 +84,7 @@ export function StepDrawer({
       {formError}
     </p>
   ) : null;
-  const required = tried ? Object.fromEntries((form?.check.required ?? []).map((field) => [field, "Required"])) : {};
+  const required = tried ? Object.fromEntries((form?.check.required ?? []).map((field) => [field, REQUIRED])) : {};
 
   return (
     <Drawer
@@ -100,7 +101,7 @@ export function StepDrawer({
           ]}
         />
       }
-      title={editing ? `Edit ${noun}` : `Add a ${noun}`}
+      title={editing ? `Edit ${noun}` : `Add ${one}`}
       footer={
         <FormActions note={note}>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
@@ -115,7 +116,17 @@ export function StepDrawer({
       <form id={FORM_ID} onSubmit={(event) => void save(event)} noValidate>
         {/* Off while saving: what's sent was read when it was pressed. */}
         <fieldset disabled={saving} className="min-w-0">
-          {editor && <editor.Fields prior={prior} errors={{ ...required, ...errors }} idPrefix={FORM_ID} onState={setForm} />}
+          {editor && (
+            <editor.Fields
+              prior={prior}
+              errors={{ ...required, ...errors }}
+              idPrefix={FORM_ID}
+              onState={setForm}
+              onEdited={(fields) =>
+                setErrors((current) => Object.fromEntries(Object.entries(current).filter(([field]) => !fields.includes(field))))
+              }
+            />
+          )}
         </fieldset>
       </form>
     </Drawer>
