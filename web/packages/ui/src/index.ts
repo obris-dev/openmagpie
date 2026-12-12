@@ -1,3 +1,4 @@
+export { AdvancedSettings } from "./advanced-settings";
 export { Button, buttonClasses } from "./button";
 export type { ButtonProps, ButtonVariant } from "./button";
 export { Input, fieldClasses } from "./input";
@@ -15,6 +16,7 @@ export { Drawer } from "./drawer";
 export type { DrawerWidth } from "./drawer";
 export { Combobox } from "./combobox";
 export type { ComboboxChoice } from "./combobox";
+export { SearchMenu } from "./search-menu";
 export type { DialogProps, ConfirmDialogProps, DeleteDialogProps } from "./dialog";
 export type { InputProps } from "./input";
 export { PasswordInput } from "./password-input";

@@ -4866,6 +4866,7 @@
               }
             ]
           },
+          "maxItems": 128,
           "title": "Actions",
           "type": "array"
         },

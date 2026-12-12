@@ -97,13 +97,16 @@ class FeedService:
             )
         return result
 
-    def list(self, *, after: str | None = None, limit: int = 50) -> list[Feed]:
-        """This account's feeds, newest first (by ULID pk).
+    def list(self, *, after: str | None = None, limit: int = 50, name_contains: str = "") -> list[Feed]:
+        """This account's feeds, newest first (by ULID pk), narrowed to names
+        containing `name_contains` (any case) when given.
 
         Cursor-paginated: pass `after=<id>` to fetch rows whose id is
         strictly less than that (ULIDs sort by creation, so "less than"
         = "older than"). `limit` caps the page size."""
         qs = Feed.objects.filter(account_id=self.account_id)
+        if name_contains:
+            qs = qs.filter(name__icontains=name_contains)
         if after:
             qs = qs.filter(id__lt=after)
         return list(qs.order_by("-id")[:limit])

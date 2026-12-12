@@ -32,7 +32,8 @@ export function PageHeader({
   actions,
   secondary = [],
 }: {
-  title: string;
+  /** The page's name: text, or a control that edits it in place (a watch's). */
+  title: ReactNode;
   description?: ReactNode;
   parent?: { label: string; href: string };
   status?: ReactNode;

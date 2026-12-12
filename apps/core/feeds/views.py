@@ -119,7 +119,9 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
         after = request.query_params.get("after") or None
         # One row past the page proves there is a next one, so a cursor is
         # only ever sent when more rows exist (never an empty last page).
-        feeds = self.feed_svc.list(after=after, limit=limit + 1)
+        # `?q=`: names containing it (a picker's search box); absent, every feed.
+        name_contains = (request.query_params.get("q") or "").strip()
+        feeds = self.feed_svc.list(after=after, limit=limit + 1, name_contains=name_contains)
         has_more = len(feeds) > limit
         feeds = feeds[:limit]
         feed_ids = [str(feed.id) for feed in feeds]

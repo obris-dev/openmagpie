@@ -1,0 +1,53 @@
+import type { WatchActionKind } from "@magpie/schema";
+import { formatCount } from "@magpie/ui";
+
+export type { FormCheck, StepConfig, StepForm } from "./view";
+export { FILTER_FIELD, FILTER_FORM, engineOf, engineValue, type FilterValues } from "./filter";
+
+/** How many steps a watch holds: the server's `PATH_MAX_ACTIONS` (the
+ * contract's `WatchInput.actions` max, which a test holds this to). */
+export const PATH_MAX_ACTIONS = 128;
+
+/** Every built-in kind in the order the Add a step menu lists them, with the
+ * line under its name. Typed over the generated kind enum, so a kind added to
+ * the contract fails the type check here until it's listed. Which ones have a
+ * form yet is the form registry's (`_components/step-forms`). */
+export const STEP_KINDS: Record<WatchActionKind, { description: string; noun: string }> = {
+  semantic_filter: { description: "Keep the posts that match what you describe", noun: "filter" },
+  extract: { description: "Pull named fields out of each post", noun: "extract step" },
+  webhook: { description: "Send each post to a URL", noun: "webhook" },
+  bower: { description: "Send each post to an OpenBower signal", noun: "OpenBower step" },
+  log: { description: "Write each post to the server log", noun: "log step" },
+};
+
+/** A refused step save's messages: those under one of its settings
+ * (`config.<field>`), by field, and the first one that isn't (the settings
+ * as a whole, the step's kind), for above the buttons. */
+export function stepFieldErrors(errors: Record<string, string>): {
+  fields: Record<string, string>;
+  other: string | null;
+} {
+  const fields: Record<string, string> = {};
+  let other: string | null = null;
+  for (const [key, message] of Object.entries(errors)) {
+    if (key.startsWith("config.")) fields[key.slice("config.".length)] ??= message;
+    else other ??= message;
+  }
+  return { fields, other };
+}
+
+/** Where a new step goes: before step `n` (1-based) is rank `n - 1`; none
+ * appends it. */
+export function insertRank(before: number | null): number | undefined {
+  return before === null ? undefined : before - 1;
+}
+
+/** What removing a step takes with it: its waiting posts, which won't be
+ * processed (its finished runs stay), and the steps after it, which move up;
+ * `waiting` is null when the counts couldn't be read. */
+export function removeNote(waiting: number | null, { last }: { last: boolean }): string {
+  const parts = [];
+  if (waiting) parts.push(`Its ${formatCount(waiting)} waiting ${waiting === 1 ? "post" : "posts"} won't be processed.`);
+  if (!last) parts.push("The steps after it move up.");
+  return parts.length ? parts.join(" ") : "Posts stop going through it.";
+}

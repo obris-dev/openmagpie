@@ -58,7 +58,7 @@ class DrainOrderTests(_WatchRunHarness, TestCase):
         active, active_step = self._watch()
         self._run(paused, paused_step, 60)
         mine = self._run(active, active_step, 5)
-        self.wsvc.set_active(paused, is_active=False)
+        self.wsvc.patch(paused, is_active=False)
         with mock.patch.object(_drain, "_WATCH_BATCH", 1):
             self.assertEqual(self._claim_order(), [mine])
 
@@ -174,7 +174,7 @@ class DrainOrderTests(_WatchRunHarness, TestCase):
         self._run(on, on_step, 5)
         self._run(on, on_step, 4)
         self._run(off, off_step, 5)
-        self.wsvc.set_active(off, is_active=False)
+        self.wsvc.patch(off, is_active=False)
         self.assertEqual(WatchActionRunService.Global.count_due(now=self.now), 2)
         self.assertEqual(len(self._claim_order()), 2)
 

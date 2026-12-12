@@ -84,10 +84,16 @@ from ._summary import WatchRunSummary, WatchStepRunCounts
 # resume's cursor move) to one small statement each.
 WATCH_MAX_FEEDS = 100
 
+# How many steps one path's chain can hold. Far past any real chain; it bounds
+# what grows with the chain (a run's journey read, the summary's step list, a
+# whole-chain save's renumber) against runaway use.
+PATH_MAX_ACTIONS = 128
+
 # Public API of the watch package (the envelopes defined here + the action-node
 # unions re-exported from `_nodes`). Listed so the re-exports aren't seen as
 # unused and `from openmagpie_schema.watch import *` stays well-defined.
 __all__ = [
+    "PATH_MAX_ACTIONS",
     "RUN_DELIVERED_ITEM_VALUE_LENGTH",
     "RUN_EXCERPT_LENGTH",
     "WATCH_MAX_FEEDS",
@@ -242,6 +248,6 @@ class WatchInput(BaseModel):
     name: str
     is_active: bool = True
     feed_ids: list[str] = Field(default_factory=list, max_length=WATCH_MAX_FEEDS)
-    actions: list[WatchActionInput] = Field(default_factory=list)
+    actions: list[WatchActionInput] = Field(default_factory=list, max_length=PATH_MAX_ACTIONS)
 
     model_config = {"extra": "ignore"}

@@ -173,6 +173,11 @@ export function stepLabel(step: StepWire): string {
   return viewOf(step)?.label ?? step.kind;
 }
 
+/** A built-in kind's name ("Filter", "OpenBower"), as a step of it is labeled. */
+export function kindLabel(kind: WatchActionKind): string {
+  return STEP_VIEWS[kind].label;
+}
+
 /** The outcomes a step's runs are counted under, in the order its row shows
  * them: its kind's, or the run states' for a plugin's step. */
 export function stepOutcomes(step: StepWire): Outcome[] {

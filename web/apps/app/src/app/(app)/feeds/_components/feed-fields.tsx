@@ -32,7 +32,6 @@ export function FeedFields({
           value={values.name}
           invalid={Boolean(errors[FEED_FIELD.NAME])}
           onChange={(event) => onChange({ ...values, name: event.target.value })}
-          placeholder="Self-hosting chatter"
           maxLength={255}
           required
         />

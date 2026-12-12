@@ -59,7 +59,7 @@ watches/
   delivery_key.py         a post's key in a delivery body (webhook item `key` / OpenBower row `external_id`), built with the senders' inputs; the attempt records it per post (`entry_keys`)
   delivered_item.py       what a delivery sent for one feed item, read back for the run detail: the optional hooks a delivery kind defines beside its body builder (`delivered_item`, `delivered_item_order`; `feed_item_entry` finds a feed item's entry; `check_delivered_item_hooks` refuses a plugin's that can't take the call), and the reads (`delivered_item_reader_for`, `delivered_item_order`, `delivered_item_values`)
   management/commands/    process_due_watches (trigger) / process_due_backfills (queue setup) / process_due_runs (drain) / process_due_digests (flush)
-  api.py / views.py (watch/action CRUD) / views_audit.py (runs + deliveries read views) / views_summary.py (the watch summary and its range) / views_backfill.py (backfill submit + status/list) / views_bower.py (connect-bower)
+  api.py / views.py (a watch's own CRUD) / views_actions.py (one step: add at a rank, edit, remove) / views_audit.py (runs + deliveries read views) / views_summary.py (the watch summary and its range) / views_backfill.py (backfill submit + status/list) / views_bower.py (connect-bower)
   serializers.py / urls.py / action_urls.py (leaf /v1/actions/<id>) / constants.py
 ```
 
@@ -191,6 +191,7 @@ for window in WatchDigestWindowService.Global.iter_due():
 ## Action chain rules
 
 - **Actions belong to a `WatchPath`, ordered by a dense integer `rank`** (0..N-1 today, unique `(account_id, path_id, rank)`). Resolve chain position by ORDER, never by a literal rank value: the chain entry is the lowest-rank action (`list_for_path(...)[0]`, rank-ordered), and "next" is the smallest rank strictly greater (`next_in_chain`) — both gap-safe so a future sparse-rank optimization can't break them. Don't write `WHERE rank == 0` / `rank + 1`. v1 creates exactly one path per watch; `Watch.initial_path_id` points at it. A watch subscribes to a SET of feeds (`WatchFeed` rows, each with its own `last_item_id` watermark).
+- **A path holds at most `PATH_MAX_ACTIONS` (128) steps.** Checked in the create / update serializer (before the name and feeds are written, which commit ahead of the chain) and in `add` inside the lock; `replace_chain` checks too. `ChainFullError` is a `PolicyError`, so every caller that refuses one with a 400 refuses it.
 - **The chain-shape mutators take `path_chain_lock(path_id)`**: `add`, `remove`, and `replace_chain` (they renumber ranks). `set_config` does NOT lock — it edits one row in place without touching ranks, so there is no chain-shape race to guard. HARD RULE: acquire the lock OUTSIDE the transaction (`with lock: with atomic:`); a lock released before commit corrupts. So `WatchService.create`/`update` run `replace_chain` OUTSIDE their scalar+feed transaction (an edit is two scopes). Loser of the lock -> `ConcurrentChainError` -> 409.
 - **`replace_chain` is an upsert by action id** (Terraform `for_each`, not `count`): a spec with a known `id` updates that row in place (id + run history + secret survive), no id mints a new action, an absent row is deleted, ranks renumber densely. This is what makes a reorder safe and keeps the secret with its own endpoint.
 - **An action's kind is fixed once it exists**, like a feed's: an edit that changes it is a 409 `{"error": "kind_immutable", "detail": ...}`, refused in the view before anything is validated or written (`watches.api.refuse_kind_change` for a watch PUT, its dry run included; `kind_change_refusal` in the action PUT), with `watches.policy.enforce_kind_unchanged` in `replace_chain` / `set_config` as the backstop. Doing something else is a new action (add it, delete the old one), so an action's run history, and every count built from it, is of one kind (runs from before this rule may still mix kinds).
@@ -270,7 +271,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 ```
 /v1/auth/...                                       (see Auth section)
 
-/v1/feeds                                          GET/POST   feeds in account (rows carry source_count and watch_count)
+/v1/feeds                                          GET/POST   feeds in account (rows carry source_count and watch_count; `?q=` narrows to names containing it, any case)
 /v1/feeds/<id>                                     GET/PUT/PATCH/DELETE   (?sources=none: source_count without the rows; PUT with `?replace_sources=true` also replaces the source set with the body's `sources` in the same transaction, 400 keyed `sources` if one is refused; without the flag PUT ignores `sources`; every answer carries `watch_count`; DELETE is 409 feed_in_use while a watch subscribes, with `watch_count` and the newest few watches named (the Watches tab lists them all); otherwise removes the feed and its sources and queues its items for `clean_deleted_feeds`)
 /v1/feeds/<id>/sources                             GET/PUT/DELETE  source set: list (configured order; pages only with ?limit= / ?after=), replace (PUT), remove some or all (DELETE {ids} or {all: true}, never neither)
 /v1/feeds/<id>/sources/seek                        POST       resync the feed's sources from a time: all, or only `ids`, in one transaction (body {to, dry_run?, ids?})
@@ -282,8 +283,8 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/feed-items/<id>                                GET        one item by own id
 
 /v1/watches                                        GET/POST   watches in account
-/v1/watches/<id>                                   GET/PUT/PATCH/DELETE   (PATCH pauses / resumes; every answer, real or preview, carries `feeds`: name, is_active, source_count)
-/v1/watches/<id>/actions                           POST       add an action (rank insert or append)
+/v1/watches/<id>                                   GET/PUT/PATCH/DELETE   (PATCH changes any of `is_active`, `name`, `feed_ids` and never the chain: pause / resume sends `is_active` alone; every answer, real or preview, carries `feeds`: name, is_active, source_count)
+/v1/watches/<id>/actions                           POST       add an action (rank insert or append; a chain already at `PATH_MAX_ACTIONS` is a 400 `detail`)
 /v1/watches/<id>/summary                           GET        every step's runs by state: finished in `?window=` (a preset, default 7d) or `?completed_since=` / `?completed_until=` (when runs finished: relative or ISO, at most 365 days back, not in the future; a lone end reaches back 7 days; window null), and the queue (no completed_at), with the range they cover
 /v1/watches/<id>/connect-bower                     POST       add a bower action to an existing OpenBower signal (webhook_url) or a created one (?dry_run)
 /v1/actions/<id>                                   GET/PUT/DELETE  one action by own id

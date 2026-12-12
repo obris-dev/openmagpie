@@ -27,7 +27,7 @@ Packages:
 
 ## Tests
 
-`pnpm -r test` runs vitest in every project that has tests: `@magpie/api-utils` (the request funnel's session refresh, the server-side read, the feed and watch actions, `fieldErrors` and `safeNext`), `@magpie/ui` (time and count formatting) and `apps/app` (the feeds `_lib`: the line parser, the source batch model, poll intervals; the watches `_lib`: the step registry, a step's run rows, the time range model; `src/app/_lib`: the local time math). `apps/app`'s `vitest.config.ts` gives tests the same `@/` alias as `tsconfig.json`, and runs them in America/New_York, a zone with daylight saving, so the date math is tested where a day isn't always 24 hours. Tests sit next to the code as `*.test.ts`. CI runs them after typecheck.
+`pnpm -r test` runs vitest in every project that has tests: `@magpie/api-utils` (the request funnel's session refresh, the server-side read, the feed and watch actions, `fieldErrors` and `safeNext`), `@magpie/ui` (time and count formatting) and `apps/app` (the feeds `_lib`: the line parser, the source batch model, poll intervals; the watches `_lib`: the step registry and its form side (`step-forms`: each kind's form, the step cap), a step's run rows, the time range model; `src/app/_lib`: the local time math). `apps/app`'s `vitest.config.ts` gives tests the same `@/` alias as `tsconfig.json`, and runs them in America/New_York, a zone with daylight saving, so the date math is tested where a day isn't always 24 hours. Tests sit next to the code as `*.test.ts`. CI runs them after typecheck.
 
 ## App-local code
 

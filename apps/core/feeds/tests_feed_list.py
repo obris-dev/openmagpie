@@ -90,3 +90,32 @@ class FeedListSourceCountTests(TestCase):
         self.assertEqual(len(twenty.captured_queries), len(one.captured_queries))
         source_reads = [q["sql"] for q in twenty.captured_queries if 'FROM "feeds_source"' in q["sql"]]
         self.assertEqual(len(source_reads), 1)
+
+
+class FeedListSearchTests(TestCase):
+    """`?q=` narrows the list to names containing it, any case, for a picker's
+    search box; the paging is the same."""
+
+    def setUp(self) -> None:
+        self.user = SignupOperation(email="search@example.com", password="Str0ng-Passw0rd!").run()
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+        for name in ("Show HN", "Ask HN", "Data eng subreddits"):
+            self.assertEqual(self.client.post("/v1/feeds", _feed(name, []), format="json").status_code, 201)
+
+    def _names(self, query: str) -> list[str]:
+        response = self.client.get(f"/v1/feeds?{query}")
+        self.assertEqual(response.status_code, 200, response.content)
+        return [row.name for row in FeedListResponse.model_validate(response.json()).items]
+
+    def test_names_containing_the_text_any_case(self) -> None:
+        self.assertEqual(self._names("q=hn"), ["Ask HN", "Show HN"])
+        self.assertEqual(self._names("q=SUBREDDIT"), ["Data eng subreddits"])
+        self.assertEqual(self._names("q=nothing"), [])
+        self.assertEqual(len(self._names("q=")), 3)
+
+    def test_pages_within_the_search(self) -> None:
+        first = self.client.get("/v1/feeds?q=hn&limit=1").json()
+        self.assertEqual([row["name"] for row in first["items"]], ["Ask HN"])
+        rest = self.client.get(f"/v1/feeds?q=hn&limit=1&after={first['next_cursor']}").json()
+        self.assertEqual(([row["name"] for row in rest["items"]], rest["next_cursor"]), (["Show HN"], None))

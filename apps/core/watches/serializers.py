@@ -21,6 +21,7 @@ from common.pydantic_errors import pydantic_errors_to_drf
 from feeds.models import Feed
 from feeds.services import FeedService
 from openmagpie_schema.watch import (
+    PATH_MAX_ACTIONS,
     WATCH_MAX_FEEDS,
     WatchActionInput,
     WatchActionMutationResponse,
@@ -61,10 +62,10 @@ class WatchCreateSerializer(serializers.Serializer):
     feed_ids = serializers.ListField(
         child=serializers.CharField(max_length=26), default=list, max_length=WATCH_MAX_FEEDS
     )
-    actions = serializers.ListField(child=serializers.DictField(), default=list)
+    actions = serializers.ListField(child=serializers.DictField(), default=list, max_length=PATH_MAX_ACTIONS)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        self._validate_feed_ids(attrs.get("feed_ids") or [])
+        validate_feed_ids(attrs.get("feed_ids") or [], account_id=self.context["account_id"])
         validated_actions: list[WatchActionInput] = []
         errors: dict[str, Any] = {}
         kinds = known_kinds()  # read once; the registry is fixed for the request
@@ -95,27 +96,37 @@ class WatchCreateSerializer(serializers.Serializer):
         attrs["actions"] = validated_actions
         return attrs
 
-    def _validate_feed_ids(self, feed_ids: list[str]) -> None:
-        """Every subscribed feed must exist in the caller's account ; else
-        a watch could silently subscribe to a non-existent or cross-account
-        feed and still 201. Nested 400 at `feed_ids.N`, mirroring the
-        `actions.N` idiom. account_id comes from serializer context (set by
-        the view)."""
-        if not feed_ids:
-            return
-        account_id = self.context["account_id"]
-        present = FeedService(account_id=account_id).existing_ids(feed_ids)
-        errors = {str(i): ["no such feed in this account"] for i, fid in enumerate(feed_ids) if fid not in present}
-        if errors:
-            raise serializers.ValidationError({"feed_ids": errors})
+
+def validate_feed_ids(feed_ids: list[str], *, account_id: str) -> None:
+    """Every subscribed feed must exist in the caller's account ; else a watch
+    could silently subscribe to a non-existent or cross-account feed and still
+    save. Nested 400 at `feed_ids.N`, mirroring the `actions.N` idiom."""
+    if not feed_ids:
+        return
+    present = FeedService(account_id=account_id).existing_ids(feed_ids)
+    errors = {str(i): ["no such feed in this account"] for i, fid in enumerate(feed_ids) if fid not in present}
+    if errors:
+        raise serializers.ValidationError({"feed_ids": errors})
 
 
-class WatchSetActiveSerializer(serializers.Serializer):
-    """PATCH /v1/watches/<id> body: the pause/resume toggle. The feed set and
-    action chain are untouched (a full PUT would replace the chain); a resume
-    moves the watch's cursors to each feed's newest item."""
+class WatchPatchSerializer(serializers.Serializer):
+    """PATCH /v1/watches/<id> body: any of the on/off toggle, the name and the
+    whole feed set; the chain is never touched (a PUT replaces it). The CLI's
+    pause / resume sends `is_active` alone, as before. A body naming none of
+    them is a 400. `account_id` comes from the serializer context."""
 
-    is_active = serializers.BooleanField()
+    is_active = serializers.BooleanField(required=False)
+    name = serializers.CharField(max_length=255, trim_whitespace=True, required=False)
+    feed_ids = serializers.ListField(
+        child=serializers.CharField(max_length=26), required=False, max_length=WATCH_MAX_FEEDS
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if not attrs:
+            raise serializers.ValidationError("send is_active, name or feed_ids")
+        if "feed_ids" in attrs:
+            validate_feed_ids(attrs["feed_ids"], account_id=self.context["account_id"])
+        return attrs
 
 
 # ── Output ─────────────────────────────────────────────────────────────

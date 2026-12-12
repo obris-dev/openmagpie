@@ -1,0 +1,55 @@
+import type { StepConfig, StepForm } from "./view";
+
+/** A filter's form: what it looks for, the score a post passes at, whether it
+ * reads the page a post links to, and the model (empty for the server's). */
+export type FilterValues = { instructions: string; threshold: string; readLinked: boolean; model: string };
+
+export const FILTER_FIELD = {
+  INSTRUCTIONS: "instructions",
+  THRESHOLD: "threshold",
+  READ_LINKED: "fetch_external_content",
+  ENGINE: "engine",
+} as const;
+
+const DEFAULT_THRESHOLD = 0.8;
+
+/** An engine and model as one Select value; "" is the server's default. */
+export function engineValue(kind: string, model: string): string {
+  return kind || model ? JSON.stringify([kind, model]) : "";
+}
+
+export function engineOf(value: string): { kind: string; model: string } {
+  if (!value) return { kind: "", model: "" };
+  const [kind, model] = JSON.parse(value) as [string, string];
+  return { kind, model };
+}
+
+function threshold(text: string): number | null {
+  const value = Number(text);
+  return text.trim() && Number.isFinite(value) && value > 0 && value <= 1 ? value : null;
+}
+
+export const FILTER_FORM: StepForm<FilterValues> = {
+  empty: () => ({ instructions: "", threshold: DEFAULT_THRESHOLD.toFixed(2), readLinked: true, model: "" }),
+  fromConfig: (config) => {
+    const engine = (config.engine ?? {}) as { kind?: string; model?: string };
+    return {
+      instructions: typeof config.instructions === "string" ? config.instructions : "",
+      threshold: (typeof config.threshold === "number" ? config.threshold : DEFAULT_THRESHOLD).toFixed(2),
+      readLinked: config.fetch_external_content !== false,
+      model: engineValue(engine.kind ?? "", engine.model ?? ""),
+    };
+  },
+  toConfig: (values, prior: StepConfig = {}) => ({
+    ...prior,
+    [FILTER_FIELD.INSTRUCTIONS]: values.instructions.trim(),
+    [FILTER_FIELD.THRESHOLD]: threshold(values.threshold),
+    [FILTER_FIELD.READ_LINKED]: values.readLinked,
+    [FILTER_FIELD.ENGINE]: engineOf(values.model),
+  }),
+  changed: (values) => (values.readLinked ? [] : ["Skips linked articles"]),
+  check: (values) => ({
+    required: values.instructions.trim() ? [] : [FILTER_FIELD.INSTRUCTIONS],
+    problems: threshold(values.threshold) === null ? { [FILTER_FIELD.THRESHOLD]: "A number above 0, up to 1." } : {},
+  }),
+};

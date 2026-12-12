@@ -1,81 +1,180 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { webRoutes } from "@magpie/api-utils";
-import type { WatchRunSummary, WatchStepRunCounts } from "@magpie/schema";
+import type { WatchActionKind, WatchRunSummary, WatchStepRunCounts } from "@magpie/schema";
 import { CompactCount, EmptyState, MetaLine, cn } from "@magpie/ui";
 
 import { ABOVE_ROW_LINK, LINK_ROW, ROW_LINK, ROW_LINK_ATTR } from "@/app/_lib/row-link";
 import { TOUCH_TARGET } from "@/app/_lib/touch";
-import { bindStep, countOutcomes, shownOutcome, stepOutcomes, stepPrefix, type StepBody, type StepWire } from "../_lib/steps";
+import { useDrawer } from "@/app/_lib/use-drawer";
+import { PATH_MAX_ACTIONS, insertRank } from "../_lib/step-forms";
+import {
+  bindStep,
+  countOutcomes,
+  shownOutcome,
+  stepName,
+  stepOutcomes,
+  stepPrefix,
+  type StepBody,
+  type StepWire,
+} from "../_lib/steps";
 import type { RangeQuery } from "../_lib/range";
 import { useWatch } from "../_lib/watch-context";
 import { useRange } from "../_lib/use-range";
+import { ADD_AT, AddStepDialog, AddStepMenu, InsertLine } from "./add-step-menu";
 import { Chips } from "./named-list";
+import { RemoveStepDialog, type RemovedStep } from "./remove-step-dialog";
+import { StepActions } from "./step-actions";
+import { StepDrawer, type StepTarget } from "./step-drawer";
+import { stepEditor } from "./step-forms";
 import { StepNumber } from "./step-number";
 
 /** The Steps tab: the watch's chain, in the order each post runs through it.
  * The numbers are that order. How each kind of step reads comes from the
  * step registry (`_lib/steps/`), never from this component. Under each,
  * what its runs came to (the watch summary), when that could be read. The
- * whole row opens the step's own page (its runs). */
+ * whole row opens the step's own page (its runs). Steps are added on the
+ * line where they go, edited and removed in place (DESIGN.md, "Editing a
+ * watch's steps"). */
 export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
   const watch = useWatch();
   // The page's range: a step's page opens on the same one.
   const range = useRange().query;
   const steps = watch.actions ?? [];
   const runs = new Map(summary?.steps?.map((counts) => [counts.id, counts]));
+  const drawer = useDrawer();
+  const [target, setTarget] = useState<StepTarget | null>(null);
+  const [removing, setRemoving] = useState<RemovedStep | null>(null);
+  // A kind being picked from a step's menu: for before step `before` (null:
+  // after the last).
+  const [picking, setPicking] = useState<{ before: number | null } | null>(null);
+  const full = steps.length >= PATH_MAX_ACTIONS;
+
+  /** Add a step of `kind` before step `before` (none: at the end). */
+  function add(kind: WatchActionKind, before: number | null) {
+    setTarget({ kind, number: before ?? steps.length + 1, rank: insertRank(before) });
+    drawer.show();
+  }
+
+  const editors = (
+    <>
+      {drawer.mounted && target && (
+        <StepDrawer
+          key={drawer.key}
+          watchId={watch.id}
+          watchName={watch.name}
+          target={target}
+          open={drawer.open}
+          onClose={drawer.close}
+          afterLeave={drawer.afterLeave}
+        />
+      )}
+      <RemoveStepDialog step={removing} onClose={() => setRemoving(null)} />
+      <AddStepDialog
+        open={picking !== null}
+        onClose={() => setPicking(null)}
+        onPick={(kind) => {
+          const before = picking?.before ?? null;
+          setPicking(null);
+          add(kind, before);
+        }}
+      />
+    </>
+  );
 
   if (steps.length === 0) {
-    return <EmptyState title="No steps yet" />;
+    return (
+      <>
+        <EmptyState title="No steps yet">
+          <AddStepMenu at={ADD_AT.BUTTON} label="Add a step" onPick={(kind) => add(kind, null)} />
+        </EmptyState>
+        {editors}
+      </>
+    );
   }
 
   return (
-    <ol className="divide-y divide-hairline">
-      {steps.map((step, index) => {
-        const shown = bindStep(step).display;
-        // A step the summary doesn't have (the chain changed between the two
-        // reads) shows no counts rather than false zeros.
-        const counts = runs.get(step.id);
-        return (
-          // The whole row opens the step's page: its label's link is stretched
-          // over the row (one link per step for a screen reader, a large tap
-          // target, the counts still readable on top of it).
-          <li key={step.id} className={cn(LINK_ROW, "flex gap-4 py-4 first:pt-0")}>
-            <StepNumber n={index + 1} />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                <Link
-                  href={webRoutes.watchStep(watch.id, step.id, range)}
-                  {...ROW_LINK_ATTR}
-                  className={cn(ROW_LINK, "font-semibold text-foreground")}
-                >
-                  {/* The number beside it is hidden from screen readers, so
-                      the link names its step: "Step 2: Webhook". */}
-                  <span className="sr-only">{stepPrefix(index + 1)}</span>
-                  {shown.label}
-                </Link>
-                <MetaLine
-                  className="text-xs text-muted"
-                  items={shown.facts.map((fact) => ({ key: fact, content: fact }))}
-                />
+    <>
+      <ol className="divide-y divide-hairline">
+        {steps.map((step, index) => {
+          const shown = bindStep(step).display;
+          // A step the summary doesn't have (the chain changed between the two
+          // reads) shows no counts rather than false zeros.
+          const counts = runs.get(step.id);
+          const number = index + 1;
+          const name = stepName(number, shown.label);
+          const kind = step.kind as WatchActionKind;
+          const waiting = counts ? Object.values(counts.unfinished ?? {}).reduce((sum, n) => sum + (n ?? 0), 0) : null;
+          return (
+            // The whole row opens the step's page: its label's link is stretched
+            // over the row (one link per step for a screen reader, a large tap
+            // target, the counts still readable on top of it).
+            <li key={step.id} className={cn(LINK_ROW, "flex gap-4 py-4")}>
+              {!full && <InsertLine before={number} onPick={(picked) => add(picked, number)} />}
+              <StepNumber n={number} />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                  <Link
+                    href={webRoutes.watchStep(watch.id, step.id, range)}
+                    {...ROW_LINK_ATTR}
+                    className={cn(ROW_LINK, "font-semibold text-foreground")}
+                  >
+                    {/* The number beside it is hidden from screen readers, so
+                        the link names its step: "Step 2: Webhook". */}
+                    <span className="sr-only">{stepPrefix(number)}</span>
+                    {shown.label}
+                  </Link>
+                  <MetaLine
+                    className="text-xs text-muted"
+                    items={shown.facts.map((fact) => ({ key: fact, content: fact }))}
+                  />
+                </div>
+                <StepBodyView body={shown.body} />
+                {counts && (
+                  <StepRuns
+                    watchId={watch.id}
+                    step={step}
+                    label={shown.label}
+                    counts={counts}
+                    watchPaused={!watch.is_active}
+                    range={range}
+                  />
+                )}
               </div>
-              <StepBodyView body={shown.body} />
-              {counts && (
-                <StepRuns
-                  watchId={watch.id}
-                  step={step}
-                  label={shown.label}
-                  counts={counts}
-                  watchPaused={!watch.is_active}
-                  range={range}
-                />
-              )}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
+              {/* Its own column, so a label and facts that wrap never push the
+                  controls onto a line of their own. */}
+              <StepActions
+                name={name}
+                onEdit={
+                  stepEditor(step.kind)
+                    ? () => {
+                        setTarget({ kind, number, step });
+                        drawer.show();
+                      }
+                    : null
+                }
+                onAdd={
+                  full
+                    ? null
+                    : (above) => setPicking({ before: above ? number : number < steps.length ? number + 1 : null })
+                }
+                onRemove={() => setRemoving({ id: step.id, name, waiting, last: number === steps.length })}
+              />
+            </li>
+          );
+        })}
+      </ol>
+      <div className="pt-3">
+        {full ? (
+          <p className="text-sm text-muted">At most {PATH_MAX_ACTIONS} steps</p>
+        ) : (
+          <AddStepMenu at={ADD_AT.END} label="Add a step at the end" onPick={(kind) => add(kind, null)} />
+        )}
+      </div>
+      {editors}
+    </>
   );
 }
 

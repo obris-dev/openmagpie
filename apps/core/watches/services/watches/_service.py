@@ -236,7 +236,7 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin):
         NOTE the PUT wire is full-replace: its serializer defaults is_active to True,
         so a PUT body that OMITS it resets the watch to active (the same full-replace
         rule by which an omitted feed_ids / actions resets the subscription set /
-        chain to empty). The targeted toggle is set_active() (PATCH /
+        chain to empty). The targeted change is patch() (PATCH /
         `watch pause|resume`), which leaves the chain and feeds untouched.
 
         Two scopes, not one: the scalar + feed writes are one transaction;
@@ -262,18 +262,25 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin):
         self.action_svc.replace_chain(path_id=path_id, actions=actions)
         return watch
 
-    def set_active(self, watch: Watch, /, *, is_active: bool) -> Watch:
-        """Pause/resume, leaving the name, feeds and chain alone. Deliberately NOT
-        update(), which replaces the feed set and the chain (it keeps the steps
-        whose ids it is sent, with their run history, and deletes the rest). A paused
-        watch runs nothing: the trigger pass (`iter_active`) only iterates active
-        watches, the drain only claims an active watch's runs, and the digest flush only
-        starts an active watch's windows; its queued runs are left as they are and wait.
-        A resume also moves the cursors past what was collected while it was paused, in
-        the same transaction (catching up is a backfill)."""
+    def patch(
+        self,
+        watch: Watch,
+        /,
+        *,
+        is_active: bool | None = None,
+        name: str | None = None,
+        feed_ids: builtins.list[str] | None = None,
+    ) -> Watch:
+        """Change any of on/off, name and feed set, never the chain (unlike update(),
+        so no step's masked config round-trips). Turning on moves the cursors to now
+        (catching up is a backfill); a kept feed keeps its watermark, an added one
+        starts from now. One transaction; `FeedsGoneError` if an added feed is gone."""
         self._assert_scope(str(watch.account_id), "watch")
+        fields = {} if name is None else {"name": name}
         with transaction.atomic():
-            self._save_active(watch, is_active=is_active)
+            if feed_ids is not None:
+                self._set_feeds(watch, feed_ids)
+            self._save_active(watch, is_active=watch.is_active if is_active is None else is_active, **fields)
         return watch
 
     def delete(self, watch: Watch, /) -> None:

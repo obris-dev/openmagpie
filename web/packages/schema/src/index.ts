@@ -61,6 +61,10 @@ export type {
   SourceKindStatus,
 } from "./generated";
 
+// The server's engines and their models (a step's Model choice).
+export { EngineListResponseSchema } from "./generated";
+export type { EngineListResponse, EngineStatus } from "./generated";
+
 // Watches: the list, one watch with its steps (each kind's config) and feeds,
 // and a step's runs (each kind's result).
 export {
@@ -79,8 +83,11 @@ export {
   WatchActionRunListResponseSchema,
   WatchActionRunStateSchema,
   WatchActionRunViewSchema,
+  WatchActionMutationResponseSchema,
   WatchActivityWindowSchema,
+  WatchInputSchema,
   WatchListResponseSchema,
+  WatchMutationResponseSchema,
   WatchRunSummarySchema,
   WatchViewSchema,
   WebhookConfigSchema,
@@ -95,8 +102,11 @@ export type {
   WatchActionRunListResponse,
   WatchActionRunState,
   WatchActionRunView,
+  WatchActionMutationResponse,
   WatchActivityWindow,
+  WatchInput,
   WatchListResponse,
+  WatchMutationResponse,
   WatchRunJourneyStep,
   WatchRunSummary,
   WatchStepRunCounts,
