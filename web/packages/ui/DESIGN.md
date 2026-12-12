@@ -398,10 +398,12 @@ chart or number.
 ## Forms and drawers
 
 - **Forms open in a `Drawer`**, a panel from the right with a pinned header
-  and footer over a scrolling body. A record with parts is one drawer for
-  create and edit alike: a feed's settings over its sources ("New feed" on
-  the list, "Edit" on the feed; a list of the parts doesn't get its own add
-  button). Editing starts from what the record has and saving replaces it,
+  and footer over a scrolling body. A feed is one drawer for create and edit
+  alike: its settings over its sources ("New feed" on the list, "Edit" on the
+  feed; its sources list doesn't get its own add button). A watch is
+  different: its drawer creates it (a name and feeds), and its parts are
+  edited in place on its page (see "Editing a watch's steps"), each step in
+  its own drawer. Editing starts from what the record has and saving replaces it,
   so the drawer shows what will change ("3 to add | 2 to remove"). Wide
   (`4xl`) when the body has two columns, `md` for a short form (resyncing
   sources from a time); full width on a phone.
@@ -443,7 +445,8 @@ chart or number.
   how strict, which model). A setting with a good default that people change
   only when they already know they want to (reading linked pages, later a
   request's method or headers) goes in a collapsed `AdvancedSettings` at the
-  end, with no line explaining it. Its heading names each setting off its
+  end. The section itself has no line explaining it (its checkboxes keep
+  their own descriptions, as Choices says). Its heading names each setting off its
   default ("Advanced | Skips linked articles"), so a change is never hidden,
   and it opens on its own when one of its fields has an error. A record's one-line summary (a step's facts) likewise names only
   what's off its default ("Skips linked articles", never "Reads linked
@@ -451,7 +454,7 @@ chart or number.
 - **Choices.** One of a few: `Select`. Several on or off: checkboxes, each
   with a short description of what it gives ("Show HN: projects people are
   showing off"); never toggle chips, which read as tabs. One of many by
-  typing: `Combobox`. An amount: a number box and a unit `Select` side by
+  typing: `SearchMenu` (see Fields). An amount: a number box and a unit `Select` side by
   side ("5 | minutes", "24 | hours ago"), never a format to type ("6h").
 - **Times people choose** are in their own time zone: presets first ("Now",
   "The start of today", "As far back as the feed keeps items (30 days)"),
@@ -481,15 +484,17 @@ chart or number.
 - **A required field left empty** says "Required" under it when Save is
   pressed, and focus moves to it; the button stays on (an empty field at the
   top of the form needs no sentence beside a greyed button). A form's footer
-  note is only for what no field can show: a refusal of the whole record, a
-  conflict, a missing part (below). Never a line narrating the form ("It
-  starts paused, so you can add its steps.").
-- **A record needs its parts:** a feed can't be created or saved in its
-  form without a source; the button is off with "Add at least one source."
-  beside it. A watch can't be created without a feed: Create watch says "Add
-  at least one feed." under Feeds and moves focus to "+ Add a feed" (the
-  server takes a watch with none, as the CLI may create one, and its Feeds
-  tab can remove the last). Removing from a list is different: the Sources tab can remove
+  note is only for what no field can show: a refusal of the whole record or a
+  conflict. Never a line narrating the form ("It starts paused, so you can
+  add its steps.").
+- **A record needs its parts:** like a required field, a missing part is
+  said where the part goes when Save is pressed, with focus moved there, and
+  the button stays on: Create watch with no feed says "Add at least one
+  feed." under Feeds and focuses "+ Add a feed" (the server takes a watch
+  with none, as the CLI may create one, and its Feeds tab can remove the
+  last). The feed drawer still turns its button off with "Add at least one
+  source." beside it (and says "Give the feed a name."); it moves to this
+  when it's next reworked, with its "Add a source" box (Fields). Removing from a list is different: the Sources tab can remove
   every source, and its empty state then offers "Add sources".
 - **Batches** (sources) go a kind at a time: a section per kind in use, each
   with its own box (typed or pasted, read as that kind) beside what it
@@ -543,9 +548,10 @@ the field), never only in a toast.
 
 - **Inside a section or list:** `EmptyState`, a dashed 1px outline with one
   line saying what's missing and, when there is one, the action that adds it
-  (a button once the form exists; until then, the CLI command). When that
-  action already sits above the list (a watch's "+ Add a feed"), the empty
-  state is just the line: one place to add, not two.
+  (a button; never a CLI command standing in for one). When the list's own
+  add control sits directly above it (a watch's "+ Add a feed"), the empty
+  state is just the line: one place to add, not two. A page header's action
+  ("New watch") is the page's, so an empty list may still offer it.
 - **A whole page:** `PageState` (icon, title, one sentence, one action).
 
 ## Loading

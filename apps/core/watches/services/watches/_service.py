@@ -280,7 +280,7 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin):
         with transaction.atomic():
             if feed_ids is not None:
                 self._set_feeds(watch, feed_ids)
-            self._save_active(watch, is_active=watch.is_active if is_active is None else is_active, **fields)
+            self._save_active(watch, is_active=is_active, **fields)
         return watch
 
     def delete(self, watch: Watch, /) -> None:

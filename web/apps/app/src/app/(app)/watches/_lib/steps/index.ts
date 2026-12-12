@@ -47,7 +47,9 @@ export type {
 /** Every built-in step kind, by its contract name, each in its own file.
  * Typed over the generated kind enum, so a kind added to the contract fails
  * the type check here until it says how it is shown. The only place the web
- * knows a step kind. */
+ * knows how a step kind READS; how one is written (its form, and the Add a
+ * step menu's line) is the form registry, `_lib/step-forms` and
+ * `_components/step-forms`, typed over the same enum. */
 const STEP_VIEWS: Record<WatchActionKind, SealedStepView> = {
   semantic_filter: FILTER_VIEW,
   extract: EXTRACT_VIEW,

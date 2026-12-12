@@ -80,6 +80,13 @@ class WatchActionService:
         """How many actions the chain has: a COUNT, no rows (a dry-run add places its rank)."""
         return self.chain_for_path(path_id).count()
 
+    def assert_room(self, path_id: str, /) -> int:
+        """The chain's length, or `ChainFullError` when it can't take another step: the
+        unlocked preflight a dry run or a side-effecting caller runs first (`add` checks again in the lock)."""
+        if (count := self.count_for_path(path_id)) >= PATH_MAX_ACTIONS:
+            raise ChainFullError()
+        return count
+
     def get(self, action_id: str, /) -> WatchAction:
         """Raises WatchAction.DoesNotExist if missing / other-account."""
         return WatchAction.objects.get(id=action_id, account_id=self.account_id)
@@ -239,7 +246,7 @@ class WatchActionService:
             # for redaction + summary. The whole-watch dry-run reaches the same
             # serialization via watch_action_input_wire (serializer layer); both
             # share watch_action_wire, so neither path duplicates the preview.
-            chain_len = self.count_for_path(path_id)
+            chain_len = self.assert_room(path_id)
             insert_at = chain_len if rank is None else max(0, min(rank, chain_len))
             return WatchAction(
                 account_id=self.account_id,

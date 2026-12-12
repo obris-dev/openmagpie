@@ -12,7 +12,12 @@ export type { FormState, StepEditorProps } from "./view";
 /** A kind's form for the step drawer: where it stands before anything is
  * typed (`start`), and its fields (`Fields`), which hold their own values
  * and report where the form stands on each change. */
-export type StepEditor = { start: (prior?: StepConfig) => FormState; Fields: ComponentType<StepEditorProps> };
+export type StepEditor = {
+  start: (prior?: StepConfig) => FormState;
+  /** The settings its fields show an error under (the form's own list). */
+  fields: readonly string[];
+  Fields: ComponentType<StepEditorProps>;
+};
 
 /** A kind's pure form and its fields as one editor: its values stay typed in
  * here, and the drawer sees only where the form stands. */
@@ -37,7 +42,7 @@ function editor<D>(form: StepForm<D>, Fields: ComponentType<FieldsProps<D>>): St
       />
     );
   }
-  return { start: (prior) => state(initial(prior), prior), Fields: StepFields };
+  return { start: (prior) => state(initial(prior), prior), fields: form.fields, Fields: StepFields };
 }
 
 /** Each kind's editor, or null where it has none yet: listed greyed in the Add

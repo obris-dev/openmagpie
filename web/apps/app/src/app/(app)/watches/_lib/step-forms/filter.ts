@@ -24,18 +24,27 @@ export function engineOf(value: string): { kind: string; model: string } {
   return { kind, model };
 }
 
+/** A threshold as the box shows it: two places at least ("0.80"), more when
+ * the saved one has them ("0.825"), never rounded, so saving an edit that
+ * doesn't touch it sends back exactly what was saved. */
+function thresholdText(value: number): string {
+  const exact = String(value);
+  return (exact.split(".")[1]?.length ?? 0) > 2 ? exact : value.toFixed(2);
+}
+
 function threshold(text: string): number | null {
   const value = Number(text);
   return text.trim() && Number.isFinite(value) && value > 0 && value <= 1 ? value : null;
 }
 
 export const FILTER_FORM: StepForm<FilterValues> = {
+  fields: Object.values(FILTER_FIELD),
   empty: () => ({ instructions: "", threshold: DEFAULT_THRESHOLD.toFixed(2), readLinked: true, model: "" }),
   fromConfig: (config) => {
     const engine = (config.engine ?? {}) as { kind?: string; model?: string };
     return {
       instructions: typeof config.instructions === "string" ? config.instructions : "",
-      threshold: (typeof config.threshold === "number" ? config.threshold : DEFAULT_THRESHOLD).toFixed(2),
+      threshold: thresholdText(typeof config.threshold === "number" ? config.threshold : DEFAULT_THRESHOLD),
       readLinked: config.fetch_external_content !== false,
       model: engineValue(engine.kind ?? "", engine.model ?? ""),
     };

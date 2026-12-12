@@ -23,14 +23,16 @@ export function AdvancedSettings({
   return (
     // Keyed on `open` so an error arriving later opens it.
     <Disclosure key={String(open)} as="div" defaultOpen={open} className="border-t border-hairline pt-4">
-      <DisclosureButton className="group flex w-full min-w-0 items-center gap-1.5 rounded-sm text-left text-sm focus-visible:outline-2 focus-visible:outline-focus">
+      <DisclosureButton className="group flex w-full min-w-0 items-center gap-1.5 rounded-sm text-left text-sm">
         <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted transition-transform group-data-open:rotate-90" />
         <span className="font-medium text-foreground">Advanced</span>
         {changed.length > 0 && (
           <span className="min-w-0 truncate text-muted">
             {changed.map((item) => (
               <span key={item}>
-                <span aria-hidden className="mx-2 text-faint">
+                {/* Muted, as every meta-line pipe; one line that truncates,
+                    so MetaLine's wrapping isn't needed here. */}
+                <span aria-hidden className="mx-2">
                   |
                 </span>
                 {item}

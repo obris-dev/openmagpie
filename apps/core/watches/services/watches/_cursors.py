@@ -26,17 +26,21 @@ from watches.models import Watch, WatchFeed
 class WatchCursorsMixin:
     account_id: str
 
-    def _save_active(self, watch: Watch, /, *, is_active: bool, **fields: object) -> None:
+    def _save_active(self, watch: Watch, /, *, is_active: bool | None, **fields: object) -> None:
         """The one place a watch turns on or off: write `is_active` and `fields`
         to the row (once) and, when turning on, move the cursors to now. Run
-        inside the caller's transaction.
+        inside the caller's transaction. `is_active=None` writes `fields` alone:
+        a change that wasn't asked to turn the watch on or off never writes the
+        flag, so it can't undo a pause or resume that landed after its read.
 
         Turning on is a guarded UPDATE (`... WHERE is_active = false`), so of
         two resumes at the same moment only the one that flips the row moves
         the cursors; the other matches no row and writes its fields plainly,
         leaving the first one's cursors. `.update()` skips auto_now, hence
         `updated_at` here."""
-        values = {**fields, "is_active": is_active, "updated_at": timezone.now()}
+        values = {**fields, "updated_at": timezone.now()}
+        if is_active is not None:
+            values["is_active"] = is_active
         row = Watch.objects.filter(account_id=self.account_id, id=watch.id)
         if is_active and not watch.is_active and row.filter(is_active=False).update(**values):
             self._cursors_to_head(str(watch.id))

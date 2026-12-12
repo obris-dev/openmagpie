@@ -10,6 +10,16 @@ describe("the filter's form", () => {
     expect(FILTER_FORM.check(empty)).toEqual({ required: ["instructions"], problems: {} });
   });
 
+  it("opens a saved threshold exactly, so saving sends it back unchanged", () => {
+    for (const saved of [0.8, 0.75, 0.825, 0.001, 1]) {
+      const values = FILTER_FORM.fromConfig({ instructions: "x", threshold: saved });
+      expect(FILTER_FORM.check(values).problems, String(saved)).toEqual({});
+      expect(FILTER_FORM.toConfig(values).threshold, String(saved)).toBe(saved);
+    }
+    expect(FILTER_FORM.fromConfig({ instructions: "x", threshold: 0.8 }).threshold).toBe("0.80");
+    expect(FILTER_FORM.fromConfig({ instructions: "x", threshold: 0.825 }).threshold).toBe("0.825");
+  });
+
   it("refuses a pass score outside 0 to 1", () => {
     for (const threshold of ["0", "1.5", "", "abc", "-0.2"]) {
       const values = { ...FILTER_FORM.empty(), instructions: "hiring", threshold };
@@ -77,11 +87,28 @@ describe("adding a step", () => {
 });
 
 describe("a refused save", () => {
-  it("puts each setting's message under it, and the rest above the buttons", () => {
+  const shown = FILTER_FORM.fields;
+
+  it("puts each shown setting's message under it, and the rest above the buttons", () => {
     expect(
-      stepFieldErrors({ "config.threshold": "too high", config: "the settings don't fit", kind: "unknown kind" }),
+      stepFieldErrors({ "config.threshold": "too high", config: "the settings don't fit", kind: "unknown kind" }, shown),
     ).toEqual({ fields: { threshold: "too high" }, other: "the settings don't fit" });
-    expect(stepFieldErrors({})).toEqual({ fields: {}, other: null });
+    expect(stepFieldErrors({}, shown)).toEqual({ fields: {}, other: null });
+  });
+
+  it("puts a nested setting's message under the field above it", () => {
+    expect(stepFieldErrors({ "config.engine.kind": "unknown engine" }, shown)).toEqual({
+      fields: { engine: "unknown engine" },
+      other: null,
+    });
+  });
+
+  it("never leaves a refusal no field shows unsaid", () => {
+    expect(stepFieldErrors({ "config.__root__": "the settings don't fit" }, shown)).toEqual({
+      fields: {},
+      other: "the settings don't fit",
+    });
+    expect(stepFieldErrors({ "config.set_by_the_cli": "no longer allowed" }, shown).other).toBe("no longer allowed");
   });
 });
 

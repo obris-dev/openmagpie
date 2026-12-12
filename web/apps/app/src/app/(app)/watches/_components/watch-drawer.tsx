@@ -7,6 +7,7 @@ import { RESULT, fieldErrors, watchActions, webRoutes } from "@magpie/api-utils"
 import { Button, Drawer, FormActions, FormField, Input, formatCount } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { REMOVE_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { AddFeedMenu, type PickedFeed } from "./add-feed-menu";
 
 const FORM_ID = "watch-form";
@@ -116,7 +117,7 @@ export function WatchDrawer({
               </p>
             )}
             {feeds.length > 0 && (
-              <ul className="divide-y divide-hairline rounded-md border border-hairline">
+              <ul className="divide-y divide-hairline rounded-sm border border-hairline">
                 {feeds.map((feed) => (
                   <li key={feed.id} className="flex items-center gap-3 py-2 pr-1.5 pl-3">
                     <span className="min-w-0 flex-1">
@@ -129,7 +130,7 @@ export function WatchDrawer({
                       type="button"
                       aria-label={`Remove ${feed.name}`}
                       onClick={() => setFeeds((current) => current.filter((f) => f.id !== feed.id))}
-                      className="inline-grid size-7 place-items-center rounded-md text-muted hover:bg-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus max-sm:size-11"
+                      className={REMOVE_ICON_BUTTON}
                     >
                       <XMarkIcon aria-hidden className="size-4" />
                     </button>

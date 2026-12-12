@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { RESULT, watchActions } from "@magpie/api-utils";
+import { watchActions } from "@magpie/api-utils";
 import { ConfirmDialog, useNotification } from "@magpie/ui";
 
-import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { ensureOk } from "@/app/_lib/ensure-ok";
 import { removeNote } from "../_lib/step-forms";
 
 /** The step a remove is asked for: its id, its name ("Step 3: Webhook"), how
@@ -23,11 +23,7 @@ export function RemoveStepDialog({ step, onClose }: { step: RemovedStep | null; 
     setBusy(true);
     const res = await watchActions.removeStep(target.id);
     setBusy(false);
-    if (redirectIfUnauthenticated(res)) return;
-    if (res.status !== RESULT.OK) {
-      notify({ title: "Couldn't remove the step", body: res.message, isError: true });
-      return;
-    }
+    if (!ensureOk(res, notify, "Couldn't remove the step")) return;
     // The step leaving the list is the confirmation.
     onClose();
     router.refresh();

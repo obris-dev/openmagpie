@@ -11,6 +11,9 @@ export type FormCheck = { required: string[]; problems: Partial<Record<string, s
  * settings, and checked. The write side of the step registry (`_lib/steps`
  * is the read side); its fields are a component in `_components/step-forms`. */
 export type StepForm<D> = {
+  /** The settings its fields show an error under; a refusal of any other
+   * (a nested one maps to the field above it) is said above the buttons. */
+  fields: readonly string[];
   empty(): D;
   /** A saved step's values, from the settings the API sends. */
   fromConfig(config: StepConfig): D;

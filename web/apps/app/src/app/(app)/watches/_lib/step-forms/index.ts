@@ -20,17 +20,25 @@ export const STEP_KINDS: Record<WatchActionKind, { description: string; noun: st
   log: { description: "Write each post to the server log", noun: "log step" },
 };
 
-/** A refused step save's messages: those under one of its settings
- * (`config.<field>`), by field, and the first one that isn't (the settings
- * as a whole, the step's kind), for above the buttons. */
-export function stepFieldErrors(errors: Record<string, string>): {
-  fields: Record<string, string>;
-  other: string | null;
-} {
+/** A refused step save's messages: those under a setting the form shows
+ * (`config.<field>`, or one nested in it: `config.engine.kind` under `engine`,
+ * `config.fields[1].name` under `fields`), by field, and the first one no
+ * field shows (the settings as a whole, a setting the form keeps but doesn't
+ * show, the step's kind), for above the buttons, so a refusal is never
+ * silent. */
+export function stepFieldErrors(
+  errors: Record<string, string>,
+  shown: readonly string[],
+): { fields: Record<string, string>; other: string | null } {
   const fields: Record<string, string> = {};
   let other: string | null = null;
   for (const [key, message] of Object.entries(errors)) {
-    if (key.startsWith("config.")) fields[key.slice("config.".length)] ??= message;
+    const setting = key.startsWith("config.") ? key.slice("config.".length) : null;
+    const field =
+      setting === null
+        ? undefined
+        : shown.find((name) => setting === name || setting.startsWith(`${name}.`) || setting.startsWith(`${name}[`));
+    if (field) fields[field] ??= message;
     else other ??= message;
   }
   return { fields, other };

@@ -801,8 +801,13 @@
       "type": "string"
     },
     "EngineListResponse": {
-      "description": "`GET /v1/engines` envelope. One entry per registered engine kind.",
+      "description": "`GET /v1/engines` envelope. One entry per registered engine kind, and\n`default_kind`: the engine an action's empty `engine.kind` resolves to, so\na client can tell which engine a step that names none uses (there may be\nseveral engines later).",
       "properties": {
+        "default_kind": {
+          "default": "",
+          "title": "Default Kind",
+          "type": "string"
+        },
         "items": {
           "default": [],
           "items": {

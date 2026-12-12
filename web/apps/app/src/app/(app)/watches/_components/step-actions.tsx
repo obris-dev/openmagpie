@@ -1,8 +1,10 @@
 "use client";
 
-import { EllipsisHorizontalIcon, PencilIcon } from "@heroicons/react/16/solid";
+import { PencilIcon } from "@heroicons/react/16/solid";
+import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
 import { Button, Dropdown, DropdownButton, DropdownItem, DropdownMenu } from "@magpie/ui";
 
+import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { ABOVE_ROW_LINK } from "@/app/_lib/row-link";
 
 /** A step's controls on the watch page: Edit, where its kind has a form, and
@@ -33,9 +35,9 @@ export function StepActions({
       <Dropdown>
         <DropdownButton
           aria-label={`${name} actions`}
-          className="inline-grid size-7 place-items-center rounded-md text-muted hover:bg-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus data-open:bg-wash max-sm:size-11"
+          className={ROW_ICON_BUTTON}
         >
-          <EllipsisHorizontalIcon aria-hidden className="size-4" />
+          <EllipsisHorizontalIcon aria-hidden className="size-5" />
         </DropdownButton>
         <DropdownMenu>
           {onAdd && (

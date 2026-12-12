@@ -36,7 +36,7 @@ export function AddStepMenu({
           // Above the line it marks (`relative`), which is drawn under it.
           "relative ml-10 inline-flex items-center gap-1 rounded-full border border-hairline bg-surface py-0.5 pr-2 pl-1.5 text-xs text-muted",
           "opacity-0 transition-opacity group-hover/insert:opacity-100 focus-visible:opacity-100 data-open:opacity-100",
-          "group-hover/insert:border-accent group-hover/insert:text-foreground focus-visible:outline-2 focus-visible:outline-focus",
+          "group-hover/insert:border-accent group-hover/insert:text-foreground",
           "data-open:border-accent data-open:text-foreground",
         )}
       >
@@ -112,7 +112,7 @@ export function AddStepDialog({
                 type="button"
                 disabled={!ready}
                 onClick={() => onPick(kind)}
-                className="block min-h-11 w-full rounded-md px-2 py-2 text-left hover:bg-wash focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-40 disabled:hover:bg-transparent"
+                className="block min-h-11 w-full rounded-sm px-2 py-2 text-left hover:bg-wash disabled:opacity-40 disabled:hover:bg-transparent"
               >
                 <span className="block text-sm font-medium text-foreground">{kindLabel(kind)}</span>
                 <span className="block text-xs text-muted">

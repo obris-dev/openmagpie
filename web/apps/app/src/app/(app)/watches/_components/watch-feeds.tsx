@@ -19,6 +19,7 @@ import {
 } from "@magpie/ui";
 
 import { ensureOk } from "@/app/_lib/ensure-ok";
+import { REMOVE_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { activeStatus } from "@/app/_lib/status";
 import { useUpdateWatch, useWatch } from "../_lib/watch-context";
 import { AddFeedMenu, type PickedFeed } from "./add-feed-menu";
@@ -34,12 +35,15 @@ export function WatchFeeds() {
   const notify = useNotification();
   const feeds = watch.feeds ?? [];
   const [removing, setRemoving] = useState<PickedFeed | null>(null);
-  const [busy, setBusy] = useState(false);
+  // A change saving now. Each sends the whole feed set built from the page's
+  // copy, so a second one started before the first answers would drop it:
+  // adding and removing wait while one saves (a fraction of a second).
+  const [saving, setSaving] = useState<"add" | "remove" | null>(null);
 
-  async function setFeeds(ids: string[], failure: string): Promise<boolean> {
-    setBusy(true);
+  async function setFeeds(ids: string[], kind: "add" | "remove", failure: string): Promise<boolean> {
+    setSaving(kind);
     const res = await watchActions.patch(watch.id, { feed_ids: ids });
-    setBusy(false);
+    setSaving(null);
     if (!ensureOk(res, notify, failure)) return false;
     update(res.data);
     return true;
@@ -47,19 +51,18 @@ export function WatchFeeds() {
 
   // The row coming or going is the confirmation; only a failure toasts.
   async function add(feed: PickedFeed) {
-    await setFeeds([...feeds.map((f) => f.id), feed.id], "Couldn't add the feed");
+    await setFeeds([...feeds.map((f) => f.id), feed.id], "add", "Couldn't add the feed");
   }
 
   async function remove(feed: PickedFeed) {
-    if (await setFeeds(feeds.filter((f) => f.id !== feed.id).map((f) => f.id), "Couldn't remove the feed")) {
-      setRemoving(null);
-    }
+    const ids = feeds.filter((f) => f.id !== feed.id).map((f) => f.id);
+    if (await setFeeds(ids, "remove", "Couldn't remove the feed")) setRemoving(null);
   }
 
   // One place to add a feed, above the list (or above its empty state).
   const addFeed = (
     <div className="mb-4">
-      <AddFeedMenu picked={feeds} onPick={(feed) => void add(feed)} />
+      <AddFeedMenu picked={feeds} onPick={(feed) => void add(feed)} disabled={saving !== null} />
     </div>
   );
   const confirm = (
@@ -69,7 +72,7 @@ export function WatchFeeds() {
       title={removing ? `Remove ${removing.name} from this watch?` : ""}
       confirmLabel="Remove feed"
       busyLabel="Removing…"
-      busy={busy}
+      busy={saving === "remove"}
       onConfirm={() => removing && void remove(removing)}
     >
       <p>New posts from it stop reaching this watch. Adding it back starts from then.</p>
@@ -131,8 +134,9 @@ export function WatchFeeds() {
                   <button
                     type="button"
                     aria-label={`Remove ${feed.name} from this watch`}
+                    disabled={saving !== null}
                     onClick={() => setRemoving({ id: feed.id, name: feed.name })}
-                    className="inline-grid size-7 place-items-center rounded-md text-muted hover:bg-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus max-sm:size-11"
+                    className={REMOVE_ICON_BUTTON}
                   >
                     <XMarkIcon aria-hidden className="size-4" />
                   </button>

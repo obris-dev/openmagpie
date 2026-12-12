@@ -2,11 +2,12 @@
 
 import { useState, type KeyboardEvent } from "react";
 import { PencilIcon } from "@heroicons/react/16/solid";
-import { RESULT, fieldErrors, watchActions } from "@magpie/api-utils";
+import { watchActions } from "@magpie/api-utils";
 import type { WatchView } from "@magpie/schema";
-import { useNotification } from "@magpie/ui";
+import { fieldClasses, useNotification } from "@magpie/ui";
 
-import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { ensureOk } from "@/app/_lib/ensure-ok";
+import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
 
 /** A watch's name as its page's title, renamed in place: clicking it, or the
  * pencil beside it, turns it into a field; Enter or leaving it saves, Escape
@@ -32,11 +33,7 @@ export function WatchTitle({ watch, onRenamed }: { watch: WatchView; onRenamed: 
     setSaving(true);
     const res = await watchActions.patch(watch.id, { name: next });
     setSaving(false);
-    if (redirectIfUnauthenticated(res)) return;
-    if (res.status !== RESULT.OK) {
-      notify({ title: "Couldn't rename the watch", body: fieldErrors(res.body).name ?? res.message, isError: true });
-      return;
-    }
+    if (!ensureOk(res, notify, "Couldn't rename the watch")) return;
     // The new name in the title is the confirmation.
     onRenamed(res.data);
     setEditing(false);
@@ -64,7 +61,13 @@ export function WatchTitle({ watch, onRenamed }: { watch: WatchView; onRenamed: 
         onChange={(event) => setName(event.target.value)}
         onKeyDown={onKey}
         onBlur={() => void save()}
-        className="-mx-1.5 w-full min-w-0 rounded-sm border border-hairline bg-surface px-1.5 text-2xl font-semibold tracking-tight text-foreground outline-none focus-visible:border-focus"
+        // The field look (its own focus ring, drawn inside), at the title's
+        // size and as wide as the name (with room to type), never past the row.
+        size={Math.max(name.length + 2, 12)}
+        className={fieldClasses(
+          false,
+          "-mx-1.5 w-auto max-w-full min-w-0 px-1.5 py-0 text-2xl font-semibold tracking-tight sm:text-2xl sm:leading-8",
+        )}
       />
     );
   }
@@ -81,7 +84,7 @@ export function WatchTitle({ watch, onRenamed }: { watch: WatchView; onRenamed: 
         type="button"
         onClick={start}
         aria-label="Rename watch"
-        className="inline-grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus max-sm:size-11"
+        className={ROW_ICON_BUTTON}
       >
         <PencilIcon aria-hidden className="size-4" />
       </button>
