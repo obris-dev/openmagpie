@@ -1,0 +1,138 @@
+import type { ExtractConfig } from "@magpie/schema";
+
+import { engineOf, engineValue } from "./filter";
+import type { StepConfig, StepForm } from "./view";
+
+/** An extract's settings as the form sends them, keyed as the contract names
+ * them; a field row's own settings live under `fields[i].name` /
+ * `fields[i].description` (the server's error paths, and the drawer's). */
+export const EXTRACT_FIELD = {
+  FIELDS: "fields",
+  INSTRUCTIONS: "instructions",
+  READ_LINKED: "fetch_external_content",
+  ENGINE: "engine",
+} as const;
+
+/** One field row's parts, as its error paths name them. */
+export const ROW_PART = { NAME: "name", DESCRIPTION: "description" } as const;
+type RowPart = (typeof ROW_PART)[keyof typeof ROW_PART];
+
+/** Where row `index`'s `part` sits: `fields[2].name`, the server's own path. */
+export function rowPath(index: number, part: RowPart): string {
+  return `${EXTRACT_FIELD.FIELDS}[${index}].${part}`;
+}
+
+/** How many fields an extract holds: the contract's `ExtractConfig.fields`
+ * max (a test holds this to it). */
+export const EXTRACT_MAX_FIELDS = 64;
+
+/** A field's name is its result key (`extracted.<name>`, a report column),
+ * so it's a slug: letters, digits, `_` and `-`, at most 64. */
+const KEY_MAX = 64;
+
+/** The key a typed name is saved as, made the way GitHub names a repository:
+ * lower case, spaces to `_`, accents dropped to their letter, anything else
+ * left out, so every new key has one style ("Company" and "Company name" are
+ * `company` and `company_name`). "" when nothing usable is left. A saved key
+ * is kept as it is (`rowKey`). */
+export function fieldKey(typed: string): string {
+  return typed
+    .trim()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_-]/g, "")
+    .replace(/_+/g, "_")
+    .replace(/-+/g, "-")
+    .replace(/^[_-]+|[_-]+$/g, "")
+    .slice(0, KEY_MAX);
+}
+
+/** One field as typed; `key` is the row's own (for React), never sent;
+ * `saved` the key it was saved as, null for a new row. */
+export type FieldRow = { key: string; name: string; description: string; saved: string | null };
+
+/** An extract's form: its fields, the instructions for all of them, whether it
+ * reads the page a post links to, and the model (empty for the server's). */
+export type ExtractValues = { fields: FieldRow[]; instructions: string; readLinked: boolean; model: string };
+
+let rows = 0;
+/** A row, empty unless given what's typed; `saved`, the key of the saved
+ * field it opens. */
+export function fieldRow(
+  field: { name: string; description: string } = { name: "", description: "" },
+  saved: string | null = null,
+): FieldRow {
+  rows += 1;
+  return { key: `row-${rows}`, name: field.name, description: field.description, saved };
+}
+
+/** The key a row is saved as: its saved key while its name is left as it was
+ * (a step saved with `Company`, by the CLI or before keys had one style,
+ * isn't renamed under what reads it), otherwise its name made a key. */
+export function rowKey(row: FieldRow): string {
+  const typed = row.name.trim();
+  return row.saved !== null && typed === row.saved ? row.saved : fieldKey(typed);
+}
+
+function savedFields(config: StepConfig): FieldRow[] {
+  const saved = Array.isArray(config.fields) ? config.fields : [];
+  const fields = saved
+    .filter((field): field is { name: unknown; description: unknown } => typeof field === "object" && field !== null)
+    .map((field) => {
+      const name = typeof field.name === "string" ? field.name : "";
+      return fieldRow({ name, description: typeof field.description === "string" ? field.description : "" }, name);
+    });
+  // An extract always has a field to fill in.
+  return fields.length ? fields : [fieldRow()];
+}
+
+export const EXTRACT_FORM: StepForm<ExtractValues, ExtractConfig> = {
+  fields: Object.values(EXTRACT_FIELD),
+  fieldOf: {
+    fields: EXTRACT_FIELD.FIELDS,
+    instructions: EXTRACT_FIELD.INSTRUCTIONS,
+    readLinked: EXTRACT_FIELD.READ_LINKED,
+    model: EXTRACT_FIELD.ENGINE,
+  },
+  empty: () => ({ fields: [fieldRow()], instructions: "", readLinked: true, model: "" }),
+  fromConfig: (config) => {
+    const engine = (config.engine ?? {}) as { kind?: string; model?: string };
+    return {
+      fields: savedFields(config),
+      instructions: typeof config.instructions === "string" ? config.instructions : "",
+      readLinked: config.fetch_external_content !== false,
+      model: engineValue(engine.kind ?? "", engine.model ?? ""),
+    };
+  },
+  toConfig: (values, prior: StepConfig = {}) => ({
+    ...prior,
+    [EXTRACT_FIELD.FIELDS]: values.fields.map((row) => ({
+      name: rowKey(row),
+      description: row.description.trim(),
+    })),
+    [EXTRACT_FIELD.INSTRUCTIONS]: values.instructions.trim(),
+    [EXTRACT_FIELD.READ_LINKED]: values.readLinked,
+    [EXTRACT_FIELD.ENGINE]: engineOf(values.model),
+  }),
+  changed: (values) => (values.readLinked ? [] : ["Skips linked articles"]),
+  check: (values) => {
+    const required: string[] = [];
+    const problems: Record<string, string> = {};
+    const seen = new Set<string>();
+    values.fields.forEach((row, index) => {
+      // In the row's order (what to look for, then what to call it): the
+      // drawer focuses the first one.
+      if (!row.description.trim()) required.push(rowPath(index, ROW_PART.DESCRIPTION));
+      if (!row.name.trim()) required.push(rowPath(index, ROW_PART.NAME));
+      if (!row.name.trim()) return;
+      const key = rowKey(row);
+      // The later of two rows saved as one key says so; the first keeps it.
+      if (!key) problems[rowPath(index, ROW_PART.NAME)] = "Use letters or numbers";
+      else if (seen.has(key)) problems[rowPath(index, ROW_PART.NAME)] = `Another field is saved as ${key}`;
+      seen.add(key);
+    });
+    return { required, problems };
+  },
+};

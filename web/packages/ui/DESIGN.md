@@ -264,7 +264,36 @@ the read registry, so a new kind fails the type check until it's listed.
 Remove step is in each step's menu, and its confirm says what goes with it
 ("Its 4 waiting posts won't be processed. The steps after it move up.").
 A watch holds at most 128 steps; at the cap the add points give way to a
-muted "At most 128 steps". A new watch is a short form (a name and its feeds,
+muted "At most 128 steps". **A list inside a step** (an Extract's fields) is
+one bordered list read like a table: the column names in its first row, a
+row per item with its parts side by side and a hairline between them, the
+boxes frameless inside it (the focus ring drawn in the cell, a red one when
+wrong), a long part growing from one line as it's written. Parts run in
+the order they're thought of, left to right: an Extract field's description
+(what to look for) first and wide, then its name (what to call it), in a
+narrow column. A new step's drawer opens with the focus in its first box.
+On a phone each
+row stacks its parts with no line between (the rows' lines mark the items)
+and has no header row. At every width an empty box says what goes in
+it, as a short phrase, never a sample value ("What to call it",
+"What to look for in the post"): a field's name labels what's found, not
+something in the post, and the header alone doesn't say so. A hint under
+the list's heading says once what a row's parts mean (above the list, not
+under it, where a long list would put it far away), so it stays there once
+the boxes are filled; the list's own error takes its place. A × on each
+row but the only one (a step needs one), shown on hover or focus from sm,
+and "+ Add a field" as the list's last row, which focuses the new row; at
+the cap it gives way to "At most 64 fields". A name
+that becomes a key (a field's result key, letters, digits, `_` and `-`) takes
+what people type and, when the key differs, says under it what it's saved as
+("Saved as company_name", GitHub's pattern): nothing changes as they type.
+Every new or changed name gets one style, lower case with `_` ("Company" is
+saved as `company`), so a payload's keys read alike; a saved name left as it
+was keeps its key, so what reads it isn't broken by an edit.
+An error lands on its row. Settings that apply to the whole list (Extract's
+Instructions) are a main field when they shape the job, with a hint saying
+what goes there rather than in a row; only settings with a good default sit
+under Advanced. A new watch is a short form (a name and its feeds,
 added from a search box) that creates it paused and opens its page, so its
 steps are added before it runs. Its name is renamed in place: clicking the
 title, or the pencil beside it, turns it into a field (Enter or leaving it
@@ -495,6 +524,11 @@ chart or number.
   post" for an optional filter, "Search feeds" in a search. A made-up name or
   criteria ("Hiring signals") reads like a filled-in value, so a field that
   needs no format hint is just empty.
+- **Mark the optional, not the required:** a box that can be left empty
+  gets a muted "Optional" after its label (`FormField`'s `optional`).
+  Required fields aren't marked (they say "Required" when Save finds them
+  empty), nor are fields with a default (a model, a checkbox), which always
+  have a value.
 - **A required field left empty** says "Required" under it when Save is
   pressed, and focus moves to it; the button stays on (an empty field at the
   top of the form needs no sentence beside a greyed button). A form's footer

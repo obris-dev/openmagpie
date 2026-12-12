@@ -104,6 +104,7 @@ export type {
   WatchActionRunState,
   WatchActionRunView,
   WatchActionMutationResponse,
+  ExtractConfig,
   SemanticFilterConfig,
   WatchActivityWindow,
   WatchChangeInput,

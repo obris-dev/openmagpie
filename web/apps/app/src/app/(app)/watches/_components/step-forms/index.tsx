@@ -4,7 +4,8 @@ import { useState, type ComponentType } from "react";
 import type { StepWrite } from "@magpie/api-utils";
 import { WatchActionKindSchema, type WatchActionKind } from "@magpie/schema";
 
-import { FILTER_FORM, editedFields, type StepConfig, type StepForm } from "../../_lib/step-forms";
+import { EXTRACT_FORM, FILTER_FORM, editedFields, type StepConfig, type StepForm } from "../../_lib/step-forms";
+import { ExtractFields } from "./extract-fields";
 import { FilterFields } from "./filter-fields";
 import type { FieldsProps, FormState, StepEditorProps } from "./view";
 
@@ -35,7 +36,7 @@ function editor<D, C>(
     return { body: ready ? write(form.toConfig(values, prior)) : null, check };
   };
   const initial = (prior?: StepConfig) => (prior ? form.fromConfig(prior) : form.empty());
-  function StepFields({ prior, errors, idPrefix, onState, onEdited }: StepEditorProps) {
+  function StepFields({ prior, errors, idPrefix, autoFocus, onState, onEdited }: StepEditorProps) {
     const [values, setValues] = useState<D>(() => initial(prior));
     return (
       <Fields
@@ -48,6 +49,7 @@ function editor<D, C>(
         }}
         errors={{ ...form.check(values).problems, ...errors }}
         idPrefix={idPrefix}
+        autoFocus={autoFocus}
       />
     );
   }
@@ -59,7 +61,7 @@ function editor<D, C>(
  * so a kind added to the contract fails the type check until it's listed. */
 export const STEP_EDITORS: Record<WatchActionKind, StepEditor | null> = {
   semantic_filter: editor(FILTER_FORM, FilterFields, (config) => ({ kind: "semantic_filter", config })),
-  extract: null,
+  extract: editor(EXTRACT_FORM, ExtractFields, (config) => ({ kind: "extract", config })),
   webhook: null,
   bower: null,
   log: null,

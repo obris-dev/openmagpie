@@ -8,7 +8,7 @@ import { Button, Drawer, FormActions, MetaLine } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { REQUIRED } from "@/app/_lib/form-copy";
-import { STEP_KINDS, stepFieldErrors } from "../_lib/step-forms";
+import { STEP_KINDS, stepFieldErrors, withoutEdited } from "../_lib/step-forms";
 import type { StepWire } from "../_lib/steps";
 import { STEP_EDITORS, type FormState } from "./step-forms";
 
@@ -121,10 +121,9 @@ export function StepDrawer({
               prior={prior}
               errors={{ ...required, ...errors }}
               idPrefix={FORM_ID}
+              autoFocus={!editing}
               onState={setForm}
-              onEdited={(fields) =>
-                setErrors((current) => Object.fromEntries(Object.entries(current).filter(([field]) => !fields.includes(field))))
-              }
+              onEdited={(fields) => setErrors((current) => withoutEdited(current, fields))}
             />
           )}
         </fieldset>

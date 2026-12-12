@@ -5,6 +5,7 @@ import { editableKind } from ".";
 describe("a step's kind, when it can be edited", () => {
   it("is the kind with a form, and null for the rest", () => {
     expect(editableKind("semantic_filter")).toBe("semantic_filter");
+    expect(editableKind("extract")).toBe("extract");
     expect(editableKind("log")).toBeNull();
     expect(editableKind("acme_crm")).toBeNull();
     // Names every object has, which a key check (`in`) would take for a kind.
