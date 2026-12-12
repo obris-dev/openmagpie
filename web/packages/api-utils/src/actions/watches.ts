@@ -1,5 +1,6 @@
 import {
   WatchActionMutationResponseSchema,
+  WatchChangeInputSchema,
   WatchActionRunListResponseSchema,
   WatchActionRunViewSchema,
   WatchInputSchema,
@@ -7,6 +8,7 @@ import {
   WatchMutationResponseSchema,
   WatchViewSchema,
 } from "@magpie/schema";
+import type { WatchActionKind } from "@magpie/schema";
 import type { z } from "zod";
 
 import { http } from "../request";
@@ -17,11 +19,18 @@ import type { StepRunsFilter } from "../types";
 export type WatchWrite = z.input<typeof WatchInputSchema>;
 
 /** A change to a watch that leaves its steps alone: any of on/off, name and
- * the whole feed set. */
-export type WatchChange = { is_active?: boolean; name?: string; feed_ids?: string[] };
+ * the whole feed set. The contract's own shape (`WatchChangeInput`), the one
+ * the server validates with and the CLI builds from. */
+export type WatchChange = z.input<typeof WatchChangeInputSchema>;
 
-/** One step as a write sends it: its kind and its settings. */
-export type StepWrite = { kind: string; config: Record<string, unknown> };
+/** One step as the contract takes it, for a built-in kind (the plugin
+ * fallback, which takes any kind, is left out so a kind and its settings must
+ * match). Without the chain's own `id` and `rank`: an add sends its place
+ * separately, an edit is addressed by the step's id. */
+type StepInput = NonNullable<z.input<typeof WatchInputSchema>["actions"]>[number];
+type BuiltInStep = Extract<StepInput, { kind?: WatchActionKind }>;
+type WithoutPlace<T> = T extends unknown ? Omit<T, "id" | "rank"> : never;
+export type StepWrite = WithoutPlace<BuiltInStep>;
 
 /** One function per watch endpoint, on the request funnel. Lists are keyset
  * pages: pass the previous page's `next_cursor` as `after`. */

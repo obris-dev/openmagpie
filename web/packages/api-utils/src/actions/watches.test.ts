@@ -1,5 +1,7 @@
 // Watch actions: the URL each one sends.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+
+import type { StepWrite, WatchChange } from "./watches";
 
 const PAGE = {
   items: [
@@ -59,7 +61,7 @@ describe("watchActions", () => {
       const [url, init] = fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit];
       return [url, init.method, init.body ? JSON.parse(String(init.body)) : undefined];
     };
-    const filter = { kind: "semantic_filter", config: { instructions: "hiring" } };
+    const filter: StepWrite = { kind: "semantic_filter", config: { instructions: "hiring" } };
 
     await watchActions.create({ name: "Leads", feed_ids: ["f1"], is_active: false, actions: [] });
     expect(sent()).toEqual([
@@ -79,5 +81,14 @@ describe("watchActions", () => {
     expect(sent()).toEqual(["http://api.test/v1/actions/s1", "PUT", filter]);
     await watchActions.removeStep("s1");
     expect(sent()).toEqual(["http://api.test/v1/actions/s1", "DELETE", undefined]);
+  });
+
+  it("takes its request shapes from the contract", () => {
+    // A step's kind and its settings must match: a log step has no threshold.
+    expectTypeOf({ kind: "log" as const, config: { threshold: 2 } }).not.toMatchTypeOf<StepWrite>();
+    expectTypeOf({ kind: "semantic_filter" as const, config: { instructions: "x", threshold: 0.8 } }).toMatchTypeOf<StepWrite>();
+    // A change is the contract's WatchChangeInput: only its three fields.
+    expectTypeOf({ name: "Hiring" }).toMatchTypeOf<WatchChange>();
+    expectTypeOf({ actions: [] }).not.toMatchTypeOf<WatchChange>();
   });
 });

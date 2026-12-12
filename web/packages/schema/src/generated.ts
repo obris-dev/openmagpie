@@ -167,6 +167,9 @@ export type WatchActionRunState = z.infer<typeof WatchActionRunStateSchema>;
 export const WatchActivityWindowSchema = z.enum(["24h","yesterday","7d","30d"]).describe("Bounded time windows for the action-activity summary, selected by a\nclient and resolved to concrete `(since, until)` bounds SERVER-side (one\nsource of truth, server clock). Applied by run EVALUATION time\n(`completed_at`). No unbounded 'all' value: a count is always over a\nfinite range. Default is `WEEK`.");
 export type WatchActivityWindow = z.infer<typeof WatchActivityWindowSchema>;
 
+export const WatchChangeInputSchema = z.object({ "feed_ids": z.union([z.array(z.string().max(26)).max(100), z.null()]).default(null), "is_active": z.union([z.boolean(), z.null()]).default(null), "name": z.union([z.string().max(255), z.null()]).default(null) }).describe("A change to a watch (`PATCH /v1/watches/<id>`): any of on/off, the name\nand the whole feed set, never the chain (a full edit replaces that). The one definition of the\nbody: the server validates with it, and the CLI and the web build theirs\nfrom it. A field left out (or null) is left as it is; a body naming none of\nthem is refused.");
+export type WatchChangeInput = z.infer<typeof WatchChangeInputSchema>;
+
 export const WatchFeedSummarySchema = z.object({ "id": z.string(), "is_active": z.boolean(), "name": z.string(), "source_count": z.number().int() }).describe("One feed a watch reads, as its detail view shows it: enough to list\nand link it without a request per feed.");
 export type WatchFeedSummary = z.infer<typeof WatchFeedSummarySchema>;
 

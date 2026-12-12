@@ -13,8 +13,9 @@ MutationResponse) deliberately, so the two primitives read the same.
 """
 
 from datetime import datetime
+from typing import Annotated, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 # The action-node discriminated unions live in `_nodes`, the audit read-path
 # shapes in `_runs`, and one run's full detail in `_run_view` (kept each module
@@ -135,6 +136,7 @@ __all__ = [
     "WatchActionRunWire",
     "WatchActionWire",
     "WatchActionWireFields",
+    "WatchChangeInput",
     "WatchFeedSummary",
     "WatchInput",
     "WatchListResponse",
@@ -251,3 +253,32 @@ class WatchInput(BaseModel):
     actions: list[WatchActionInput] = Field(default_factory=list, max_length=PATH_MAX_ACTIONS)
 
     model_config = {"extra": "ignore"}
+
+
+class WatchChangeInput(BaseModel):
+    """A change to a watch (`PATCH /v1/watches/<id>`): any of on/off, the name
+    and the whole feed set, never the chain (a full edit replaces that). The one definition of the
+    body: the server validates with it, and the CLI and the web build theirs
+    from it. A field left out (or null) is left as it is; a body naming none of
+    them is refused."""
+
+    is_active: bool | None = None
+    name: str | None = Field(default=None, max_length=255)
+    feed_ids: list[Annotated[str, Field(max_length=26)]] | None = Field(default=None, max_length=WATCH_MAX_FEEDS)
+
+    model_config = {"extra": "ignore"}
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not value.strip():
+            raise ValueError("can't be blank")
+        return value.strip()
+
+    @model_validator(mode="after")
+    def _names_something(self) -> Self:
+        if self.is_active is None and self.name is None and self.feed_ids is None:
+            raise ValueError("send is_active, name or feed_ids")
+        return self

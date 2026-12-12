@@ -191,7 +191,7 @@ class WatchEditTests(TestCase):
         watch_id = self._create([LOG]).json()["id"]
         other = Feed.objects.create(account_id="01OTHERACCOUNT0000000000AB", user_id="u", kind="x", name="o")
         for body, key in (
-            ({}, "non_field_errors"),
+            ({}, "__root__"),
             ({"name": "   "}, "name"),
             ({"feed_ids": [str(other.id)]}, "feed_ids"),
         ):

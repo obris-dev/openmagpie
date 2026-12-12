@@ -2,7 +2,8 @@
 
 Input: `WatchCreateSerializer` (the HTTP request-validation boundary,
 delegating each action's `config` blob to the watches registry / Pydantic
-union). Output: plain builders (`watch_wire` / `watch_view` /
+union) and `validate_feed_ids` (shared with a change, whose body is the
+contract's own `WatchChangeInput`, validated in the view). Output: plain builders (`watch_wire` / `watch_view` /
 `watch_mutation` / `watch_action_wire`) populating the shared
 `openmagpie_schema.watch` models, so the server is their authority and
 the CLI imports the same classes.
@@ -107,26 +108,6 @@ def validate_feed_ids(feed_ids: list[str], *, account_id: str) -> None:
     errors = {str(i): ["no such feed in this account"] for i, fid in enumerate(feed_ids) if fid not in present}
     if errors:
         raise serializers.ValidationError({"feed_ids": errors})
-
-
-class WatchPatchSerializer(serializers.Serializer):
-    """PATCH /v1/watches/<id> body: any of the on/off toggle, the name and the
-    whole feed set; the chain is never touched (a PUT replaces it). The CLI's
-    pause / resume sends `is_active` alone, as before. A body naming none of
-    them is a 400. `account_id` comes from the serializer context."""
-
-    is_active = serializers.BooleanField(required=False)
-    name = serializers.CharField(max_length=255, trim_whitespace=True, required=False)
-    feed_ids = serializers.ListField(
-        child=serializers.CharField(max_length=26), required=False, max_length=WATCH_MAX_FEEDS
-    )
-
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        if not attrs:
-            raise serializers.ValidationError("send is_active, name or feed_ids")
-        if "feed_ids" in attrs:
-            validate_feed_ids(attrs["feed_ids"], account_id=self.context["account_id"])
-        return attrs
 
 
 # ── Output ─────────────────────────────────────────────────────────────

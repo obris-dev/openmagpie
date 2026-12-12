@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ComponentType } from "react";
+import type { StepWrite } from "@magpie/api-utils";
 import type { WatchActionKind } from "@magpie/schema";
 
 import { FILTER_FORM, type StepConfig, type StepForm } from "../../_lib/step-forms";
@@ -20,12 +21,18 @@ export type StepEditor = {
 };
 
 /** A kind's pure form and its fields as one editor: its values stay typed in
- * here, and the drawer sees only where the form stands. */
-function editor<D>(form: StepForm<D>, Fields: ComponentType<FieldsProps<D>>): StepEditor {
+ * here, and the drawer sees only where the form stands. `write` makes the
+ * step the contract takes from the kind's settings, its kind written in, so a
+ * kind and its settings can't be paired wrong. */
+function editor<D, C>(
+  form: StepForm<D, C>,
+  Fields: ComponentType<FieldsProps<D>>,
+  write: (config: C) => StepWrite,
+): StepEditor {
   const state = (values: D, prior?: StepConfig): FormState => {
     const check = form.check(values);
     const ready = check.required.length === 0 && Object.keys(check.problems).length === 0;
-    return { config: ready ? form.toConfig(values, prior) : null, check };
+    return { body: ready ? write(form.toConfig(values, prior)) : null, check };
   };
   const initial = (prior?: StepConfig) => (prior ? form.fromConfig(prior) : form.empty());
   function StepFields({ prior, errors, idPrefix, onState }: StepEditorProps) {
@@ -49,7 +56,7 @@ function editor<D>(form: StepForm<D>, Fields: ComponentType<FieldsProps<D>>): St
  * a step menu, with no Edit on its steps. Typed over the generated kind enum,
  * so a kind added to the contract fails the type check until it's listed. */
 export const STEP_EDITORS: Record<WatchActionKind, StepEditor | null> = {
-  semantic_filter: editor(FILTER_FORM, FilterFields),
+  semantic_filter: editor(FILTER_FORM, FilterFields, (config) => ({ kind: "semantic_filter", config })),
   extract: null,
   webhook: null,
   bower: null,

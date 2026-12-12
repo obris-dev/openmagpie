@@ -11,8 +11,11 @@ import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
 
 /** A watch's name as its page's title, renamed in place: clicking it, or the
  * pencil beside it, turns it into a field; Enter or leaving it saves, Escape
- * keeps the old name. Its steps and feeds are untouched. */
-export function WatchTitle({ watch, onRenamed }: { watch: WatchView; onRenamed: (watch: WatchView) => void }) {
+ * keeps the old name. Its steps and feeds are untouched. Two pieces for the
+ * page header: `title` (inside the heading: the name, or the field while
+ * editing) and `action` (the pencil, beside the heading, so the heading reads
+ * as the name alone). */
+export function useWatchTitle(watch: WatchView, onRenamed: (watch: WatchView) => void) {
   const notify = useNotification();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(watch.name);
@@ -33,6 +36,8 @@ export function WatchTitle({ watch, onRenamed }: { watch: WatchView; onRenamed: 
     setSaving(true);
     const res = await watchActions.patch(watch.id, { name: next });
     setSaving(false);
+    // The field stays focused through a failed save (it's read-only while
+    // saving, not disabled), so the name can be fixed straight away.
     if (!ensureOk(res, notify, "Couldn't rename the watch")) return;
     // The new name in the title is the confirmation.
     onRenamed(res.data);
@@ -50,44 +55,44 @@ export function WatchTitle({ watch, onRenamed }: { watch: WatchView; onRenamed: 
   }
 
   if (editing) {
-    return (
-      <input
-        aria-label="Watch name"
-        // The page's title, so focus lands here when it opens for editing.
-        autoFocus
-        value={name}
-        maxLength={255}
-        disabled={saving}
-        onChange={(event) => setName(event.target.value)}
-        onKeyDown={onKey}
-        onBlur={() => void save()}
-        // The field look (its own focus ring, drawn inside), at the title's
-        // size and as wide as the name (with room to type), never past the row.
-        size={Math.max(name.length + 2, 12)}
-        className={fieldClasses(
-          false,
-          "-mx-1.5 w-auto max-w-full min-w-0 px-1.5 py-0 text-2xl font-semibold tracking-tight sm:text-2xl sm:leading-8",
-        )}
-      />
-    );
+    return {
+      title: (
+        <input
+          aria-label="Watch name"
+          // The page's title, so focus lands here when it opens for editing.
+          autoFocus
+          value={name}
+          maxLength={255}
+          readOnly={saving}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={onKey}
+          onBlur={() => void save()}
+          // The field look (its own focus ring, drawn inside), at the title's
+          // size and as wide as the name (with room to type), never past the row.
+          size={Math.max(name.length + 2, 12)}
+          className={fieldClasses(
+            false,
+            "-mx-1.5 w-auto max-w-full min-w-0 px-1.5 py-0 text-2xl font-semibold tracking-tight sm:text-2xl sm:leading-8",
+          )}
+        />
+      ),
+      action: null,
+    };
   }
 
-  return (
-    <span className="group/title inline-flex max-w-full items-center gap-2">
-      {/* The name itself starts an edit for a pointer; the pencil is the
-          keyboard's (and a screen reader's) way in, so the name isn't a
-          second stop. */}
-      <span onClick={start} className="min-w-0 cursor-text truncate">
+  return {
+    // The name itself starts an edit for a pointer; the pencil is the
+    // keyboard's (and a screen reader's) way in, so the name isn't a second
+    // stop. The heading wraps or truncates it (never cut short on a phone).
+    title: (
+      <span onClick={start} className="cursor-text">
         {watch.name}
       </span>
-      <button
-        type="button"
-        onClick={start}
-        aria-label="Rename watch"
-        className={ROW_ICON_BUTTON}
-      >
+    ),
+    action: (
+      <button type="button" onClick={start} aria-label="Rename watch" className={ROW_ICON_BUTTON}>
         <PencilIcon aria-hidden className="size-4" />
       </button>
-    </span>
-  );
+    ),
+  };
 }

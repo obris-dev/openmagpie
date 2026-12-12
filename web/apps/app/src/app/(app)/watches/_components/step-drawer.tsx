@@ -53,14 +53,14 @@ export function StepDrawer({
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!form?.config) {
+    if (!form?.body) {
       setTried(true);
       const first = form?.check.required[0] ?? Object.keys(form?.check.problems ?? {})[0];
       if (first) document.getElementById(`${FORM_ID}-${first}`)?.focus();
       return;
     }
     setSaving(true);
-    const body = { kind: target.kind, config: form.config };
+    const body = form.body;
     const res = target.step
       ? await watchActions.editStep(target.step.id, body)
       : await watchActions.addStep(watchId, body, target.rank);

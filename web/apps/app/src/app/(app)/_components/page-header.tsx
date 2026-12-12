@@ -25,6 +25,7 @@ export const HEADER_BUTTON_CLASS = "h-10 sm:h-8";
  * the plain ones before the main actions, a destructive one (Delete) last. */
 export function PageHeader({
   title,
+  titleAction,
   description,
   parent,
   status,
@@ -34,6 +35,9 @@ export function PageHeader({
 }: {
   /** The page's name: text, or a control that edits it in place (a watch's). */
   title: ReactNode;
+  /** A control beside the title, outside the heading (a watch's rename
+   * pencil), so the heading reads as the name alone. */
+  titleAction?: ReactNode;
   description?: ReactNode;
   parent?: { label: string; href: string };
   status?: ReactNode;
@@ -60,6 +64,7 @@ export function PageHeader({
             <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight text-foreground sm:truncate">
               {title}
             </h1>
+            {titleAction}
             {status}
           </div>
           {/* `empty:hidden`: a description that renders nothing (a range with no

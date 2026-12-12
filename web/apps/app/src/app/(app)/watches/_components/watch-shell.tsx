@@ -22,7 +22,7 @@ import { HEADER_BUTTON_CLASS, PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING, Tabs } from "../../_components/tabs";
 import { WatchContext } from "../_lib/watch-context";
 import { DeleteWatchDialog } from "./delete-watch-dialog";
-import { WatchTitle } from "./watch-title";
+import { useWatchTitle } from "./watch-title";
 import { useRange } from "../_lib/use-range";
 import { RangeExact, RangePicker } from "./range-picker";
 
@@ -48,6 +48,7 @@ export function WatchShell({
   const [switching, setSwitching] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const status = activeStatus(watch.is_active);
+  const title = useWatchTitle(watch, setWatch);
 
   // The range is the Steps tab's (only it shows numbers over one): the
   // picker sits in the header there, and both tabs' links keep it, so going
@@ -87,7 +88,8 @@ export function WatchShell({
       <PageFrame>
         <PageHeader
           parent={{ label: "Watches", href: webRoutes.watches }}
-          title={<WatchTitle watch={watch} onRenamed={setWatch} />}
+          title={title.title}
+          titleAction={title.action}
           description={onSteps ? <RangeExact /> : undefined}
           range={onSteps ? <RangePicker /> : undefined}
           actions={

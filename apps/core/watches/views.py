@@ -12,13 +12,16 @@ from __future__ import annotations
 
 import logging
 
+from pydantic import ValidationError as PydanticValidationError
 from rest_framework import status
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_limit, wants_dry_run
+from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import (
     WatchActionInput,
+    WatchChangeInput,
     WatchMutationResponse,
     WatchView,
 )
@@ -35,7 +38,7 @@ from .policy import PolicyError
 from .registry import known_kinds
 from .serializers import (
     WatchCreateSerializer,
-    WatchPatchSerializer,
+    validate_feed_ids,
     watch_action_input_wire,
     watch_list_page,
     watch_mutation,
@@ -186,13 +189,16 @@ class WatchDetailView(WatchScopedAPIView):
         resume sends `is_active` alone). Distinct from PUT, which replaces the
         chain too. Returns the detail view (watch_view), NOT the *_mutation
         envelope POST/PUT use: there is no dry-run here."""
-        serializer = WatchPatchSerializer(data=request.data, context={"account_id": request.account_id})
-        serializer.is_valid(raise_exception=True)
-        asked = serializer.validated_data
+        # The body's one definition is the shared contract (the CLI and the web
+        # build theirs from it); feed ownership is checked against this account.
         try:
-            self.watch_svc.patch(
-                self.watch, is_active=asked.get("is_active"), name=asked.get("name"), feed_ids=asked.get("feed_ids")
-            )
+            asked = WatchChangeInput.model_validate(request.data)
+        except PydanticValidationError as exc:
+            return Response(pydantic_errors_to_drf(exc), status=status.HTTP_400_BAD_REQUEST)
+        if asked.feed_ids is not None:
+            validate_feed_ids(asked.feed_ids, account_id=request.account_id)
+        try:
+            self.watch_svc.patch(self.watch, is_active=asked.is_active, name=asked.name, feed_ids=asked.feed_ids)
         except FeedsGoneError as exc:
             return Response({"feed_ids": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self._view().model_dump(mode="json"), status=status.HTTP_200_OK)
