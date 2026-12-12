@@ -40,6 +40,18 @@ describe("feedActions", () => {
     expect(JSON.parse(String(init.body))).toEqual({ is_active: false });
   });
 
+  it("searches feeds by name, page after page", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { feedActions } = await import("./feeds");
+
+    await feedActions.search("show hn", "f9");
+    await feedActions.search("");
+
+    const urls = fetchMock.mock.calls.map((call) => (call as unknown as [string])[0]);
+    expect(urls).toEqual(["http://api.test/v1/feeds?limit=50&q=show+hn&after=f9", "http://api.test/v1/feeds?limit=50"]);
+  });
+
   it("pages with the previous next_cursor", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);

@@ -181,6 +181,15 @@ class ActionScopedAPIView(WatchSvcMixin, AccountScopedAPIView):
             raise WatchActionNotFound(self.request.action_id) from exc
 
 
+CHAIN_FULL = "chain_full"
+
+
+def chain_full(detail: str) -> Response:
+    """The refusal of a step added to a full chain: 400 `chain_full`, so a
+    client can tell it from a refused setting without reading the words."""
+    return Response({"error": CHAIN_FULL, "detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+
+
 def kind_immutable(detail: str) -> Response:
     """The refusal of an edit that changes an action's kind: 409
     `kind_immutable`, the shape a feed's kind change gets."""

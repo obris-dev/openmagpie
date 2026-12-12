@@ -15,12 +15,12 @@ apart from their action, so their by-own-id detail routes are parent-qualified
 
 from common.urls import api_path
 
-from . import views, views_audit, views_backfill
+from . import views_actions, views_audit, views_backfill
 
 urlpatterns = [
     api_path(
         "<str:action_id>",
-        views.ActionDetailView.as_view(),
+        views_actions.ActionDetailView.as_view(),
         name="action_detail",
     ),
     api_path(

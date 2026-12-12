@@ -10,6 +10,9 @@ from feeds.configs import CuratedFeedConfig
 # real signal gain. (The Feed owns the poll cadence.)
 MIN_POLL_INTERVAL_SECONDS = 60
 
+# A feed name's limit (the column), which a name search can't usefully pass.
+NAME_MAX_LENGTH = 255
+
 
 class Feed(BaseModel):
     """A curated set of Source rows the feed polls on a cadence.
@@ -30,7 +33,7 @@ class Feed(BaseModel):
         default=CuratedFeedConfig.FEED_KIND,
         help_text=_("Feed kind, identifies the Pydantic config class in feeds.registry"),
     )
-    name = models.CharField(_("name"), max_length=255, help_text=_("Short label"))
+    name = models.CharField(_("name"), max_length=NAME_MAX_LENGTH, help_text=_("Short label"))
     is_active = models.BooleanField(_("is active"), default=True)
 
     # Feed-level SCHEDULING (when the feed runs). Per-source DATA

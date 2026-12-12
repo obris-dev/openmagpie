@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { RESULT, feedActions, fieldErrors, webRoutes } from "@magpie/api-utils";
 import type { FeedListItem } from "@magpie/schema";
-import { Button, Drawer, FormActions, Spinner, formatCount, useNotification } from "@magpie/ui";
+import { Button, Drawer, FormActions, Spinner, formatCount } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { pollIntervalOf } from "../_lib/poll-interval";
@@ -63,7 +63,6 @@ export function FeedDrawer<F extends FeedListItem>({
   onSaved?: (feed: F) => void;
 }) {
   const router = useRouter();
-  const notify = useNotification();
   const batch = useSourceBatch();
   const [values, setValues] = useState<FeedFieldValues>(() => (feed ? valuesOf(feed) : EMPTY_FEED_FIELDS));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -160,7 +159,7 @@ export function FeedDrawer<F extends FeedListItem>({
       next_poll_at: saved.next_poll_at,
       source_count: saved.source_count,
     });
-    notify({ title: "Feed saved" });
+    // The feed page showing the new settings is the confirmation.
     onClose();
   }
 

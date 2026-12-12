@@ -149,8 +149,8 @@ class ReplaceChainUpsertTests(TestCase):
         self.assertTrue(WatchAction.objects.filter(id=chain[0].id).exists())  # not deleted
 
 
-class SetActiveTests(TestCase):
-    """set_active is the lightweight pause/resume: it flips is_active and leaves the
+class PatchOnOffTests(TestCase):
+    """patch with is_active alone is the lightweight pause/resume: it flips is_active and leaves the
     action chain alone (unlike update(), which full-replaces and recreates it)."""
 
     def setUp(self) -> None:
@@ -165,12 +165,12 @@ class SetActiveTests(TestCase):
             actions=[build_watch_action_input(kind="log", config={"prefix": "[A]"})],
         )
         ids = [str(r.id) for r in self.wsvc.action_svc.list_for_path(watch.initial_path_id)]
-        self.wsvc.set_active(watch, is_active=False)
+        self.wsvc.patch(watch, is_active=False)
         watch.refresh_from_db()
         self.assertFalse(watch.is_active)
         # the chain is untouched: same rows, not recreated (a full update() would churn them)
         self.assertEqual([str(r.id) for r in self.wsvc.action_svc.list_for_path(watch.initial_path_id)], ids)
-        self.wsvc.set_active(watch, is_active=True)
+        self.wsvc.patch(watch, is_active=True)
         watch.refresh_from_db()
         self.assertTrue(watch.is_active)
 

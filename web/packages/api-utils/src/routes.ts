@@ -71,9 +71,13 @@ export const apiRoutes = {
         completed_since: range.since,
         completed_until: range.until,
       }),
+    /** The watch's steps: add one (at a rank, or at the end). */
+    steps: (id: string) => `/${VERSION}/watches/${encodeURIComponent(id)}/actions`,
   },
   // A watch step (an action), addressed by its own id.
   actions: {
+    /** One step: edit its settings (PUT), remove it (DELETE). */
+    detail: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}`,
     /** The step's runs, newest first (keyset pages). */
     runs: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/activity`,
     /** One run in full (`magpie activity get`, a run's drawer). */
@@ -83,6 +87,8 @@ export const apiRoutes = {
   feedSources: {
     check: `/${VERSION}/feed-sources/check`,
   },
+  // The server's engines, their models and whether each is reachable.
+  engines: `/${VERSION}/engines`,
   // The source kinds this server can poll, and which need setup first.
   sourceKinds: `/${VERSION}/source-kinds`,
   // Public instance facts (deployment mode), read by the app middleware before any page.

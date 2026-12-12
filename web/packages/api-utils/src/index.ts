@@ -1,8 +1,8 @@
 export { apiFetch, apiFetchParsed, ApiError } from "./fetch-wrapper";
 export type { ApiFetchOptions } from "./fetch-wrapper";
 export { apiRoutes, webRoutes, withNext, safeNext } from "./routes";
-export { authActions, feedActions, waitlistActions, watchActions, WAITLIST_SOURCE } from "./actions";
-export type { FeedWrite, NewSource, WaitlistResult, WaitlistSource } from "./actions";
+export { authActions, engineActions, feedActions, waitlistActions, watchActions, WAITLIST_SOURCE } from "./actions";
+export type { FeedWrite, NewSource, StepWrite, WaitlistResult, WaitlistSource, WatchChange, WatchWrite } from "./actions";
 export { fieldErrors } from "./field-errors";
 export { AuthUserSchema } from "@magpie/schema";
 export type { AuthUser } from "@magpie/schema";

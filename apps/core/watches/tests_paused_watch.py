@@ -82,13 +82,13 @@ class PausedWatchTests(_WatchRunHarness, TestCase):
         other, (o_step, _) = self._watch()
         held = self._run(paused, p_step)
         free = self._run(other, o_step)
-        self.wsvc.set_active(paused, is_active=False)
+        self.wsvc.patch(paused, is_active=False)
 
         self.assertEqual(self._claimed_ids(), {str(free.id)})
         held.refresh_from_db()
         self.assertEqual(held.state, "pending")  # left as it was, just not claimed
 
-        self.wsvc.set_active(paused, is_active=True)
+        self.wsvc.patch(paused, is_active=True)
         self.assertEqual(self._claimed_ids(), {str(held.id)})
 
     def test_a_pause_landing_mid_pass_stops_the_rest_of_the_pass(self) -> None:
@@ -98,7 +98,7 @@ class PausedWatchTests(_WatchRunHarness, TestCase):
         first, second = self._run(watch, step), self._run(watch, step)
         claims = _CLAIM(now=self.now)
         took = next(claims)
-        self.wsvc.set_active(watch, is_active=False)
+        self.wsvc.patch(watch, is_active=False)
         self.assertEqual(list(claims), [])
         left = second if str(took.id) == str(first.id) else first
         left.refresh_from_db()
@@ -108,7 +108,7 @@ class PausedWatchTests(_WatchRunHarness, TestCase):
         watch, (first, second) = self._watch()
         run = self._run(watch, first)
         (claimed,) = _CLAIM(now=self.now)
-        self.wsvc.set_active(watch, is_active=False)
+        self.wsvc.patch(watch, is_active=False)
 
         WatchDrainOperation(claimed, now=self.now).run()
         run.refresh_from_db()
@@ -122,7 +122,7 @@ class PausedWatchTests(_WatchRunHarness, TestCase):
         watch, (step, _) = self._watch()
         run = self._run(watch, step)
         (claimed,) = _CLAIM(now=self.now)
-        self.wsvc.set_active(watch, is_active=False)
+        self.wsvc.patch(watch, is_active=False)
 
         transient = ActionResult(state=WatchActionRunState.FAILED, error="down")
         with mock.patch.object(LogAction, "run", return_value=transient):
@@ -132,27 +132,27 @@ class PausedWatchTests(_WatchRunHarness, TestCase):
         retry_time = run.scheduled_at  # its backoff
         self.assertEqual(self._claimed_ids(retry_time), set())  # its retry is due, but the watch is paused
 
-        self.wsvc.set_active(watch, is_active=True)
+        self.wsvc.patch(watch, is_active=True)
         self.assertEqual(self._claimed_ids(retry_time), {str(run.id)})
 
     def test_a_stalled_run_of_a_paused_watch_waits_for_its_retry(self) -> None:
         watch, (step, _) = self._watch()
         stale_at = self.now - timedelta(seconds=settings.WATCH_RUN_STALE_SECONDS + 1)
         stalled = self._run(watch, step, "running", attempts=1, started_at=stale_at)
-        self.wsvc.set_active(watch, is_active=False)
+        self.wsvc.patch(watch, is_active=False)
 
         WatchActionRunService.Global.reap_stale(now=self.now)
         stalled.refresh_from_db()
         self.assertEqual((stalled.state, stalled.attempts), ("failed", 1))
         # At its retry time only the pause holds it; resumed, it's claimed.
         self.assertEqual(self._claimed_ids(stalled.scheduled_at), set())
-        self.wsvc.set_active(watch, is_active=True)
+        self.wsvc.patch(watch, is_active=True)
         self.assertEqual(self._claimed_ids(stalled.scheduled_at), {str(stalled.id)})
 
     def test_count_due_leaves_out_a_paused_watch(self) -> None:
         watch, (step, _) = self._watch()
         self._run(watch, step)
-        self.wsvc.set_active(watch, is_active=False)
+        self.wsvc.patch(watch, is_active=False)
         self.assertEqual(WatchActionRunService.Global.count_due(now=self.now), 0)
 
 
@@ -160,7 +160,7 @@ class PausedDigestTests(_DigestHarness, TestCase):
     def test_a_paused_digest_waits_in_its_window_and_goes_out_as_one_after_resume(self) -> None:
         now = timezone.now()
         watch, digest, window = self._digest_window_with_items(3, now=now)
-        self.wsvc.set_active(watch, is_active=False)
+        self.wsvc.patch(watch, is_active=False)
         after_close = window.close_at + timedelta(seconds=1)
 
         self._flush_due(after_close)  # skipped while paused
@@ -168,7 +168,7 @@ class PausedDigestTests(_DigestHarness, TestCase):
         window.refresh_from_db()
         self.assertIsNotNone(window.close_at)  # still open and due
 
-        self.wsvc.set_active(watch, is_active=True)
+        self.wsvc.patch(watch, is_active=True)
         self._drain(after_close)  # the drain still leaves a digest's runs alone
         with mock.patch.object(LogAction, "run", wraps=LogAction().run) as emit:
             self._flush_due(after_close)
@@ -183,7 +183,7 @@ class PausedDigestTests(_DigestHarness, TestCase):
         watch, digest, window = self._digest_window_with_items(3, now=now)
         WatchActionDigestWindow.objects.filter(id=window.id).update(close_at=now - timedelta(seconds=1))  # due
         listed = list(WatchDigestWindowService.Global.iter_due())
-        self.wsvc.set_active(watch, is_active=False)
+        self.wsvc.patch(watch, is_active=False)
 
         with (
             mock.patch.object(WatchDigestWindowService.Global, "iter_due", return_value=iter(listed)),
@@ -194,7 +194,7 @@ class PausedDigestTests(_DigestHarness, TestCase):
         self.assertEqual(self._count(str(digest.id), "pending"), 3)
         self.assertIsNotNone(WatchActionDigestWindow.objects.get(id=window.id).close_at)  # left open
 
-        self.wsvc.set_active(watch, is_active=True)
+        self.wsvc.patch(watch, is_active=True)
         with mock.patch.object(LogAction, "run", wraps=LogAction().run) as emit:
             call_command("process_due_digests", quiet=True, stdout=StringIO())
         self.assertEqual(emit.call_count, 1)  # the held batch, as one

@@ -74,10 +74,10 @@ class WatchCursorTests(TestCase):
     def test_a_resume_skips_what_arrived_while_paused(self) -> None:
         feed = self._feed()
         watch = self._watch(feed)
-        self.svc.set_active(watch, is_active=False)
+        self.svc.patch(watch, is_active=False)
         self._items(feed, 4)
 
-        self.svc.set_active(watch, is_active=True)
+        self.svc.patch(watch, is_active=True)
         self.assertEqual(self._runs_after_trigger(watch), 0)
         self._items(feed, 1)
         self.assertEqual(self._runs_after_trigger(watch), 1)
@@ -91,9 +91,9 @@ class WatchCursorTests(TestCase):
         read_by_pass = WatchFeed.objects.get(watch_id=watch.id)
         pass_upper = FeedItem.objects.filter(feed_id=feed.id).order_by("-id").values_list("id", flat=True)[0]
 
-        self.svc.set_active(watch, is_active=False)
+        self.svc.patch(watch, is_active=False)
         self._items(feed, 2)
-        self.svc.set_active(watch, is_active=True)
+        self.svc.patch(watch, is_active=True)
         head = WatchFeed.objects.get(watch_id=watch.id).last_item_id
 
         self.assertEqual(self.svc.advance_watermark(read_by_pass, last_item_id=pass_upper), 0)
@@ -104,28 +104,28 @@ class WatchCursorTests(TestCase):
         # items arrived. It must not skip them: the first resume owns the move.
         feed = self._feed()
         watch = self._watch(feed)
-        self.svc.set_active(watch, is_active=False)
+        self.svc.patch(watch, is_active=False)
         first, second = self.svc.get(str(watch.id)), self.svc.get(str(watch.id))
         self._items(feed, 2)
-        self.svc.set_active(first, is_active=True)
+        self.svc.patch(first, is_active=True)
         self._items(feed, 3)
 
-        self.svc.set_active(second, is_active=True)
+        self.svc.patch(second, is_active=True)
         self.assertTrue(self.svc.get(str(watch.id)).is_active)
         self.assertEqual(self._runs_after_trigger(self.svc.get(str(watch.id))), 3)
 
-    def test_an_active_watch_set_active_again_keeps_its_place(self) -> None:
+    def test_an_active_watch_turned_on_again_keeps_its_place(self) -> None:
         feed = self._feed()
         watch = self._watch(feed)
         self._items(feed, 2)
 
-        self.svc.set_active(watch, is_active=True)
+        self.svc.patch(watch, is_active=True)
         self.assertEqual(self._runs_after_trigger(watch), 2)
 
     def test_an_edit_turning_the_watch_on_is_a_resume(self) -> None:
         feed = self._feed()
         watch = self._watch(feed)
-        self.svc.set_active(watch, is_active=False)
+        self.svc.patch(watch, is_active=False)
         self._items(feed, 3)
 
         self.svc.update(watch, name="w", is_active=True, feed_ids=[str(feed.id)], actions=[LOG])
@@ -146,9 +146,9 @@ class WatchCursorTests(TestCase):
             for feed in feeds:
                 self._items(feed, 2)
             watch = self._watch(*feeds)
-            self.svc.set_active(watch, is_active=False)
+            self.svc.patch(watch, is_active=False)
             with CaptureQueriesContext(connection) as ctx:
-                self.svc.set_active(watch, is_active=True)
+                self.svc.patch(watch, is_active=True)
             return len(ctx.captured_queries)
 
         self.assertEqual(resume_queries(1), resume_queries(4))
@@ -162,10 +162,10 @@ class WatchCursorTests(TestCase):
     def test_a_resume_and_an_edit_each_write_the_watch_row_once(self) -> None:
         feed = self._feed()
         watch = self._watch(feed)
-        self.svc.set_active(watch, is_active=False)
-        self.assertEqual(self._watch_row_writes(lambda: self.svc.set_active(watch, is_active=True)), 1)
+        self.svc.patch(watch, is_active=False)
+        self.assertEqual(self._watch_row_writes(lambda: self.svc.patch(watch, is_active=True)), 1)
 
-        self.svc.set_active(watch, is_active=False)
+        self.svc.patch(watch, is_active=False)
 
         def edit() -> None:
             self.svc.update(watch, name="w2", is_active=True, feed_ids=[str(feed.id)], actions=[LOG])
