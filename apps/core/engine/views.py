@@ -34,4 +34,5 @@ class EngineListView(APIView):
 
     def get(self, request):
         items = [registry.get(kind).status() for kind in registry.kinds()]
-        return Response(EngineListResponse(items=items).model_dump(mode="json"))
+        # The same constant `registry.get("")` resolves an empty kind to.
+        return Response(EngineListResponse(items=items, default_kind=registry.DEFAULT_KIND).model_dump(mode="json"))

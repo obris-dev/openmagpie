@@ -2,7 +2,8 @@
 
 Input: `WatchCreateSerializer` (the HTTP request-validation boundary,
 delegating each action's `config` blob to the watches registry / Pydantic
-union). Output: plain builders (`watch_wire` / `watch_view` /
+union) and `validate_feed_ids` (shared with a change, whose body is the
+contract's own `WatchChangeInput`, validated in the view). Output: plain builders (`watch_wire` / `watch_view` /
 `watch_mutation` / `watch_action_wire`) populating the shared
 `openmagpie_schema.watch` models, so the server is their authority and
 the CLI imports the same classes.
@@ -21,6 +22,7 @@ from common.pydantic_errors import pydantic_errors_to_drf
 from feeds.models import Feed
 from feeds.services import FeedService
 from openmagpie_schema.watch import (
+    PATH_MAX_ACTIONS,
     WATCH_MAX_FEEDS,
     WatchActionInput,
     WatchActionMutationResponse,
@@ -37,6 +39,7 @@ from openmagpie_schema.watch_actions import WatchActionConfigSummary
 from watches.models import Watch, WatchAction
 from watches.policy import PolicyError
 from watches.registry import known_kinds, load_config, validate_config
+from watches.services.watches._actions import ChainFullError
 
 logger = logging.getLogger("watches")
 
@@ -61,10 +64,16 @@ class WatchCreateSerializer(serializers.Serializer):
     feed_ids = serializers.ListField(
         child=serializers.CharField(max_length=26), default=list, max_length=WATCH_MAX_FEEDS
     )
-    actions = serializers.ListField(child=serializers.DictField(), default=list)
+    # Refused in the words a single add uses (ChainFullError), before anything is written.
+    actions = serializers.ListField(
+        child=serializers.DictField(),
+        default=list,
+        max_length=PATH_MAX_ACTIONS,
+        error_messages={"max_length": str(ChainFullError())},
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        self._validate_feed_ids(attrs.get("feed_ids") or [])
+        validate_feed_ids(attrs.get("feed_ids") or [], account_id=self.context["account_id"])
         validated_actions: list[WatchActionInput] = []
         errors: dict[str, Any] = {}
         kinds = known_kinds()  # read once; the registry is fixed for the request
@@ -95,27 +104,17 @@ class WatchCreateSerializer(serializers.Serializer):
         attrs["actions"] = validated_actions
         return attrs
 
-    def _validate_feed_ids(self, feed_ids: list[str]) -> None:
-        """Every subscribed feed must exist in the caller's account ; else
-        a watch could silently subscribe to a non-existent or cross-account
-        feed and still 201. Nested 400 at `feed_ids.N`, mirroring the
-        `actions.N` idiom. account_id comes from serializer context (set by
-        the view)."""
-        if not feed_ids:
-            return
-        account_id = self.context["account_id"]
-        present = FeedService(account_id=account_id).existing_ids(feed_ids)
-        errors = {str(i): ["no such feed in this account"] for i, fid in enumerate(feed_ids) if fid not in present}
-        if errors:
-            raise serializers.ValidationError({"feed_ids": errors})
 
-
-class WatchSetActiveSerializer(serializers.Serializer):
-    """PATCH /v1/watches/<id> body: the pause/resume toggle. The feed set and
-    action chain are untouched (a full PUT would replace the chain); a resume
-    moves the watch's cursors to each feed's newest item."""
-
-    is_active = serializers.BooleanField()
+def validate_feed_ids(feed_ids: list[str], *, account_id: str) -> None:
+    """Every subscribed feed must exist in the caller's account ; else a watch
+    could silently subscribe to a non-existent or cross-account feed and still
+    save. Nested 400 at `feed_ids.N`, mirroring the `actions.N` idiom."""
+    if not feed_ids:
+        return
+    present = FeedService(account_id=account_id).existing_ids(feed_ids)
+    errors = {str(i): ["no such feed in this account"] for i, fid in enumerate(feed_ids) if fid not in present}
+    if errors:
+        raise serializers.ValidationError({"feed_ids": errors})
 
 
 # ── Output ─────────────────────────────────────────────────────────────

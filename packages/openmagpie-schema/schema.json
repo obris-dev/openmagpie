@@ -801,8 +801,13 @@
       "type": "string"
     },
     "EngineListResponse": {
-      "description": "`GET /v1/engines` envelope. One entry per registered engine kind.",
+      "description": "`GET /v1/engines` envelope. One entry per registered engine kind, and\n`default_kind`: the engine an action's empty `engine.kind` resolves to, so\na client can tell which engine a step that names none uses (there may be\nseveral engines later).",
       "properties": {
+        "default_kind": {
+          "default": "",
+          "title": "Default Kind",
+          "type": "string"
+        },
         "items": {
           "default": [],
           "items": {
@@ -4797,6 +4802,55 @@
       "title": "WatchActivityWindow",
       "type": "string"
     },
+    "WatchChangeInput": {
+      "description": "A change to a watch (`PATCH /v1/watches/<id>`): any of on/off, the name\nand the whole feed set, never the chain (a full edit replaces that). The one definition of the\nbody: the server validates with it, and the CLI and the web build theirs\nfrom it. A field left out (or null) is left as it is; a body naming none of\nthem is refused.",
+      "properties": {
+        "feed_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 26,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Feed Ids"
+        },
+        "is_active": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Active"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        }
+      },
+      "title": "WatchChangeInput",
+      "type": "object"
+    },
     "WatchFeedSummary": {
       "description": "One feed a watch reads, as its detail view shows it: enough to list\nand link it without a request per feed.",
       "properties": {
@@ -4866,6 +4920,7 @@
               }
             ]
           },
+          "maxItems": 128,
           "title": "Actions",
           "type": "array"
         },
@@ -5668,6 +5723,9 @@
     },
     {
       "$ref": "#/$defs/WatchInput"
+    },
+    {
+      "$ref": "#/$defs/WatchChangeInput"
     },
     {
       "$ref": "#/$defs/WatchActionMutationResponse"

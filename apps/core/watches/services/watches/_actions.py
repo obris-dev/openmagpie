@@ -18,19 +18,32 @@ import builtins
 from django.db import transaction
 from django.db.models import Count, QuerySet
 from django.utils import timezone
-from pydantic import ValidationError
 
 from common.locks import path_chain_lock
-from openmagpie_schema.watch import WatchActionInput
+from openmagpie_schema.watch import PATH_MAX_ACTIONS, WatchActionInput
 from openmagpie_schema.watch_actions import DeliveryConfigBase
 from watches.models import WatchAction, WatchActionDigestWindow
 from watches.policy import PolicyError, enforce_kind_unchanged
-from watches.registry import known_kinds, load_config, merge_config, parse_config, validate_config
+from watches.registry import known_kinds, load_config, merge_config, validate_config
+
+from ._chain_inputs import resolve_prior, submitted_has_masked_secret
 
 
 class ConcurrentChainError(RuntimeError):
     """Another chain mutation holds `path_chain_lock` for this path. The
-    caller maps this to a 409 ; the operator retries."""
+    caller maps this to a 409 ; the operator retries. Its message is shown as
+    is (a 409's detail is user copy), so it names no internals."""
+
+    def __init__(self) -> None:
+        super().__init__("someone else is changing this watch's steps; try again in a moment")
+
+
+class ChainFullError(PolicyError):
+    """The chain already holds PATH_MAX_ACTIONS steps. A PolicyError, so every
+    caller that maps one to a 400 refuses this too."""
+
+    def __init__(self) -> None:
+        super().__init__(f"a watch has at most {PATH_MAX_ACTIONS} steps")
 
 
 class WatchActionGlobal:
@@ -66,6 +79,13 @@ class WatchActionService:
     def count_for_path(self, path_id: str, /) -> int:
         """How many actions the chain has: a COUNT, no rows (a dry-run add places its rank)."""
         return self.chain_for_path(path_id).count()
+
+    def assert_room(self, path_id: str, /) -> int:
+        """The chain's length, or `ChainFullError` when it can't take another step: the
+        unlocked preflight a dry run or a side-effecting caller runs first (`add` checks again in the lock)."""
+        if (count := self.count_for_path(path_id)) >= PATH_MAX_ACTIONS:
+            raise ChainFullError()
+        return count
 
     def get(self, action_id: str, /) -> WatchAction:
         """Raises WatchAction.DoesNotExist if missing / other-account."""
@@ -124,7 +144,9 @@ class WatchActionService:
         unrestorable masked secret."""
         with path_chain_lock(path_id) as acquired:
             if not acquired:
-                raise ConcurrentChainError(f"another chain edit is in progress on path {path_id}; retry")
+                raise ConcurrentChainError()
+            if len(actions) > PATH_MAX_ACTIONS:
+                raise ChainFullError()
             existing = {str(a.id): a for a in self.list_for_path(path_id)}
             ordered: builtins.list[WatchAction] = []  # final chain order (updated + new)
             updated: builtins.list[WatchAction] = []
@@ -134,13 +156,13 @@ class WatchActionService:
             temp_rank = len(existing) + 1  # park new rows past any existing rank
             for spec in actions:
                 sid = (spec.id or "").strip()
-                prior_row = self._resolve_prior(sid, existing, kept_ids)
+                prior_row = resolve_prior(sid, existing, kept_ids)
                 if prior_row is not None:
                     enforce_kind_unchanged(str(prior_row.id), str(prior_row.kind), spec.kind)
                 # The prior row is the only thing a masked secret can restore
                 # from. Without one (a new action), a masked secret is
                 # unrestorable -> refuse, don't persist ***.
-                if prior_row is None and self._submitted_has_masked_secret(spec):
+                if prior_row is None and submitted_has_masked_secret(spec):
                     raise PolicyError(
                         f"{spec.kind!r} action has a masked secret (***) but no prior to restore it "
                         f"from (a new action); provide the real value"
@@ -195,18 +217,6 @@ class WatchActionService:
                     self._renumber(ordered)
         return self.list_for_path(path_id)
 
-    def _resolve_prior(self, sid: str, existing: dict[str, WatchAction], kept_ids: set[str]) -> WatchAction | None:
-        """The existing row a submitted `id` refers to, or None for a new
-        action (empty id). Raises PolicyError on an id that isn't on this
-        path (stale / cross-path) or one submitted twice."""
-        if not sid:
-            return None
-        if sid not in existing:
-            raise PolicyError(f"action {sid!r} is not on this watch; omit `id` to add a new action")
-        if sid in kept_ids:
-            raise PolicyError(f"action {sid!r} appears more than once in the chain")
-        return existing[sid]
-
     def _clear_digest_windows(self, action_ids: builtins.list[str]) -> None:
         """Delete the digest-window rows for these actions. MUST be called
         whenever an action is removed or its config moves AWAY from digest:
@@ -218,17 +228,6 @@ class WatchActionService:
         window cleanup. Call inside the mutator's transaction."""
         if action_ids:
             WatchActionDigestWindow.objects.filter(account_id=self.account_id, action_id__in=action_ids).delete()
-
-    def _submitted_has_masked_secret(self, spec: WatchActionInput) -> bool:
-        """Whether a submitted action arrives with a still-masked secret.
-        Parses shape-only (no policy). An unknown kind (KeyError) or invalid
-        shape (ValidationError) returns False so the REAL error surfaces from
-        `merge_config` right after, not as a confusing guard failure ; any
-        other exception is a genuine bug and propagates."""
-        try:
-            return parse_config(spec.kind, spec.config.model_dump(mode="json")).has_masked_secret()
-        except (KeyError, ValidationError):
-            return False
 
     def add(
         self, *, path_id: str, action: WatchActionInput, rank: int | None = None, dry_run: bool = False
@@ -247,7 +246,7 @@ class WatchActionService:
             # for redaction + summary. The whole-watch dry-run reaches the same
             # serialization via watch_action_input_wire (serializer layer); both
             # share watch_action_wire, so neither path duplicates the preview.
-            chain_len = self.count_for_path(path_id)
+            chain_len = self.assert_room(path_id)
             insert_at = chain_len if rank is None else max(0, min(rank, chain_len))
             return WatchAction(
                 account_id=self.account_id,
@@ -258,9 +257,11 @@ class WatchActionService:
             )
         with path_chain_lock(path_id) as acquired:
             if not acquired:
-                raise ConcurrentChainError(f"another chain edit is in progress on path {path_id}; retry")
+                raise ConcurrentChainError()
             with transaction.atomic():
                 chain = self.list_for_path(path_id)
+                if len(chain) >= PATH_MAX_ACTIONS:
+                    raise ChainFullError()
                 insert_at = len(chain) if rank is None else max(0, min(rank, len(chain)))
                 # Save the new row at a temporary rank past the end so it
                 # can't collide with an existing rank; _renumber then
@@ -321,7 +322,7 @@ class WatchActionService:
         action_id = str(action.id)  # capture before delete() nulls it in memory
         with path_chain_lock(path_id) as acquired:
             if not acquired:
-                raise ConcurrentChainError(f"another chain edit is in progress on path {path_id}; retry")
+                raise ConcurrentChainError()
             with transaction.atomic():
                 action.delete()
                 self._clear_digest_windows([action_id])

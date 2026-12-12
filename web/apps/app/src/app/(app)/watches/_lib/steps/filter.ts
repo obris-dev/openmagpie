@@ -10,7 +10,8 @@ export const FILTER_VIEW = sealed({
   config: SemanticFilterConfigSchema,
   facts: (c) => [
     `Passes at ${c.threshold.toFixed(2)}`,
-    ...(c.fetch_external_content ? ["Reads linked articles"] : []),
+    // A default isn't a fact worth a line: only switching it off shows.
+    ...(c.fetch_external_content ? [] : ["Skips linked articles"]),
     ...(c.engine?.model ? [`Model ${c.engine.model}`] : []),
   ],
   body: (c) => ({ kind: "quote", text: c.instructions }),

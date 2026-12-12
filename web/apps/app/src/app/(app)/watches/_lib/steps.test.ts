@@ -29,15 +29,17 @@ function showStep(wire: StepWire) {
 }
 
 describe("bindStep display", () => {
-  it("shows a filter's threshold, reading and criteria", () => {
-    const shown = showStep(
-      step("semantic_filter", { instructions: "Posts asking for help", threshold: 0.8, fetch_external_content: true }),
-    );
-    expect(shown).toEqual({
+  it("shows a filter's threshold and criteria, and reading linked articles only when it's off", () => {
+    const config = { instructions: "Posts asking for help", threshold: 0.8, fetch_external_content: true };
+    expect(showStep(step("semantic_filter", config))).toEqual({
       label: "Filter",
-      facts: ["Passes at 0.80", "Reads linked articles"],
+      facts: ["Passes at 0.80"],
       body: { kind: "quote", text: "Posts asking for help" },
     });
+    expect(showStep(step("semantic_filter", { ...config, fetch_external_content: false })).facts).toEqual([
+      "Passes at 0.80",
+      "Skips linked articles",
+    ]);
   });
 
   it("names a filter's model only when one is pinned", () => {
@@ -49,7 +51,7 @@ describe("bindStep display", () => {
         engine: { kind: "", model: "gpt-4o-mini" },
       }),
     );
-    expect(shown.facts).toEqual(["Passes at 0.50", "Model gpt-4o-mini"]);
+    expect(shown.facts).toEqual(["Passes at 0.50", "Skips linked articles", "Model gpt-4o-mini"]);
   });
 
   it("shows extract's fields as chips", () => {
@@ -62,7 +64,7 @@ describe("bindStep display", () => {
         fetch_external_content: false,
       }),
     );
-    expect(shown.facts).toEqual(["2 fields"]);
+    expect(shown.facts).toEqual(["2 fields", "Skips linked articles"]);
     expect(shown.body).toEqual({ kind: "chips", items: ["service", "urgency"] });
   });
 

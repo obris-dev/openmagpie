@@ -138,10 +138,11 @@ class BowerConnectService:
 
     def chosen_for(self, watch: Watch, request: BowerConnectInput) -> ChosenColumns:
         """The columns the request sends: the fields it names, or every one.
-        Also where a preview and a connect refuse the cadence, before any
-        call to OpenBower, so a bad one never leaves a created signal."""
+        Also where a preview and a connect refuse the cadence and a full chain,
+        before any call to OpenBower, so neither leaves a created signal."""
         try:
             enforce_digest_interval(request)
+            self.watches.action_svc.assert_room(str(watch.initial_path_id))
         except PolicyError as exc:
             raise BowerConnectError(str(exc)) from exc
         return choose(self.columns_for(watch), request.fields)

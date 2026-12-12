@@ -41,6 +41,10 @@ class EngineStatus(BaseModel):
 
 
 class EngineListResponse(BaseModel):
-    """`GET /v1/engines` envelope. One entry per registered engine kind."""
+    """`GET /v1/engines` envelope. One entry per registered engine kind, and
+    `default_kind`: the engine an action's empty `engine.kind` resolves to, so
+    a client can tell which engine a step that names none uses (there may be
+    several engines later)."""
 
     items: list[EngineStatus] = []
+    default_kind: str = ""

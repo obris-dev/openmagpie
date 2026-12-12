@@ -247,6 +247,31 @@ to 5:30 PM"). An empty tab ends with the range as a phrase ("No runs passed
 from Dec 1 to 7"). Resyncing a feed is a different job (one point in time,
 with a preview) and keeps its drawer form; it shares the same time-zone math.
 
+**Editing a watch's steps** happens on the watch page, not in a separate edit
+view. "+ Add a step" sits on the line where the step would go: above the
+first step and between any two (shown on hover or keyboard focus; not on a
+phone, which has no hover, where a step's menu has "Add a step above" and "Add
+a step below", opening the same kinds in a dialog), and quietly after the
+last; a watch with no steps shows it as the empty state's button. It opens a menu of the step kinds, each
+with a line saying what it does; a kind without a form yet is listed greyed
+with "Not available yet". Picking one opens that kind's drawer, empty, and
+saving adds the step at that place. Edit on a step opens the same drawer,
+filled, and saving keeps the step's id, so its runs and counts carry on; a
+step whose kind has no form shows no Edit (never a disabled one without a
+reason). Each kind's drawer comes from one form registry, keyed by kind like
+the read registry, so a new kind fails the type check until it's listed.
+Remove step is in each step's menu, and its confirm says what goes with it
+("Its 4 waiting posts won't be processed. The steps after it move up.").
+A watch holds at most 128 steps; at the cap the add points give way to a
+muted "At most 128 steps". A new watch is a short form (a name and its feeds,
+added from a search box) that creates it paused and opens its page, so its
+steps are added before it runs. Its name is renamed in place: clicking the
+title, or the pencil beside it, turns it into a field (Enter or leaving it
+saves, Escape keeps the old name), so a header keeps its buttons for actions.
+Its feeds are changed from its Feeds tab (the same search box adds one, each row
+has a remove, confirmed: new posts from it stop, and adding it back starts
+from then).
+
 **A step's activity** is its own page, not a tab: "Step N: Label" under the
 watch (the parent link), its runs newest first and paged on a tab per outcome,
 and Details with the step's settings and links to the previous and next step.
@@ -373,10 +398,12 @@ chart or number.
 ## Forms and drawers
 
 - **Forms open in a `Drawer`**, a panel from the right with a pinned header
-  and footer over a scrolling body. A record with parts is one drawer for
-  create and edit alike: a feed's settings over its sources ("New feed" on
-  the list, "Edit" on the feed; a list of the parts doesn't get its own add
-  button). Editing starts from what the record has and saving replaces it,
+  and footer over a scrolling body. A feed is one drawer for create and edit
+  alike: its settings over its sources ("New feed" on the list, "Edit" on the
+  feed; its sources list doesn't get its own add button). A watch is
+  different: its drawer creates it (a name and feeds), and its parts are
+  edited in place on its page (see "Editing a watch's steps"), each step in
+  its own drawer. Editing starts from what the record has and saving replaces it,
   so the drawer shows what will change ("3 to add | 2 to remove"). Wide
   (`4xl`) when the body has two columns, `md` for a short form (resyncing
   sources from a time); full width on a phone.
@@ -392,7 +419,10 @@ chart or number.
   permanent ("Are you sure you want to delete **Quickstart feed**? This
   can't be undone."). Deleting a record takes its parts with it, so the body
   doesn't list them; a destructive action is the red button and keeps its
-  verb ("Delete", busy: "Deleting…"). When the server refuses, it says why
+  verb ("Delete", busy: "Deleting…"). Taking one part out of a record (a
+  step, a feed from a watch) uses `RemoveDialog`, worded the same way: "Remove
+  step", then "Remove **Step 3: Filter**?" and what goes with it. A confirm
+  keeps its words while it fades out, never going blank on the way out. When the server refuses, it says why
   and what to do instead of a toast: a refusal the user can act on stays in
   `ConfirmDialog`'s body; one that leaves nothing to confirm (a feed in use)
   says how many are in the way, with Close and a link to them ("See its
@@ -404,14 +434,30 @@ chart or number.
 - **Fields** are `md` controls with their label above (`FormField`),
   `Select` for a short fixed list (a Headless UI Listbox, so its menu floats
   over dialogs and tables; never a native `<select>`; `variant="inline"` for
-  a choice inside a row), `Combobox` to add one of many by typing,
+  a choice inside a row), `SearchMenu` to add one of many ("+ Add a feed":
+  a button opening a menu with a focused search over the choices, as Linear's
+  and GitHub's pickers do; never a standing search box, which reads as
+  filtering what's already listed; the feed drawer's standing "Add a
+  source" box is the one left to move), `Combobox` where typing is the
+  field itself,
   `Textarea` for pastes. Errors sit under the field they belong to (the form
   checks what it can; the server's refusal is mapped back by `fieldErrors`);
   only an error that belongs to no field goes above the buttons.
+- **Ask for the job; put defaults under Advanced.** A form shows the fields its
+  job needs and the choices people make often (a filter: what it looks for,
+  how strict, which model). A setting with a good default that people change
+  only when they already know they want to (reading linked pages, later a
+  request's method or headers) goes in a collapsed `AdvancedSettings` at the
+  end. The section itself has no line explaining it (its checkboxes keep
+  their own descriptions, as Choices says). Its heading names each setting off its
+  default ("Advanced | Skips linked articles"), so a change is never hidden,
+  and it opens on its own when one of its fields has an error. A record's one-line summary (a step's facts) likewise names only
+  what's off its default ("Skips linked articles", never "Reads linked
+  articles" on every step); its full settings list (Details) shows them all.
 - **Choices.** One of a few: `Select`. Several on or off: checkboxes, each
   with a short description of what it gives ("Show HN: projects people are
   showing off"); never toggle chips, which read as tabs. One of many by
-  typing: `Combobox`. An amount: a number box and a unit `Select` side by
+  typing: `SearchMenu` (see Fields). An amount: a number box and a unit `Select` side by
   side ("5 | minutes", "24 | hours ago"), never a format to type ("6h").
 - **Times people choose** are in their own time zone: presets first ("Now",
   "The start of today", "As far back as the feed keeps items (30 days)"),
@@ -433,9 +479,25 @@ chart or number.
   no sentence repeating it). Don't add an all/any switch when another box
   already gives "or". Link out to the platform's own syntax docs ("How
   HN search works", opening in a new tab) rather than explaining all of it.
-- **A record needs its parts:** a feed can't be created or saved in its
-  form without a source; the button is off with "Add at least one source."
-  beside it. Removing from a list is different: the Sources tab can remove
+- **Placeholders show a format or what empty means**, never a sample value:
+  "ABCD-EFGH" for a code, the accepted line shapes in a paste box, "Any
+  post" for an optional filter, "Search feeds" in a search. A made-up name or
+  criteria ("Hiring signals") reads like a filled-in value, so a field that
+  needs no format hint is just empty.
+- **A required field left empty** says "Required" under it when Save is
+  pressed, and focus moves to it; the button stays on (an empty field at the
+  top of the form needs no sentence beside a greyed button). A form's footer
+  note is only for what no field can show: a refusal of the whole record or a
+  conflict. Never a line narrating the form ("It starts paused, so you can
+  add its steps.").
+- **A record needs its parts:** like a required field, a missing part is
+  said where the part goes when Save is pressed, with focus moved there, and
+  the button stays on: Create watch with no feed says "Add at least one
+  feed." under Feeds and focuses "+ Add a feed" (the server takes a watch
+  with none, as the CLI may create one, and its Feeds tab can remove the
+  last). The feed drawer still turns its button off with "Add at least one
+  source." beside it (and says "Give the feed a name."); it moves to this
+  when it's next reworked, with its "Add a source" box (Fields). Removing from a list is different: the Sources tab can remove
   every source, and its empty state then offers "Add sources".
 - **Batches** (sources) go a kind at a time: a section per kind in use, each
   with its own box (typed or pasted, read as that kind) beside what it
@@ -477,8 +539,10 @@ chart or number.
 
 ## Toasts
 
-`useNotification` for a confirmation after an action ("Feed saved",
-"Resyncing") or an error with nowhere better to go. A confirmation stays 4
+`useNotification` for a confirmation the page can't show ("Resyncing", a
+delete that leaves the page) or an error with nowhere better to go. When the
+change is visible where it was made (a step appearing in the list, a feed's
+row, a new name in the title), that is the confirmation: no toast. A confirmation stays 4
 seconds, an error 8; hover, focus and an unfocused window pause the
 countdown. A form's own errors stay in the form (beside the button, under
 the field), never only in a toast.
@@ -487,7 +551,10 @@ the field), never only in a toast.
 
 - **Inside a section or list:** `EmptyState`, a dashed 1px outline with one
   line saying what's missing and, when there is one, the action that adds it
-  (a button once the form exists; until then, the CLI command).
+  (a button; never a CLI command standing in for one). When the list's own
+  add control sits directly above it (a watch's "+ Add a feed"), the empty
+  state is just the line: one place to add, not two. A page header's action
+  ("New watch") is the page's, so an empty list may still offer it.
 - **A whole page:** `PageState` (icon, title, one sentence, one action).
 
 ## Loading

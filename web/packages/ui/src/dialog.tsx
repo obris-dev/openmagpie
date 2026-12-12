@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as HeadlessDialog, DialogBackdrop, DialogPanel, DialogTitle, Description } from "@headlessui/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "./button";
 import { cn } from "./cn";
@@ -160,5 +160,50 @@ export function DeleteQuestion({ name }: { name: string }) {
     <p>
       Are you sure you want to delete <strong className="font-semibold">{name}</strong>? This can&apos;t be undone.
     </p>
+  );
+}
+
+export interface RemoveDialogProps<T> {
+  /** The record to remove from its parent, or null while none is asked for. */
+  target: T | null;
+  onClose: () => void;
+  /** What kind of part, lower case ("step", "feed"): the title says "Remove step". */
+  noun: string;
+  /** Which one, named in the body ("Step 3: Filter"). */
+  name: (target: T) => string;
+  /** Where it's removed from, after the name (" from this watch"), if said. */
+  from?: string;
+  /** What removing it does, after the question. */
+  note: (target: T) => ReactNode;
+  busy?: boolean;
+  onConfirm: (target: T) => void;
+}
+
+/** Taking one part out of a record (a step from a watch, a feed from a
+ * watch), worded like a delete: the title names the kind of part, the body
+ * which one and what goes with it. It keeps showing the last one while it
+ * closes, so it never goes blank on the way out. */
+export function RemoveDialog<T>({ target, onClose, noun, name, from = "", note, busy = false, onConfirm }: RemoveDialogProps<T>) {
+  const [shown, setShown] = useState(target);
+  // Adjusted while rendering (not in an effect): the newest asked-for one,
+  // kept after `target` goes back to null.
+  if (target !== null && target !== shown) setShown(target);
+  return (
+    <ConfirmDialog
+      open={target !== null}
+      onClose={onClose}
+      title={`Remove ${noun}`}
+      confirmLabel={`Remove ${noun}`}
+      busyLabel="Removing…"
+      busy={busy}
+      onConfirm={() => target !== null && onConfirm(target)}
+    >
+      {shown !== null && (
+        <p>
+          Remove <strong className="font-semibold">{name(shown)}</strong>
+          {from}? {note(shown)}
+        </p>
+      )}
+    </ConfirmDialog>
   );
 }

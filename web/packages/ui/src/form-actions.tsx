@@ -18,8 +18,9 @@ export function FormActions({
 }) {
   return (
     <div className={cn("flex flex-col gap-3 sm:flex-row sm:items-center", className)}>
-      {note && <div className="text-sm sm:mr-auto">{note}</div>}
-      <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row sm:gap-3">{children}</div>
+      {note && <div className="min-w-0 text-sm sm:mr-auto">{note}</div>}
+      {/* The buttons keep their width (a long note wraps instead of them). */}
+      <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:shrink-0 sm:flex-row sm:gap-3">{children}</div>
     </div>
   );
 }

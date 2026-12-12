@@ -41,7 +41,8 @@ export const EXTRACT_VIEW = sealed({
   config: ExtractConfigSchema,
   facts: (c) => [
     c.fields.length === 1 ? "1 field" : `${c.fields.length} fields`,
-    ...(c.fetch_external_content ? ["Reads linked articles"] : []),
+    // A default isn't a fact worth a line: only switching it off shows.
+    ...(c.fetch_external_content ? [] : ["Skips linked articles"]),
   ],
   body: (c) => ({ kind: "chips", items: c.fields.map((field) => field.name) }),
   settings: (c) => [
