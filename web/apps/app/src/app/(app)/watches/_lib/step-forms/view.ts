@@ -11,8 +11,10 @@ export type FormCheck = { required: string[]; problems: Partial<Record<string, s
  * settings, and checked. The write side of the step registry (`_lib/steps`
  * is the read side); its fields are a component in `_components/step-forms`. */
 export type StepForm<D, C = StepConfig> = {
-  /** The settings its fields show an error under; a refusal of any other
-   * (a nested one maps to the field above it) is said above the buttons. */
+  /** The settings its fields show an error under; a refusal of any other is
+   * said above the buttons. A nested one maps to the field above it
+   * (`engine.kind` to `engine`), one in a list's row keeps its row's path
+   * (`fields[1].name`), so it lands on that row. */
   fields: readonly string[];
   /** The field each value shows under, so editing a value clears the
    * server's message under its field. */

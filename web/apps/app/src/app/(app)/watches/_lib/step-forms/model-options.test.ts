@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EngineStatus } from "@magpie/schema";
 
-import { engineValue } from "./filter";
+import { engineValue } from "./engine";
 import { modelOptions, type EngineRead } from "./model-options";
 
 const engine = (kind: string, models: string[], defaultModel = ""): EngineStatus => ({

@@ -4,7 +4,23 @@ import { formatCount } from "@magpie/ui";
 import type { StepForm } from "./view";
 
 export type { FormCheck, StepConfig, StepForm } from "./view";
-export { FILTER_FIELD, FILTER_FORM, engineOf, engineValue, type FilterValues } from "./filter";
+export { engineOf, engineValue } from "./engine";
+export { FILTER_FIELD, FILTER_FORM, type FilterValues } from "./filter";
+export {
+  EXTRACT_FIELD,
+  EXTRACT_FORM,
+  EXTRACT_INSTRUCTIONS_MAX,
+  EXTRACT_MAX_FIELDS,
+  FIELD_DESCRIPTION_MAX,
+  FIELD_NAME_MAX,
+  ROW_PART,
+  fieldKey,
+  fieldRow,
+  rowKey,
+  rowPath,
+  type ExtractValues,
+  type FieldRow,
+} from "./extract";
 
 /** How many steps a watch holds: the server's `PATH_MAX_ACTIONS` (the
  * contract's `WatchInput.actions` max, which a test holds this to). */
@@ -32,11 +48,12 @@ export const STEP_KINDS: Record<WatchActionKind, { description: string; noun: st
 };
 
 /** A refused step save's messages: those under a setting the form shows
- * (`config.<field>`, or one nested in it: `config.engine.kind` under `engine`,
- * `config.fields[1].name` under `fields`), by field, and the first one no
- * field shows (the settings as a whole, a setting the form keeps but doesn't
- * show, the step's kind), for above the buttons, so a refusal is never
- * silent. */
+ * (`config.<field>`), by field, and the first one no field shows (the
+ * settings as a whole, a setting the form keeps but doesn't show, the step's
+ * kind), for above the buttons, so a refusal is never silent. One nested in a
+ * field folds to it (`config.engine.kind` under `engine`); one in a row of a
+ * list keeps its row's path (`config.fields[1].name` under `fields[1].name`),
+ * so it lands on that row. */
 export function stepFieldErrors(
   errors: Record<string, string>,
   shown: readonly string[],
@@ -49,10 +66,18 @@ export function stepFieldErrors(
       setting === null
         ? undefined
         : shown.find((name) => setting === name || setting.startsWith(`${name}.`) || setting.startsWith(`${name}[`));
-    if (field) fields[field] ??= message;
+    if (field && setting !== null) fields[setting.startsWith(`${field}[`) ? setting : field] ??= message;
     else other ??= message;
   }
   return { fields, other };
+}
+
+/** The messages left once `edited` fields change: an edit clears its field's
+ * own and every one inside it (a row of a list, a nested setting), as they
+ * were about the old value. */
+export function withoutEdited(errors: Record<string, string>, edited: readonly string[]): Record<string, string> {
+  const inside = (key: string, field: string) => key === field || key.startsWith(`${field}[`) || key.startsWith(`${field}.`);
+  return Object.fromEntries(Object.entries(errors).filter(([key]) => !edited.some((field) => inside(key, field))));
 }
 
 /** Where a new step goes: before step `n` (1-based) is rank `n - 1`; none

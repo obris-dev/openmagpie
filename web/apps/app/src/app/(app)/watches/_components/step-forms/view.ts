@@ -9,6 +9,8 @@ export type FieldsProps<D> = {
   onChange: (values: D) => void;
   errors: Partial<Record<string, string>>;
   idPrefix: string;
+  /** A new step: its first field takes the focus as the drawer opens. */
+  autoFocus: boolean;
 };
 
 /** Where a kind's form stands: the step to save, its kind and settings as the
@@ -24,6 +26,8 @@ export type StepEditorProps = {
   prior?: StepConfig;
   errors: Record<string, string>;
   idPrefix: string;
+  /** A new step: its first field takes the focus as the drawer opens. */
+  autoFocus: boolean;
   onState: (state: FormState) => void;
   /** The fields an edit changed, so the drawer drops the server's message
    * under each (it was about the old value). */

@@ -264,7 +264,38 @@ the read registry, so a new kind fails the type check until it's listed.
 Remove step is in each step's menu, and its confirm says what goes with it
 ("Its 4 waiting posts won't be processed. The steps after it move up.").
 A watch holds at most 128 steps; at the cap the add points give way to a
-muted "At most 128 steps". A new watch is a short form (a name and its feeds,
+muted "At most 128 steps".
+
+**A list inside a step** (an Extract's fields) is one bordered list read
+like a table: the column names in its first row, a row per item with its
+parts side by side and a hairline between them, the boxes frameless inside
+it (the focus ring drawn in the cell, a red one when wrong), a long part
+growing from one line as it's written. Parts run in the order they're
+thought of, left to right: an Extract field's description (what to look for)
+first and wide, then its name (what to call it), in a narrow column. On a
+phone each row stacks its parts with no line between (the rows' lines mark
+the items) and has no header row. At every width an empty box says what goes
+in it, as a short phrase, never a sample value ("What to call it", "What to
+look for in the post"): a field's name labels what's found, not something in
+the post, and the header alone doesn't say so. A hint under the list's
+heading says once what a row's parts mean (above the list, not under it,
+where a long list would put it far away), so it stays there once the boxes
+are filled; the list's own error takes its place. A × on each row but the
+only one (a step needs one), always visible (faint until hovered), as
+Batches has it, and "+ Add a field" as the list's last row, which focuses
+the new row; at the cap it gives way to "At most 64 fields". A name that
+becomes a key (a field's result key, letters, digits, `_` and `-`) takes
+what people type and, when the key differs, says under it what it's saved as
+("Saved as company_name", GitHub's pattern): nothing changes as they type.
+Every name typed in the app, new or changed, gets one style, lower case with
+`_` ("Company" is saved as `company`), so a payload's keys read alike; a
+saved name left as it was keeps its key (one the CLI saved as `Company`
+too), so what reads it isn't broken by an edit. An error lands on its row.
+Settings that apply to the whole list (Extract's Instructions) are a main
+field when they shape the job, with a hint saying what goes there rather
+than in a row; only settings with a good default sit under Advanced.
+
+A new watch is a short form (a name and its feeds,
 added from a search box) that creates it paused and opens its page, so its
 steps are added before it runs. Its name is renamed in place: clicking the
 title, or the pencil beside it, turns it into a field (Enter or leaving it
@@ -424,6 +455,10 @@ chart or number.
   for what it does ("Create feed", "Save changes"). Its label stays put while
   the form changes (no live counts in it). On a phone the note sits on its
   own line and the buttons stack full width, the main action on top.
+- **A new record's drawer opens with the focus in its first box**, so typing
+  starts there; an edit's opens on the drawer, as nothing needs filling in.
+  The step drawers do; the feed and watch drawers move to it when they're
+  next reworked.
 - **Modals are for a yes or no**, `ConfirmDialog`. Deleting one named record
   (a feed, a watch) uses `DeleteDialog` (the Stripe model): the title names
   the kind of record ("Delete feed"), the body names which one and that it's
@@ -492,9 +527,17 @@ chart or number.
   HN search works", opening in a new tab) rather than explaining all of it.
 - **Placeholders show a format or what empty means**, never a sample value:
   "ABCD-EFGH" for a code, the accepted line shapes in a paste box, "Any
-  post" for an optional filter, "Search feeds" in a search. A made-up name or
+  post" for an optional filter, "Search feeds" in a search. A box with no
+  label of its own (a list's row) also says what goes in it, as a short
+  phrase ("What to call it"). A made-up name or
   criteria ("Hiring signals") reads like a filled-in value, so a field that
   needs no format hint is just empty.
+- **Mark the optional, not the required:** a box that can be left empty
+  gets a muted "Optional" after its label (`FormField`'s `optional`).
+  Required fields aren't marked (they say "Required" when Save finds them
+  empty), nor are fields with a default (a model, a checkbox), which always
+  have a value. A box with no label of its own (a row of one shape) says
+  it in its placeholder instead ("Any post", "Required").
 - **A required field left empty** says "Required" under it when Save is
   pressed, and focus moves to it; the button stays on (an empty field at the
   top of the form needs no sentence beside a greyed button). A form's footer

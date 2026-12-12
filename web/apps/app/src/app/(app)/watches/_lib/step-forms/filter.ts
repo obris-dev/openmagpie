@@ -1,5 +1,6 @@
 import type { SemanticFilterConfig } from "@magpie/schema";
 
+import { engineOf, readLinkedChanged, savedModel, savedReadLinked } from "./engine";
 import type { StepConfig, StepForm } from "./view";
 
 /** A filter's settings as the contract defines them (every one given). */
@@ -17,17 +18,6 @@ export const FILTER_FIELD = {
 } as const;
 
 const DEFAULT_THRESHOLD = 0.8;
-
-/** An engine and model as one Select value; "" is the server's default. */
-export function engineValue(kind: string, model: string): string {
-  return kind || model ? JSON.stringify([kind, model]) : "";
-}
-
-export function engineOf(value: string): { kind: string; model: string } {
-  if (!value) return { kind: "", model: "" };
-  const [kind, model] = JSON.parse(value) as [string, string];
-  return { kind, model };
-}
 
 /** A threshold as the box shows it: two places at least ("0.80"), more when
  * the saved one has them ("0.825"), never rounded, so saving an edit that
@@ -51,15 +41,12 @@ export const FILTER_FORM: StepForm<FilterValues, FilterConfig> = {
     model: FILTER_FIELD.ENGINE,
   },
   empty: () => ({ instructions: "", threshold: DEFAULT_THRESHOLD.toFixed(2), readLinked: true, model: "" }),
-  fromConfig: (config) => {
-    const engine = (config.engine ?? {}) as { kind?: string; model?: string };
-    return {
-      instructions: typeof config.instructions === "string" ? config.instructions : "",
-      threshold: thresholdText(typeof config.threshold === "number" ? config.threshold : DEFAULT_THRESHOLD),
-      readLinked: config.fetch_external_content !== false,
-      model: engineValue(engine.kind ?? "", engine.model ?? ""),
-    };
-  },
+  fromConfig: (config) => ({
+    instructions: typeof config.instructions === "string" ? config.instructions : "",
+    threshold: thresholdText(typeof config.threshold === "number" ? config.threshold : DEFAULT_THRESHOLD),
+    readLinked: savedReadLinked(config),
+    model: savedModel(config),
+  }),
   toConfig: (values, prior: StepConfig = {}) => ({
     ...prior,
     [FILTER_FIELD.INSTRUCTIONS]: values.instructions.trim(),
@@ -68,7 +55,7 @@ export const FILTER_FORM: StepForm<FilterValues, FilterConfig> = {
     [FILTER_FIELD.READ_LINKED]: values.readLinked,
     [FILTER_FIELD.ENGINE]: engineOf(values.model),
   }),
-  changed: (values) => (values.readLinked ? [] : ["Skips linked articles"]),
+  changed: (values) => readLinkedChanged(values.readLinked),
   check: (values) => ({
     required: values.instructions.trim() ? [] : [FILTER_FIELD.INSTRUCTIONS],
     problems: threshold(values.threshold) === null ? { [FILTER_FIELD.THRESHOLD]: "A number above 0, up to 1." } : {},

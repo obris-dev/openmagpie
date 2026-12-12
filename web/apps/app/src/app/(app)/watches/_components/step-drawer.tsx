@@ -8,7 +8,7 @@ import { Button, Drawer, FormActions, MetaLine } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { REQUIRED } from "@/app/_lib/form-copy";
-import { STEP_KINDS, stepFieldErrors } from "../_lib/step-forms";
+import { STEP_KINDS, stepFieldErrors, withoutEdited } from "../_lib/step-forms";
 import type { StepWire } from "../_lib/steps";
 import { STEP_EDITORS, type FormState } from "./step-forms";
 
@@ -56,8 +56,13 @@ export function StepDrawer({
     event.preventDefault();
     if (!form?.body) {
       setTried(true);
-      const first = form?.check.required[0] ?? Object.keys(form?.check.problems ?? {})[0];
-      if (first) document.getElementById(`${FORM_ID}-${first}`)?.focus();
+      // The first box that needs something, empty or wrong, in the form's
+      // order (a list's rows can mix the two).
+      const flagged = new Set(
+        [...(form?.check.required ?? []), ...Object.keys(form?.check.problems ?? {})].map((field) => `${FORM_ID}-${field}`),
+      );
+      const boxes = document.getElementById(FORM_ID)?.querySelectorAll<HTMLElement>("[id]") ?? [];
+      [...boxes].find((box) => flagged.has(box.id))?.focus();
       return;
     }
     setSaving(true);
@@ -121,10 +126,9 @@ export function StepDrawer({
               prior={prior}
               errors={{ ...required, ...errors }}
               idPrefix={FORM_ID}
+              autoFocus={!editing}
               onState={setForm}
-              onEdited={(fields) =>
-                setErrors((current) => Object.fromEntries(Object.entries(current).filter(([field]) => !fields.includes(field))))
-              }
+              onEdited={(fields) => setErrors((current) => withoutEdited(current, fields))}
             />
           )}
         </fieldset>
