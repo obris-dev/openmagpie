@@ -1,3 +1,5 @@
+"use client";
+
 import { Checkbox } from "@magpie/ui";
 
 /** "Read linked articles", a step's Advanced setting: a checkbox with its

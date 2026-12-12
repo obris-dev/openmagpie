@@ -251,7 +251,7 @@ function FieldRowEditor({
             </span>
           ) : savedAs ? (
             <span className="text-muted">
-              Saved as <span className="font-mono text-[11px] text-foreground">{savedAs}</span>
+              Saved as <span className="font-mono text-xs text-foreground">{savedAs}</span>
             </span>
           ) : null}
         </p>

@@ -45,6 +45,8 @@ describe("a field's key", () => {
     expect(fieldKey("Who's  hiring?")).toBe("whos_hiring");
     expect(fieldKey("Café / bar")).toBe("cafe_bar");
     expect(fieldKey(" -- Start date -- ")).toBe("start_date");
+    expect(fieldKey("Start - end")).toBe("start_end");
+    expect(fieldKey("a--b")).toBe("a-b");
   });
 
   it("is empty when nothing usable is left, and cut at the contract's 64", () => {
@@ -52,6 +54,8 @@ describe("a field's key", () => {
     expect(fieldKey("")).toBe("");
     expect(fieldKey("a".repeat(80))).toHaveLength(64);
     expect(fieldKey(`${"word ".repeat(20)}`)).toHaveLength(64);
+    // Cut where a separator falls, it doesn't end on one.
+    expect(fieldKey(`${"a".repeat(63)} b`)).toBe("a".repeat(63));
   });
 });
 
@@ -111,8 +115,16 @@ describe("the extract's form", () => {
       ]),
     );
     expect(problems).toEqual({
-      [rowPath(1, ROW_PART.NAME)]: "Use letters or numbers",
-      [rowPath(2, ROW_PART.NAME)]: "Another field is saved as company_name",
+      [rowPath(1, ROW_PART.NAME)]: "Use letters a to z or numbers.",
+      [rowPath(2, ROW_PART.NAME)]: "Another field is saved as company_name.",
+    });
+  });
+
+  it("blames the new row for a clash, never the saved one left as it was", () => {
+    const opened = EXTRACT_FORM.fromConfig({ fields: [{ name: "company", description: "d" }] });
+    const fields = [fieldRow({ name: "Company", description: "d" }), ...opened.fields];
+    expect(EXTRACT_FORM.check({ ...opened, fields }).problems).toEqual({
+      [rowPath(0, ROW_PART.NAME)]: "Another field is saved as company.",
     });
   });
 

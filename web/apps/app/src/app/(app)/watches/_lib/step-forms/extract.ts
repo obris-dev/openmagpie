@@ -36,20 +36,22 @@ export const EXTRACT_INSTRUCTIONS_MAX = 2048;
 /** The key a typed name is saved as, made the way GitHub names a repository:
  * lower case, spaces to `_`, accents dropped to their letter, anything else
  * left out, so every new key has one style ("Company" and "Company name" are
- * `company` and `company_name`). "" when nothing usable is left. A saved key
- * is kept as it is (`rowKey`). */
+ * `company` and `company_name`; "Start - end" is `start_end`). "" when
+ * nothing usable is left. A saved key is kept as it is (`rowKey`). */
 export function fieldKey(typed: string): string {
   return typed
     .trim()
     .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/\s+/g, "_")
     .replace(/[^a-z0-9_-]/g, "")
-    .replace(/_+/g, "_")
-    .replace(/-+/g, "-")
+    // A run of separators is one: `_` if it holds one, else `-`.
+    .replace(/[_-]{2,}/g, (run) => (run.includes("_") ? "_" : "-"))
     .replace(/^[_-]+|[_-]+$/g, "")
-    .slice(0, FIELD_NAME_MAX);
+    .slice(0, FIELD_NAME_MAX)
+    // A cut can leave one at the end.
+    .replace(/[_-]+$/, "");
 }
 
 /** One field as typed; `key` is the row's own (for React), never sent;
@@ -60,15 +62,15 @@ export type FieldRow = { key: string; name: string; description: string; saved: 
  * reads the page a post links to, and the model (empty for the server's). */
 export type ExtractValues = { fields: FieldRow[]; instructions: string; readLinked: boolean; model: string };
 
-let rows = 0;
+let rowCount = 0;
 /** A row, empty unless given what's typed; `saved`, the key of the saved
  * field it opens. */
 export function fieldRow(
   field: { name: string; description: string } = { name: "", description: "" },
   saved: string | null = null,
 ): FieldRow {
-  rows += 1;
-  return { key: `row-${rows}`, name: field.name, description: field.description, saved };
+  rowCount += 1;
+  return { key: `row-${rowCount}`, name: field.name, description: field.description, saved };
 }
 
 /** The key a row is saved as: its saved key while its name is left as it was
@@ -120,18 +122,20 @@ export const EXTRACT_FORM: StepForm<ExtractValues, ExtractConfig> = {
   check: (values) => {
     const required: string[] = [];
     const problems: Record<string, string> = {};
-    const seen = new Set<string>();
+    const keys = values.fields.map((row) => (row.name.trim() ? rowKey(row) : null));
+    // Of rows saved as one key, the one that keeps it: a saved row left as it
+    // was (nobody touched it, so it isn't the one to blame), else the first.
+    const keeper = (key: string) => {
+      const unchanged = keys.findIndex((other, index) => other === key && values.fields[index]!.saved === key);
+      return unchanged >= 0 ? unchanged : keys.indexOf(key);
+    };
     values.fields.forEach((row, index) => {
-      // In the row's order (what to look for, then what to call it): the
-      // drawer focuses the first one.
+      // In the row's order (what to look for, then what to call it).
       if (!row.description.trim()) required.push(rowPath(index, ROW_PART.DESCRIPTION));
-      if (!row.name.trim()) required.push(rowPath(index, ROW_PART.NAME));
-      if (!row.name.trim()) return;
-      const key = rowKey(row);
-      // The later of two rows saved as one key says so; the first keeps it.
-      if (!key) problems[rowPath(index, ROW_PART.NAME)] = "Use letters or numbers";
-      else if (seen.has(key)) problems[rowPath(index, ROW_PART.NAME)] = `Another field is saved as ${key}`;
-      seen.add(key);
+      const key = keys[index];
+      if (key === null) required.push(rowPath(index, ROW_PART.NAME));
+      else if (!key) problems[rowPath(index, ROW_PART.NAME)] = "Use letters a to z or numbers.";
+      else if (keeper(key) !== index) problems[rowPath(index, ROW_PART.NAME)] = `Another field is saved as ${key}.`;
     });
     return { required, problems };
   },

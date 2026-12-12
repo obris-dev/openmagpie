@@ -56,8 +56,13 @@ export function StepDrawer({
     event.preventDefault();
     if (!form?.body) {
       setTried(true);
-      const first = form?.check.required[0] ?? Object.keys(form?.check.problems ?? {})[0];
-      if (first) document.getElementById(`${FORM_ID}-${first}`)?.focus();
+      // The first box that needs something, empty or wrong, in the form's
+      // order (a list's rows can mix the two).
+      const flagged = new Set(
+        [...(form?.check.required ?? []), ...Object.keys(form?.check.problems ?? {})].map((field) => `${FORM_ID}-${field}`),
+      );
+      const boxes = document.getElementById(FORM_ID)?.querySelectorAll<HTMLElement>("[id]") ?? [];
+      [...boxes].find((box) => flagged.has(box.id))?.focus();
       return;
     }
     setSaving(true);
