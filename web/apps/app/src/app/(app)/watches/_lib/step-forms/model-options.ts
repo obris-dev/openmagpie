@@ -1,6 +1,6 @@
 import type { EngineStatus } from "@magpie/schema";
 
-import { engineOf, engineValue } from "./filter";
+import { engineOf, engineValue } from "./engine";
 
 /** Where the server's engine list stands: loading, failed, or read, with the
  * engine a step that names none resolves to (`defaultKind`). */

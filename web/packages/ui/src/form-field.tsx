@@ -27,7 +27,13 @@ export function FormField({
     <div className={cn("space-y-1.5", className)}>
       <label htmlFor={htmlFor} className="block text-sm font-medium text-foreground">
         {label}
-        {optional && <span className="ml-1.5 font-normal text-muted">Optional</span>}
+        {/* A real space, so it's read "Instructions Optional", not as one word. */}
+        {optional && (
+          <>
+            {" "}
+            <span className="ml-0.5 font-normal text-muted">Optional</span>
+          </>
+        )}
       </label>
       {children}
       {error ? (

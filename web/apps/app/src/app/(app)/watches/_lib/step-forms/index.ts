@@ -4,11 +4,15 @@ import { formatCount } from "@magpie/ui";
 import type { StepForm } from "./view";
 
 export type { FormCheck, StepConfig, StepForm } from "./view";
-export { FILTER_FIELD, FILTER_FORM, engineOf, engineValue, type FilterValues } from "./filter";
+export { engineOf, engineValue } from "./engine";
+export { FILTER_FIELD, FILTER_FORM, type FilterValues } from "./filter";
 export {
   EXTRACT_FIELD,
   EXTRACT_FORM,
+  EXTRACT_INSTRUCTIONS_MAX,
   EXTRACT_MAX_FIELDS,
+  FIELD_DESCRIPTION_MAX,
+  FIELD_NAME_MAX,
   ROW_PART,
   fieldKey,
   fieldRow,

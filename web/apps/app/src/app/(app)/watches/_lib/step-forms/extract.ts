@@ -1,6 +1,6 @@
 import type { ExtractConfig } from "@magpie/schema";
 
-import { engineOf, engineValue } from "./filter";
+import { engineOf, readLinkedChanged, savedModel, savedReadLinked } from "./engine";
 import type { StepConfig, StepForm } from "./view";
 
 /** An extract's settings as the form sends them, keyed as the contract names
@@ -17,18 +17,21 @@ export const EXTRACT_FIELD = {
 export const ROW_PART = { NAME: "name", DESCRIPTION: "description" } as const;
 type RowPart = (typeof ROW_PART)[keyof typeof ROW_PART];
 
-/** Where row `index`'s `part` sits: `fields[2].name`, the server's own path. */
-export function rowPath(index: number, part: RowPart): string {
-  return `${EXTRACT_FIELD.FIELDS}[${index}].${part}`;
+/** Where row `index` sits, `fields[2]`, or its `part`, `fields[2].name`:
+ * the server's own paths. */
+export function rowPath(index: number, part?: RowPart): string {
+  const row = `${EXTRACT_FIELD.FIELDS}[${index}]`;
+  return part ? `${row}.${part}` : row;
 }
 
-/** How many fields an extract holds: the contract's `ExtractConfig.fields`
- * max (a test holds this to it). */
+/** The contract's bounds on an extract (`ExtractConfig`; a test holds each
+ * to it): how many fields, a field's name (its result key, `extracted.<name>`,
+ * a report column, so a slug: letters, digits, `_` and `-`) and description,
+ * and the instructions. */
 export const EXTRACT_MAX_FIELDS = 64;
-
-/** A field's name is its result key (`extracted.<name>`, a report column),
- * so it's a slug: letters, digits, `_` and `-`, at most 64. */
-const KEY_MAX = 64;
+export const FIELD_NAME_MAX = 64;
+export const FIELD_DESCRIPTION_MAX = 256;
+export const EXTRACT_INSTRUCTIONS_MAX = 2048;
 
 /** The key a typed name is saved as, made the way GitHub names a repository:
  * lower case, spaces to `_`, accents dropped to their letter, anything else
@@ -46,7 +49,7 @@ export function fieldKey(typed: string): string {
     .replace(/_+/g, "_")
     .replace(/-+/g, "-")
     .replace(/^[_-]+|[_-]+$/g, "")
-    .slice(0, KEY_MAX);
+    .slice(0, FIELD_NAME_MAX);
 }
 
 /** One field as typed; `key` is the row's own (for React), never sent;
@@ -97,15 +100,12 @@ export const EXTRACT_FORM: StepForm<ExtractValues, ExtractConfig> = {
     model: EXTRACT_FIELD.ENGINE,
   },
   empty: () => ({ fields: [fieldRow()], instructions: "", readLinked: true, model: "" }),
-  fromConfig: (config) => {
-    const engine = (config.engine ?? {}) as { kind?: string; model?: string };
-    return {
-      fields: savedFields(config),
-      instructions: typeof config.instructions === "string" ? config.instructions : "",
-      readLinked: config.fetch_external_content !== false,
-      model: engineValue(engine.kind ?? "", engine.model ?? ""),
-    };
-  },
+  fromConfig: (config) => ({
+    fields: savedFields(config),
+    instructions: typeof config.instructions === "string" ? config.instructions : "",
+    readLinked: savedReadLinked(config),
+    model: savedModel(config),
+  }),
   toConfig: (values, prior: StepConfig = {}) => ({
     ...prior,
     [EXTRACT_FIELD.FIELDS]: values.fields.map((row) => ({
@@ -116,7 +116,7 @@ export const EXTRACT_FORM: StepForm<ExtractValues, ExtractConfig> = {
     [EXTRACT_FIELD.READ_LINKED]: values.readLinked,
     [EXTRACT_FIELD.ENGINE]: engineOf(values.model),
   }),
-  changed: (values) => (values.readLinked ? [] : ["Skips linked articles"]),
+  changed: (values) => readLinkedChanged(values.readLinked),
   check: (values) => {
     const required: string[] = [];
     const problems: Record<string, string> = {};

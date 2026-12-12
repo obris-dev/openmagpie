@@ -281,15 +281,16 @@ something in the post, and the header alone doesn't say so. A hint under
 the list's heading says once what a row's parts mean (above the list, not
 under it, where a long list would put it far away), so it stays there once
 the boxes are filled; the list's own error takes its place. A × on each
-row but the only one (a step needs one), shown on hover or focus from sm,
-and "+ Add a field" as the list's last row, which focuses the new row; at
+row but the only one (a step needs one), always visible (faint until
+hovered), as Batches has it, and "+ Add a field" as the list's last row, which focuses the new row; at
 the cap it gives way to "At most 64 fields". A name
 that becomes a key (a field's result key, letters, digits, `_` and `-`) takes
 what people type and, when the key differs, says under it what it's saved as
 ("Saved as company_name", GitHub's pattern): nothing changes as they type.
-Every new or changed name gets one style, lower case with `_` ("Company" is
-saved as `company`), so a payload's keys read alike; a saved name left as it
-was keeps its key, so what reads it isn't broken by an edit.
+Every name typed in the app, new or changed, gets one style, lower case with
+`_` ("Company" is saved as `company`), so a payload's keys read alike; a
+saved name left as it was keeps its key (one the CLI saved as `Company`
+too), so what reads it isn't broken by an edit.
 An error lands on its row. Settings that apply to the whole list (Extract's
 Instructions) are a main field when they shape the job, with a hint saying
 what goes there rather than in a row; only settings with a good default sit
@@ -521,14 +522,17 @@ chart or number.
   HN search works", opening in a new tab) rather than explaining all of it.
 - **Placeholders show a format or what empty means**, never a sample value:
   "ABCD-EFGH" for a code, the accepted line shapes in a paste box, "Any
-  post" for an optional filter, "Search feeds" in a search. A made-up name or
+  post" for an optional filter, "Search feeds" in a search. A box with no
+  label of its own (a list's row) also says what goes in it, as a short
+  phrase ("What to call it"). A made-up name or
   criteria ("Hiring signals") reads like a filled-in value, so a field that
   needs no format hint is just empty.
 - **Mark the optional, not the required:** a box that can be left empty
   gets a muted "Optional" after its label (`FormField`'s `optional`).
   Required fields aren't marked (they say "Required" when Save finds them
   empty), nor are fields with a default (a model, a checkbox), which always
-  have a value.
+  have a value. A box with no label of its own (a row of one shape) says
+  it in its placeholder instead ("Any post", "Required").
 - **A required field left empty** says "Required" under it when Save is
   pressed, and focus moves to it; the button stays on (an empty field at the
   top of the form needs no sentence beside a greyed button). A form's footer

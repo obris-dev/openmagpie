@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { fieldErrors } from "@magpie/api-utils";
 import { ExtractConfigSchema } from "@magpie/schema";
 
 import {
   EXTRACT_FORM,
+  EXTRACT_INSTRUCTIONS_MAX,
   EXTRACT_MAX_FIELDS,
+  FIELD_DESCRIPTION_MAX,
+  FIELD_NAME_MAX,
   ROW_PART,
   editedFields,
   fieldKey,
@@ -112,10 +116,19 @@ describe("the extract's form", () => {
     });
   });
 
-  it("caps its fields at the contract's limit", () => {
-    const fields = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `f${i}`, description: "d" }));
-    expect(ExtractConfigSchema.safeParse({ fields: fields(EXTRACT_MAX_FIELDS) }).success).toBe(true);
-    expect(ExtractConfigSchema.safeParse({ fields: fields(EXTRACT_MAX_FIELDS + 1) }).success).toBe(false);
+  it("holds its boxes to the contract's limits", () => {
+    const fields = (n: number, name = "f", description = "d") =>
+      Array.from({ length: n }, (_, i) => ({ name: `${name}${i}`, description }));
+    const fits = (config: object) => ExtractConfigSchema.safeParse(config).success;
+    expect(fits({ fields: fields(EXTRACT_MAX_FIELDS) })).toBe(true);
+    expect(fits({ fields: fields(EXTRACT_MAX_FIELDS + 1) })).toBe(false);
+    // One digit follows the name.
+    expect(fits({ fields: fields(1, "n".repeat(FIELD_NAME_MAX - 1)) })).toBe(true);
+    expect(fits({ fields: fields(1, "n".repeat(FIELD_NAME_MAX)) })).toBe(false);
+    expect(fits({ fields: fields(1, "f", "d".repeat(FIELD_DESCRIPTION_MAX)) })).toBe(true);
+    expect(fits({ fields: fields(1, "f", "d".repeat(FIELD_DESCRIPTION_MAX + 1)) })).toBe(false);
+    expect(fits({ fields: fields(1), instructions: "i".repeat(EXTRACT_INSTRUCTIONS_MAX) })).toBe(true);
+    expect(fits({ fields: fields(1), instructions: "i".repeat(EXTRACT_INSTRUCTIONS_MAX + 1) })).toBe(false);
   });
 });
 
@@ -136,6 +149,17 @@ describe("a refused extract", () => {
       fields: { "fields[1].name": "must match the pattern", fields: "names must be unique", engine: "unknown engine" },
       other: null,
     });
+  });
+
+  it("lands the server's own refusal body on the row's boxes", () => {
+    // What the step endpoints send: `{config: pydantic_errors_to_drf(...)}`.
+    const body = { config: { "fields[1].name": ["bad"], "fields[2]": ["whole row"] } };
+    const { fields } = stepFieldErrors(fieldErrors(body), shown);
+    expect(fields).toEqual({ [rowPath(1, ROW_PART.NAME)]: "bad", [rowPath(2)]: "whole row" });
+  });
+
+  it("maps every value to a field the form shows", () => {
+    expect(Object.values(EXTRACT_FORM.fieldOf).every((field) => EXTRACT_FORM.fields.includes(field))).toBe(true);
   });
 
   it("clears a field's messages, its rows' too, once it's edited", () => {
