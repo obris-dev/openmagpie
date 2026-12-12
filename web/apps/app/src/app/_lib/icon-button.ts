@@ -5,6 +5,13 @@
 export const ROW_ICON_BUTTON =
   "inline-grid shrink-0 place-items-center rounded-sm p-1 text-muted hover:bg-wash hover:text-foreground data-open:bg-wash disabled:pointer-events-none disabled:opacity-40 max-sm:size-11";
 
+/** The pencil beside a page title: a 24px box centered on the title's first
+ * line (32px, so 4px down), whether the name fits one line or wraps, tucked
+ * close to it; on a phone, a 44px invisible hit area around it rather than a
+ * bigger box, so the icon stays beside the name. */
+export const TITLE_ICON_BUTTON =
+  "relative mt-1 -ml-1 inline-grid shrink-0 self-start place-items-center rounded-sm p-1 text-muted hover:bg-wash hover:text-foreground max-sm:before:absolute max-sm:before:-inset-2.5 max-sm:before:content-['']";
+
 /** A row's remove ×: always visible, faint until hovered or focused, as the
  * feed form's source rows have it, so nobody hovers to find how to remove. */
 export const REMOVE_ICON_BUTTON =

@@ -7,7 +7,7 @@ import type { WatchView } from "@magpie/schema";
 import { fieldClasses, useNotification } from "@magpie/ui";
 
 import { ensureOk } from "@/app/_lib/ensure-ok";
-import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
+import { TITLE_ICON_BUTTON } from "@/app/_lib/icon-button";
 
 /** A watch's name as its page's title, renamed in place: clicking it, or the
  * pencil beside it, turns it into a field; Enter or leaving it saves, Escape
@@ -90,7 +90,7 @@ export function useWatchTitle(watch: WatchView, onRenamed: (watch: WatchView) =>
       </span>
     ),
     action: (
-      <button type="button" onClick={start} aria-label="Rename watch" className={ROW_ICON_BUTTON}>
+      <button type="button" onClick={start} aria-label="Rename watch" className={TITLE_ICON_BUTTON}>
         <PencilIcon aria-hidden className="size-4" />
       </button>
     ),
