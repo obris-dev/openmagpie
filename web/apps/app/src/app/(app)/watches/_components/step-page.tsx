@@ -7,12 +7,12 @@ import { PAUSED } from "@/app/_lib/status";
 import { ClampedText } from "../../_components/clamped-text";
 import { MORE } from "../../_components/clamped-text-more";
 import { PageFrame } from "../../_components/page-frame";
-import { PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING } from "../../_components/tabs";
 import { rangeKey, type RangeQuery } from "../_lib/range";
-import { bindStep, stepLabel, stepName, type OutcomeKey, type RunRange, type StepWire } from "../_lib/steps";
+import { bindStep, stepLabel, stepName, waitingOf, type OutcomeKey, type RunRange, type StepWire } from "../_lib/steps";
 import { RangeExact, RangePicker } from "./range-picker";
 import { Chips, NamedItemList } from "./named-list";
+import { StepHeader } from "./step-header";
 import { StepTabs } from "./step-tabs";
 
 /** A step's page (DESIGN.md, "A step's activity"): "Step N: Label" under its
@@ -74,9 +74,15 @@ export function StepPage({
 
   return (
     <PageFrame>
-      <PageHeader
+      <StepHeader
+        watchId={watch.id}
+        watchName={watch.name}
+        step={step}
+        name={stepName(index + 1, label)}
+        number={index + 1}
+        last={index === steps.length - 1}
+        waiting={waitingOf(counts)}
         parent={{ label: watch.name, href: webRoutes.watch(watch.id, asked) }}
-        title={stepName(index + 1, label)}
         description={<RangeExact />}
         // A paused watch says so once for the page, before the range picker.
         range={

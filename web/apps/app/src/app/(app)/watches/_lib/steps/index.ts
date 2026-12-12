@@ -223,6 +223,13 @@ export function outcomeFilter(outcome: Outcome | null, range: RunRange): StepRun
  * count when the counts were read. */
 export type OutcomeTab = { key: OutcomeKey | null; label: string; count?: number };
 
+/** How many of a step's runs are waiting: its live queue (the summary's
+ * `unfinished`, never bound by the range), or null when its counts couldn't
+ * be read. */
+export function waitingOf(counts: Pick<WatchStepRunCounts, "unfinished"> | null | undefined): number | null {
+  return counts ? Object.values(counts.unfinished ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0) : null;
+}
+
 /** A step page's tabs: Processed (every run finished in the range), then the kind's outcomes in order, each with its
  * count (the watch summary's, so they match the watch page). An optional
  * outcome (stopped, skipped) gets a tab only above 0, or when it's open. Processed
