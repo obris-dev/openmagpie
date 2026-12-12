@@ -6,6 +6,7 @@ import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
 import { watchActions, webRoutes } from "@magpie/api-utils";
 import type { WatchListResponse, WatchWire } from "@magpie/schema";
 import {
+  Button,
   Dropdown,
   DropdownButton,
   DropdownItem,
@@ -21,11 +22,13 @@ import {
 } from "@magpie/ui";
 
 import { activeStatus } from "@/app/_lib/status";
+import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
 import { PAGE_WIDTH, PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { DeleteWatchDialog } from "./delete-watch-dialog";
+import { WatchDrawer } from "./watch-drawer";
 
 const WATCH_NOUN = { one: "watch", many: "watches" };
 
@@ -37,19 +40,22 @@ export function WatchesList({ initialPage }: { initialPage: WatchListResponse })
   const watches = list.items ?? [];
   // The watch a row's menu is deleting (asked first).
   const [deleting, setDeleting] = useState<WatchWire | null>(null);
+  const drawer = useDrawer();
+  const create = (
+    <Button size="sm" onClick={drawer.show}>
+      New watch
+    </Button>
+  );
 
   return (
     <PageFrame width={PAGE_WIDTH.LIST}>
-      <PageHeader title="Watches" description="What Magpie looks for in your feeds, and what it does with a match." />
+      <PageHeader
+        title="Watches"
+        description="What Magpie looks for in your feeds, and what it does with a match."
+        actions={create}
+      />
       {watches.length === 0 ? (
-        <EmptyState
-          title="No watches yet"
-          subtitle={
-            <>
-              Create one with <code className="font-mono whitespace-nowrap">magpie watch create</code>.
-            </>
-          }
-        />
+        <EmptyState title="No watches yet">{create}</EmptyState>
       ) : (
         <div>
           <Table>
@@ -106,6 +112,9 @@ export function WatchesList({ initialPage }: { initialPage: WatchListResponse })
           onClose={() => setDeleting(null)}
           onDeleted={() => list.reload()}
         />
+      )}
+      {drawer.mounted && (
+        <WatchDrawer key={drawer.key} open={drawer.open} onClose={drawer.close} afterLeave={drawer.afterLeave} />
       )}
     </PageFrame>
   );

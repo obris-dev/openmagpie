@@ -39,6 +39,14 @@ export type FeedWrite = z.input<typeof FeedInputSchema>;
  * page's `next_cursor` as `after`. */
 export const feedActions = {
   list: (after?: string | null) => http.get(pageAfter(apiRoutes.feeds.index, after, LIST_PAGE), FeedListResponseSchema),
+  /** A page of the feeds whose names contain `query`, any case (a picker's
+   * search box); every feed when it's empty. */
+  search: (query: string, after?: string | null, signal?: AbortSignal) =>
+    http.get(
+      pageAfter(apiRoutes.feeds.index, after, query ? { ...LIST_PAGE, q: query } : LIST_PAGE),
+      FeedListResponseSchema,
+      signal,
+    ),
 
   items: (id: string, after?: string | null) =>
     http.get(pageAfter(apiRoutes.feeds.items(id), after, LIST_PAGE), FeedItemListResponseSchema),

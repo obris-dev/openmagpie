@@ -62,6 +62,7 @@ from openmagpie_schema.watch import (
     WatchActionMutationResponse,
     WatchActionRunListResponse,
     WatchActionRunView,
+    WatchChangeInput,
     WatchInput,
     WatchListResponse,
     WatchMutationResponse,
@@ -114,6 +115,7 @@ CONTRACT_MODELS = [
     WatchMutationResponse,
     WatchListResponse,
     WatchInput,
+    WatchChangeInput,
     WatchActionMutationResponse,
     WatchActionRunView,
     WatchActionRunListResponse,
@@ -204,6 +206,7 @@ EXCLUDED_MODELS = frozenset(
 INPUT_MODELS = [
     FeedInput,
     WatchInput,
+    WatchChangeInput,
     SemanticFilterActionInput,
     ExtractActionInput,
     LogActionInput,

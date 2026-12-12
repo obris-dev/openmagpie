@@ -26,6 +26,7 @@ from openmagpie_schema.feed import (
     FeedListResponse,
 )
 from openmagpie_schema.feed_sources import FeedInUseResponse, FeedInUseWatch
+from openmagpie_schema.text import NUL, NUL_REFUSED
 from telemetry import events as telemetry_events
 from telemetry.constants import Surface
 
@@ -36,6 +37,7 @@ from .api import (
     FeedSvcMixin,
 )
 from .models import FeedItem
+from .models.feed import NAME_MAX_LENGTH
 from .operations.delete import FeedDeleteOperation, FeedInUseError
 from .operations.watches import FeedWatches
 from .policy import PolicyError, SourcesRefused, validate_source_specs
@@ -119,7 +121,15 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
         after = request.query_params.get("after") or None
         # One row past the page proves there is a next one, so a cursor is
         # only ever sent when more rows exist (never an empty last page).
-        feeds = self.feed_svc.list(after=after, limit=limit + 1)
+        # `?q=`: names containing it (a picker's search box); absent, every feed.
+        name_contains = (request.query_params.get("q") or "").strip()
+        if NUL in name_contains:
+            # Postgres can't query with one: refused like a NUL in a name.
+            return Response({"q": [NUL_REFUSED]}, status=status.HTTP_400_BAD_REQUEST)
+        if len(name_contains) > NAME_MAX_LENGTH:
+            # No name is longer, so a longer search matches nothing; refused, not scanned.
+            return Response({"q": [f"at most {NAME_MAX_LENGTH} characters"]}, status=status.HTTP_400_BAD_REQUEST)
+        feeds = self.feed_svc.list(after=after, limit=limit + 1, name_contains=name_contains)
         has_more = len(feeds) > limit
         feeds = feeds[:limit]
         feed_ids = [str(feed.id) for feed in feeds]

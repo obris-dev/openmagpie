@@ -12,9 +12,10 @@ export interface ComboboxChoice<T> {
   content: ReactNode;
 }
 
-/** A text field whose list opens on focus and narrows as you type, for
- * "add one of these" (not for holding a value: picking runs `onPick` and the
- * field stays as typed, usually cleared by the caller). The list floats over
+/** A standing text field whose list opens on focus and narrows as you type,
+ * where typing is the field itself (not for holding a value: picking runs
+ * `onPick` and the field stays as typed, usually cleared by the caller); to
+ * add one of many from a button, `SearchMenu`. The list floats over
  * dialogs and tables, with keyboard navigation (Headless UI's Combobox). */
 export function Combobox<T>({
   query,

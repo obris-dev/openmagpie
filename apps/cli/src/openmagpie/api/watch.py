@@ -17,6 +17,7 @@ from openmagpie_schema.watch import (
     BowerConnectResponse,
     WatchActionMutationResponse,
     WatchActionWire,
+    WatchChangeInput,
     WatchInput,
     WatchListResponse,
     WatchMutationResponse,
@@ -97,8 +98,12 @@ class WatchApi:
 
     def set_active(self, watch_id: str, *, is_active: bool) -> WatchView:
         """PATCH the active flag only (pause/resume): the trigger pass stops/starts
-        running this watch. No chain replace, unlike update()."""
-        raw = self._http.patch(routes.watches.detail(watch_id), json_body={"is_active": is_active})
+        running this watch. No chain replace, unlike update(). The body is the
+        shared contract's change (`WatchChangeInput`), the fields left out unsent."""
+        change = WatchChangeInput(is_active=is_active)
+        raw = self._http.patch(
+            routes.watches.detail(watch_id), json_body=change.model_dump(mode="json", exclude_none=True)
+        )
         return WatchView.model_validate(raw)
 
     def delete(self, watch_id: str) -> None:

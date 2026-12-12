@@ -4,6 +4,8 @@ import type { WatchActionRunListResponse, WatchStepRunCounts, WatchView } from "
 import { DescriptionList, MetaLine, StatusDot } from "@magpie/ui";
 
 import { PAUSED } from "@/app/_lib/status";
+import { ClampedText } from "../../_components/clamped-text";
+import { MORE } from "../../_components/clamped-text-more";
 import { PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING } from "../../_components/tabs";
@@ -61,7 +63,9 @@ export function StepPage({
         ) : "chips" in setting ? (
           <Chips items={setting.chips} />
         ) : (
-          setting.value
+          // A long one (a filter's prompt) keeps Details bounded: four lines,
+          // then the whole of it in a dialog.
+          <ClampedText text={setting.value} label={setting.label} more={MORE.DIALOG} />
         ),
     })),
     ...(previous ? [{ label: "Previous step", value: previous }] : []),
