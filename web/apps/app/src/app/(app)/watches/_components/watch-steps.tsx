@@ -10,16 +10,7 @@ import { ABOVE_ROW_LINK, LINK_ROW, ROW_LINK, ROW_LINK_ATTR } from "@/app/_lib/ro
 import { TOUCH_TARGET } from "@/app/_lib/touch";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { PATH_MAX_ACTIONS, insertRank } from "../_lib/step-forms";
-import {
-  bindStep,
-  countOutcomes,
-  shownOutcome,
-  stepName,
-  stepOutcomes,
-  stepPrefix,
-  type StepBody,
-  type StepWire,
-} from "../_lib/steps";
+import { bindStep, countOutcomes, shownOutcome, stepName, stepOutcomes, stepPrefix, waitingOf, type StepBody, type StepWire } from "../_lib/steps";
 import type { RangeQuery } from "../_lib/range";
 import { useWatch } from "../_lib/watch-context";
 import { useRange } from "../_lib/use-range";
@@ -28,7 +19,7 @@ import { Chips } from "./named-list";
 import { RemoveStepDialog, type RemovedStep } from "./remove-step-dialog";
 import { StepActions } from "./step-actions";
 import { StepDrawer, type StepTarget } from "./step-drawer";
-import { stepEditor } from "./step-forms";
+import { editableKind } from "./step-forms";
 import { StepNumber } from "./step-number";
 
 /** The Steps tab: the watch's chain, in the order each post runs through it.
@@ -105,8 +96,8 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
           const counts = runs.get(step.id);
           const number = index + 1;
           const name = stepName(number, shown.label);
-          const kind = step.kind as WatchActionKind;
-          const waiting = counts ? Object.values(counts.unfinished ?? {}).reduce((sum, n) => sum + (n ?? 0), 0) : null;
+          const kind = editableKind(step.kind);
+          const waiting = waitingOf(counts);
           return (
             // The whole row opens the step's page: its label's link is stretched
             // over the row (one link per step for a screen reader, a large tap
@@ -148,7 +139,7 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
               <StepActions
                 name={name}
                 onEdit={
-                  stepEditor(step.kind)
+                  kind
                     ? () => {
                         setTarget({ kind, number, step });
                         drawer.show();

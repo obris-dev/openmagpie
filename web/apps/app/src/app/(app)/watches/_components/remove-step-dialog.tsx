@@ -13,10 +13,22 @@ import { removeNote } from "../_lib/step-forms";
  * whether it's the last. */
 export type RemovedStep = { id: string; name: string; waiting: number | null; last: boolean };
 
-/** Remove a step, after a yes or no, then re-read the page. One already
- * gone (removed elsewhere) is what was asked for: the dialog closes and the
- * page catches up, no error. */
-export function RemoveStepDialog({ step, onClose }: { step: RemovedStep | null; onClose: () => void }) {
+/** Remove a step, after a yes or no. On the watch page the page re-reads and
+ * the step leaving the list is the confirmation; from the step's own page
+ * (`onRemoved`), which leaves, a toast says it (DESIGN.md, Toasts: a delete
+ * that leaves the page). One already gone (removed elsewhere) is what was
+ * asked for: no error. */
+export function RemoveStepDialog({
+  step,
+  onClose,
+  onRemoved,
+}: {
+  step: RemovedStep | null;
+  onClose: () => void;
+  /** After the remove; by default the page re-reads (the watch page). The
+   * step's own page goes back to its watch instead, being gone. */
+  onRemoved?: () => void;
+}) {
   const router = useRouter();
   const notify = useNotification();
   const [busy, setBusy] = useState(false);
@@ -27,9 +39,11 @@ export function RemoveStepDialog({ step, onClose }: { step: RemovedStep | null; 
     setBusy(false);
     const gone = res.status === RESULT.ERROR && res.reason === FAILURE.MISSING;
     if (!gone && !ensureOk(res, notify, "Couldn't remove the step")) return;
-    // The step leaving the list is the confirmation.
     onClose();
-    router.refresh();
+    if (onRemoved) {
+      notify({ title: `Removed ${target.name}` });
+      onRemoved();
+    } else router.refresh();
   }
 
   return (

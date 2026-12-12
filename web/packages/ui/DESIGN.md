@@ -247,7 +247,8 @@ to 5:30 PM"). An empty tab ends with the range as a phrase ("No runs passed
 from Dec 1 to 7"). Resyncing a feed is a different job (one point in time,
 with a preview) and keeps its drawer form; it shares the same time-zone math.
 
-**Editing a watch's steps** happens on the watch page, not in a separate edit
+**Editing a watch's steps** happens on the watch page (and a step's own page
+offers Edit and Remove step; see "A step's activity"), not in a separate edit
 view. "+ Add a step" sits on the line where the step would go: above the
 first step and between any two (shown on hover or keyboard focus; not on a
 phone, which has no hover, where a step's menu has "Add a step above" and "Add
@@ -278,6 +279,10 @@ the keyboard drops its focus).
 **A step's activity** is its own page, not a tab: "Step N: Label" under the
 watch (the parent link), its runs newest first and paged on a tab per outcome,
 and Details with the step's settings and links to the previous and next step.
+Its header carries the step's own actions, as a feed's page does: Edit (where
+its kind has a form; the same drawer as the watch page, and the page re-reads
+on save) and Remove step (the same confirm, then back to the watch, the page
+being gone). Adding a step stays on the watch page, which shows the chain.
 When the watch is paused, its status leads the header's range picker ("●
 Paused | Last 7 days"), said once for the page rather than on each waiting run, and
 what was waiting reads as held: the Waiting tab is "Paused" (the same runs

@@ -65,8 +65,9 @@ export const STEP_EDITORS: Record<WatchActionKind, StepEditor | null> = {
   log: null,
 };
 
-/** A kind's editor, or null for one without (a plugin's step among them). */
-export function stepEditor(kind: string): StepEditor | null {
+/** A step's kind, typed, when it has an editor (so its drawer can open), or
+ * null (no Edit): a kind outside the contract (a plugin's step) among them. */
+export function editableKind(kind: string): WatchActionKind | null {
   const known = WatchActionKindSchema.safeParse(kind);
-  return known.success ? STEP_EDITORS[known.data] : null;
+  return known.success && STEP_EDITORS[known.data] ? known.data : null;
 }

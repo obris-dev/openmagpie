@@ -14,6 +14,7 @@ import {
   stepOutcome,
   stepOutcomes,
   unclaimedStates,
+  waitingOf,
   type StepWire,
 } from "./steps";
 
@@ -279,5 +280,15 @@ describe("bindChain", () => {
 describe("stepName", () => {
   it("names a step by its place", () => {
     expect(stepName(2, "Filter")).toBe("Step 2: Filter");
+  });
+});
+
+describe("a step's waiting runs", () => {
+  it("adds up its live queue, and says nothing when the counts weren't read", () => {
+    expect(waitingOf({ unfinished: { pending: 3, failed: 1 } })).toBe(4);
+    expect(waitingOf({ unfinished: {} })).toBe(0);
+    expect(waitingOf({})).toBe(0);
+    expect(waitingOf(null)).toBeNull();
+    expect(waitingOf(undefined)).toBeNull();
   });
 });

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { STEP_EDITORS, stepEditor } from ".";
+import { editableKind } from ".";
 
-describe("a step's editor", () => {
-  it("is the kind's own, and none for a kind outside the contract", () => {
-    expect(stepEditor("semantic_filter")).toBe(STEP_EDITORS.semantic_filter);
-    expect(stepEditor("log")).toBeNull();
-    expect(stepEditor("acme_crm")).toBeNull();
+describe("a step's kind, when it can be edited", () => {
+  it("is the kind with a form, and null for the rest", () => {
+    expect(editableKind("semantic_filter")).toBe("semantic_filter");
+    expect(editableKind("log")).toBeNull();
+    expect(editableKind("acme_crm")).toBeNull();
     // Names every object has, which a key check (`in`) would take for a kind.
-    expect(stepEditor("constructor")).toBeNull();
-    expect(stepEditor("toString")).toBeNull();
+    expect(editableKind("constructor")).toBeNull();
+    expect(editableKind("toString")).toBeNull();
   });
 });

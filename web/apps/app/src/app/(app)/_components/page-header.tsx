@@ -61,7 +61,10 @@ export function PageHeader({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-x-6">
         <div className="min-w-0 sm:flex-1">
           <div className="flex min-w-0 items-start gap-3 sm:items-center">
-            <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight text-foreground sm:truncate">
+            {/* A title being edited (a watch's rename field) isn't clipped: the
+                field reaches 6px past the text so its words line up, and a
+                truncating heading cut its ring off on the left. */}
+            <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight text-foreground sm:truncate sm:has-[input]:overflow-visible">
               {title}
             </h1>
             {titleAction}
