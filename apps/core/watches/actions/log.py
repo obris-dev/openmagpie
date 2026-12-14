@@ -33,7 +33,7 @@ class LogAction(Action):
         config = load_typed(action, LogConfig, log_label="log")
         if config is None:
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.CONFIG_INVALID)
-        outgoing = outgoing_items(items, config.fields)
+        outgoing = outgoing_items(items, config.value_map())
         # What each line shows: its `fields` map worked out, else the item's own.
         shown = [out.values if config.fields else out.item.data for out in outgoing]
         if len(items) == 1:

@@ -42,7 +42,7 @@ class WebhookAction(Action):
         if config is None:
             # No call was made: a base result, no OutboundCall to log.
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.CONFIG_INVALID)
-        outgoing = outgoing_items(items, config.fields)
+        outgoing = outgoing_items(items, config.value_map())
         payload = _build_payload(action, config, items, context, outgoing=outgoing)
         missing = tally(outgoing)
         # Dedup is uniform across cadences: every item carries its `key` in the
@@ -96,7 +96,7 @@ def _build_payload(
     digest window (None for instant), and the per-item key/source plus the
     item body: its `fields` map worked out (`outgoing`, built here when not
     given), else its item fields filtered."""
-    outgoing = outgoing if outgoing is not None else outgoing_items(items, config.fields)
+    outgoing = outgoing if outgoing is not None else outgoing_items(items, config.value_map())
     window = (
         WebhookWindow(since=context.window_since, until=context.window_until)
         if context.window_since is not None and context.window_until is not None

@@ -51,7 +51,7 @@ class BowerAction(Action):
         config = load_typed(action, BowerConfig, log_label="bower")
         if config is None:
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.CONFIG_INVALID)
-        outgoing = outgoing_items(items, config.columns)
+        outgoing = outgoing_items(items, config.value_map())
         push = build_push(str(action.id), config, items, outgoing=outgoing)
         delivery = HttpDelivery(
             action_id=str(action.id),
@@ -81,7 +81,7 @@ def build_push(
     the batch's item keys, so a resend of the same batch is the same request."""
     if len(items) > BOWER_MAX_ROWS_PER_PUSH:
         raise ValueError(f"a push carries at most {BOWER_MAX_ROWS_PER_PUSH} rows; got {len(items)}")
-    outgoing = outgoing if outgoing is not None else outgoing_items(items, config.columns)
+    outgoing = outgoing if outgoing is not None else outgoing_items(items, config.value_map())
     rows = [BowerRow(external_id=out.item.key, cells=_cells(out.values)) for out in outgoing]
     return BowerPush(request_id=_request_id(action_id, items), rows=rows)
 
