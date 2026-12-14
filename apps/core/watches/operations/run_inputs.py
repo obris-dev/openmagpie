@@ -17,17 +17,17 @@ from pydantic import ValidationError
 from feeds.models import FeedItem
 from openmagpie_schema.watch_actions import DeliveryConfigBase, step_values
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
-from watches.actions.protocol import ActionContext, ActionItem, StepOutcome
+from watches.actions.protocol import ActionContext, ActionItem, StepRun
 from watches.delivery_key import delivery_key
 from watches.models import Watch, WatchAction, WatchActionRun
 from watches.registry import get_config_class, known_kinds, load_config
 from watches.services import WatchActionRunService, WatchService
 
 # Each item's (by id) runs of the steps a delivery maps values from (by step id).
-StepOutcomes = dict[str, dict[str, StepOutcome]]
+StepRuns = dict[str, dict[str, StepRun]]
 
 
-def step_outcomes(action: WatchAction, pairs: list[tuple[WatchActionRun, FeedItem]]) -> StepOutcomes:
+def step_runs_for(action: WatchAction, pairs: list[tuple[WatchActionRun, FeedItem]]) -> StepRuns:
     """The runs a send needs for `action`'s map: ONE query for every item in
     `pairs` and only the steps the map names; none when it names none (or
     isn't a delivery, or its config doesn't read: its run says so)."""
@@ -45,18 +45,18 @@ def step_outcomes(action: WatchAction, pairs: list[tuple[WatchActionRun, FeedIte
         feed_item_ids=[str(run.feed_item_id) for run, _ in pairs],
     )
     kinds = known_kinds()
-    outcomes: StepOutcomes = {}
+    found: StepRuns = {}
     for (step_id, item_id), (kind, state, result) in rows.items():
         # Only a finished run has values; a kind no longer registered has none
         # (its values then go out null, with the reason on the run).
         ok = state == WatchActionRunState.SUCCEEDED and kind in kinds
         values = get_config_class(kind).offered_values(result) if ok else {}
-        outcomes.setdefault(item_id, {})[step_id] = StepOutcome(state=state, values=values)
-    return outcomes
+        found.setdefault(item_id, {})[step_id] = StepRun(state=state, values=values)
+    return found
 
 
 def within_bytes(
-    pairs: list[tuple[WatchActionRun, FeedItem]], max_bytes: int | None, outcomes: StepOutcomes | None = None
+    pairs: list[tuple[WatchActionRun, FeedItem]], max_bytes: int | None, step_runs: StepRuns | None = None
 ) -> list[tuple[WatchActionRun, FeedItem]]:
     """The leading pairs whose items' data and mapped step values, as JSON,
     fit `max_bytes`; at least the first, so one oversized item still goes
@@ -68,10 +68,10 @@ def within_bytes(
     kept: list[tuple[WatchActionRun, FeedItem]] = []
     total = 0
     for run, item in pairs:
-        steps = (outcomes or {}).get(str(run.feed_item_id), {})
+        runs = (step_runs or {}).get(str(run.feed_item_id), {})
         size = len(json.dumps(item.data, default=str).encode())
-        if steps:
-            size += len(json.dumps([step.values for step in steps.values()], default=str).encode())
+        if runs:
+            size += len(json.dumps([step_run.values for step_run in runs.values()], default=str).encode())
         if kept and total + size > max_bytes:
             break
         kept.append((run, item))
@@ -86,10 +86,10 @@ def build_run_inputs(
     delivery: DeliveryCadence,
     window_since: datetime | None = None,
     window_until: datetime | None = None,
-    outcomes: StepOutcomes | None = None,
+    step_runs: StepRuns | None = None,
 ) -> tuple[list[ActionItem], ActionContext]:
     """`(items, context)` for one run: one `(run, item)` pair for the drain, N
-    for a digest batch; `outcomes` from `step_outcomes`, for a delivery's map."""
+    for a digest batch; `step_runs` from `step_runs_for`, for a delivery's map."""
     items = [
         ActionItem(
             data=item.data,
@@ -97,7 +97,7 @@ def build_run_inputs(
             source_label=item.source_label,
             source_kind=item.source_kind,
             source_meta=item.source_meta,
-            steps=(outcomes or {}).get(str(run.feed_item_id), {}),
+            step_runs=(step_runs or {}).get(str(run.feed_item_id), {}),
         )
         for run, item in pairs
     ]

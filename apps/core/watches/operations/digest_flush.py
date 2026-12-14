@@ -44,7 +44,7 @@ from watches.services import (
 
 from .advance import enqueue_next_batch
 from .result_enforce import enforce_result_schema
-from .run_inputs import build_run_inputs, step_outcomes, within_bytes
+from .run_inputs import build_run_inputs, step_runs_for, within_bytes
 
 logger = logging.getLogger("watches")
 
@@ -188,8 +188,8 @@ class WatchDigestFlushOperation:
                 count=len(runs),
             )
 
-        outcomes = step_outcomes(action, pairs)  # what its map takes from other steps: one query
-        pairs = within_bytes(pairs, batch_limit(impl, "max_batch_bytes"), outcomes)
+        step_runs = step_runs_for(action, pairs)  # what its map takes from other steps: one query
+        pairs = within_bytes(pairs, batch_limit(impl, "max_batch_bytes"), step_runs)
         batch_runs = [run for run, _ in pairs]
         # The window is keyed on action_id and an action belongs to exactly one
         # watch, so every run in the batch shares a watch_id. Trust that, but
@@ -206,7 +206,7 @@ class WatchDigestFlushOperation:
             delivery=DeliveryCadence.DIGEST,
             window_since=since,
             window_until=until,
-            outcomes=outcomes,
+            step_runs=step_runs,
         )
 
         # Emit OUTSIDE any transaction (network). A transient failure is

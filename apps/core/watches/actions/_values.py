@@ -8,9 +8,9 @@ for the run's `missing`.
 
 An item field comes off the item (`ActionItem.data`), its key left out when
 the item has none, as deliveries always have. A step value comes off that
-step's run for the item (`ActionItem.steps`, loaded per send batch): when
-there's none to read, it goes out as None and the item records why
-(`MissingValue`).
+step's run for the item (`ActionItem.step_value`, from the runs loaded per
+send batch): when it isn't there, it goes out as None and the item records
+why (`MissingValue`).
 """
 
 from __future__ import annotations
@@ -20,13 +20,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from openmagpie_schema.watch_actions import MissingReason, MissingValue, StepValue, ValueRef
-from openmagpie_schema.watch_enums import WatchActionRunState
+from openmagpie_schema.watch_actions import MissingValue, ValueRef
 
-from .protocol import ActionItem, StepOutcome
-
-# A run that ended without its values: the reason a send gives for a null.
-_FAILED_STATES = frozenset({WatchActionRunState.FAILED, WatchActionRunState.ERRORED})
+from .protocol import ActionItem, Found
 
 
 @dataclass(frozen=True)
@@ -48,27 +44,18 @@ def outgoing_item(item: ActionItem, value_map: Mapping[str, ValueRef]) -> Outgoi
             if ref in item.data:
                 values[key] = item.data[ref]
             continue
-        reason = _missing_reason(item.steps.get(ref.step), ref)
-        if reason is None:
-            values[key] = item.steps[ref.step].values[ref.field]
+        got = item.step_value(ref)
+        if isinstance(got, Found):
+            values[key] = got.value
         else:
             values[key] = None
-            missing.append(MissingValue(key=key, step=ref.step, field=ref.field, reason=reason))
+            missing.append(MissingValue(key=key, step=ref.step, field=ref.field, reason=got))
     return OutgoingItem(item=item, values=values, missing=missing)
 
 
 def outgoing_items(items: Iterable[ActionItem], value_map: Mapping[str, ValueRef]) -> list[OutgoingItem]:
     """`outgoing_item` for every item of a send, in its order."""
     return [outgoing_item(item, value_map) for item in items]
-
-
-def _missing_reason(outcome: StepOutcome | None, ref: StepValue) -> MissingReason | None:
-    if outcome is None or outcome.state not in (WatchActionRunState.SUCCEEDED, *_FAILED_STATES):
-        # No run yet, or one still waiting or stopped before it (gated).
-        return MissingReason.NOT_RUN
-    if outcome.state in _FAILED_STATES:
-        return MissingReason.FAILED
-    return None if ref.field in outcome.values else MissingReason.NO_VALUE
 
 
 def tally(outgoing: Iterable[OutgoingItem]) -> list[MissingValue]:

@@ -19,12 +19,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
+from openmagpie_schema.watch_actions import MissingReason, StepValue
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches.models import WatchAction
 
 
 @dataclass(frozen=True)
-class StepOutcome:
+class StepRun:
     """Another step's run for the item, as a delivery maps values from it:
     its state, and the values it produced by field name (empty unless it
     SUCCEEDED)."""
@@ -34,22 +35,49 @@ class StepOutcome:
 
 
 @dataclass(frozen=True)
+class Found:
+    """A step value that's there (`ActionItem.step_value`): wrapped, so a found
+    "" or None is never mistaken for one that's missing."""
+
+    value: Any
+
+
+# A step run that ended without its values (a send says `failed`), and the
+# states in which it has them.
+_FAILED_STATES = frozenset({WatchActionRunState.FAILED, WatchActionRunState.ERRORED})
+
+
+@dataclass(frozen=True)
 class ActionItem:
     """One enriched item handed to an action: the FeedItem's stored `data`
     dump, its stable `key` (source:external_id), and the originating source
     (`source_label` / `source_kind` from the FeedItem row). A filter reads
     `data` and ignores the rest ; a delivery uses all of it. NOT the wire body:
-    a delivery narrows `data` by `include_fields`, or resolves its map, into
-    what it sends. `steps`: the runs, by step id, of the steps a delivery's
-    map takes values from (loaded per send batch, only those steps, only
-    when it maps one; a step with no run for the item is absent)."""
+    a delivery narrows `data` by `include_fields`, or works out its map, into
+    what it sends. `step_runs`: this item's runs of the steps its delivery's
+    map takes values from, by step id (loaded per send batch, only those
+    steps, empty unless it maps one; a step with no run for the item is
+    absent). Read one value with `step_value`."""
 
     data: dict
     key: str
     source_label: str
     source_kind: str
     source_meta: dict = field(default_factory=dict)
-    steps: dict[str, StepOutcome] = field(default_factory=dict)
+    step_runs: dict[str, StepRun] = field(default_factory=dict)
+
+    def step_value(self, ref: StepValue) -> Found | MissingReason:
+        """`ref.field` of step `ref.step`'s run for this item, or why it isn't
+        there: no run yet (later in the chain, not reached, still waiting,
+        stopped before it), a failed run, or a run without that field."""
+        run = self.step_runs.get(ref.step)
+        if run is not None and run.state in _FAILED_STATES:
+            return MissingReason.FAILED
+        if run is None or run.state != WatchActionRunState.SUCCEEDED:
+            return MissingReason.NOT_RUN
+        if ref.field not in run.values:
+            return MissingReason.NO_VALUE
+        return Found(run.values[ref.field])
 
 
 @dataclass(frozen=True)

@@ -34,7 +34,7 @@ from watches.services import WatchActionDeliveryService, WatchActionRunService, 
 
 from .advance import enqueue_next
 from .result_enforce import enforce_result_schema
-from .run_inputs import build_run_inputs, step_outcomes
+from .run_inputs import build_run_inputs, step_runs_for
 
 logger = logging.getLogger("watches")
 
@@ -162,7 +162,7 @@ class WatchDrainOperation:
             [(run, item)],
             watch_id=str(run.watch_id),
             delivery=DeliveryCadence.INSTANT,
-            outcomes=step_outcomes(action, [(run, item)]),
+            step_runs=step_runs_for(action, [(run, item)]),
         )
         entry_keys = {str(run.feed_item_id): items[0].key}
         try:
