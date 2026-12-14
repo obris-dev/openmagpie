@@ -17,7 +17,7 @@ from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
 from openmagpie_schema.watch_actions import LogConfig, MissingReason, MissingValue, StepValue, WebhookConfig
 from openmagpie_schema.watch_enums import DeliveryCadence
-from watches.actions._values import each_item_values, item_values, tally
+from watches.actions._values import outgoing_item, outgoing_items, tally
 from watches.actions.log import LogAction
 from watches.actions.webhook import _build_payload
 from watches.models import WatchAction, WatchActionRun
@@ -92,7 +92,7 @@ class StepValueSendTests(TestCase):
         self.assertEqual(
             sent, [{"title": "a", "who": "Acme"}, {"title": "b", "who": "Beta"}, {"title": "c", "who": ""}]
         )
-        self.assertEqual(tally(each_item_values(items, config.fields)), [])
+        self.assertEqual(tally(outgoing_items(items, config.fields)), [])
 
     def test_no_query_when_the_map_names_no_step(self) -> None:
         webhook = self._webhook({"title": "title"})
@@ -112,11 +112,11 @@ class StepValueSendTests(TestCase):
             pairs, watch_id=self.watch_id, delivery=DeliveryCadence.DIGEST, outcomes=step_outcomes(webhook, pairs)
         )
         config = WebhookConfig.model_validate(webhook.config)
-        self.assertEqual([item_values(item, config.fields).values for item in items], [{"who": None}] * 4)
+        self.assertEqual([outgoing_item(item, config.fields).values for item in items], [{"who": None}] * 4)
         step = str(self.extract.id)
         # Tallied per value and reason, so a big digest's result stays small.
         self.assertEqual(
-            tally(each_item_values(items, config.fields)),
+            tally(outgoing_items(items, config.fields)),
             [
                 MissingValue(key="who", step=step, field="company", reason=MissingReason.NOT_RUN, items=2),
                 MissingValue(key="who", step=step, field="company", reason=MissingReason.FAILED),

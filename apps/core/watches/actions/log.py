@@ -17,7 +17,7 @@ from watches import run_messages
 from watches.models import WatchAction
 
 from ._config import load_typed
-from ._values import each_item_values, tally
+from ._values import outgoing_items, tally
 from .protocol import Action, ActionContext, ActionItem, ActionResult
 
 logger = logging.getLogger("watches")
@@ -33,9 +33,9 @@ class LogAction(Action):
         config = load_typed(action, LogConfig, log_label="log")
         if config is None:
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.CONFIG_INVALID)
-        resolved = each_item_values(items, config.fields)
+        outgoing = outgoing_items(items, config.fields)
         # What each line shows: its `fields` map worked out, else the item's own.
-        shown = [one.values if config.fields else it.data for it, one in zip(items, resolved, strict=True)]
+        shown = [out.values if config.fields else out.item.data for out in outgoing]
         if len(items) == 1:
             rendered = _render(config, shown[0])
         else:
@@ -43,7 +43,7 @@ class LogAction(Action):
             rendered = f"{config.prefix} digest of {len(items)}:\n" + "\n".join(lines)
         logger.info(rendered)
         # No HTTP call -> a plain ActionResult, so no WatchActionDelivery row.
-        missing = tally(resolved)
+        missing = tally(outgoing)
         return ActionResult(
             state=WatchActionRunState.SUCCEEDED,
             result=LogResult(rendered=rendered, missing=missing).model_dump(mode="json"),

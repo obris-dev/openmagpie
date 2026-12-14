@@ -1,10 +1,10 @@
 """A delivery's value map, worked out for each item it sends.
 
-`item_values` takes one item and the step's map (output key -> value) and
-returns what that item sends under each key, and the step values it went
-without. A delivery builds it once per item (`each_item_values`), reads each
-item's `values` for its body and passes every item's `missing` to `tally` for
-the run's result.
+`outgoing_item` takes one item and the step's map (output key -> value) and
+returns the item with what it sends under each key and the step values it
+went without. A delivery builds the list once (`outgoing_items`), builds its
+body from each entry's `item` and `values`, and passes the list to `tally`
+for the run's `missing`.
 
 An item field comes off the item (`ActionItem.data`), its key left out when
 the item has none, as deliveries always have. A step value comes off that
@@ -30,16 +30,17 @@ _FAILED_STATES = frozenset({WatchActionRunState.FAILED, WatchActionRunState.ERRO
 
 
 @dataclass(frozen=True)
-class ItemValues:
-    """One item's map worked out: what it sends under each key, in the map's
-    order, and the step values it sends as None (and why)."""
+class OutgoingItem:
+    """One item of a send with its map worked out: what it sends under each
+    key, in the map's order, and the step values it sends as None (and why)."""
 
+    item: ActionItem
     values: dict[str, Any]
     missing: list[MissingValue]
 
 
-def item_values(item: ActionItem, value_map: Mapping[str, ValueRef]) -> ItemValues:
-    """What `item` sends under each key of `value_map`."""
+def outgoing_item(item: ActionItem, value_map: Mapping[str, ValueRef]) -> OutgoingItem:
+    """`item` with what it sends under each key of `value_map`."""
     values: dict[str, Any] = {}
     missing: list[MissingValue] = []
     for key, ref in value_map.items():
@@ -53,12 +54,12 @@ def item_values(item: ActionItem, value_map: Mapping[str, ValueRef]) -> ItemValu
         else:
             values[key] = None
             missing.append(MissingValue(key=key, step=ref.step, field=ref.field, reason=reason))
-    return ItemValues(values=values, missing=missing)
+    return OutgoingItem(item=item, values=values, missing=missing)
 
 
-def each_item_values(items: Iterable[ActionItem], value_map: Mapping[str, ValueRef]) -> list[ItemValues]:
-    """`item_values` for every item of a send, in its order."""
-    return [item_values(item, value_map) for item in items]
+def outgoing_items(items: Iterable[ActionItem], value_map: Mapping[str, ValueRef]) -> list[OutgoingItem]:
+    """`outgoing_item` for every item of a send, in its order."""
+    return [outgoing_item(item, value_map) for item in items]
 
 
 def _missing_reason(outcome: StepOutcome | None, ref: StepValue) -> MissingReason | None:
@@ -70,11 +71,11 @@ def _missing_reason(outcome: StepOutcome | None, ref: StepValue) -> MissingReaso
     return None if ref.field in outcome.values else MissingReason.NO_VALUE
 
 
-def tally(resolved: Iterable[ItemValues]) -> list[MissingValue]:
+def tally(outgoing: Iterable[OutgoingItem]) -> list[MissingValue]:
     """What a send went without, one entry per value and reason counting the
     items: what its run's result keeps, bounded by the map however many
     items it sent."""
-    counts = Counter((m.key, m.step, m.field, m.reason) for one in resolved for m in one.missing)
+    counts = Counter((m.key, m.step, m.field, m.reason) for out in outgoing for m in out.missing)
     return [
         MissingValue(key=key, step=step, field=field, reason=reason, items=items)
         for (key, step, field, reason), items in counts.items()
