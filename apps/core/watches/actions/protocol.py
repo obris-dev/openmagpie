@@ -19,34 +19,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
-from openmagpie_schema.watch_actions import MissingReason, StepValue
+from openmagpie_schema.watch_actions import MissingValue
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches.models import WatchAction
-
-
-@dataclass(frozen=True)
-class StepRun:
-    """Another step's run for the item, as a delivery maps values from it:
-    its state, and the values it produced by field name (empty unless it
-    SUCCEEDED)."""
-
-    state: str
-    values: dict[str, Any] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class StepValueRead:
-    """One step value read for an item (`ActionItem.step_value`): what to send
-    (the run's value, or None when it's missing) and why it's missing, None
-    when the run had it (so a found "" or None is still a value)."""
-
-    value: Any
-    missing: MissingReason | None = None
-
-
-# A step run that ended without its values (a send says `failed`), and the
-# states in which it has them.
-_FAILED_STATES = frozenset({WatchActionRunState.FAILED, WatchActionRunState.ERRORED})
 
 
 @dataclass(frozen=True)
@@ -55,32 +30,19 @@ class ActionItem:
     dump, its stable `key` (source:external_id), and the originating source
     (`source_label` / `source_kind` from the FeedItem row). A filter reads
     `data` and ignores the rest ; a delivery uses all of it. NOT the wire body:
-    a delivery narrows `data` by `include_fields`, or works out its map, into
-    what it sends. `step_runs`: this item's runs of the steps its delivery's
-    map takes values from, by step id (loaded per send batch, only those
-    steps, empty unless it maps one; a step with no run for the item is
-    absent). Read one value with `step_value`."""
+    a delivery narrows `data` by `include_fields`, or sends `values`.
+    `values`: its delivery's value map filled in for this item (`fields` /
+    `columns`, key -> value; empty when the step has no map), and `missing`:
+    the step values in it sent as None, and why (`actions._values.fill_in`,
+    run while the item is built)."""
 
     data: dict
     key: str
     source_label: str
     source_kind: str
     source_meta: dict = field(default_factory=dict)
-    step_runs: dict[str, StepRun] = field(default_factory=dict)
-
-    def step_value(self, ref: StepValue) -> StepValueRead:
-        """`ref.field` of step `ref.step`'s run for this item, or None and why
-        it isn't there: no run yet (later in the chain, not reached, still
-        waiting, stopped before it), a failed run, or a run without that
-        field."""
-        run = self.step_runs.get(ref.step)
-        if run is not None and run.state in _FAILED_STATES:
-            return StepValueRead(value=None, missing=MissingReason.FAILED)
-        if run is None or run.state != WatchActionRunState.SUCCEEDED:
-            return StepValueRead(value=None, missing=MissingReason.NOT_RUN)
-        if ref.field not in run.values:
-            return StepValueRead(value=None, missing=MissingReason.NO_VALUE)
-        return StepValueRead(value=run.values[ref.field])
+    values: dict[str, Any] = field(default_factory=dict)
+    missing: list[MissingValue] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -5,44 +5,69 @@ and `ActionContext` the drain (one item) and the flush (a digest batch) hand to
 `run()`. READS only (source label/kind off the FeedItem, the watch name, the
 runs of the steps a delivery maps values from) ; the operations layer owns the
 writes. Used for EVERY kind ; a filter ignores the parts it doesn't need.
+
+A delivery with a value map gets it filled in here, per item: one query for
+the whole batch loads the runs of the steps the map names (`load_step_runs`),
+then each item's `values` / `missing` are worked out as it's built
+(`actions._values.fill_in`), so the delivery only reads them.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from datetime import datetime
+from typing import NamedTuple
 
 from pydantic import ValidationError
 
 from feeds.models import FeedItem
-from openmagpie_schema.watch_actions import DeliveryConfigBase, step_values
+from openmagpie_schema.watch_actions import DeliveryConfigBase, ValueRef, step_values
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
-from watches.actions.protocol import ActionContext, ActionItem, StepRun
+from watches.actions._values import StepRun, with_values
+from watches.actions.protocol import ActionContext, ActionItem
 from watches.delivery_key import delivery_key
 from watches.models import Watch, WatchAction, WatchActionRun
 from watches.registry import get_config_class, known_kinds, load_config
 from watches.services import WatchActionRunService, WatchService
 
+
+class RunItem(NamedTuple):
+    """One feed item a step is about to run on: the step's queued run for it,
+    and the feed item. A send is a list of them: one for an instant run, a
+    digest's slice for a batch."""
+
+    run: WatchActionRun
+    feed_item: FeedItem
+
+
 # Each item's (by id) runs of the steps a delivery maps values from (by step id).
 StepRuns = dict[str, dict[str, StepRun]]
 
 
-def step_runs_for(action: WatchAction, pairs: list[tuple[WatchActionRun, FeedItem]]) -> StepRuns:
-    """The runs a send needs for `action`'s map: ONE query for every item in
-    `pairs` and only the steps the map names; none when it names none (or
-    isn't a delivery, or its config doesn't read: its run says so)."""
+def value_map_of(action: WatchAction | None) -> Mapping[str, ValueRef]:
+    """`action`'s value map (a delivery's `fields` / `columns`); empty for a
+    kind without one, or a config that doesn't read (its run says so)."""
+    if action is None:
+        return {}
     try:
         config = load_config(action)
     except (ValidationError, ValueError, KeyError):
         return {}
-    refs = step_values(config.value_map()) if isinstance(config, DeliveryConfigBase) else {}
-    if not refs or not pairs:
+    return config.value_map() if isinstance(config, DeliveryConfigBase) else {}
+
+
+def load_step_runs(action: WatchAction, run_items: list[RunItem]) -> StepRuns:
+    """The runs `action`'s map needs, for every feed item in `run_items`: ONE
+    query, only for the steps the map names; none when it names none."""
+    refs = step_values(value_map_of(action))
+    if not refs or not run_items:
         return {}
-    first = pairs[0][0]
+    first = run_items[0].run
     rows = WatchActionRunService(account_id=str(first.account_id)).outcomes(
         watch_id=str(first.watch_id),
         action_ids=sorted({ref.step for ref in refs.values()}),
-        feed_item_ids=[str(run.feed_item_id) for run, _ in pairs],
+        feed_item_ids=[str(run_item.run.feed_item_id) for run_item in run_items],
     )
     kinds = known_kinds()
     found: StepRuns = {}
@@ -55,51 +80,55 @@ def step_runs_for(action: WatchAction, pairs: list[tuple[WatchActionRun, FeedIte
     return found
 
 
-def within_bytes(
-    pairs: list[tuple[WatchActionRun, FeedItem]], max_bytes: int | None, step_runs: StepRuns | None = None
-) -> list[tuple[WatchActionRun, FeedItem]]:
-    """The leading pairs whose items' data and mapped step values, as JSON,
+def within_bytes(run_items: list[RunItem], max_bytes: int | None, step_runs: StepRuns | None = None) -> list[RunItem]:
+    """The leading run items whose feed items' data and mapped step values, as JSON,
     fit `max_bytes`; at least the first, so one oversized item still goes
     out (and fails alone) rather than stalling the window. The rest stay
     pending for the next slice. Together they're the upper bound on what a
     delivery sends."""
     if max_bytes is None:
-        return pairs
-    kept: list[tuple[WatchActionRun, FeedItem]] = []
+        return run_items
+    kept: list[RunItem] = []
     total = 0
-    for run, item in pairs:
-        runs = (step_runs or {}).get(str(run.feed_item_id), {})
-        size = len(json.dumps(item.data, default=str).encode())
+    for run_item in run_items:
+        runs = (step_runs or {}).get(str(run_item.run.feed_item_id), {})
+        size = len(json.dumps(run_item.feed_item.data, default=str).encode())
         if runs:
             size += len(json.dumps([step_run.values for step_run in runs.values()], default=str).encode())
         if kept and total + size > max_bytes:
             break
-        kept.append((run, item))
+        kept.append(run_item)
         total += size
     return kept
 
 
 def build_run_inputs(
-    pairs: list[tuple[WatchActionRun, FeedItem]],
+    run_items: list[RunItem],
     *,
     watch_id: str,
     delivery: DeliveryCadence,
     window_since: datetime | None = None,
     window_until: datetime | None = None,
+    action: WatchAction | None = None,
     step_runs: StepRuns | None = None,
 ) -> tuple[list[ActionItem], ActionContext]:
-    """`(items, context)` for one run: one `(run, item)` pair for the drain, N
-    for a digest batch; `step_runs` from `step_runs_for`, for a delivery's map."""
+    """`(items, context)` for one send: one run item for the drain, a digest's
+    slice for the flush. With `action` (and its `load_step_runs`), each item
+    carries its value map filled in (`values`, `missing`)."""
+    value_map = value_map_of(action)
     items = [
-        ActionItem(
-            data=item.data,
-            key=delivery_key(item),
-            source_label=item.source_label,
-            source_kind=item.source_kind,
-            source_meta=item.source_meta,
-            step_runs=(step_runs or {}).get(str(run.feed_item_id), {}),
+        with_values(
+            ActionItem(
+                data=feed_item.data,
+                key=delivery_key(feed_item),
+                source_label=feed_item.source_label,
+                source_kind=feed_item.source_kind,
+                source_meta=feed_item.source_meta,
+            ),
+            value_map,
+            (step_runs or {}).get(str(run.feed_item_id)),
         )
-        for run, item in pairs
+        for run, feed_item in run_items
     ]
     context = ActionContext(
         watch_id=watch_id,

@@ -26,7 +26,7 @@ from watches.models import WatchAction
 
 from ._config import load_typed
 from ._http_delivery import DeliveryMessages, HttpDelivery, deliver
-from ._values import OutgoingItem, outgoing_items, tally
+from ._values import tally
 from .protocol import Action, ActionContext, ActionItem, ActionResult
 
 
@@ -42,9 +42,8 @@ class WebhookAction(Action):
         if config is None:
             # No call was made: a base result, no OutboundCall to log.
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.CONFIG_INVALID)
-        outgoing = outgoing_items(items, config.value_map())
-        payload = _build_payload(action, config, items, context, outgoing=outgoing)
-        missing = tally(outgoing)
+        payload = _build_payload(action, config, items, context)
+        missing = tally(m for it in items for m in it.missing)
         # Dedup is uniform across cadences: every item carries its `key` in the
         # body (instant is a one-item batch), so there's no separate header.
         delivery = HttpDelivery(
@@ -85,18 +84,12 @@ _MESSAGES = DeliveryMessages(
 
 
 def _build_payload(
-    action: WatchAction,
-    config: WebhookConfig,
-    items: list[ActionItem],
-    context: ActionContext,
-    *,
-    outgoing: list[OutgoingItem] | None = None,
+    action: WatchAction, config: WebhookConfig, items: list[ActionItem], context: ActionContext
 ) -> WebhookPayload:
     """The self-describing body for both cadences: watch ref, cadence, the
     digest window (None for instant), and the per-item key/source plus the
-    item body: its `fields` map worked out (`outgoing`, built here when not
-    given), else its item fields filtered."""
-    outgoing = outgoing if outgoing is not None else outgoing_items(items, config.value_map())
+    item body: its `fields` map filled in (`ActionItem.values`), else its
+    item fields filtered."""
     window = (
         WebhookWindow(since=context.window_since, until=context.window_until)
         if context.window_since is not None and context.window_until is not None
@@ -109,15 +102,13 @@ def _build_payload(
         window=window,
         items=[
             WebhookItem(
-                key=out.item.key,
+                key=it.key,
                 source=WebhookSource(
-                    label=out.item.source_label,
-                    kind=out.item.source_kind,
-                    pattern_id=out.item.source_meta.get("pattern_id"),
+                    label=it.source_label, kind=it.source_kind, pattern_id=it.source_meta.get("pattern_id")
                 ),
-                item=out.values if config.fields else _filtered(out.item.data, config.include_fields),
+                item=it.values if config.fields else _filtered(it.data, config.include_fields),
             )
-            for out in outgoing
+            for it in items
         ],
     )
 

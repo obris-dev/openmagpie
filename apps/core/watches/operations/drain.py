@@ -34,7 +34,7 @@ from watches.services import WatchActionDeliveryService, WatchActionRunService, 
 
 from .advance import enqueue_next
 from .result_enforce import enforce_result_schema
-from .run_inputs import build_run_inputs, step_runs_for
+from .run_inputs import RunItem, build_run_inputs, load_step_runs
 
 logger = logging.getLogger("watches")
 
@@ -158,11 +158,13 @@ class WatchDrainOperation:
             return action, ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.NO_EXECUTOR), {}
         # Uniform dispatch: one item, built like the flush builds a batch, so
         # filter + delivery share the call site. The impl reads what it needs.
+        run_items = [RunItem(run=run, feed_item=item)]
         items, context = build_run_inputs(
-            [(run, item)],
+            run_items,
             watch_id=str(run.watch_id),
             delivery=DeliveryCadence.INSTANT,
-            step_runs=step_runs_for(action, [(run, item)]),
+            action=action,
+            step_runs=load_step_runs(action, run_items),
         )
         entry_keys = {str(run.feed_item_id): items[0].key}
         try:

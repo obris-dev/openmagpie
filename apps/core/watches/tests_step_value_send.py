@@ -17,11 +17,11 @@ from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
 from openmagpie_schema.watch_actions import LogConfig, MissingReason, MissingValue, StepValue, WebhookConfig
 from openmagpie_schema.watch_enums import DeliveryCadence
-from watches.actions._values import outgoing_item, outgoing_items, tally
+from watches.actions._values import tally
 from watches.actions.log import LogAction
 from watches.actions.webhook import _build_payload
 from watches.models import WatchAction, WatchActionRun
-from watches.operations.run_inputs import build_run_inputs, step_runs_for, within_bytes
+from watches.operations.run_inputs import RunItem, build_run_inputs, load_step_runs, within_bytes
 
 URL = "https://h.example.com/x"
 
@@ -68,8 +68,12 @@ class StepValueSendTests(TestCase):
     def _webhook(self, fields: dict[str, Any]) -> WatchAction:
         return self._step("webhook", {"url": URL, "fields": fields}, rank=1)
 
-    def _pairs(self, delivery: WatchAction, feed_items: list[FeedItem]):
-        return [(self._run(delivery, feed_item, state="pending"), feed_item) for feed_item in feed_items]
+    def _run_items(self, delivery: WatchAction, feed_items: list[FeedItem]) -> list[RunItem]:
+        """The delivery's queued run for each feed item, as a send holds them."""
+        return [
+            RunItem(run=self._run(delivery, feed_item, state="pending"), feed_item=feed_item)
+            for feed_item in feed_items
+        ]
 
     def _extracted(self, feed_item: FeedItem, values: dict[str, str]) -> None:
         self._run(self.extract, feed_item, result={"extracted": values, "status": "complete"})
@@ -79,12 +83,12 @@ class StepValueSendTests(TestCase):
         feed_items = [self._feed_item("a"), self._feed_item("b"), self._feed_item("c")]
         for feed_item, company in zip(feed_items, ["Acme", "Beta", ""], strict=True):
             self._extracted(feed_item, {"company": company, "role": "x"})
-        pairs = self._pairs(webhook, feed_items)
+        run_items = self._run_items(webhook, feed_items)
         with CaptureQueriesContext(connection) as queries:
-            step_runs = step_runs_for(webhook, pairs)
+            step_runs = load_step_runs(webhook, run_items)
         self.assertEqual(len(queries), 1)
         items, context = build_run_inputs(
-            pairs, watch_id=self.watch_id, delivery=DeliveryCadence.DIGEST, step_runs=step_runs
+            run_items, watch_id=self.watch_id, delivery=DeliveryCadence.DIGEST, action=webhook, step_runs=step_runs
         )
         config = WebhookConfig.model_validate(webhook.config)
         sent = [entry.item for entry in _build_payload(webhook, config, items, context).items]
@@ -92,13 +96,13 @@ class StepValueSendTests(TestCase):
         self.assertEqual(
             sent, [{"title": "a", "who": "Acme"}, {"title": "b", "who": "Beta"}, {"title": "c", "who": ""}]
         )
-        self.assertEqual(tally(outgoing_items(items, config.fields)), [])
+        self.assertEqual([m for it in items for m in it.missing], [])
 
     def test_no_query_when_the_map_names_no_step(self) -> None:
         webhook = self._webhook({"title": "title"})
-        pairs = self._pairs(webhook, [self._feed_item("a")])
+        run_items = self._run_items(webhook, [self._feed_item("a")])
         with CaptureQueriesContext(connection) as queries:
-            self.assertEqual(step_runs_for(webhook, pairs), {})
+            self.assertEqual(load_step_runs(webhook, run_items), {})
         self.assertEqual(len(queries), 0)
 
     def test_a_value_with_no_finished_run_goes_out_null_with_why(self) -> None:
@@ -107,16 +111,19 @@ class StepValueSendTests(TestCase):
         self._run(self.extract, waiting, state="pending")
         self._run(self.extract, failed, state="errored")
         self._extracted(added_since, {"role": "x"})  # ran before `company` was a field
-        pairs = self._pairs(webhook, [not_run, waiting, failed, added_since])
+        run_items = self._run_items(webhook, [not_run, waiting, failed, added_since])
         items, _ = build_run_inputs(
-            pairs, watch_id=self.watch_id, delivery=DeliveryCadence.DIGEST, step_runs=step_runs_for(webhook, pairs)
+            run_items,
+            watch_id=self.watch_id,
+            delivery=DeliveryCadence.DIGEST,
+            action=webhook,
+            step_runs=load_step_runs(webhook, run_items),
         )
-        config = WebhookConfig.model_validate(webhook.config)
-        self.assertEqual([outgoing_item(item, config.fields).values for item in items], [{"who": None}] * 4)
+        self.assertEqual([item.values for item in items], [{"who": None}] * 4)
         step = str(self.extract.id)
         # Tallied per value and reason, so a big digest's result stays small.
         self.assertEqual(
-            tally(outgoing_items(items, config.fields)),
+            tally(m for it in items for m in it.missing),
             [
                 MissingValue(key="who", step=step, field="company", reason=MissingReason.NOT_RUN, items=2),
                 MissingValue(key="who", step=step, field="company", reason=MissingReason.FAILED),
@@ -126,9 +133,13 @@ class StepValueSendTests(TestCase):
 
     def test_the_log_records_what_it_went_without(self) -> None:
         log = self._step("log", {"fields": {"who": {"step": str(self.extract.id), "field": "company"}}}, rank=1)
-        pairs = self._pairs(log, [self._feed_item("a")])
+        run_items = self._run_items(log, [self._feed_item("a")])
         items, context = build_run_inputs(
-            pairs, watch_id=self.watch_id, delivery=DeliveryCadence.INSTANT, step_runs=step_runs_for(log, pairs)
+            run_items,
+            watch_id=self.watch_id,
+            delivery=DeliveryCadence.INSTANT,
+            action=log,
+            step_runs=load_step_runs(log, run_items),
         )
         result = LogAction().run(log, items=items, context=context).result
         self.assertEqual(result["missing"][0]["reason"], "not_run")
@@ -141,9 +152,9 @@ class StepValueSendTests(TestCase):
         feed_items = [self._feed_item("a"), self._feed_item("b")]
         for feed_item in feed_items:
             self._extracted(feed_item, {"company": "x" * 200})
-        pairs = self._pairs(webhook, feed_items)
-        step_runs = step_runs_for(webhook, pairs)
+        run_items = self._run_items(webhook, feed_items)
+        step_runs = load_step_runs(webhook, run_items)
         # Room for both items' own data, but not with their step values too.
-        self.assertEqual(len(within_bytes(pairs, 150)), 2)
-        self.assertEqual(len(within_bytes(pairs, 150, step_runs)), 1)
-        self.assertEqual(len(within_bytes(pairs, 600, step_runs)), 2)
+        self.assertEqual(len(within_bytes(run_items, 150)), 2)
+        self.assertEqual(len(within_bytes(run_items, 150, step_runs)), 1)
+        self.assertEqual(len(within_bytes(run_items, 600, step_runs)), 2)

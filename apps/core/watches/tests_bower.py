@@ -13,6 +13,7 @@ from openmagpie_schema.watch_actions import (
 from openmagpie_schema.watch_actions._secrets import REDACTED
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches import run_messages
+from watches.actions._values import with_values
 from watches.actions.bower import BowerAction, build_push
 from watches.actions.protocol import ActionContext, ActionItem, ActionResult, OutboundActionResult
 from watches.models import WatchAction
@@ -51,7 +52,7 @@ class BowerPushTests(SimpleTestCase):
             content="not mapped",
         )
         config = _config(columns={**COLUMNS, "tags": "categories", "missing": "nope"})
-        push = build_push("act_1", config, [item])
+        push = build_push("act_1", config, [with_values(item, config.value_map())])
         self.assertEqual(len(push.rows), 1)
         self.assertEqual(push.rows[0].external_id, "reddit_subreddit:abc")
         self.assertEqual(
@@ -98,7 +99,9 @@ class BowerRunTests(SimpleTestCase):
             mock.patch("watches.actions._http_delivery.destination_block_reason", return_value=None),
             mock.patch("watches.actions._http_delivery.httpx.request", side_effect=fake_request),
         ):
-            result = BowerAction().run(action, items=[_item("abc", title="T")], context=context)
+            result = BowerAction().run(
+                action, items=[with_values(_item("abc", title="T"), _config().value_map())], context=context
+            )
         return result, captured
 
     def test_success_posts_the_envelope_and_records_what_was_accepted(self) -> None:
@@ -137,7 +140,9 @@ class BowerRunTests(SimpleTestCase):
         action = WatchAction(id=ulid.ulid(), kind="bower", config={"url": URL, "columns": COLUMNS})
         context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)
         with mock.patch("watches.actions._http_delivery.destination_block_reason", return_value="private address"):
-            result = BowerAction().run(action, items=[_item("abc", title="T")], context=context)
+            result = BowerAction().run(
+                action, items=[with_values(_item("abc", title="T"), _config().value_map())], context=context
+            )
         self.assertEqual(result.error, run_messages.BOWER_BLOCKED)
 
 

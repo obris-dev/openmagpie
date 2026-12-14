@@ -26,7 +26,6 @@ from django.db import transaction
 from django.utils import timezone
 from pydantic import ValidationError
 
-from feeds.models import FeedItem
 from feeds.services import FeedItemService
 from openmagpie_schema.watch_actions import DeliveryConfigBase
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
@@ -44,7 +43,7 @@ from watches.services import (
 
 from .advance import enqueue_next_batch
 from .result_enforce import enforce_result_schema
-from .run_inputs import build_run_inputs, step_runs_for, within_bytes
+from .run_inputs import RunItem, build_run_inputs, load_step_runs, within_bytes
 
 logger = logging.getLogger("watches")
 
@@ -168,19 +167,19 @@ class WatchDigestFlushOperation:
 
         # Build the batch in ONE query, marking runs whose item is gone ERRORED.
         item_by_id = self.feed_item_svc.get_many(str(r.feed_item_id) for r in runs)
-        pairs: list[tuple[WatchActionRun, FeedItem]] = []
+        run_items: list[RunItem] = []
         gone_ids: list[str] = []
         for run in runs:
             item = item_by_id.get(str(run.feed_item_id))
             if item is None:
                 gone_ids.append(str(run.id))
                 continue
-            pairs.append((run, item))
+            run_items.append(RunItem(run=run, feed_item=item))
         if gone_ids:
             self.run_svc.complete_batch(
                 gone_ids, state=WatchActionRunState.ERRORED, error=run_messages.ITEM_GONE, now=self.now
             )
-        if not pairs:
+        if not run_items:
             self._close()
             return _SliceResult(
                 outcome=ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ITEM_GONE),
@@ -188,24 +187,24 @@ class WatchDigestFlushOperation:
                 count=len(runs),
             )
 
-        step_runs = step_runs_for(action, pairs)  # what its map takes from other steps: one query
-        pairs = within_bytes(pairs, batch_limit(impl, "max_batch_bytes"), step_runs)
-        batch_runs = [run for run, _ in pairs]
-        # The window is keyed on action_id and an action belongs to exactly one
-        # watch, so every run in the batch shares a watch_id. Trust that, but
-        # CHECK it with a raise (not an assert ; -O strips asserts, and this
-        # gates the watch_id shipped in the wire payload) so a broken invariant
-        # fails loud instead of silently shipping a wrong watch_id.
+        step_runs = load_step_runs(action, run_items)  # what its map takes from other steps: one query
+        run_items = within_bytes(run_items, batch_limit(impl, "max_batch_bytes"), step_runs)
+        batch_runs = [run_item.run for run_item in run_items]
+        # The window is keyed on action_id and an action belongs to one watch, so
+        # every run shares a watch_id. CHECK it with a raise (not an assert: -O
+        # strips asserts, and this gates the watch_id in the wire payload) so a
+        # broken invariant fails loud instead of shipping a wrong watch_id.
         watch_id = str(batch_runs[0].watch_id)
         if any(str(r.watch_id) != watch_id for r in batch_runs):
             raise RuntimeError(f"digest batch for action={self.action_id} spans multiple watches")
         since, until = self._window_bounds(action)
         items, context = build_run_inputs(
-            pairs,
+            run_items,
             watch_id=watch_id,
             delivery=DeliveryCadence.DIGEST,
             window_since=since,
             window_until=until,
+            action=action,
             step_runs=step_runs,
         )
 
