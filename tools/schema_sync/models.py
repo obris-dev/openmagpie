@@ -57,6 +57,7 @@ from openmagpie_schema.watch import (
     LogActionInput,
     PluginActionInput,
     SemanticFilterActionInput,
+    StepValuesResponse,
     WatchActionDeliveryListResponse,
     WatchActionDeliveryView,
     WatchActionMutationResponse,
@@ -125,6 +126,8 @@ CONTRACT_MODELS = [
     BowerConnectExisting,
     BowerConnectNew,
     BowerConnectResponse,
+    # What a delivery step can send (its value map's options)
+    StepValuesResponse,
     # Backfill (re-run an action over the previous step's passes)
     BackfillPreview,
     BackfillJob,

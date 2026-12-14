@@ -147,6 +147,11 @@ class actions:
         return f"{_ACTIONS}/{action_id}/deliveries"
 
     @staticmethod
+    def values(action_id: str) -> str:
+        # What a delivery step's map can name: the post's fields, other steps' values.
+        return f"{_ACTIONS}/{action_id}/values"
+
+    @staticmethod
     def backfill(action_id: str) -> str:
         # Submit a backfill of this action (the job's list + status are
         # parent-qualified at /v1/action-backfills; see the `action_backfills` class).

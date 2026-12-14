@@ -17,6 +17,7 @@ import {
   waitingOf,
   type StepWire,
 } from "./steps";
+import { sentKeys, valueSource } from "./steps/delivery";
 
 /** A step as the API sends it; any kind fits the wire's plugin member, so no
  * cast is needed. */
@@ -95,6 +96,17 @@ describe("bindStep display", () => {
     expect(
       showStep(step("bower", { url: "https://bower.example.com/***", columns: { c_title: "title" }, delivery: "instant" })),
     ).toEqual({ label: "OpenBower", facts: ["As each post comes", "1 column"], body: { kind: "code", text: "https://bower.example.com/***" } });
+  });
+
+  it("shows what a delivery's map sends, a value from another step by its field", () => {
+    const fields = { title: "title", who: { step: "01J00000000000000000000000", field: "company" } };
+    expect(showStep(step("webhook", { url: "https://hooks.example.com/***", method: "POST", delivery: "instant", fields })).facts).toEqual([
+      "As each post comes",
+      "Sends title, who",
+    ]);
+    expect(valueSource("title")).toBe("title");
+    expect(valueSource(fields.who)).toBe("company from another step");
+    expect(sentKeys({ include_fields: ["url"] })).toEqual(["url"]);
   });
 
   it("reports a built-in config that doesn't fit its contract, and shows the server's summary", () => {

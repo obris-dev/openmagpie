@@ -45,6 +45,7 @@ from .serializers import (
 )
 from .services import WatchService
 from .services.watches._actions import ConcurrentChainError
+from .services.watches._refs import StepValueError
 from .services.watches._service import FeedsGoneError
 
 logger = logging.getLogger("watches")
@@ -99,6 +100,10 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
             )
         except FeedsGoneError as exc:
             return Response({"feed_ids": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        except StepValueError as exc:
+            # Under the step and the value's own key, as a step's config errors are.
+            body = {"actions": {str(exc.index): {"config": {exc.path: [str(exc)]}}}}
+            return Response(body, status=status.HTTP_400_BAD_REQUEST)
         except PolicyError as exc:
             return Response({"actions": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except ConcurrentChainError as exc:
@@ -178,6 +183,10 @@ class WatchDetailView(WatchScopedAPIView):
             )
         except FeedsGoneError as exc:
             return Response({"feed_ids": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        except StepValueError as exc:
+            # Under the step and the value's own key, as a step's config errors are.
+            body = {"actions": {str(exc.index): {"config": {exc.path: [str(exc)]}}}}
+            return Response(body, status=status.HTTP_400_BAD_REQUEST)
         except PolicyError as exc:
             return Response({"actions": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except ConcurrentChainError as exc:

@@ -1,4 +1,4 @@
-import { DeliveryCadenceSchema, type DeliveryCadence } from "@magpie/schema";
+import { DeliveryCadenceSchema, type DeliveryCadence, type StepValue } from "@magpie/schema";
 
 import { formatInterval } from "@/app/_lib/interval";
 import type { StepSetting } from "./view";
@@ -15,6 +15,23 @@ export function cadence(config: Cadenced): string {
 /** A delivery that batches its posts on a timer. */
 export function isDigest(config: Cadenced): boolean {
   return config.delivery === DeliveryCadenceSchema.enum.digest;
+}
+
+/** Where a delivery's value comes from: a post field by name, or another
+ * step's value. */
+export type ValueRef = string | StepValue;
+
+/** A value's source in words: the post field's name, or "company from
+ * another step" (the step is named where the chain is known). */
+export function valueSource(ref: ValueRef): string {
+  return typeof ref === "string" ? ref : `${ref.field} from another step`;
+}
+
+/** The keys a delivery sends: its map's, else the post fields it narrows
+ * to (`include_fields`; empty sends every field). */
+export function sentKeys(config: { fields?: Record<string, ValueRef>; include_fields?: string[] }): string[] {
+  const mapped = Object.keys(config.fields ?? {});
+  return mapped.length > 0 ? mapped : (config.include_fields ?? []);
 }
 
 /** Which item fields a delivery sends, as a fact: "Sends title, url" (an

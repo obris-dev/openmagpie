@@ -9,7 +9,7 @@ import itertools
 import logging
 from collections.abc import Iterable
 from datetime import datetime
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from django.utils import timezone
 
@@ -280,6 +280,18 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
             account_id=self.account_id, watch_id=watch_id, action_id__in=action_ids, feed_item_id=feed_item_id
         )
         return {str(run.action_id): run for run in runs}
+
+    def outcomes(
+        self, *, watch_id: str, action_ids: list[str], feed_item_ids: list[str]
+    ) -> dict[tuple[str, str], tuple[str, str, dict[str, Any]]]:
+        """Each `(step id, post id)` pair's run kind, state and result, for the steps
+        a delivery maps values from and the posts it's sending: ONE query on
+        the unique `(account_id, watch_id, action_id, feed_item_id)` index,
+        bounded by both lists (a send's batch and its map)."""
+        rows = WatchActionRun.objects.filter(
+            account_id=self.account_id, watch_id=watch_id, action_id__in=action_ids, feed_item_id__in=feed_item_ids
+        ).values_list("action_id", "feed_item_id", "kind", "state", "result")
+        return {(str(action), str(item)): (kind, state, result or {}) for action, item, kind, state, result in rows}
 
     def summary_for_action(
         self,

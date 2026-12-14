@@ -18,7 +18,9 @@ from .api import ActionScopedAPIView, WatchActionNotFound, WatchScopedAPIView, c
 from .policy import PolicyError, kind_change_refusal
 from .registry import known_kinds, parse_config
 from .serializers import watch_action_mutation, watch_action_wire
+from .services.step_values import StepValuesService
 from .services.watches._actions import ChainFullError, ConcurrentChainError
+from .services.watches._refs import StepInUseError, StepValueError
 
 
 def _validate_kind(kind: object) -> Response | None:
@@ -92,6 +94,8 @@ class WatchActionsView(WatchScopedAPIView):
             return Response({"config": pydantic_errors_to_drf(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except ChainFullError as exc:
             return chain_full(str(exc))
+        except StepValueError as exc:
+            return _step_value_refused(exc)
         except PolicyError as exc:
             return Response({"config": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except ConcurrentChainError as exc:
@@ -150,8 +154,12 @@ class ActionDetailView(ActionScopedAPIView):
             )
         except PydanticValidationError as exc:
             return Response({"config": pydantic_errors_to_drf(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except StepValueError as exc:
+            return _step_value_refused(exc)
         except PolicyError as exc:
             return Response({"config": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        except ConcurrentChainError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(
             watch_action_mutation(updated, dry_run=dry_run).model_dump(mode="json"), status=status.HTTP_200_OK
         )
@@ -159,6 +167,20 @@ class ActionDetailView(ActionScopedAPIView):
     def delete(self, request, action_id: str):
         try:
             self.action_svc.remove(self.action)
-        except ConcurrentChainError as exc:
+        except (ConcurrentChainError, StepInUseError) as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _step_value_refused(exc: StepValueError) -> Response:
+    """A mapped value no step offers, under its own key (`config.fields.company`)."""
+    return Response({"config": {exc.path: [str(exc)]}}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class ActionValuesView(ActionScopedAPIView):
+    """`GET /v1/actions/<id>/values`: what the step's value map can name, the
+    post's fields and the other steps' values (`StepValuesService`)."""
+
+    def get(self, request, action_id: str):
+        values = StepValuesService(account_id=self.request.account_id).options(self.action)
+        return Response(values.model_dump(mode="json"))

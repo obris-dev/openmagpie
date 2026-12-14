@@ -24,6 +24,16 @@ names from here, not the submodules.
 
 from ._delivery import DeliveryCadenceFields, DeliveryConfigBase
 from ._engine import ENRICHMENT_STATUS_KEY, EngineActionConfigBase, EngineSpec, ExternalContentStatus
+from ._values import (
+    VALUE_KEY_MAX_LENGTH,
+    VALUE_MAP_MAX_ENTRIES,
+    MissingReason,
+    MissingValue,
+    StepValue,
+    ValueRef,
+    check_value_map,
+    step_values,
+)
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 from .bower import (
     BOWER_MAX_PUSH_BYTES,
@@ -67,6 +77,8 @@ __all__ = [
     "EXTRACT_FIELDS_KEY",
     "EXTRACT_FIELD_NAME_KEY",
     "EXTRACT_STATUS_KEY",
+    "VALUE_KEY_MAX_LENGTH",
+    "VALUE_MAP_MAX_ENTRIES",
     "BowerConfig",
     "BowerPush",
     "BowerResult",
@@ -82,9 +94,13 @@ __all__ = [
     "ExtractStatus",
     "LogConfig",
     "LogResult",
+    "MissingReason",
+    "MissingValue",
     "ScoreScale",
     "SemanticFilterConfig",
     "SemanticFilterResult",
+    "StepValue",
+    "ValueRef",
     "WatchActionConfigBase",
     "WatchActionConfigSummary",
     "WebhookConfig",
@@ -94,4 +110,6 @@ __all__ = [
     "WebhookSource",
     "WebhookWatchRef",
     "WebhookWindow",
+    "check_value_map",
+    "step_values",
 ]

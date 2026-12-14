@@ -7,17 +7,19 @@ carry auth tokens, so this is the module that exercises the
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionKind, WebhookMethod
 
 from ._delivery import DeliveryConfigBase
 from ._secrets import REDACTED, looks_redacted_url, redact_url
 from ._url import check_delivery_url, restore_masked_url
+from ._values import MissingValue, ValueRef, check_value_map
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 
 
@@ -25,20 +27,25 @@ class WebhookConfig(DeliveryConfigBase):
     """Config for a WatchAction with kind == 'webhook'.
 
     Sends the item to `url` via `method` (POST | PUT | PATCH) with `headers`
-    (sent verbatim, so they carry any auth token). `include_fields` whitelists
-    which item fields are sent (empty = all). `delivery` /
-    `digest_interval_seconds` (from the base) pick instant vs batched delivery.
+    (sent verbatim, so they carry any auth token). `fields` maps each key it
+    sends to its value (`_values`: a post field, or another step's value by
+    `{"step", "field"}`); set, it is exactly what's sent, and `include_fields`
+    (a post field whitelist, empty = all, as before) must be empty.
+    `delivery` / `digest_interval_seconds` (from the base) pick instant vs
+    batched delivery.
 
     Secret-bearing: `url` path/query and every header VALUE are masked by
     `redacted_dump` and carried forward by `merge_preserving` when the
     operator leaves them masked on an edit."""
 
+    VALUE_MAP_FIELD: ClassVar[str] = "fields"
     CONFIG_KIND: ClassVar[str] = WatchActionKind.WEBHOOK.value
 
     url: str
     method: WebhookMethod = WebhookMethod.POST
     headers: dict[str, str] = Field(default_factory=dict)
     include_fields: list[str] = Field(default_factory=list)
+    fields: dict[str, ValueRef] = Field(default_factory=dict)
 
     model_config = {"extra": "ignore"}
 
@@ -46,6 +53,21 @@ class WebhookConfig(DeliveryConfigBase):
     @classmethod
     def _validate_url(cls, v: str) -> str:
         return check_delivery_url(v)
+
+    @field_validator("fields")
+    @classmethod
+    def _validate_fields(cls, v: dict[str, ValueRef]) -> dict[str, ValueRef]:
+        check_value_map(v)
+        return v
+
+    @model_validator(mode="after")
+    def _one_way_to_pick(self) -> WebhookConfig:
+        if self.fields and self.include_fields:
+            raise ValueError("set fields or include_fields, not both")
+        return self
+
+    def value_map(self) -> Mapping[str, ValueRef]:
+        return self.fields
 
     def redacted_dump(self) -> dict[str, Any]:
         """Mask both secret carriers: the URL path/query and every header
@@ -91,9 +113,10 @@ class WebhookConfig(DeliveryConfigBase):
 class WebhookResult(BaseModel):
     """Result a webhook run writes to WatchActionRun.result: the HTTP status
     of the call that SUCCEEDED (a 2xx ; a non-2xx raises and the run is
-    FAILED instead)."""
+    FAILED instead), and the mapped step values it sent as null, and why."""
 
     http_status: int
+    missing: list[MissingValue] = Field(default_factory=list)
 
 
 # ── Outbound payload contract (the body sent to the receiver) ──────────────
@@ -130,9 +153,9 @@ class WebhookSource(BaseModel):
 
 class WebhookItem(BaseModel):
     """One delivered item: its stable `key` (source:external_id), the
-    originating `source`, and the field-filtered `item` body. (Upstream run
-    results, e.g. the filter score, are a separate opt-in run-history
-    enrichment ; not carried here yet.)"""
+    originating `source`, and the `item` body: the step's `fields` map
+    resolved (a step value not there yet is null), else the post's fields
+    narrowed by `include_fields`."""
 
     key: str
     source: WebhookSource

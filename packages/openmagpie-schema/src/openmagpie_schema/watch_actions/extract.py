@@ -5,8 +5,9 @@ the engine over an item to pull a USER-DECLARED set of fields out of the
 fuzzy source text and writes them, structured, onto the run's result. It
 gates nothing and delivers nothing ; it always advances. Downstream
 consumers read the persisted `extracted` blob off the run (e.g. a report
-projecting `result.extracted.*`), NOT a later action (an action only ever
-sees the feed item, never an upstream run's result).
+projecting `result.extracted.*`) and the deliveries that map one of its
+fields (`{"step": <its id>, "field": <name>}`, read off its run when they
+send).
 """
 
 from __future__ import annotations
@@ -109,6 +110,15 @@ class ExtractConfig(EngineActionConfigBase):
         shown = [f.name for f in self.fields[:5]]
         names = ", ".join(shown) + (f", +{len(self.fields) - len(shown)} more" if len(self.fields) > len(shown) else "")
         return WatchActionConfigSummary(detail=f"{self.engine_label()} extract {len(self.fields)} fields: {names}")
+
+    def offered_fields(self) -> list[str]:
+        """Each declared field: what a delivery can map from this step."""
+        return [f.name for f in self.fields]
+
+    @classmethod
+    def offered_values(cls, result: dict[str, Any], /) -> dict[str, Any]:
+        """The run's `extracted` map (a field it has no value for is absent)."""
+        return ExtractResult.model_validate(result).extracted
 
     def merge_preserving(self, prior: WatchActionConfigBase) -> ExtractConfig:
         """Nothing to carry forward: an extract config has no masked secrets

@@ -366,11 +366,18 @@
       "type": "object"
     },
     "BowerConfig": {
-      "description": "Config for a WatchAction with kind == 'bower'.\n\nPOSTs items to `url`, a custom signal's webhook URL, as rows. `columns`\nmaps each of the signal's column keys to the item field that fills it\n(`{\"c_subreddit\": \"subreddit\"}`); an item lacking a field, or holding a list\nor object there, leaves that cell out. `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched.\n\nSecret-bearing: the URL path holds the signal's token, so `redacted_dump`\nmasks it and `merge_preserving` carries it forward when an edit leaves it\nmasked.",
+      "description": "Config for a WatchAction with kind == 'bower'.\n\nPOSTs items to `url`, a custom signal's webhook URL, as rows. `columns`\nmaps each of the signal's column keys to the value that fills it\n(`_values`: a post field, `{\"c_subreddit\": \"subreddit\"}`, or another\nstep's value, `{\"c_company\": {\"step\": <id>, \"field\": \"company\"}}`); an\nitem lacking a value, or holding a list or object there, leaves that\ncell out. `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched.\n\nSecret-bearing: the URL path holds the signal's token, so `redacted_dump`\nmasks it and `merge_preserving` carries it forward when an edit leaves it\nmasked.",
       "properties": {
         "columns": {
           "additionalProperties": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/StepValue"
+              }
+            ]
           },
           "minProperties": 1,
           "title": "Columns",
@@ -620,7 +627,7 @@
       "type": "object"
     },
     "BowerResult": {
-      "description": "Result a bower run writes to WatchActionRun.result: the HTTP status of\nthe push and how many rows OpenBower accepted (fewer than sent when it\nalready held some, by external_id). A refused push keeps OpenBower's\n`error` code and `detail` (which column, which row), cut to\nBOWER_REFUSAL_MAX_LENGTH, so the run says why.",
+      "description": "Result a bower run writes to WatchActionRun.result: the HTTP status of\nthe push and how many rows OpenBower accepted (fewer than sent when it\nalready held some, by external_id). A refused push keeps OpenBower's\n`error` code and `detail` (which column, which row), cut to\nBOWER_REFUSAL_MAX_LENGTH, so the run says why. `missing`: the mapped step\nvalues it sent without (their cells left out), and why.",
       "properties": {
         "accepted": {
           "anyOf": [
@@ -649,6 +656,13 @@
         "http_status": {
           "title": "Http Status",
           "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/MissingValue"
+          },
+          "title": "Missing",
+          "type": "array"
         }
       },
       "required": [
@@ -2192,7 +2206,7 @@
       "type": "object"
     },
     "LogConfig": {
-      "description": "Config for a WatchAction with kind == 'log'.\n\nWrites the item to the server log under `prefix`. `include_fields`\nwhitelists item fields (empty = all). `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched. No\nsecrets, so the dump is plain and an edit replaces wholesale.\n\nDigest log delivery is best-effort AT-LEAST-ONCE: a crash after the batch\nis logged but before it's marked done re-logs the line on the next flush\n(a log line carries no idempotency key to dedup on, unlike webhook). A\nduplicate log line is harmless ; don't treat the log as an exactly-once\nrecord.",
+      "description": "Config for a WatchAction with kind == 'log'.\n\nWrites the item to the server log under `prefix`. `fields` maps each key\nit sends to its value (`_values`: a post field, or another step's value\nby `{\"step\", \"field\"}`); set, it is exactly what's sent, and\n`include_fields` (a post field whitelist, empty = all, as before) must be\nempty. `delivery` / `digest_interval_seconds` (from the base) pick\ninstant vs batched. No\nsecrets, so the dump is plain and an edit replaces wholesale.\n\nDigest log delivery is best-effort AT-LEAST-ONCE: a crash after the batch\nis logged but before it's marked done re-logs the line on the next flush\n(a log line carries no idempotency key to dedup on, unlike webhook). A\nduplicate log line is harmless ; don't treat the log as an exactly-once\nrecord.",
       "properties": {
         "delivery": {
           "$ref": "#/$defs/DeliveryCadence",
@@ -2203,6 +2217,20 @@
           "minimum": 0,
           "title": "Digest Interval Seconds",
           "type": "integer"
+        },
+        "fields": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/StepValue"
+              }
+            ]
+          },
+          "title": "Fields",
+          "type": "object"
         },
         "include_fields": {
           "items": {
@@ -2221,8 +2249,15 @@
       "type": "object"
     },
     "LogResult": {
-      "description": "Result a log run writes: the line it emitted (kept for the audit).",
+      "description": "Result a log run writes: the line it emitted (kept for the audit), and\nthe mapped step values it went without, and why.",
       "properties": {
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/MissingValue"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
         "rendered": {
           "default": "",
           "title": "Rendered",
@@ -2336,6 +2371,49 @@
         "state"
       ],
       "title": "LogRunWire",
+      "type": "object"
+    },
+    "MissingReason": {
+      "description": "Why a step value went out as null.",
+      "enum": [
+        "not_run",
+        "failed",
+        "no_value"
+      ],
+      "title": "MissingReason",
+      "type": "string"
+    },
+    "MissingValue": {
+      "description": "A mapped step value a send went without: the output `key`, where it\ncomes from, why, and for how many of the send's posts.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "posts": {
+          "default": 1,
+          "title": "Posts",
+          "type": "integer"
+        },
+        "reason": {
+          "$ref": "#/$defs/MissingReason"
+        },
+        "step": {
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "step",
+        "field",
+        "reason"
+      ],
+      "title": "MissingValue",
       "type": "object"
     },
     "NewProductHuntLaunchPayload": {
@@ -2966,6 +3044,25 @@
         "kind"
       ],
       "title": "PluginSourceSpec",
+      "type": "object"
+    },
+    "PostFieldOption": {
+      "description": "A post field a delivery can send: its name (what its map names) and a\nlabel to show.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "label"
+      ],
+      "title": "PostFieldOption",
       "type": "object"
     },
     "ProductHuntLaunchesSourceSpec": {
@@ -4042,6 +4139,82 @@
         "display"
       ],
       "title": "SourceWire",
+      "type": "object"
+    },
+    "StepFieldsOption": {
+      "description": "A step that produces values for a post: its id (the `step` its map\nnames), place in the chain (`rank`, 0-based), kind, and fields.",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "rank": {
+          "title": "Rank",
+          "type": "integer"
+        },
+        "step": {
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "rank",
+        "kind"
+      ],
+      "title": "StepFieldsOption",
+      "type": "object"
+    },
+    "StepValue": {
+      "additionalProperties": false,
+      "description": "A value another step of the watch produced for the post: `field` of\nthe step whose id is `step` (an Extract's field name).",
+      "properties": {
+        "field": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "step": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "field"
+      ],
+      "title": "StepValue",
+      "type": "object"
+    },
+    "StepValuesResponse": {
+      "description": "What the step can send: the post's fields and other steps' values.",
+      "properties": {
+        "post": {
+          "items": {
+            "$ref": "#/$defs/PostFieldOption"
+          },
+          "title": "Post",
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/StepFieldsOption"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "title": "StepValuesResponse",
       "type": "object"
     },
     "TelemetryState": {
@@ -5449,7 +5622,7 @@
       "type": "object"
     },
     "WebhookConfig": {
-      "description": "Config for a WatchAction with kind == 'webhook'.\n\nSends the item to `url` via `method` (POST | PUT | PATCH) with `headers`\n(sent verbatim, so they carry any auth token). `include_fields` whitelists\nwhich item fields are sent (empty = all). `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched delivery.\n\nSecret-bearing: `url` path/query and every header VALUE are masked by\n`redacted_dump` and carried forward by `merge_preserving` when the\noperator leaves them masked on an edit.",
+      "description": "Config for a WatchAction with kind == 'webhook'.\n\nSends the item to `url` via `method` (POST | PUT | PATCH) with `headers`\n(sent verbatim, so they carry any auth token). `fields` maps each key it\nsends to its value (`_values`: a post field, or another step's value by\n`{\"step\", \"field\"}`); set, it is exactly what's sent, and `include_fields`\n(a post field whitelist, empty = all, as before) must be empty.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: `url` path/query and every header VALUE are masked by\n`redacted_dump` and carried forward by `merge_preserving` when the\noperator leaves them masked on an edit.",
       "properties": {
         "delivery": {
           "$ref": "#/$defs/DeliveryCadence",
@@ -5460,6 +5633,20 @@
           "minimum": 0,
           "title": "Digest Interval Seconds",
           "type": "integer"
+        },
+        "fields": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/StepValue"
+              }
+            ]
+          },
+          "title": "Fields",
+          "type": "object"
         },
         "headers": {
           "additionalProperties": {
@@ -5501,11 +5688,18 @@
       "type": "string"
     },
     "WebhookResult": {
-      "description": "Result a webhook run writes to WatchActionRun.result: the HTTP status\nof the call that SUCCEEDED (a 2xx ; a non-2xx raises and the run is\nFAILED instead).",
+      "description": "Result a webhook run writes to WatchActionRun.result: the HTTP status\nof the call that SUCCEEDED (a 2xx ; a non-2xx raises and the run is\nFAILED instead), and the mapped step values it sent as null, and why.",
       "properties": {
         "http_status": {
           "title": "Http Status",
           "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/MissingValue"
+          },
+          "title": "Missing",
+          "type": "array"
         }
       },
       "required": [
@@ -5753,6 +5947,9 @@
     },
     {
       "$ref": "#/$defs/BowerConnectResponse"
+    },
+    {
+      "$ref": "#/$defs/StepValuesResponse"
     },
     {
       "$ref": "#/$defs/BackfillPreview"

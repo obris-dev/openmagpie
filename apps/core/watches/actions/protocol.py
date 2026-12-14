@@ -17,10 +17,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches.models import WatchAction
+
+
+@dataclass(frozen=True)
+class StepOutcome:
+    """Another step's run for the post, as a delivery maps values from it:
+    its state, and the values it produced by field name (empty unless it
+    SUCCEEDED)."""
+
+    state: str
+    values: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -29,16 +39,17 @@ class ActionItem:
     dump, its stable `key` (source:external_id), and the originating source
     (`source_label` / `source_kind` from the FeedItem row). A filter reads
     `data` and ignores the rest ; a delivery uses all of it. NOT the wire body:
-    a delivery narrows `data` by `include_fields` into what it sends. (Upstream
-    run results, e.g. the filter score, are deliberately NOT here ; that
-    run-chain provenance is a separate opt-in enrichment, walked only for
-    deliveries that request it.)"""
+    a delivery narrows `data` by `include_fields`, or resolves its map, into
+    what it sends. `steps`: the runs, by step id, of the steps a delivery's
+    map takes values from (loaded per send batch, only those steps, only
+    when it maps one; a step with no run for the post is absent)."""
 
     data: dict
     key: str
     source_label: str
     source_kind: str
     source_meta: dict = field(default_factory=dict)
+    steps: dict[str, StepOutcome] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

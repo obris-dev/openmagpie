@@ -10,8 +10,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
-
 from openmagpie_schema.watch_actions import (
     WebhookConfig,
     WebhookItem,
@@ -28,6 +26,7 @@ from watches.models import WatchAction
 
 from ._config import load_typed
 from ._http_delivery import DeliveryMessages, HttpDelivery, deliver
+from ._values import missing_values, resolve
 from .protocol import Action, ActionContext, ActionItem, ActionResult
 
 
@@ -44,6 +43,7 @@ class WebhookAction(Action):
             # No call was made: a base result, no OutboundCall to log.
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.CONFIG_INVALID)
         payload = _build_payload(action, config, items, context)
+        missing = missing_values(items, config.fields)
         # Dedup is uniform across cadences: every item carries its `key` in the
         # body (instant is a one-item batch), so there's no separate header.
         delivery = HttpDelivery(
@@ -56,7 +56,12 @@ class WebhookAction(Action):
             item_count=len(items),
             messages=_MESSAGES,
         )
-        return deliver(delivery, _result_for)
+        return deliver(
+            delivery,
+            lambda http_status, _response: WebhookResult(http_status=http_status, missing=missing).model_dump(
+                mode="json"
+            ),
+        )
 
     def delivered_item(self, delivery_body: dict[str, Any], /, *, key: str) -> dict[str, Any] | None:
         """One post's fields as a payload (`_build_payload`) carried them: its
@@ -65,10 +70,10 @@ class WebhookAction(Action):
         return WebhookItem.model_validate(item).item if item is not None else None
 
     def delivered_item_order(self, config: WebhookConfig, /) -> list[str]:
-        """The order the step lists its fields in (`include_fields`): the
-        body's own order isn't kept (stored as jsonb), so this is the one
-        the step was given."""
-        return list(config.include_fields)
+        """The order the step lists its fields in (`fields`, else
+        `include_fields`): the body's own order isn't kept (stored as jsonb),
+        so this is the one the step was given."""
+        return list(config.fields) or list(config.include_fields)
 
 
 _MESSAGES = DeliveryMessages(
@@ -78,16 +83,12 @@ _MESSAGES = DeliveryMessages(
 )
 
 
-def _result_for(http_status: int, _response: httpx.Response | None) -> dict[str, Any]:
-    return WebhookResult(http_status=http_status).model_dump(mode="json")
-
-
 def _build_payload(
     action: WatchAction, config: WebhookConfig, items: list[ActionItem], context: ActionContext
 ) -> WebhookPayload:
     """The self-describing body for both cadences: watch ref, cadence, the
     digest window (None for instant), and the per-item key/source plus the
-    field-filtered item body."""
+    item body: its `fields` map resolved, else its post fields filtered."""
     window = (
         WebhookWindow(since=context.window_since, until=context.window_until)
         if context.window_since is not None and context.window_until is not None
@@ -104,7 +105,7 @@ def _build_payload(
                 source=WebhookSource(
                     label=it.source_label, kind=it.source_kind, pattern_id=it.source_meta.get("pattern_id")
                 ),
-                item=_filtered(it.data, config.include_fields),
+                item=resolve(it, config.fields)[0] if config.fields else _filtered(it.data, config.include_fields),
             )
             for it in items
         ],

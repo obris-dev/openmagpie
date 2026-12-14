@@ -4,10 +4,14 @@ doesn't carry these."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import ClassVar
+
 from pydantic import BaseModel, Field, model_validator
 
 from openmagpie_schema.watch_enums import DeliveryCadence
 
+from ._values import ValueRef
 from .base import WatchActionConfigBase
 
 
@@ -42,6 +46,15 @@ class DeliveryCadenceFields(BaseModel):
 
 class DeliveryConfigBase(WatchActionConfigBase, DeliveryCadenceFields):
     """A delivery kind's config: the shared cadence plus its own fields."""
+
+    # The config key its value map is under (`value_map`), where a refusal of
+    # one of its values points (`fields.<key>`); "" for a kind without one.
+    VALUE_MAP_FIELD: ClassVar[str] = ""
+
+    def value_map(self) -> Mapping[str, ValueRef]:
+        """What it sends, output key -> value (`_values`): a kind with a
+        map overrides this. Empty for one that sends the post as it is."""
+        return {}
 
     def delivery_label(self) -> str:
         """Human cadence for the CLI summary."""

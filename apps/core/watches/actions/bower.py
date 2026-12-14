@@ -21,6 +21,7 @@ from openmagpie_schema.watch_actions import (
     BowerPush,
     BowerResult,
     BowerRow,
+    MissingValue,
 )
 from openmagpie_schema.watch_enums import WatchActionKind, WatchActionRunState
 from watches import run_messages
@@ -29,6 +30,7 @@ from watches.models import WatchAction
 
 from ._config import load_typed
 from ._http_delivery import DeliveryMessages, HttpDelivery, deliver
+from ._values import missing_values, resolve
 from .protocol import Action, ActionContext, ActionItem, ActionResult
 
 # A request_id is this prefix and this many hex characters of a digest.
@@ -60,7 +62,8 @@ class BowerAction(Action):
             item_count=len(items),
             messages=_MESSAGES,
         )
-        return deliver(delivery, _result_for)
+        missing = missing_values(items, config.columns)
+        return deliver(delivery, lambda http_status, response: _result_for(http_status, response, missing))
 
     def delivered_item(self, delivery_body: dict[str, Any], /, *, key: str) -> dict[str, Any] | None:
         """One post's cells as a push (`build_push`) carried them: its row by
@@ -75,16 +78,16 @@ def build_push(action_id: str, config: BowerConfig, items: list[ActionItem]) -> 
     the batch's item keys, so a resend of the same batch is the same request."""
     if len(items) > BOWER_MAX_ROWS_PER_PUSH:
         raise ValueError(f"a push carries at most {BOWER_MAX_ROWS_PER_PUSH} rows; got {len(items)}")
-    rows = [BowerRow(external_id=it.key, cells=_cells(it.data, config.columns)) for it in items]
+    rows = [BowerRow(external_id=it.key, cells=_cells(resolve(it, config.columns)[0])) for it in items]
     return BowerPush(request_id=_request_id(action_id, items), rows=rows)
 
 
-def _cells(item_data: dict[str, Any], columns: dict[str, str]) -> dict[str, str]:
-    """Each mapped field the item holds as a scalar. A missing or empty field,
-    or a list or object, leaves the cell out (the row lands with it blank)."""
+def _cells(values: dict[str, Any]) -> dict[str, str]:
+    """Each mapped value (`resolve`d) the post has as a scalar. A missing or
+    empty one (a step value not there yet is None), or a list or object,
+    leaves the cell out (the row lands with it blank)."""
     cells: dict[str, str] = {}
-    for key, item_field in columns.items():
-        value = item_data.get(item_field)
+    for key, value in values.items():
         if value is None or isinstance(value, (list, dict)):
             continue
         text = str(value)
@@ -109,14 +112,14 @@ _MESSAGES = DeliveryMessages(
 )
 
 
-def _result_for(http_status: int, response: httpx.Response | None) -> dict[str, Any]:
+def _result_for(http_status: int, response: httpx.Response | None, missing: list[MissingValue]) -> dict[str, Any]:
     if response is None:
-        result = BowerResult(http_status=http_status)
+        result = BowerResult(http_status=http_status, missing=missing)
     elif response.is_success:
-        result = BowerResult(http_status=http_status, accepted=_accepted(response))
+        result = BowerResult(http_status=http_status, accepted=_accepted(response), missing=missing)
     else:
         error, detail = _refusal(response)
-        result = BowerResult(http_status=http_status, error=error, detail=detail)
+        result = BowerResult(http_status=http_status, error=error, detail=detail, missing=missing)
     return result.model_dump(mode="json")
 
 

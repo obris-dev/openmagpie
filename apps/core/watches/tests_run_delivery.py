@@ -19,7 +19,7 @@ from accounts.services import UserProfileService
 from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
 from openmagpie_schema.watch import RUN_DELIVERED_ITEM_VALUE_LENGTH
-from openmagpie_schema.watch_actions import BowerConfig, WatchActionConfigBase, WebhookConfig
+from openmagpie_schema.watch_actions import BowerConfig, ValueRef, WatchActionConfigBase, WebhookConfig
 from openmagpie_schema.watch_enums import DeliveryCadence
 from watches import registry as config_registry
 from watches.actions import registry as actions_registry
@@ -96,7 +96,7 @@ class RunDeliveryTests(TestCase):
 
     def _bower_body(self, items: list[FeedItem], columns: dict[str, str]) -> dict:
         """The push OpenBower is sent for these items."""
-        config = BowerConfig(url="https://bower.example.com/x", columns=columns)
+        config = BowerConfig(url="https://bower.example.com/x", columns=dict[str, ValueRef](columns))
         return build_push(ulid.ulid(), config, self._sent(items)).model_dump(mode="json")
 
     def _run(self, kind: str, item_id: str, delivery: WatchActionDelivery | None) -> WatchActionRun:

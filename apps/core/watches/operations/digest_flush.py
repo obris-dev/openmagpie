@@ -7,13 +7,12 @@ window and emits its accumulated batch through the action impl's
 `WatchDrainOperation`: a one-shot operation with account-scoped services,
 `.run()` once.
 
-The gather is a plain read with no claim fence, so two flushes of one
-window would both emit its batch. The per-window `digest_flush_lock` taken
-by `process_due_digests` is what rules that out (the job lock alone no
-longer does: it is a short lease that can lapse under a live pass); the
-drain never touches digest runs (it excludes digest actions). Only the
-window close takes the row lock (select_for_update), to serialize against
-an arrival opening a fresh window.
+The gather is a plain read with no claim fence, so two flushes of one window
+would both emit its batch. The per-window `digest_flush_lock` taken by
+`process_due_digests` rules that out (the job lock alone no longer does: a
+short lease that can lapse under a live pass); the drain never touches digest
+runs (it excludes digest actions). Only the window close takes the row lock
+(select_for_update), against an arrival opening a fresh window.
 """
 
 from __future__ import annotations
@@ -45,7 +44,7 @@ from watches.services import (
 
 from .advance import enqueue_next_batch
 from .result_enforce import enforce_result_schema
-from .run_inputs import build_run_inputs, within_bytes
+from .run_inputs import build_run_inputs, step_outcomes, within_bytes
 
 logger = logging.getLogger("watches")
 
@@ -138,10 +137,9 @@ class WatchDigestFlushOperation:
                     # Logged progress above -> close with a final tally.
                     logger.info("digest action=%s drain complete: %d items", self.action_id, emitted)
                 return last
-            # Reaching here means the slice filled a whole cap and pending runs
-            # remain: a window larger than one slice. Anchor the total once
-            # (this slice's items + what's still pending) and log progress, so a
-            # long multi-slice drain shows N/total instead of looking stuck.
+            # The slice filled a whole cap and runs remain: a window bigger than
+            # a slice. Anchor the total once (this slice + what's pending) and
+            # log progress, so a long drain shows N/total, not looking stuck.
             if total is None:
                 total = emitted + self.run_svc.digest_pending_count(action_id=self.action_id)
             logger.info("digest action=%s drain progress: %d/%d items", self.action_id, emitted, total)
@@ -190,7 +188,8 @@ class WatchDigestFlushOperation:
                 count=len(runs),
             )
 
-        pairs = within_bytes(pairs, batch_limit(impl, "max_batch_bytes"))
+        outcomes = step_outcomes(action, pairs)  # what its map takes from other steps: one query
+        pairs = within_bytes(pairs, batch_limit(impl, "max_batch_bytes"), outcomes)
         batch_runs = [run for run, _ in pairs]
         # The window is keyed on action_id and an action belongs to exactly one
         # watch, so every run in the batch shares a watch_id. Trust that, but
@@ -207,6 +206,7 @@ class WatchDigestFlushOperation:
             delivery=DeliveryCadence.DIGEST,
             window_since=since,
             window_until=until,
+            outcomes=outcomes,
         )
 
         # Emit OUTSIDE any transaction (network). A transient failure is

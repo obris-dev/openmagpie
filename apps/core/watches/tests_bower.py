@@ -109,7 +109,7 @@ class BowerRunTests(SimpleTestCase):
         self.assertEqual(set(sent["json"]), {"request_id", "rows"})
         self.assertEqual(sent["json"]["rows"], [{"external_id": "reddit_subreddit:abc", "cells": {"title": "T"}}])
         self.assertEqual(result.state, WatchActionRunState.SUCCEEDED)
-        self.assertEqual(result.result, {"http_status": 202, "accepted": 1, "error": "", "detail": ""})
+        self.assertEqual(result.result, {"http_status": 202, "accepted": 1, "error": "", "detail": "", "missing": []})
         assert isinstance(result, OutboundActionResult)
         self.assertEqual(result.outbound.item_count, 1)
         self.assertEqual(result.outbound.request_payload, sent["json"])

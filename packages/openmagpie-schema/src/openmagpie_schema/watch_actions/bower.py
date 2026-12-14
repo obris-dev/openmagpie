@@ -8,6 +8,7 @@ secret, masked and restored as the webhook's is.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
@@ -18,6 +19,7 @@ from openmagpie_schema.watch_enums import WatchActionKind
 from ._delivery import DeliveryConfigBase
 from ._secrets import looks_redacted_url, redact_url
 from ._url import check_delivery_url, restore_masked_url
+from ._values import MissingValue, StepValue, ValueRef, check_value_map
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 
 # OpenBower takes at most this many rows in one push; a delivery never sends
@@ -40,19 +42,22 @@ class BowerConfig(DeliveryConfigBase):
     """Config for a WatchAction with kind == 'bower'.
 
     POSTs items to `url`, a custom signal's webhook URL, as rows. `columns`
-    maps each of the signal's column keys to the item field that fills it
-    (`{"c_subreddit": "subreddit"}`); an item lacking a field, or holding a list
-    or object there, leaves that cell out. `delivery` /
+    maps each of the signal's column keys to the value that fills it
+    (`_values`: a post field, `{"c_subreddit": "subreddit"}`, or another
+    step's value, `{"c_company": {"step": <id>, "field": "company"}}`); an
+    item lacking a value, or holding a list or object there, leaves that
+    cell out. `delivery` /
     `digest_interval_seconds` (from the base) pick instant vs batched.
 
     Secret-bearing: the URL path holds the signal's token, so `redacted_dump`
     masks it and `merge_preserving` carries it forward when an edit leaves it
     masked."""
 
+    VALUE_MAP_FIELD: ClassVar[str] = "columns"
     CONFIG_KIND: ClassVar[str] = WatchActionKind.BOWER.value
 
     url: str
-    columns: dict[str, str] = Field(min_length=1)
+    columns: dict[str, ValueRef] = Field(min_length=1)
 
     model_config = {"extra": "ignore"}
 
@@ -63,15 +68,20 @@ class BowerConfig(DeliveryConfigBase):
 
     @field_validator("columns")
     @classmethod
-    def _validate_columns(cls, v: dict[str, str]) -> dict[str, str]:
-        for key, item_field in v.items():
+    def _validate_columns(cls, v: dict[str, ValueRef]) -> dict[str, ValueRef]:
+        for key, ref in v.items():
+            item_field = ref.field if isinstance(ref, StepValue) else ref
             if not key or not item_field:
                 raise ValueError("columns maps a column key to an item field name; neither may be blank")
             if len(key) > BOWER_FIELD_NAME_MAX_LENGTH or len(item_field) > BOWER_FIELD_NAME_MAX_LENGTH:
                 raise ValueError(
                     f"column keys and item field names are at most {BOWER_FIELD_NAME_MAX_LENGTH} characters"
                 )
+        check_value_map(v)
         return v
+
+    def value_map(self) -> Mapping[str, ValueRef]:
+        return self.columns
 
     def redacted_dump(self) -> dict[str, Any]:
         data = self.model_dump(mode="json")
@@ -97,12 +107,14 @@ class BowerResult(BaseModel):
     the push and how many rows OpenBower accepted (fewer than sent when it
     already held some, by external_id). A refused push keeps OpenBower's
     `error` code and `detail` (which column, which row), cut to
-    BOWER_REFUSAL_MAX_LENGTH, so the run says why."""
+    BOWER_REFUSAL_MAX_LENGTH, so the run says why. `missing`: the mapped step
+    values it sent without (their cells left out), and why."""
 
     http_status: int
     accepted: int | None = None
     error: str = Field(default="", max_length=BOWER_REFUSAL_MAX_LENGTH)
     detail: str = Field(default="", max_length=BOWER_REFUSAL_MAX_LENGTH)
+    missing: list[MissingValue] = Field(default_factory=list)
 
 
 # ── Outbound payload contract (OpenBower's push envelope) ──────────────────

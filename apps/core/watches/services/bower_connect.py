@@ -24,7 +24,7 @@ from openmagpie_schema.watch import (
     BowerConnectNew,
     build_watch_action_input,
 )
-from openmagpie_schema.watch_actions import BowerConfig
+from openmagpie_schema.watch_actions import BowerConfig, ValueRef
 from openmagpie_schema.watch_enums import WatchActionKind
 from sources.payload_registry import class_for_source
 from sources.payloads import SourcePayload
@@ -213,9 +213,10 @@ class BowerConnectService:
     def _add_action(
         self, watch: Watch, request: BowerConnectInput, *, url: str, column_map: dict[str, str]
     ) -> WatchAction:
+        columns: dict[str, ValueRef] = dict(column_map)  # post fields only
         config = BowerConfig(
             url=url,
-            columns=column_map,
+            columns=columns,
             delivery=request.delivery,
             digest_interval_seconds=request.digest_interval_seconds,
         )
