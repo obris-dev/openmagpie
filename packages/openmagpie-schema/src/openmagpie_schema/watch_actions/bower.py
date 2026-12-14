@@ -43,7 +43,7 @@ class BowerConfig(DeliveryConfigBase):
 
     POSTs items to `url`, a custom signal's webhook URL, as rows. `columns`
     maps each of the signal's column keys to the value that fills it
-    (`_values`: a post field, `{"c_subreddit": "subreddit"}`, or another
+    (`_values`: an item field, `{"c_subreddit": "subreddit"}`, or another
     step's value, `{"c_company": {"step": <id>, "field": "company"}}`); an
     item lacking a value, or holding a list or object there, leaves that
     cell out. `delivery` /

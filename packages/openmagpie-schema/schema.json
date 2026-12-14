@@ -366,7 +366,7 @@
       "type": "object"
     },
     "BowerConfig": {
-      "description": "Config for a WatchAction with kind == 'bower'.\n\nPOSTs items to `url`, a custom signal's webhook URL, as rows. `columns`\nmaps each of the signal's column keys to the value that fills it\n(`_values`: a post field, `{\"c_subreddit\": \"subreddit\"}`, or another\nstep's value, `{\"c_company\": {\"step\": <id>, \"field\": \"company\"}}`); an\nitem lacking a value, or holding a list or object there, leaves that\ncell out. `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched.\n\nSecret-bearing: the URL path holds the signal's token, so `redacted_dump`\nmasks it and `merge_preserving` carries it forward when an edit leaves it\nmasked.",
+      "description": "Config for a WatchAction with kind == 'bower'.\n\nPOSTs items to `url`, a custom signal's webhook URL, as rows. `columns`\nmaps each of the signal's column keys to the value that fills it\n(`_values`: an item field, `{\"c_subreddit\": \"subreddit\"}`, or another\nstep's value, `{\"c_company\": {\"step\": <id>, \"field\": \"company\"}}`); an\nitem lacking a value, or holding a list or object there, leaves that\ncell out. `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched.\n\nSecret-bearing: the URL path holds the signal's token, so `redacted_dump`\nmasks it and `merge_preserving` carries it forward when an edit leaves it\nmasked.",
       "properties": {
         "columns": {
           "additionalProperties": {
@@ -2119,6 +2119,25 @@
       "title": "InstanceInfo",
       "type": "object"
     },
+    "ItemFieldOption": {
+      "description": "An item field a delivery can send: its name (what its map names) and a\nlabel to show.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "label"
+      ],
+      "title": "ItemFieldOption",
+      "type": "object"
+    },
     "LogActionInput": {
       "properties": {
         "config": {
@@ -2206,7 +2225,7 @@
       "type": "object"
     },
     "LogConfig": {
-      "description": "Config for a WatchAction with kind == 'log'.\n\nWrites the item to the server log under `prefix`. `fields` maps each key\nit sends to its value (`_values`: a post field, or another step's value\nby `{\"step\", \"field\"}`); set, it is exactly what's sent, and\n`include_fields` (a post field whitelist, empty = all, as before) must be\nempty. `delivery` / `digest_interval_seconds` (from the base) pick\ninstant vs batched. No\nsecrets, so the dump is plain and an edit replaces wholesale.\n\nDigest log delivery is best-effort AT-LEAST-ONCE: a crash after the batch\nis logged but before it's marked done re-logs the line on the next flush\n(a log line carries no idempotency key to dedup on, unlike webhook). A\nduplicate log line is harmless ; don't treat the log as an exactly-once\nrecord.",
+      "description": "Config for a WatchAction with kind == 'log'.\n\nWrites the item to the server log under `prefix`. `fields` maps each key\nit sends to its value (`_values`: an item field, or another step's value\nby `{\"step\", \"field\"}`); set, it is exactly what's sent, and\n`include_fields` (an item field whitelist, empty = all, as before) must be\nempty. `delivery` / `digest_interval_seconds` (from the base) pick\ninstant vs batched. No\nsecrets, so the dump is plain and an edit replaces wholesale.\n\nDigest log delivery is best-effort AT-LEAST-ONCE: a crash after the batch\nis logged but before it's marked done re-logs the line on the next flush\n(a log line carries no idempotency key to dedup on, unlike webhook). A\nduplicate log line is harmless ; don't treat the log as an exactly-once\nrecord.",
       "properties": {
         "delivery": {
           "$ref": "#/$defs/DeliveryCadence",
@@ -2384,20 +2403,20 @@
       "type": "string"
     },
     "MissingValue": {
-      "description": "A mapped step value a send went without: the output `key`, where it\ncomes from, why, and for how many of the send's posts.",
+      "description": "A mapped step value a send went without: the output `key`, where it\ncomes from, why, and for how many of the send's items.",
       "properties": {
         "field": {
           "title": "Field",
           "type": "string"
         },
+        "items": {
+          "default": 1,
+          "title": "Items",
+          "type": "integer"
+        },
         "key": {
           "title": "Key",
           "type": "string"
-        },
-        "posts": {
-          "default": 1,
-          "title": "Posts",
-          "type": "integer"
         },
         "reason": {
           "$ref": "#/$defs/MissingReason"
@@ -3044,25 +3063,6 @@
         "kind"
       ],
       "title": "PluginSourceSpec",
-      "type": "object"
-    },
-    "PostFieldOption": {
-      "description": "A post field a delivery can send: its name (what its map names) and a\nlabel to show.",
-      "properties": {
-        "field": {
-          "title": "Field",
-          "type": "string"
-        },
-        "label": {
-          "title": "Label",
-          "type": "string"
-        }
-      },
-      "required": [
-        "field",
-        "label"
-      ],
-      "title": "PostFieldOption",
       "type": "object"
     },
     "ProductHuntLaunchesSourceSpec": {
@@ -4142,7 +4142,7 @@
       "type": "object"
     },
     "StepFieldsOption": {
-      "description": "A step that produces values for a post: its id (the `step` its map\nnames), place in the chain (`rank`, 0-based), kind, and fields.",
+      "description": "A step that produces values for an item: its id (the `step` its map\nnames), place in the chain (`rank`, 0-based), kind, and fields.",
       "properties": {
         "fields": {
           "items": {
@@ -4174,7 +4174,7 @@
     },
     "StepValue": {
       "additionalProperties": false,
-      "description": "A value another step of the watch produced for the post: `field` of\nthe step whose id is `step` (an Extract's field name).",
+      "description": "A value another step of the watch produced for the item: `field` of\nthe step whose id is `step` (an Extract's field name).",
       "properties": {
         "field": {
           "maxLength": 64,
@@ -4197,13 +4197,13 @@
       "type": "object"
     },
     "StepValuesResponse": {
-      "description": "What the step can send: the post's fields and other steps' values.",
+      "description": "What the step can send: the item's fields and other steps' values.",
       "properties": {
-        "post": {
+        "item": {
           "items": {
-            "$ref": "#/$defs/PostFieldOption"
+            "$ref": "#/$defs/ItemFieldOption"
           },
-          "title": "Post",
+          "title": "Item",
           "type": "array"
         },
         "steps": {
@@ -5622,7 +5622,7 @@
       "type": "object"
     },
     "WebhookConfig": {
-      "description": "Config for a WatchAction with kind == 'webhook'.\n\nSends the item to `url` via `method` (POST | PUT | PATCH) with `headers`\n(sent verbatim, so they carry any auth token). `fields` maps each key it\nsends to its value (`_values`: a post field, or another step's value by\n`{\"step\", \"field\"}`); set, it is exactly what's sent, and `include_fields`\n(a post field whitelist, empty = all, as before) must be empty.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: `url` path/query and every header VALUE are masked by\n`redacted_dump` and carried forward by `merge_preserving` when the\noperator leaves them masked on an edit.",
+      "description": "Config for a WatchAction with kind == 'webhook'.\n\nSends the item to `url` via `method` (POST | PUT | PATCH) with `headers`\n(sent verbatim, so they carry any auth token). `fields` maps each key it\nsends to its value (`_values`: an item field, or another step's value by\n`{\"step\", \"field\"}`); set, it is exactly what's sent, and `include_fields`\n(an item field whitelist, empty = all, as before) must be empty.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: `url` path/query and every header VALUE are masked by\n`redacted_dump` and carried forward by `merge_preserving` when the\noperator leaves them masked on an edit.",
       "properties": {
         "delivery": {
           "$ref": "#/$defs/DeliveryCadence",

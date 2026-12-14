@@ -25,7 +25,7 @@ from watches.models import WatchAction
 
 @dataclass(frozen=True)
 class StepOutcome:
-    """Another step's run for the post, as a delivery maps values from it:
+    """Another step's run for the item, as a delivery maps values from it:
     its state, and the values it produced by field name (empty unless it
     SUCCEEDED)."""
 
@@ -42,7 +42,7 @@ class ActionItem:
     a delivery narrows `data` by `include_fields`, or resolves its map, into
     what it sends. `steps`: the runs, by step id, of the steps a delivery's
     map takes values from (loaded per send batch, only those steps, only
-    when it maps one; a step with no run for the post is absent)."""
+    when it maps one; a step with no run for the item is absent)."""
 
     data: dict
     key: str

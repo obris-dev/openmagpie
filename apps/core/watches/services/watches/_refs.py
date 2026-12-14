@@ -2,7 +2,7 @@
 same watch that offers that field (`{"step": <id>, "field": <name>}`).
 
 Where the step sits doesn't matter (moving steps never re-checks): a value
-whose step hasn't run for a post is sent null, with the reason on the run.
+whose step hasn't run for an item is sent null, with the reason on the run.
 Checked in Python over the chain the mutation already holds (at most
 PATH_MAX_ACTIONS rows), never by querying into stored configs: on add, edit
 and whole-chain save (`step_value_problem`), and on remove, which is refused

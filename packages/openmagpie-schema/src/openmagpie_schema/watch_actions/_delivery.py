@@ -53,7 +53,7 @@ class DeliveryConfigBase(WatchActionConfigBase, DeliveryCadenceFields):
 
     def value_map(self) -> Mapping[str, ValueRef]:
         """What it sends, output key -> value (`_values`): a kind with a
-        map overrides this. Empty for one that sends the post as it is."""
+        map overrides this. Empty for one that sends the item as it is."""
         return {}
 
     def delivery_label(self) -> str:

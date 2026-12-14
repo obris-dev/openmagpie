@@ -68,7 +68,7 @@ class WatchActionConfigBase(BaseModel):
         return False
 
     def offered_fields(self) -> list[str]:
-        """The values this step produces for each post, by field name, that a
+        """The values this step produces for each item, by field name, that a
         delivery can send (`{"step": <id>, "field": <name>}`): an Extract's
         field names. None by default ; a kind that produces some overrides."""
         return []
@@ -76,6 +76,6 @@ class WatchActionConfigBase(BaseModel):
     @classmethod
     def offered_values(cls, result: dict[str, Any], /) -> dict[str, Any]:
         """The values one of its runs produced, by field name, read off the
-        run's `result`: what `offered_fields` names, for a post. Empty by
+        run's `result`: what `offered_fields` names, for an item. Empty by
         default ; overridden alongside `offered_fields`."""
         return {}

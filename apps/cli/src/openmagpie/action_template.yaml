@@ -36,11 +36,11 @@ config:
 #   # engine: {kind: "", model: ""}   # optional; empty = server default
 #
 # webhook: POST matched items to a URL.  log: write them to the server log.
-# Both send the post's fields (`include_fields: [title, url]` narrows them), or
-# exactly what a `fields` map names, a post field or another step's value:
+# Both send the item's fields (`include_fields: [title, url]` narrows them), or
+# exactly what a `fields` map names, an item field or another step's value:
 #   fields:
 #     title: title
-#     company: {step: <extract step id>, field: company}   # null until that step has run for the post
+#     company: {step: <extract step id>, field: company}   # null until that step has run for the item
 # `magpie watch action values <id>` lists what a step can send, as the map writes it.
 #
 # bower: send each item as a row to an OpenBower custom signal. Add it with

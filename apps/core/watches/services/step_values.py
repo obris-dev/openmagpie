@@ -1,17 +1,17 @@
 """What a delivery step can send (`GET /v1/actions/<id>/values`).
 
-The post's fields come from the source kinds the watch's feeds hold (each
+The item's fields come from the source kinds the watch's feeds hold (each
 kind's declared payload, the same list OpenBower's columns are picked from);
 the steps' values from the chain's configs (`offered_fields`). Reads only:
 the watch's feeds and their sources, and the chain (at most PATH_MAX_ACTIONS
-rows), never a post or a run.
+rows), never an item or a run.
 """
 
 from __future__ import annotations
 
 from functools import cached_property
 
-from openmagpie_schema.watch import PostFieldOption, StepFieldsOption, StepValuesResponse
+from openmagpie_schema.watch import ItemFieldOption, StepFieldsOption, StepValuesResponse
 from watches.models import WatchAction
 
 from ._bower_errors import NoItemFields
@@ -37,13 +37,13 @@ class StepValuesService:
         return WatchActionService(account_id=self.account_id)
 
     def options(self, action: WatchAction, /) -> StepValuesResponse:
-        """The post's fields and every OTHER step of the watch with values to
+        """The item's fields and every OTHER step of the watch with values to
         give, in chain order."""
         watch = self._watches.get(self._watches.watch_id_for_path(str(action.path_id)))
         try:
             columns = BowerConnectService(account_id=self.account_id).columns_for(watch)
         except NoItemFields:
-            columns = []  # no feeds or sources yet: no post fields to offer
+            columns = []  # no feeds or sources yet: no item fields to offer
         steps = [
             StepFieldsOption(step=step.id, rank=rank, kind=step.kind, fields=step.config.offered_fields())
             for rank, step in enumerate(chain_steps(self._actions.list_for_path(str(action.path_id))))
@@ -53,5 +53,5 @@ class StepValuesService:
             and step.config.offered_fields()
         ]
         return StepValuesResponse(
-            post=[PostFieldOption(field=column.field, label=column.label) for column in columns], steps=steps
+            item=[ItemFieldOption(field=column.field, label=column.label) for column in columns], steps=steps
         )

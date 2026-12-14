@@ -80,7 +80,7 @@ from ._runs import (
     build_watch_action_run_wire,
     watch_action_run_wire_adapter,
 )
-from ._step_values import PostFieldOption, StepFieldsOption, StepValuesResponse
+from ._step_values import ItemFieldOption, StepFieldsOption, StepValuesResponse
 from ._summary import WatchRunSummary, WatchStepRunCounts
 
 # The most feeds one watch subscribes to. Bounds every step that walks a
@@ -112,6 +112,7 @@ __all__ = [
     "ExtractActionInput",
     "ExtractActionWire",
     "ExtractRunWire",
+    "ItemFieldOption",
     "LogActionInput",
     "LogActionWire",
     "LogRunWire",
@@ -119,7 +120,6 @@ __all__ = [
     "PluginActionWire",
     "PluginConfigBlob",
     "PluginRunWire",
-    "PostFieldOption",
     "ResultBlob",
     "RunDelivery",
     "RunFeed",

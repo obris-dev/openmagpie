@@ -148,7 +148,7 @@ class actions:
 
     @staticmethod
     def values(action_id: str) -> str:
-        # What a delivery step's map can name: the post's fields, other steps' values.
+        # What a delivery step's map can name: the item's fields, other steps' values.
         return f"{_ACTIONS}/{action_id}/values"
 
     @staticmethod

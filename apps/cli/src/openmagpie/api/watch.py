@@ -124,7 +124,7 @@ class WatchApi:
         return watch_action_wire_adapter.validate_python(raw)
 
     def action_values(self, action_id: str) -> StepValuesResponse:
-        """GET what a delivery step's value map can name: the post's fields and
+        """GET what a delivery step's value map can name: the item's fields and
         every other step's values, each as its map writes it."""
         return StepValuesResponse.model_validate(self._http.get(routes.actions.values(action_id)))
 

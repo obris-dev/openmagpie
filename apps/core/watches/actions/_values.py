@@ -1,16 +1,23 @@
-"""Resolve a delivery's value map for one post: what it sends under each key.
+"""A delivery's value map, worked out for each item it sends.
 
-A post field comes off the post (`ActionItem.data`), left out when the post
-has none, as deliveries always have. A step value comes off that step's run
-for the post (`ActionItem.steps`, loaded per send batch): when there's none
-to read, it goes out as None and the send records why (`MissingValue`),
-tallied across the batch so a digest's result stays one line per value.
+`item_values` takes one item and the step's map (output key -> value) and
+returns what that item sends under each key, and the step values it went
+without. A delivery builds it once per item (`each_item_values`), reads each
+item's `values` for its body and passes every item's `missing` to `tally` for
+the run's result.
+
+An item field comes off the item (`ActionItem.data`), its key left out when
+the item has none, as deliveries always have. A step value comes off that
+step's run for the item (`ActionItem.steps`, loaded per send batch): when
+there's none to read, it goes out as None and the item records why
+(`MissingValue`).
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from openmagpie_schema.watch_actions import MissingReason, MissingValue, StepValue, ValueRef
@@ -22,23 +29,36 @@ from .protocol import ActionItem, StepOutcome
 _FAILED_STATES = frozenset({WatchActionRunState.FAILED, WatchActionRunState.ERRORED})
 
 
-def resolve(item: ActionItem, values: Mapping[str, ValueRef]) -> tuple[dict[str, Any], list[MissingValue]]:
-    """`values` for `item`, in the map's order, and the step values it went
-    without."""
-    sent: dict[str, Any] = {}
+@dataclass(frozen=True)
+class ItemValues:
+    """One item's map worked out: what it sends under each key, in the map's
+    order, and the step values it sends as None (and why)."""
+
+    values: dict[str, Any]
+    missing: list[MissingValue]
+
+
+def item_values(item: ActionItem, value_map: Mapping[str, ValueRef]) -> ItemValues:
+    """What `item` sends under each key of `value_map`."""
+    values: dict[str, Any] = {}
     missing: list[MissingValue] = []
-    for key, ref in values.items():
+    for key, ref in value_map.items():
         if isinstance(ref, str):
             if ref in item.data:
-                sent[key] = item.data[ref]
+                values[key] = item.data[ref]
             continue
         reason = _missing_reason(item.steps.get(ref.step), ref)
         if reason is None:
-            sent[key] = item.steps[ref.step].values[ref.field]
+            values[key] = item.steps[ref.step].values[ref.field]
         else:
-            sent[key] = None
+            values[key] = None
             missing.append(MissingValue(key=key, step=ref.step, field=ref.field, reason=reason))
-    return sent, missing
+    return ItemValues(values=values, missing=missing)
+
+
+def each_item_values(items: Iterable[ActionItem], value_map: Mapping[str, ValueRef]) -> list[ItemValues]:
+    """`item_values` for every item of a send, in its order."""
+    return [item_values(item, value_map) for item in items]
 
 
 def _missing_reason(outcome: StepOutcome | None, ref: StepValue) -> MissingReason | None:
@@ -50,16 +70,12 @@ def _missing_reason(outcome: StepOutcome | None, ref: StepValue) -> MissingReaso
     return None if ref.field in outcome.values else MissingReason.NO_VALUE
 
 
-def tally(missing: Iterable[MissingValue]) -> list[MissingValue]:
-    """One entry per value and reason, counting the posts: what a send's
-    result keeps, bounded by the map, however many posts it sent."""
-    counts = Counter((m.key, m.step, m.field, m.reason) for m in missing)
+def tally(resolved: Iterable[ItemValues]) -> list[MissingValue]:
+    """What a send went without, one entry per value and reason counting the
+    items: what its run's result keeps, bounded by the map however many
+    items it sent."""
+    counts = Counter((m.key, m.step, m.field, m.reason) for one in resolved for m in one.missing)
     return [
-        MissingValue(key=key, step=step, field=field, reason=reason, posts=posts)
-        for (key, step, field, reason), posts in counts.items()
+        MissingValue(key=key, step=step, field=field, reason=reason, items=items)
+        for (key, step, field, reason), items in counts.items()
     ]
-
-
-def missing_values(items: Iterable[ActionItem], values: Mapping[str, ValueRef]) -> list[MissingValue]:
-    """The step values a send of `items` goes without, tallied (`tally`)."""
-    return tally(m for item in items for m in resolve(item, values)[1])

@@ -179,7 +179,7 @@ def _step_value_refused(exc: StepValueError) -> Response:
 
 class ActionValuesView(ActionScopedAPIView):
     """`GET /v1/actions/<id>/values`: what the step's value map can name, the
-    post's fields and the other steps' values (`StepValuesService`)."""
+    item's fields and the other steps' values (`StepValuesService`)."""
 
     def get(self, request, action_id: str):
         values = StepValuesService(account_id=self.request.account_id).options(self.action)

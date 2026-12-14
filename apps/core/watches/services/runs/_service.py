@@ -284,8 +284,8 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
     def outcomes(
         self, *, watch_id: str, action_ids: list[str], feed_item_ids: list[str]
     ) -> dict[tuple[str, str], tuple[str, str, dict[str, Any]]]:
-        """Each `(step id, post id)` pair's run kind, state and result, for the steps
-        a delivery maps values from and the posts it's sending: ONE query on
+        """Each `(step id, item id)` pair's run kind, state and result, for the steps
+        a delivery maps values from and the items it's sending: ONE query on
         the unique `(account_id, watch_id, action_id, feed_item_id)` index,
         bounded by both lists (a send's batch and its map)."""
         rows = WatchActionRun.objects.filter(

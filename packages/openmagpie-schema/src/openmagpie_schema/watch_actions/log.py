@@ -18,9 +18,9 @@ class LogConfig(DeliveryConfigBase):
     """Config for a WatchAction with kind == 'log'.
 
     Writes the item to the server log under `prefix`. `fields` maps each key
-    it sends to its value (`_values`: a post field, or another step's value
+    it sends to its value (`_values`: an item field, or another step's value
     by `{"step", "field"}`); set, it is exactly what's sent, and
-    `include_fields` (a post field whitelist, empty = all, as before) must be
+    `include_fields` (an item field whitelist, empty = all, as before) must be
     empty. `delivery` / `digest_interval_seconds` (from the base) pick
     instant vs batched. No
     secrets, so the dump is plain and an edit replaces wholesale.

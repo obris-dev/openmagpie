@@ -30,7 +30,7 @@ from watches.models import WatchAction
 
 from ._config import load_typed
 from ._http_delivery import DeliveryMessages, HttpDelivery, deliver
-from ._values import missing_values, resolve
+from ._values import ItemValues, each_item_values, tally
 from .protocol import Action, ActionContext, ActionItem, ActionResult
 
 # A request_id is this prefix and this many hex characters of a digest.
@@ -51,7 +51,8 @@ class BowerAction(Action):
         config = load_typed(action, BowerConfig, log_label="bower")
         if config is None:
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.CONFIG_INVALID)
-        push = build_push(str(action.id), config, items)
+        resolved = each_item_values(items, config.columns)
+        push = build_push(str(action.id), config, items, resolved=resolved)
         delivery = HttpDelivery(
             action_id=str(action.id),
             log_label="bower",
@@ -62,7 +63,7 @@ class BowerAction(Action):
             item_count=len(items),
             messages=_MESSAGES,
         )
-        missing = missing_values(items, config.columns)
+        missing = tally(resolved)
         return deliver(delivery, lambda http_status, response: _result_for(http_status, response, missing))
 
     def delivered_item(self, delivery_body: dict[str, Any], /, *, key: str) -> dict[str, Any] | None:
@@ -73,17 +74,20 @@ class BowerAction(Action):
         return dict(BowerRow.model_validate(row).cells) if row is not None else None
 
 
-def build_push(action_id: str, config: BowerConfig, items: list[ActionItem]) -> BowerPush:
+def build_push(
+    action_id: str, config: BowerConfig, items: list[ActionItem], *, resolved: list[ItemValues] | None = None
+) -> BowerPush:
     """The envelope for a batch. Its request_id is derived from the action and
     the batch's item keys, so a resend of the same batch is the same request."""
     if len(items) > BOWER_MAX_ROWS_PER_PUSH:
         raise ValueError(f"a push carries at most {BOWER_MAX_ROWS_PER_PUSH} rows; got {len(items)}")
-    rows = [BowerRow(external_id=it.key, cells=_cells(resolve(it, config.columns)[0])) for it in items]
+    resolved = resolved if resolved is not None else each_item_values(items, config.columns)
+    rows = [BowerRow(external_id=it.key, cells=_cells(one.values)) for it, one in zip(items, resolved, strict=True)]
     return BowerPush(request_id=_request_id(action_id, items), rows=rows)
 
 
 def _cells(values: dict[str, Any]) -> dict[str, str]:
-    """Each mapped value (`resolve`d) the post has as a scalar. A missing or
+    """Each mapped value (`item_values`) the item has as a scalar. A missing or
     empty one (a step value not there yet is None), or a list or object,
     leaves the cell out (the row lands with it blank)."""
     cells: dict[str, str] = {}

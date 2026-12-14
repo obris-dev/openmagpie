@@ -17,17 +17,17 @@ export function isDigest(config: Cadenced): boolean {
   return config.delivery === DeliveryCadenceSchema.enum.digest;
 }
 
-/** Where a delivery's value comes from: a post field by name, or another
+/** Where a delivery's value comes from: an item field by name, or another
  * step's value. */
 export type ValueRef = string | StepValue;
 
-/** A value's source in words: the post field's name, or "company from
+/** A value's source in words: the item field's name, or "company from
  * another step" (the step is named where the chain is known). */
 export function valueSource(ref: ValueRef): string {
   return typeof ref === "string" ? ref : `${ref.field} from another step`;
 }
 
-/** The keys a delivery sends: its map's, else the post fields it narrows
+/** The keys a delivery sends: its map's, else the item fields it narrows
  * to (`include_fields`; empty sends every field). */
 export function sentKeys(config: { fields?: Record<string, ValueRef>; include_fields?: string[] }): string[] {
   const mapped = Object.keys(config.fields ?? {});

@@ -1,7 +1,7 @@
 """A delivery sends the step values its map names, read off those steps' runs
-for the posts it's sending: ONE query per send (the batch's posts, only the
+for the items it's sending: ONE query per send (the batch's items, only the
 mapped steps), none when the map names no step. A value whose step has no
-finished run for the post goes out null, with the reason on the run's
+finished run for the item goes out null, with the reason on the run's
 result; one the step ran and left empty is sent as it is."""
 
 from typing import Any
@@ -17,7 +17,7 @@ from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
 from openmagpie_schema.watch_actions import LogConfig, MissingReason, MissingValue, StepValue, WebhookConfig
 from openmagpie_schema.watch_enums import DeliveryCadence
-from watches.actions._values import missing_values, resolve
+from watches.actions._values import each_item_values, item_values, tally
 from watches.actions.log import LogAction
 from watches.actions.webhook import _build_payload
 from watches.models import WatchAction, WatchActionRun
@@ -43,7 +43,7 @@ class StepValueSendTests(TestCase):
             account_id=self.account_id, path_id=self.path_id, kind=kind, config=config, rank=rank
         )
 
-    def _post(self, title: str) -> FeedItem:
+    def _feed_item(self, title: str) -> FeedItem:
         return FeedItem.objects.create(
             account_id=self.account_id,
             feed_id=self.feed.id,
@@ -53,13 +53,13 @@ class StepValueSendTests(TestCase):
             data={"title": title},
         )
 
-    def _run(self, step: WatchAction, post: FeedItem, *, state: str = "succeeded", result: Any = None):
+    def _run(self, step: WatchAction, feed_item: FeedItem, *, state: str = "succeeded", result: Any = None):
         return WatchActionRun.objects.create(
             account_id=self.account_id,
             watch_id=self.watch_id,
             action_id=step.id,
             kind=step.kind,
-            feed_item_id=post.id,
+            feed_item_id=feed_item.id,
             state=state,
             scheduled_at=timezone.now(),
             result=result or {},
@@ -68,18 +68,18 @@ class StepValueSendTests(TestCase):
     def _webhook(self, fields: dict[str, Any]) -> WatchAction:
         return self._step("webhook", {"url": URL, "fields": fields}, rank=1)
 
-    def _pairs(self, delivery: WatchAction, posts: list[FeedItem]):
-        return [(self._run(delivery, post, state="pending"), post) for post in posts]
+    def _pairs(self, delivery: WatchAction, feed_items: list[FeedItem]):
+        return [(self._run(delivery, feed_item, state="pending"), feed_item) for feed_item in feed_items]
 
-    def _extracted(self, post: FeedItem, values: dict[str, str]) -> None:
-        self._run(self.extract, post, result={"extracted": values, "status": "complete"})
+    def _extracted(self, feed_item: FeedItem, values: dict[str, str]) -> None:
+        self._run(self.extract, feed_item, result={"extracted": values, "status": "complete"})
 
     def test_a_send_reads_the_mapped_steps_runs_in_one_query_and_sends_them(self) -> None:
         webhook = self._webhook({"title": "title", "who": {"step": str(self.extract.id), "field": "company"}})
-        posts = [self._post("a"), self._post("b"), self._post("c")]
-        for post, company in zip(posts, ["Acme", "Beta", ""], strict=True):
-            self._extracted(post, {"company": company, "role": "x"})
-        pairs = self._pairs(webhook, posts)
+        feed_items = [self._feed_item("a"), self._feed_item("b"), self._feed_item("c")]
+        for feed_item, company in zip(feed_items, ["Acme", "Beta", ""], strict=True):
+            self._extracted(feed_item, {"company": company, "role": "x"})
+        pairs = self._pairs(webhook, feed_items)
         with CaptureQueriesContext(connection) as queries:
             outcomes = step_outcomes(webhook, pairs)
         self.assertEqual(len(queries), 1)
@@ -92,18 +92,18 @@ class StepValueSendTests(TestCase):
         self.assertEqual(
             sent, [{"title": "a", "who": "Acme"}, {"title": "b", "who": "Beta"}, {"title": "c", "who": ""}]
         )
-        self.assertEqual(missing_values(items, config.fields), [])
+        self.assertEqual(tally(each_item_values(items, config.fields)), [])
 
     def test_no_query_when_the_map_names_no_step(self) -> None:
         webhook = self._webhook({"title": "title"})
-        pairs = self._pairs(webhook, [self._post("a")])
+        pairs = self._pairs(webhook, [self._feed_item("a")])
         with CaptureQueriesContext(connection) as queries:
             self.assertEqual(step_outcomes(webhook, pairs), {})
         self.assertEqual(len(queries), 0)
 
     def test_a_value_with_no_finished_run_goes_out_null_with_why(self) -> None:
         webhook = self._webhook({"who": {"step": str(self.extract.id), "field": "company"}})
-        not_run, waiting, failed, added_since = (self._post(t) for t in ["n", "w", "f", "a"])
+        not_run, waiting, failed, added_since = (self._feed_item(t) for t in ["n", "w", "f", "a"])
         self._run(self.extract, waiting, state="pending")
         self._run(self.extract, failed, state="errored")
         self._extracted(added_since, {"role": "x"})  # ran before `company` was a field
@@ -112,13 +112,13 @@ class StepValueSendTests(TestCase):
             pairs, watch_id=self.watch_id, delivery=DeliveryCadence.DIGEST, outcomes=step_outcomes(webhook, pairs)
         )
         config = WebhookConfig.model_validate(webhook.config)
-        self.assertEqual([resolve(item, config.fields)[0] for item in items], [{"who": None}] * 4)
+        self.assertEqual([item_values(item, config.fields).values for item in items], [{"who": None}] * 4)
         step = str(self.extract.id)
         # Tallied per value and reason, so a big digest's result stays small.
         self.assertEqual(
-            missing_values(items, config.fields),
+            tally(each_item_values(items, config.fields)),
             [
-                MissingValue(key="who", step=step, field="company", reason=MissingReason.NOT_RUN, posts=2),
+                MissingValue(key="who", step=step, field="company", reason=MissingReason.NOT_RUN, items=2),
                 MissingValue(key="who", step=step, field="company", reason=MissingReason.FAILED),
                 MissingValue(key="who", step=step, field="company", reason=MissingReason.NO_VALUE),
             ],
@@ -126,7 +126,7 @@ class StepValueSendTests(TestCase):
 
     def test_the_log_records_what_it_went_without(self) -> None:
         log = self._step("log", {"fields": {"who": {"step": str(self.extract.id), "field": "company"}}}, rank=1)
-        pairs = self._pairs(log, [self._post("a")])
+        pairs = self._pairs(log, [self._feed_item("a")])
         items, context = build_run_inputs(
             pairs, watch_id=self.watch_id, delivery=DeliveryCadence.INSTANT, outcomes=step_outcomes(log, pairs)
         )
@@ -138,12 +138,12 @@ class StepValueSendTests(TestCase):
 
     def test_a_slices_byte_budget_counts_the_step_values(self) -> None:
         webhook = self._webhook({"who": {"step": str(self.extract.id), "field": "company"}})
-        posts = [self._post("a"), self._post("b")]
-        for post in posts:
-            self._extracted(post, {"company": "x" * 200})
-        pairs = self._pairs(webhook, posts)
+        feed_items = [self._feed_item("a"), self._feed_item("b")]
+        for feed_item in feed_items:
+            self._extracted(feed_item, {"company": "x" * 200})
+        pairs = self._pairs(webhook, feed_items)
         outcomes = step_outcomes(webhook, pairs)
-        # Room for both posts' own data, but not with their step values too.
+        # Room for both items' own data, but not with their step values too.
         self.assertEqual(len(within_bytes(pairs, 150)), 2)
         self.assertEqual(len(within_bytes(pairs, 150, outcomes)), 1)
         self.assertEqual(len(within_bytes(pairs, 600, outcomes)), 2)

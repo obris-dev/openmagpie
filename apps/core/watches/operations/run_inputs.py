@@ -23,12 +23,12 @@ from watches.models import Watch, WatchAction, WatchActionRun
 from watches.registry import get_config_class, known_kinds, load_config
 from watches.services import WatchActionRunService, WatchService
 
-# Each post's (by id) runs of the steps a delivery maps values from (by step id).
+# Each item's (by id) runs of the steps a delivery maps values from (by step id).
 StepOutcomes = dict[str, dict[str, StepOutcome]]
 
 
 def step_outcomes(action: WatchAction, pairs: list[tuple[WatchActionRun, FeedItem]]) -> StepOutcomes:
-    """The runs a send needs for `action`'s map: ONE query for every post in
+    """The runs a send needs for `action`'s map: ONE query for every item in
     `pairs` and only the steps the map names; none when it names none (or
     isn't a delivery, or its config doesn't read: its run says so)."""
     try:
@@ -46,12 +46,12 @@ def step_outcomes(action: WatchAction, pairs: list[tuple[WatchActionRun, FeedIte
     )
     kinds = known_kinds()
     outcomes: StepOutcomes = {}
-    for (step_id, post_id), (kind, state, result) in rows.items():
+    for (step_id, item_id), (kind, state, result) in rows.items():
         # Only a finished run has values; a kind no longer registered has none
         # (its values then go out null, with the reason on the run).
         ok = state == WatchActionRunState.SUCCEEDED and kind in kinds
         values = get_config_class(kind).offered_values(result) if ok else {}
-        outcomes.setdefault(post_id, {})[step_id] = StepOutcome(state=state, values=values)
+        outcomes.setdefault(item_id, {})[step_id] = StepOutcome(state=state, values=values)
     return outcomes
 
 

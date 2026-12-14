@@ -103,14 +103,14 @@ def action_values(
     output: str | None = typer.Option(None, "--output", "-o", help="Write to a file instead of stdout."),
 ) -> None:
     """List what a delivery step can send, each as its `fields` (or `columns`)
-    map writes it: the post's fields by name, and other steps' values as
+    map writes it: the item's fields by name, and other steps' values as
     `{step: <id>, field: <name>}`."""
     values = app_ctx().api.watch.action_values(action_id)
     _emit_detail(render=lambda: _print_values(values), json_obj=values.model_dump_json, jsonl=jsonl, output=output)
 
 
 def _print_values(values: StepValuesResponse) -> None:
-    rows = [(f"post {opt.label}", opt.field) for opt in values.post]
+    rows = [(f"item {opt.label}", opt.field) for opt in values.item]
     rows += [
         (f"step {step.rank + 1} ({step.kind})", f"{{step: {step.step}, field: {name}}}")
         for step in values.steps

@@ -139,7 +139,7 @@ class StepValuesEndpointTests(TestCase):
         self.assertEqual(
             resp.json(),
             {
-                "post": [],  # no feeds yet: no post fields
+                "item": [],  # no feeds yet: no item fields
                 "steps": [
                     {"step": self.ids[0], "rank": 0, "kind": "extract", "fields": ["company", "role"]},
                     {"step": self.ids[2], "rank": 2, "kind": "extract", "fields": ["pay"]},

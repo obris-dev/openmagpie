@@ -213,7 +213,7 @@ class BowerConnectService:
     def _add_action(
         self, watch: Watch, request: BowerConnectInput, *, url: str, column_map: dict[str, str]
     ) -> WatchAction:
-        columns: dict[str, ValueRef] = dict(column_map)  # post fields only
+        columns: dict[str, ValueRef] = dict(column_map)  # item fields only
         config = BowerConfig(
             url=url,
             columns=columns,
