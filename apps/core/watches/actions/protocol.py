@@ -35,11 +35,13 @@ class StepRun:
 
 
 @dataclass(frozen=True)
-class Found:
-    """A step value that's there (`ActionItem.step_value`): wrapped, so a found
-    "" or None is never mistaken for one that's missing."""
+class StepValueRead:
+    """One step value read for an item (`ActionItem.step_value`): what to send
+    (the run's value, or None when it's missing) and why it's missing, None
+    when the run had it (so a found "" or None is still a value)."""
 
     value: Any
+    missing: MissingReason | None = None
 
 
 # A step run that ended without its values (a send says `failed`), and the
@@ -66,18 +68,19 @@ class ActionItem:
     source_meta: dict = field(default_factory=dict)
     step_runs: dict[str, StepRun] = field(default_factory=dict)
 
-    def step_value(self, ref: StepValue) -> Found | MissingReason:
-        """`ref.field` of step `ref.step`'s run for this item, or why it isn't
-        there: no run yet (later in the chain, not reached, still waiting,
-        stopped before it), a failed run, or a run without that field."""
+    def step_value(self, ref: StepValue) -> StepValueRead:
+        """`ref.field` of step `ref.step`'s run for this item, or None and why
+        it isn't there: no run yet (later in the chain, not reached, still
+        waiting, stopped before it), a failed run, or a run without that
+        field."""
         run = self.step_runs.get(ref.step)
         if run is not None and run.state in _FAILED_STATES:
-            return MissingReason.FAILED
+            return StepValueRead(value=None, missing=MissingReason.FAILED)
         if run is None or run.state != WatchActionRunState.SUCCEEDED:
-            return MissingReason.NOT_RUN
+            return StepValueRead(value=None, missing=MissingReason.NOT_RUN)
         if ref.field not in run.values:
-            return MissingReason.NO_VALUE
-        return Found(run.values[ref.field])
+            return StepValueRead(value=None, missing=MissingReason.NO_VALUE)
+        return StepValueRead(value=run.values[ref.field])
 
 
 @dataclass(frozen=True)

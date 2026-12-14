@@ -22,7 +22,7 @@ from typing import Any
 
 from openmagpie_schema.watch_actions import MissingValue, ValueRef
 
-from .protocol import ActionItem, Found
+from .protocol import ActionItem
 
 
 @dataclass(frozen=True)
@@ -44,12 +44,10 @@ def outgoing_item(item: ActionItem, value_map: Mapping[str, ValueRef]) -> Outgoi
             if ref in item.data:
                 values[key] = item.data[ref]
             continue
-        got = item.step_value(ref)
-        if isinstance(got, Found):
-            values[key] = got.value
-        else:
-            values[key] = None
-            missing.append(MissingValue(key=key, step=ref.step, field=ref.field, reason=got))
+        read = item.step_value(ref)
+        values[key] = read.value
+        if read.missing:
+            missing.append(MissingValue(key=key, step=ref.step, field=ref.field, reason=read.missing))
     return OutgoingItem(item=item, values=values, missing=missing)
 
 
