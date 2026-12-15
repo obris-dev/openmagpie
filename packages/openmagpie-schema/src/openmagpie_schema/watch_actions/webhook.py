@@ -15,19 +15,23 @@ from pydantic import BaseModel, Field, field_validator
 
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionKind, WebhookMethod
 
-from ._delivery import DeliveryConfigBase
+from ._delivery import DeliveryConfigBase, DeliveryItemFields
+from ._inputs import MissingInput
 from ._secrets import REDACTED, looks_redacted_url, redact_url
 from ._url import check_delivery_url, restore_masked_url
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 
 
-class WebhookConfig(DeliveryConfigBase):
+class WebhookConfig(DeliveryItemFields, DeliveryConfigBase):
     """Config for a WatchAction with kind == 'webhook'.
 
     Sends the item to `url` via `method` (POST | PUT | PATCH) with `headers`
-    (sent verbatim, so they carry any auth token). `include_fields` whitelists
-    which item fields are sent (empty = all). `delivery` /
-    `digest_interval_seconds` (from the base) pick instant vs batched delivery.
+    (sent verbatim, so they carry any auth token). `fields` maps each key it sends
+    to its input (`_inputs`: an item field, or another step's output by
+    `{"step", "field"}`); set, it is exactly what's sent, and `include_fields`
+    (an item field whitelist, empty = all, as before) must be empty.
+    `delivery` / `digest_interval_seconds` (from the base) pick instant vs
+    batched delivery.
 
     Secret-bearing: `url` path/query and every header VALUE are masked by
     `redacted_dump` and carried forward by `merge_preserving` when the
@@ -38,7 +42,6 @@ class WebhookConfig(DeliveryConfigBase):
     url: str
     method: WebhookMethod = WebhookMethod.POST
     headers: dict[str, str] = Field(default_factory=dict)
-    include_fields: list[str] = Field(default_factory=list)
 
     model_config = {"extra": "ignore"}
 
@@ -91,9 +94,10 @@ class WebhookConfig(DeliveryConfigBase):
 class WebhookResult(BaseModel):
     """Result a webhook run writes to WatchActionRun.result: the HTTP status
     of the call that SUCCEEDED (a 2xx ; a non-2xx raises and the run is
-    FAILED instead)."""
+    FAILED instead), and the inputs from other steps it went without, and why."""
 
     http_status: int
+    missing: list[MissingInput] = Field(default_factory=list)
 
 
 # ── Outbound payload contract (the body sent to the receiver) ──────────────
@@ -130,9 +134,8 @@ class WebhookSource(BaseModel):
 
 class WebhookItem(BaseModel):
     """One delivered item: its stable `key` (source:external_id), the
-    originating `source`, and the field-filtered `item` body. (Upstream run
-    results, e.g. the filter score, are a separate opt-in run-history
-    enrichment ; not carried here yet.)"""
+    originating `source`, and the `item` body: the step's inputs for it (its
+    `fields`, or `include_fields`, or every item field)."""
 
     key: str
     source: WebhookSource

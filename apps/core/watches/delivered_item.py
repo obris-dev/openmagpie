@@ -45,7 +45,7 @@ def delivered_item_reader(action: object) -> DeliveredItemReader | None:
 
 # Optional beside `delivered_item`, on a kind whose step lists the fields it
 # sends in an order: `delivered_item_order(config)` returns that order (the webhook's
-# `include_fields`), which "what it sent" follows first. A kind without one
+# `include_fields`; a `fields` map keeps none), which "what it sent" follows first. A kind without one
 # keeps no order, and its fields go by name. `delivered_item_order_of` reads it.
 class DeliveredItemOrder(Protocol):
     def __call__(self, config: Any, /) -> list[str]: ...
@@ -125,9 +125,9 @@ def delivered_item_reader_for(kind: str, /) -> DeliveredItemReader | None:
 def delivered_item_order(action: WatchAction | None, /) -> list[str]:
     """The field order a run's "what it sent" follows first: the one the
     step's kind keeps (`delivered_item_order` beside its `delivered_item`; the webhook's
-    `include_fields`). A kind that keeps none (OpenBower's `columns` is a
-    mapping, stored as jsonb, which keeps keys by length, not as entered) has
-    its fields go by name (`delivered_item_values`). Empty for a removed step, a kind
+    `include_fields`). A kind or map that keeps none (OpenBower's `columns`, a
+    webhook's `fields`: mappings, stored as jsonb, which keeps keys by length,
+    not as entered) has its fields go by name (`delivered_item_values`). Empty for a removed step, a kind
     that isn't registered, or a config that doesn't parse."""
     if action is None:
         return []

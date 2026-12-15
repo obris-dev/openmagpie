@@ -155,6 +155,8 @@ class WatchActionRunState(StrEnum):
 #                which needs the attempts count, so terminality of a FAILED
 #                run is decided alongside the cap (see the server's
 #                `completion_ts`), not by membership in this set.
+#   FAILED     : ran and gave no result: FAILED (transient, retryable while
+#                under the cap) or ERRORED (permanent).
 #
 # A retryable FAILED (transient, under the cap) is therefore in NEITHER
 # BACKLOG_STATES nor TERMINAL_STATES — it's classified positionally by
@@ -172,6 +174,8 @@ TERMINAL_STATES = frozenset(
         WatchActionRunState.SKIPPED,
     }
 )
+
+FAILED_STATES = frozenset({WatchActionRunState.FAILED, WatchActionRunState.ERRORED})
 
 
 class WatchActionBackfillState(StrEnum):

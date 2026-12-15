@@ -1,7 +1,7 @@
 import { BowerConfigSchema, BowerResultSchema } from "@magpie/schema";
 import { formatCount } from "@magpie/ui";
 
-import { cadence, isDigest } from "./delivery";
+import { cadence, inputSource, isDigest } from "./delivery";
 import { FAILED, SKIPPED, STOPPED, WAITING, done, sealed } from "./view";
 
 /** How many of the signal's columns a push fills. */
@@ -20,10 +20,10 @@ export const BOWER_VIEW = sealed({
   settings: (c) => [
     { label: "Target", value: c.url },
     { label: "Delivery", value: cadence(c) },
-    // Each of the signal's columns and the post's field that fills it.
+    // Each of the signal's columns and the input that fills it.
     {
       label: "Columns",
-      list: Object.entries(c.columns).map(([column, field]) => ({ name: column, detail: `From ${field}` })),
+      list: Object.entries(c.columns).map(([column, ref]) => ({ name: column, detail: `From ${inputSource(ref)}` })),
     },
   ],
   result: BowerResultSchema,

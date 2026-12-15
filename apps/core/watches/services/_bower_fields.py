@@ -1,30 +1,27 @@
-"""The item fields a watch can send to OpenBower: one column per scalar field
-its sources produce, each with the OpenBower type its values fit, narrowed to
-the fields a connect names."""
+"""The item fields a watch can send to OpenBower: one column per field its
+items have (`WatchItemFieldsService`) that a cell can hold, each with the
+OpenBower type its values fit, narrowed to the fields a connect names."""
 
 from __future__ import annotations
 
 import types
 import typing
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
-
-from pydantic import BaseModel
+from typing import TYPE_CHECKING, Any
 
 from openmagpie_schema.watch_enums import BowerColumnType
 
 from ._bower_errors import BowerConnectError
 
-# Item fields that are never a column: the row's own id rides as its
-# external_id, and the rest name the item's plumbing, not its content.
-_NOT_COLUMNS = frozenset({"kind", "external_id", "source", "parent_external_id"})
+if TYPE_CHECKING:
+    from .item_fields import ItemField
+
 # String fields holding an absolute link, so OpenBower renders them as one.
 # Reddit's `permalink` is a path (`/r/.../comments/...`), so it stays text;
 # the item's `url` carries the same post as an absolute link.
 _URL_FIELDS = frozenset({"url", "external_url", "feed_url"})
-# The fields every source shares lead, in this order; each source's own follow.
-LEADING_FIELDS = ("title", "content", "url", "external_url", "author", "occurred_at")
 
 
 @dataclass(frozen=True)
@@ -40,6 +37,13 @@ class ChosenColumns:
 
     columns: list[DerivedColumn]
     left_out: list[str]
+
+
+def cell_columns(fields: Sequence[ItemField]) -> list[DerivedColumn]:
+    """A column for each of `fields` a cell can hold (`column_type`), in
+    their order: lists and objects are left out."""
+    typed = [(field, column_type(field.name, field.annotation)) for field in fields]
+    return [DerivedColumn(field=f.name, label=f.label, type=t) for f, t in typed if t is not None]
 
 
 def choose(derived: list[DerivedColumn], names: list[str]) -> ChosenColumns:
@@ -60,26 +64,9 @@ def choose(derived: list[DerivedColumn], names: list[str]) -> ChosenColumns:
     return ChosenColumns(columns=[by_field[name] for name in names], left_out=left_out)
 
 
-def scalar_fields(payload: type[BaseModel]) -> dict[str, str]:
-    """Each field a payload class declares that a cell can hold, with its
-    column type; lists, objects, and the plumbing fields are left out."""
-    fields: dict[str, str] = {}
-    for name, info in payload.model_fields.items():
-        if name in _NOT_COLUMNS:
-            continue
-        column_type = _column_type(name, info.annotation)
-        if column_type is not None:
-            fields[name] = column_type
-    return fields
-
-
-def field_label(field: str) -> str:
-    """`external_url` -> `External url`."""
-    words = field.replace("_", " ")
-    return words[:1].upper() + words[1:]
-
-
-def _column_type(name: str, annotation: Any) -> str | None:
+def column_type(name: str, annotation: Any) -> str | None:
+    """The OpenBower column type a field's values fit, or None when a cell
+    can't hold them (a list or an object)."""
     # Every value Magpie sends must fit its column's type, or OpenBower
     # refuses the whole push, so only an integer is a `number`, and a
     # timestamp is a `datetime` (an item's timestamps are UTC-aware, dumped

@@ -1,3 +1,4 @@
+import dataclasses
 from unittest import mock
 
 import httpx
@@ -17,6 +18,7 @@ from watches.actions.bower import BowerAction, build_push
 from watches.actions.protocol import ActionContext, ActionItem, ActionResult, OutboundActionResult
 from watches.models import WatchAction
 from watches.policy import PolicyError, enforce_action_policy
+from watches.services.step_inputs import StepInputsService
 
 URL = "https://api.example.io/v1/signals/01ABC/ingest/tok_secret"
 COLUMNS = {"title": "title", "subreddit": "subreddit", "posted_at": "occurred_at", "points": "points"}
@@ -35,6 +37,12 @@ def _config(**overrides: object) -> BowerConfig:
     return BowerConfig.model_validate({"url": URL, "columns": COLUMNS, **overrides})
 
 
+def _for(config: BowerConfig, item: ActionItem) -> ActionItem:
+    """`item` carrying `config`'s inputs for it (its columns), as a real run builds it."""
+    inputs = StepInputsService.item_inputs(config.input_map(), item.data).inputs
+    return dataclasses.replace(item, inputs=inputs)
+
+
 class BowerPushTests(SimpleTestCase):
     """The envelope a bower action sends: OpenBower's push body."""
 
@@ -51,7 +59,7 @@ class BowerPushTests(SimpleTestCase):
             content="not mapped",
         )
         config = _config(columns={**COLUMNS, "tags": "categories", "missing": "nope"})
-        push = build_push("act_1", config, [item])
+        push = build_push("act_1", [_for(config, item)])
         self.assertEqual(len(push.rows), 1)
         self.assertEqual(push.rows[0].external_id, "reddit_subreddit:abc")
         self.assertEqual(
@@ -62,18 +70,17 @@ class BowerPushTests(SimpleTestCase):
     def test_request_id_is_the_same_for_a_resent_batch_and_differs_for_another(self) -> None:
         # FAILS if request_id varies for the same batch: a retry after a lost
         # answer would be a new request rather than the one already taken.
-        config = _config()
         one, two = _item("a", title="A"), _item("b", title="B")
-        first = build_push("act_1", config, [one, two]).request_id
-        self.assertEqual(first, build_push("act_1", config, [two, one]).request_id)
-        self.assertNotEqual(first, build_push("act_1", config, [one]).request_id)
-        self.assertNotEqual(first, build_push("act_2", config, [one, two]).request_id)
+        first = build_push("act_1", [one, two]).request_id
+        self.assertEqual(first, build_push("act_1", [two, one]).request_id)
+        self.assertNotEqual(first, build_push("act_1", [one]).request_id)
+        self.assertNotEqual(first, build_push("act_2", [one, two]).request_id)
         self.assertRegex(first, r"^magpie-[0-9a-f]{32}$")
 
     def test_a_batch_past_the_push_cap_is_refused(self) -> None:
         items = [_item(str(n)) for n in range(BOWER_MAX_ROWS_PER_PUSH + 1)]
         with self.assertRaises(ValueError):
-            build_push("act_1", _config(), items)
+            build_push("act_1", items)
 
     def test_a_digest_slice_is_never_larger_than_one_push(self) -> None:
         # FAILS if the flush could gather a slice build_push refuses.
@@ -98,7 +105,7 @@ class BowerRunTests(SimpleTestCase):
             mock.patch("watches.actions._http_delivery.destination_block_reason", return_value=None),
             mock.patch("watches.actions._http_delivery.httpx.request", side_effect=fake_request),
         ):
-            result = BowerAction().run(action, items=[_item("abc", title="T")], context=context)
+            result = BowerAction().run(action, items=[_for(_config(), _item("abc", title="T"))], context=context)
         return result, captured
 
     def test_success_posts_the_envelope_and_records_what_was_accepted(self) -> None:
@@ -109,7 +116,7 @@ class BowerRunTests(SimpleTestCase):
         self.assertEqual(set(sent["json"]), {"request_id", "rows"})
         self.assertEqual(sent["json"]["rows"], [{"external_id": "reddit_subreddit:abc", "cells": {"title": "T"}}])
         self.assertEqual(result.state, WatchActionRunState.SUCCEEDED)
-        self.assertEqual(result.result, {"http_status": 202, "accepted": 1, "error": "", "detail": ""})
+        self.assertEqual(result.result, {"http_status": 202, "accepted": 1, "error": "", "detail": "", "missing": []})
         assert isinstance(result, OutboundActionResult)
         self.assertEqual(result.outbound.item_count, 1)
         self.assertEqual(result.outbound.request_payload, sent["json"])
@@ -137,7 +144,7 @@ class BowerRunTests(SimpleTestCase):
         action = WatchAction(id=ulid.ulid(), kind="bower", config={"url": URL, "columns": COLUMNS})
         context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)
         with mock.patch("watches.actions._http_delivery.destination_block_reason", return_value="private address"):
-            result = BowerAction().run(action, items=[_item("abc", title="T")], context=context)
+            result = BowerAction().run(action, items=[_for(_config(), _item("abc", title="T"))], context=context)
         self.assertEqual(result.error, run_messages.BOWER_BLOCKED)
 
 

@@ -22,8 +22,21 @@ pure-Python change (no `choices=` on the column, no migration) ; import the publ
 names from here, not the submodules.
 """
 
-from ._delivery import DeliveryCadenceFields, DeliveryConfigBase
+from ._delivery import DeliveryCadenceFields, DeliveryConfigBase, DeliveryItemFields
 from ._engine import ENRICHMENT_STATUS_KEY, EngineActionConfigBase, EngineSpec, ExternalContentStatus
+from ._inputs import (
+    INPUT_KEY_MAX_LENGTH,
+    INPUT_MAP_MAX_ENTRIES,
+    MISSING_INPUTS_KEY,
+    InputKey,
+    InputRef,
+    ItemFieldName,
+    MissingInput,
+    MissingReason,
+    StepOutput,
+    result_with_missing,
+    step_outputs,
+)
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 from .bower import (
     BOWER_MAX_PUSH_BYTES,
@@ -67,12 +80,16 @@ __all__ = [
     "EXTRACT_FIELDS_KEY",
     "EXTRACT_FIELD_NAME_KEY",
     "EXTRACT_STATUS_KEY",
+    "INPUT_KEY_MAX_LENGTH",
+    "INPUT_MAP_MAX_ENTRIES",
+    "MISSING_INPUTS_KEY",
     "BowerConfig",
     "BowerPush",
     "BowerResult",
     "BowerRow",
     "DeliveryCadenceFields",
     "DeliveryConfigBase",
+    "DeliveryItemFields",
     "EngineActionConfigBase",
     "EngineSpec",
     "ExternalContentStatus",
@@ -80,11 +97,17 @@ __all__ = [
     "ExtractField",
     "ExtractResult",
     "ExtractStatus",
+    "InputKey",
+    "InputRef",
+    "ItemFieldName",
     "LogConfig",
     "LogResult",
+    "MissingInput",
+    "MissingReason",
     "ScoreScale",
     "SemanticFilterConfig",
     "SemanticFilterResult",
+    "StepOutput",
     "WatchActionConfigBase",
     "WatchActionConfigSummary",
     "WebhookConfig",
@@ -94,4 +117,6 @@ __all__ = [
     "WebhookSource",
     "WebhookWatchRef",
     "WebhookWindow",
+    "result_with_missing",
+    "step_outputs",
 ]

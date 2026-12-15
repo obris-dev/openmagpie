@@ -26,7 +26,9 @@ from sources.connectors.producthunt import connector as ph_connector
 from sources.connectors.producthunt.client import ProductHuntClient
 from sources.connectors.producthunt.connector import ProductHuntLaunchesConnector, utc_days
 from sources.connectors.producthunt.payloads import NewProductHuntLaunchPayload
-from watches.services._bower_fields import scalar_fields
+from sources.payloads import SourcePayload
+from watches.services._bower_fields import cell_columns
+from watches.services.item_fields import declared_fields
 
 DAY1 = datetime(2026, 11, 16, tzinfo=UTC)
 
@@ -218,7 +220,8 @@ class ProductHuntPayloadTests(SimpleTestCase):
     def test_bower_columns(self):
         expected = {"occurred_at": "datetime", "title": "text", "content": "text", "url": "url", "external_url": "url"}
         expected |= {"author": "text", "tagline": "text", "makers": "text", "topics": "text", "source_topic": "text"}
-        self.assertEqual(scalar_fields(NewProductHuntLaunchPayload), expected)
+        columns = cell_columns(declared_fields([SourcePayload, NewProductHuntLaunchPayload]))
+        self.assertEqual({column.field: column.type for column in columns}, expected)
 
 
 class ProductHuntSpecTests(SimpleTestCase):

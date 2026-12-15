@@ -1,51 +1,49 @@
 """Flush one due digest window: drain its batch in cap-sized slices, then close.
 
-The per-window unit under `process_due_digests`. The command does the
-global work (iterate due windows) ; `WatchDigestFlushOperation` takes one
-window and emits its accumulated batch through the action impl's
-`run`, looping cap-sized slices until the window is drained. Mirrors
-`WatchDrainOperation`: a one-shot operation with account-scoped services,
-`.run()` once.
+The per-window unit under `process_due_digests`. The command does the global
+work (iterate due windows) ; `WatchDigestFlushOperation` takes one window and
+emits its accumulated batch through the action impl's `run`, looping cap-sized
+slices until the window is drained. Mirrors `WatchDrainOperation`: a one-shot
+operation with account-scoped services, `.run()` once.
 
-The gather is a plain read with no claim fence, so two flushes of one
-window would both emit its batch. The per-window `digest_flush_lock` taken
-by `process_due_digests` is what rules that out (the job lock alone no
-longer does: it is a short lease that can lapse under a live pass); the
-drain never touches digest runs (it excludes digest actions). Only the
-window close takes the row lock (select_for_update), to serialize against
-an arrival opening a fresh window.
+The gather is a plain read with no claim fence, so two flushes of one window
+would both emit its batch. The per-window `digest_flush_lock` taken by
+`process_due_digests` rules that out (the job lock alone no longer does: a
+short lease that can lapse under a live pass); the drain never touches digest
+runs (it excludes digest actions). Only the window close takes the row lock
+(select_for_update), against an arrival opening a fresh window.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import cached_property
 
 from django.db import transaction
 from django.utils import timezone
-from pydantic import ValidationError
 
 from feeds.models import FeedItem
 from feeds.services import FeedItemService
-from openmagpie_schema.watch_actions import DeliveryConfigBase
+from openmagpie_schema.watch_actions import MissingInput
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches import run_messages
 from watches.actions import registry as actions_registry
 from watches.actions.protocol import Action, ActionItem, ActionResult, OutboundActionResult, OutboundCall, batch_limit
 from watches.models import WatchAction, WatchActionDigestWindow, WatchActionRun
-from watches.registry import load_config
 from watches.services import (
     WatchActionDeliveryService,
     WatchActionRunService,
     WatchActionService,
     WatchDigestWindowService,
 )
+from watches.services.step_inputs import StepInputsService
 
 from .advance import enqueue_next_batch
 from .result_enforce import enforce_result_schema
-from .run_inputs import build_run_inputs, within_bytes
+from .result_missing import missing_by_run
+from .run_args import build_run_args, window_bounds, within_bytes
 
 logger = logging.getLogger("watches")
 
@@ -91,6 +89,10 @@ class WatchDigestFlushOperation:
     @cached_property
     def delivery_svc(self) -> WatchActionDeliveryService:
         return WatchActionDeliveryService(account_id=self.account_id)
+
+    @cached_property
+    def step_inputs_svc(self) -> StepInputsService:
+        return StepInputsService(account_id=self.account_id)
 
     def run(self) -> ActionResult | None:
         """Drain one due window: emit its accumulated batch in cap-sized
@@ -138,10 +140,9 @@ class WatchDigestFlushOperation:
                     # Logged progress above -> close with a final tally.
                     logger.info("digest action=%s drain complete: %d items", self.action_id, emitted)
                 return last
-            # Reaching here means the slice filled a whole cap and pending runs
-            # remain: a window larger than one slice. Anchor the total once
-            # (this slice's items + what's still pending) and log progress, so a
-            # long multi-slice drain shows N/total instead of looking stuck.
+            # The slice filled a whole cap and runs remain: a window bigger than
+            # a slice. Anchor the total once (this slice + what's pending) and
+            # log progress, so a long drain shows N/total, not looking stuck.
             if total is None:
                 total = emitted + self.run_svc.digest_pending_count(action_id=self.action_id)
             logger.info("digest action=%s drain progress: %d/%d items", self.action_id, emitted, total)
@@ -190,52 +191,52 @@ class WatchDigestFlushOperation:
                 count=len(runs),
             )
 
-        pairs = within_bytes(pairs, batch_limit(impl, "max_batch_bytes"))
-        batch_runs = [run for run, _ in pairs]
-        # The window is keyed on action_id and an action belongs to exactly one
-        # watch, so every run in the batch shares a watch_id. Trust that, but
-        # CHECK it with a raise (not an assert ; -O strips asserts, and this
-        # gates the watch_id shipped in the wire payload) so a broken invariant
-        # fails loud instead of silently shipping a wrong watch_id.
-        watch_id = str(batch_runs[0].watch_id)
-        if any(str(r.watch_id) != watch_id for r in batch_runs):
+        # The window is keyed on action_id and an action belongs to one watch, so every
+        # run shares a watch_id. CHECK it with a raise (not an assert: -O strips them,
+        # and this gates the watch_id in the payload) so a broken invariant fails loud.
+        gathered_runs = [run for run, _ in pairs]
+        watch_id = str(gathered_runs[0].watch_id)
+        if any(str(r.watch_id) != watch_id for r in gathered_runs):
             raise RuntimeError(f"digest batch for action={self.action_id} spans multiple watches")
-        since, until = self._window_bounds(action)
-        items, context = build_run_inputs(
+        feed_items = [item for _, item in pairs]  # what each takes: one query when it names another step
+        step_inputs = self.step_inputs_svc.for_run(action, watch_id=watch_id, feed_items=feed_items)
+        pairs = within_bytes(pairs, batch_limit(impl, "max_batch_bytes"), step_inputs)
+        batch_runs = [run for run, _ in pairs]
+        since, until = window_bounds(self.window, action)
+        items, context = build_run_args(
             pairs,
             watch_id=watch_id,
             delivery=DeliveryCadence.DIGEST,
             window_since=since,
             window_until=until,
+            step_inputs=step_inputs,
         )
 
-        # Emit OUTSIDE any transaction (network). A transient failure is
-        # RETURNED as FAILED (so the attempt is logged); an unexpected bug
-        # raises. Both -> _fail_slice: burn an attempt on the batch (terminal at
-        # the cap, so a down destination drains), keep the window open, and
-        # STOP: the failed runs sink behind never-tried ones (gather is
-        # least-tried-first), so looping would hammer a likely-down destination
-        # with a lower-priority slice; the next cron tick is the backoff.
+        # Emit OUTSIDE any transaction (network). A transient failure is RETURNED as
+        # FAILED (so the attempt is logged); an unexpected bug raises. Both ->
+        # _fail_slice: burn an attempt on the batch (terminal at the cap, so a down
+        # destination drains), keep the window open, and STOP: failed runs sink behind
+        # never-tried ones (gather is least-tried-first), so looping would hammer a
+        # likely-down destination; the next cron tick is the backoff.
         try:
             result = impl.run(action, items=items, context=context)
         except Exception as exc:
             logger.exception("digest flush failed action=%s: %s", self.action_id, exc)
             return self._fail_slice(batch_runs, gone_ids)
-        # Enforce the kind's registered result schema (SUCCEEDED-only) here, BEFORE the
-        # delivery row + batch complete, so a digest plugin kind carries the same
-        # result-shape guarantee as an instant one. Preserves an OutboundActionResult
-        # subtype, so a violating delivery still records its audit row below.
+        # Enforce the kind's result schema (SUCCEEDED-only) BEFORE the delivery row +
+        # batch complete, so a digest plugin kind has an instant one's guarantee; an
+        # OutboundActionResult stays one, so a violating delivery still records its row.
         result = enforce_result_schema(str(action.kind), result, label=f"digest action {self.action_id} batch")
-        # Record EVERY outbound attempt (success or transient) as a delivery row
-        # for the audit. Delivery is at-least-once (a crash before complete_batch
-        # re-emits next flush) ; receivers dedup on the body's own keys, so
-        # there is no server-side dedup to do here.
+        # Record EVERY outbound attempt (success or transient) as a delivery row for
+        # the audit. Delivery is at-least-once (a crash before complete_batch re-emits
+        # next flush); receivers dedup on the body's own keys, so none here.
         delivery_id = (
             self._record(batch_runs, items, result.outbound, result) if isinstance(result, OutboundActionResult) else ""
         )
         if result.state == WatchActionRunState.FAILED:
             return self._fail_slice(batch_runs, gone_ids, delivery_id=delivery_id)
-        return self._complete_slice(batch_runs, action, result, delivery_id, len(runs))
+        missing = missing_by_run(batch_runs, step_inputs)  # each run's own, never the batch's
+        return self._complete_slice(batch_runs, action, result, delivery_id, len(runs), missing)
 
     def _record(
         self, batch_runs: list[WatchActionRun], items: list[ActionItem], call: OutboundCall, result: ActionResult
@@ -263,6 +264,7 @@ class WatchDigestFlushOperation:
         result: ActionResult,
         delivery_id: str,
         total: int,
+        missing: dict[str, list[MissingInput]],
     ) -> _SliceResult:
         """Mark the batch terminal (linked to its delivery), advance the chain
         on SUCCEEDED, and close the window if that drained it. `more` loops the
@@ -278,6 +280,7 @@ class WatchDigestFlushOperation:
                 error=result.error,
                 delivery_id=delivery_id,
                 now=self.now,
+                missing_by_run=missing,
             )
             if result.state == WatchActionRunState.SUCCEEDED:
                 # Successor is the same for the whole batch -> resolve once.
@@ -304,24 +307,6 @@ class WatchDigestFlushOperation:
             more=False,
             count=len(gone_ids),
         )
-
-    def _window_bounds(self, action: WatchAction) -> tuple[datetime | None, datetime | None]:
-        """The window the batch covers: `until` = the window close, `since` =
-        close minus the configured interval. `since` is None when the config no
-        longer loads (run() ERRORs on it anyway) or has no interval."""
-        close_at = self.window.close_at
-        if close_at is None:
-            return None, None
-        try:
-            config = load_config(action)
-        except ValidationError:
-            return None, close_at
-        # A windowed action is always a delivery kind (only those carry a
-        # digest window) ; read the interval off the typed base, not a duck-typed
-        # getattr. A non-delivery config (shouldn't happen here) has no window.
-        if not isinstance(config, DeliveryConfigBase) or not config.digest_interval_seconds:
-            return None, close_at
-        return close_at - timedelta(seconds=config.digest_interval_seconds), close_at
 
     def _close(self) -> None:
         """Close the window iff drained, in its own short txn (the row lock

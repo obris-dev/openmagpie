@@ -40,6 +40,7 @@ from watches.models import Watch, WatchAction
 from watches.policy import PolicyError
 from watches.registry import known_kinds, load_config, validate_config
 from watches.services.watches._actions import ChainFullError
+from watches.services.watches._step_input_checks import ChainStep, problem
 
 logger = logging.getLogger("watches")
 
@@ -75,6 +76,7 @@ class WatchCreateSerializer(serializers.Serializer):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         validate_feed_ids(attrs.get("feed_ids") or [], account_id=self.context["account_id"])
         validated_actions: list[WatchActionInput] = []
+        steps: list[ChainStep] = []  # as the input-map check sees them
         errors: dict[str, Any] = {}
         kinds = known_kinds()  # read once; the registry is fixed for the request
         for i, raw in enumerate(attrs.get("actions") or []):
@@ -96,9 +98,14 @@ class WatchCreateSerializer(serializers.Serializer):
                 errors[str(i)] = {"config": [str(exc)]}
                 continue
             action_id = raw.get("id") if isinstance(raw.get("id"), str) else ""
+            steps.append(ChainStep(id=action_id or None, kind=kind, config=typed))
             validated_actions.append(
                 build_watch_action_input(id=action_id, kind=kind, config=typed.model_dump(mode="json"))
             )
+        # An output taken from a step that isn't in the submitted chain, before
+        # anything is written (a create's watch row included).
+        if not errors and (found := problem(steps)) is not None:
+            errors[str(found.index)] = {"config": found.errors()}
         if errors:
             raise serializers.ValidationError({"actions": errors})
         attrs["actions"] = validated_actions

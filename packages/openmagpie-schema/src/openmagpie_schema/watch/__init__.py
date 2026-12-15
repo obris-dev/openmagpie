@@ -80,6 +80,13 @@ from ._runs import (
     build_watch_action_run_wire,
     watch_action_run_wire_adapter,
 )
+from ._step_inputs import (
+    ItemFieldOption,
+    StepInputsResponse,
+    StepInUseResponse,
+    StepInUseStep,
+    StepOutputsOption,
+)
 from ._summary import WatchRunSummary, WatchStepRunCounts
 
 # The most feeds one watch subscribes to. Bounds every step that walks a
@@ -111,6 +118,7 @@ __all__ = [
     "ExtractActionInput",
     "ExtractActionWire",
     "ExtractRunWire",
+    "ItemFieldOption",
     "LogActionInput",
     "LogActionWire",
     "LogRunWire",
@@ -125,6 +133,10 @@ __all__ = [
     "SemanticFilterActionInput",
     "SemanticFilterActionWire",
     "SemanticFilterRunWire",
+    "StepInUseResponse",
+    "StepInUseStep",
+    "StepInputsResponse",
+    "StepOutputsOption",
     "WatchActionDeliveryListResponse",
     "WatchActionDeliveryView",
     "WatchActionDeliveryWire",

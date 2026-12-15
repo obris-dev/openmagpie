@@ -36,6 +36,25 @@ _REGISTRY: dict[str, type[WatchActionConfigBase]] = {
 # one (that would silently reshape a built-in's validation); registering one raises.
 _BUILTIN_KINDS = frozenset(_REGISTRY)
 
+
+def check_inputs_and_outputs(config_cls: type[WatchActionConfigBase]) -> None:
+    """Raise when a kind's inputs or outputs can't be used: it gives outputs
+    (`output_fields`) without reading them off a run (`output_values`), or the
+    reverse, so every run would read as `no_value`; or it takes inputs
+    (`input_map`) without naming the config key they're under
+    (`INPUT_MAP_FIELD`, where a refusal of one points), or names one it doesn't
+    have. A plugin's kind is checked as it registers; the built-in kinds by a test."""
+    base = WatchActionConfigBase
+    gives = config_cls.output_fields is not base.output_fields
+    reads = config_cls.output_values.__func__ is not base.output_values.__func__
+    if gives != reads:
+        raise ValueError(f"{config_cls.__name__} overrides one of output_fields / output_values but not the other")
+    if config_cls.input_map is not base.input_map:
+        field = config_cls.INPUT_MAP_FIELD
+        if field not in config_cls.model_fields:
+            raise ValueError(f"{config_cls.__name__}.INPUT_MAP_FIELD {field!r} names none of its fields")
+
+
 # Optional per-kind result schema. A kind registered via
 # `watches.actions.registry.register_action(..., result=...)` lands here, and both
 # terminal paths (the instant drain and the digest flush) then validate a SUCCEEDED
@@ -76,6 +95,7 @@ def register(config_cls: type[WatchActionConfigBase]) -> None:
     reject_bad_plugin_kind(
         kind, builtin_kinds=_BUILTIN_KINDS, noun="action", owner=f"{config_cls.__name__}.CONFIG_KIND"
     )
+    check_inputs_and_outputs(config_cls)
     existing = _REGISTRY.get(kind)
     if existing is not None and existing is not config_cls:
         # Fail loud on a genuine collision (two plugins claiming the same kind); a

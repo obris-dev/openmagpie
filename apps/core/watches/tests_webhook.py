@@ -1,3 +1,4 @@
+import dataclasses
 from datetime import timedelta
 from unittest import mock
 
@@ -11,6 +12,13 @@ from watches import run_messages
 from watches.actions.protocol import ActionContext, ActionItem, ActionResult, OutboundActionResult
 from watches.actions.webhook import WebhookAction
 from watches.models import WatchAction
+from watches.services.step_inputs import StepInputsService
+
+
+def _with_inputs(step: WatchAction, item: ActionItem) -> ActionItem:
+    """`item` carrying `step`'s inputs for it, as a real run builds it."""
+    inputs = StepInputsService.item_inputs(StepInputsService.input_map(step), item.data).inputs
+    return dataclasses.replace(item, inputs=inputs)
 
 
 class WebhookRunTests(TestCase):
@@ -28,7 +36,7 @@ class WebhookRunTests(TestCase):
             mock.patch("watches.actions._http_delivery.destination_block_reason", return_value=None),
             mock.patch("watches.actions._http_delivery.httpx.request", return_value=resp),
         ):
-            return WebhookAction().run(action, items=[item], context=context)
+            return WebhookAction().run(action, items=[_with_inputs(action, item)], context=context)
 
     def test_redirect_is_permanent_error_not_transient(self) -> None:
         # A 3xx never reaches the receiver and re-redirects on retry, so it's a
@@ -71,7 +79,7 @@ class WebhookRunTests(TestCase):
             mock.patch("watches.actions._http_delivery.destination_block_reason", return_value=None),
             mock.patch("watches.actions._http_delivery.httpx.request", side_effect=fake_request),
         ):
-            WebhookAction().run(action, items=[item], context=context)
+            WebhookAction().run(action, items=[_with_inputs(action, item)], context=context)
         return captured
 
     def test_payload_is_self_describing(self) -> None:

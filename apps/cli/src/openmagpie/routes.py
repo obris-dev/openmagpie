@@ -147,6 +147,11 @@ class actions:
         return f"{_ACTIONS}/{action_id}/deliveries"
 
     @staticmethod
+    def inputs(action_id: str) -> str:
+        # What a step's input map can name: the item's fields, other steps' outputs.
+        return f"{_ACTIONS}/{action_id}/inputs"
+
+    @staticmethod
     def backfill(action_id: str) -> str:
         # Submit a backfill of this action (the job's list + status are
         # parent-qualified at /v1/action-backfills; see the `action_backfills` class).

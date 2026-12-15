@@ -7,7 +7,10 @@ so, since only they know a value they are adding is secret. A key whose
 current value comes back masked is refused without `--secret`, a guard that
 stops a mistake but never decides on its own. Any other value takes the type
 of the one it replaces, so `300` stays a number where the config holds a
-number and text where it holds text.
+number and text where it holds text. An entry of the step's input map
+(`fields.<key>` / `columns.<key>`) is another step's output when it reads as
+a JSON object (as `watch action inputs` prints it), else an item field by
+name, whatever it held before.
 """
 
 from __future__ import annotations
@@ -20,7 +23,8 @@ import typer
 import yaml
 from pydantic import ValidationError
 
-from openmagpie_schema.watch import build_watch_action_input
+from openmagpie_schema.watch import WatchActionWire, build_watch_action_input
+from openmagpie_schema.watch_actions import WatchActionConfigBase
 from openmagpie_schema.watch_actions._secrets import looks_redacted_url
 
 from ... import console
@@ -80,7 +84,12 @@ def action_config(
     if not text:
         console.error(f"No value for {key}.")
         raise typer.Exit(code=1)
-    parent[leaf] = text if secret else _typed(key, text, existing, parent)
+    if secret:
+        parent[leaf] = text
+    elif _is_input(current, key):
+        parent[leaf] = _input_typed(text)
+    else:
+        parent[leaf] = _typed(key, text, existing, parent)
     kind = str(current.kind)
     try:
         build_watch_action_input(kind=kind, config=config)
@@ -117,6 +126,22 @@ def _ask(key: str, *, secret: bool) -> str:
         return _read_secret(key)
     answer = typer.prompt(key, default="", show_default=False)
     return answer.strip()
+
+
+def _is_input(action: WatchActionWire, key: str) -> bool:
+    """Whether `key` is one entry of the step's input map (`fields.company`,
+    `columns.c_who`), whose value is an item field or another step's output."""
+    config = action.config
+    map_key = config.INPUT_MAP_FIELD if isinstance(config, WatchActionConfigBase) else ""
+    return bool(map_key) and key.startswith(f"{map_key}.") and key.count(".") == 1
+
+
+def _input_typed(text: str) -> str | dict[str, Any]:
+    """An input as text: another step's output when it reads as a JSON object
+    (`{"step": ..., "field": ...}`, as `watch action inputs` prints it), else
+    an item field by name. Either way round, whatever the entry held before."""
+    parsed = _json(text)
+    return parsed if isinstance(parsed, dict) else text
 
 
 def _typed(key: str, text: str, existing: Any, parent: dict[str, Any]) -> Any:

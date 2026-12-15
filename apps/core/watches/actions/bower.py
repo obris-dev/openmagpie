@@ -49,7 +49,7 @@ class BowerAction(Action):
         config = load_typed(action, BowerConfig, log_label="bower")
         if config is None:
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.CONFIG_INVALID)
-        push = build_push(str(action.id), config, items)
+        push = build_push(str(action.id), items)
         delivery = HttpDelivery(
             action_id=str(action.id),
             log_label="bower",
@@ -70,21 +70,22 @@ class BowerAction(Action):
         return dict(BowerRow.model_validate(row).cells) if row is not None else None
 
 
-def build_push(action_id: str, config: BowerConfig, items: list[ActionItem]) -> BowerPush:
+def build_push(action_id: str, items: list[ActionItem]) -> BowerPush:
     """The envelope for a batch. Its request_id is derived from the action and
     the batch's item keys, so a resend of the same batch is the same request."""
     if len(items) > BOWER_MAX_ROWS_PER_PUSH:
         raise ValueError(f"a push carries at most {BOWER_MAX_ROWS_PER_PUSH} rows; got {len(items)}")
-    rows = [BowerRow(external_id=it.key, cells=_cells(it.data, config.columns)) for it in items]
+    rows = [BowerRow(external_id=it.key, cells=_cells(it.inputs)) for it in items]
     return BowerPush(request_id=_request_id(action_id, items), rows=rows)
 
 
-def _cells(item_data: dict[str, Any], columns: dict[str, str]) -> dict[str, str]:
-    """Each mapped field the item holds as a scalar. A missing or empty field,
-    or a list or object, leaves the cell out (the row lands with it blank)."""
+def _cells(inputs: dict[str, Any]) -> dict[str, str]:
+    """Each column's input (`ActionItem.inputs`, keyed by column) the item has
+    as a scalar. A missing or empty one (another step's output not there yet
+    is None), or a list or object, leaves the cell out (the row lands with it
+    blank)."""
     cells: dict[str, str] = {}
-    for key, item_field in columns.items():
-        value = item_data.get(item_field)
+    for key, value in inputs.items():
         if value is None or isinstance(value, (list, dict)):
             continue
         text = str(value)

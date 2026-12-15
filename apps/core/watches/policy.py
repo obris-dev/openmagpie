@@ -12,7 +12,12 @@ Guards today:
     `enforce_kind_unchanged`, a rule over the stored row, not the config): the
     views refuse a change up front (409 `kind_immutable`, like a feed's kind),
     and the service enforces it again as the backstop.
+  - a save of a delivery that sends item fields can't leave out its saved
+    `fields` map (`input_map_refusal`): only a client older than input maps
+    does, and it would drop a map it can't see (400 `client_outdated`).
 """
+
+from typing import Any
 
 from django.conf import settings
 
@@ -22,6 +27,7 @@ from openmagpie_schema.watch_actions import (
     BowerConfig,
     DeliveryCadenceFields,
     DeliveryConfigBase,
+    DeliveryItemFields,
     EngineActionConfigBase,
     WatchActionConfigBase,
     WebhookConfig,
@@ -117,3 +123,23 @@ def enforce_kind_unchanged(action_id: str, current_kind: str, requested_kind: st
     refusal = kind_change_refusal(action_id, current_kind, requested_kind)
     if refusal is not None:
         raise PolicyError(refusal)
+
+
+def input_map_refusal(
+    label: str, config_cls: type[WatchActionConfigBase] | None, saved: dict[str, Any], sent: dict[str, Any]
+) -> str | None:
+    """Why a save of the step `label` (its config `saved`, of `config_cls`)
+    can't take the config `sent`, or None: a delivery that sends item fields
+    sent without the `fields` it has saved. Only a client older than input
+    maps leaves the key out (current ones send `{}` to clear it), and saving
+    it would drop a map that client can't see. A kind whose map is required
+    (OpenBower's `columns`) always sends it, so only these are judged."""
+    if config_cls is None or not issubclass(config_cls, DeliveryItemFields):
+        return None
+    key = config_cls.INPUT_MAP_FIELD
+    if key in sent or not saved.get(key):
+        return None
+    return (
+        f"{label} leaves out its saved `{key}`: send `{key}: {{}}` to clear it, "
+        f"or upgrade magpie if your version doesn't show `{key}`"
+    )

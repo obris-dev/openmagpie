@@ -18,14 +18,14 @@ MASKED_URL = "https://api.example.io/***"
 NEW_URL = "https://api.example.io/v1/signals/S/ingest/tok_new"
 
 
-def _bower() -> WatchActionWire:
+def _bower(columns: dict | None = None) -> WatchActionWire:
     return build_watch_action_wire(
         id="act1",
         kind="bower",
         rank=1,
         config={
             "url": MASKED_URL,
-            "columns": {"f_title": "title"},
+            "columns": columns or {"f_title": "title"},
             "delivery": "instant",
             "digest_interval_seconds": 0,
         },
@@ -34,9 +34,16 @@ def _bower() -> WatchActionWire:
 
 class ActionConfigTests(unittest.TestCase):
     def _run(
-        self, key: str | None, value: str | None = None, *, read: str = "", tty: bool = True, **options: bool
+        self,
+        key: str | None,
+        value: str | None = None,
+        *,
+        read: str = "",
+        tty: bool = True,
+        current: WatchActionWire | None = None,
+        **options: bool,
     ) -> mock.Mock:
-        current = _bower()
+        current = current or _bower()
         api = self.api = mock.Mock()
         api.get_action.return_value = current
         api.edit_action.side_effect = lambda *args, dry_run: WatchActionMutationResponse(
@@ -117,6 +124,15 @@ class ActionConfigTests(unittest.TestCase):
     def test_a_new_key_in_a_map_of_text_stays_text(self) -> None:
         self._run("columns.f_flag", "true")
         self.assertEqual(self._sent()["columns"], {"f_title": "title", "f_flag": "true"})
+
+    def test_another_steps_output_pasted_into_a_map_is_an_object(self) -> None:
+        # The map's other entries are text, but an input that reads as an object is one.
+        self._run("columns.c_who", '{"step": "01EXT", "field": "company"}')
+        self.assertEqual(self._sent()["columns"]["c_who"], {"step": "01EXT", "field": "company"})
+
+    def test_an_input_that_was_an_object_can_go_back_to_an_item_field(self) -> None:
+        self._run("columns.f_title", "title", current=_bower({"f_title": {"step": "01EXT", "field": "company"}}))
+        self.assertEqual(self._sent()["columns"]["f_title"], "title")
 
     def test_an_object_is_replaced_by_json(self) -> None:
         self._run("columns", '{"c_title": "title"}')

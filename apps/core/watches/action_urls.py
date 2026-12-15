@@ -24,6 +24,11 @@ urlpatterns = [
         name="action_detail",
     ),
     api_path(
+        "<str:action_id>/inputs",
+        views_actions.ActionInputsView.as_view(),
+        name="action_inputs",
+    ),
+    api_path(
         "<str:action_id>/activity",
         views_audit.ActionRunsView.as_view(),
         name="action_activity",

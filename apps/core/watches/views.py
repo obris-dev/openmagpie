@@ -30,7 +30,9 @@ from telemetry.constants import Surface
 from .api import (
     WatchScopedAPIView,
     WatchSvcMixin,
+    chain_step_input_refused,
     refuse_kind_change,
+    refuse_outdated_client,
 )
 from .models import Watch
 from .policy import PolicyError
@@ -46,6 +48,7 @@ from .serializers import (
 from .services import WatchService
 from .services.watches._actions import ConcurrentChainError
 from .services.watches._service import FeedsGoneError
+from .services.watches._step_input_checks import StepInputError
 
 logger = logging.getLogger("watches")
 
@@ -99,6 +102,8 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
             )
         except FeedsGoneError as exc:
             return Response({"feed_ids": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        except StepInputError as exc:
+            return chain_step_input_refused(exc)
         except PolicyError as exc:
             return Response({"actions": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except ConcurrentChainError as exc:
@@ -150,7 +155,10 @@ class WatchDetailView(WatchScopedAPIView):
         )
 
     def put(self, request, watch_id: str):
-        if (refused := refuse_kind_change(self.watch_svc.initial_actions(self.watch), request.data)) is not None:
+        saved_actions = self.watch_svc.initial_actions(self.watch)
+        if (refused := refuse_kind_change(saved_actions, request.data)) is not None:
+            return refused
+        if (refused := refuse_outdated_client(saved_actions, request.data)) is not None:
             return refused
         serializer = WatchCreateSerializer(data=request.data, context={"account_id": request.account_id})
         serializer.is_valid(raise_exception=True)
@@ -178,6 +186,8 @@ class WatchDetailView(WatchScopedAPIView):
             )
         except FeedsGoneError as exc:
             return Response({"feed_ids": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        except StepInputError as exc:
+            return chain_step_input_refused(exc)
         except PolicyError as exc:
             return Response({"actions": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except ConcurrentChainError as exc:

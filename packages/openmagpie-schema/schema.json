@@ -366,13 +366,18 @@
       "type": "object"
     },
     "BowerConfig": {
-      "description": "Config for a WatchAction with kind == 'bower'.\n\nPOSTs items to `url`, a custom signal's webhook URL, as rows. `columns`\nmaps each of the signal's column keys to the item field that fills it\n(`{\"c_subreddit\": \"subreddit\"}`); an item lacking a field, or holding a list\nor object there, leaves that cell out. `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched.\n\nSecret-bearing: the URL path holds the signal's token, so `redacted_dump`\nmasks it and `merge_preserving` carries it forward when an edit leaves it\nmasked.",
+      "description": "Config for a WatchAction with kind == 'bower'.\n\nPOSTs items to `url`, a custom signal's webhook URL, as rows. `columns`\nmaps each of the signal's column keys to the input that fills it (`_inputs`:\nan item field, `{\"c_subreddit\": \"subreddit\"}`, or another step's output,\n`{\"c_company\": {\"step\": <id>, \"field\": \"company\"}}`); an item lacking it,\nor holding a list or object there, leaves that cell out. `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched.\n\nSecret-bearing: the URL path holds the signal's token, so `redacted_dump`\nmasks it and `merge_preserving` carries it forward when an edit leaves it\nmasked.",
       "properties": {
         "columns": {
           "additionalProperties": {
-            "type": "string"
+            "$ref": "#/$defs/InputRef"
           },
+          "maxProperties": 128,
           "minProperties": 1,
+          "propertyNames": {
+            "maxLength": 64,
+            "minLength": 1
+          },
           "title": "Columns",
           "type": "object"
         },
@@ -620,7 +625,7 @@
       "type": "object"
     },
     "BowerResult": {
-      "description": "Result a bower run writes to WatchActionRun.result: the HTTP status of\nthe push and how many rows OpenBower accepted (fewer than sent when it\nalready held some, by external_id). A refused push keeps OpenBower's\n`error` code and `detail` (which column, which row), cut to\nBOWER_REFUSAL_MAX_LENGTH, so the run says why.",
+      "description": "Result a bower run writes to WatchActionRun.result: the HTTP status of\nthe push and how many rows OpenBower accepted (fewer than sent when it\nalready held some, by external_id). A refused push keeps OpenBower's\n`error` code and `detail` (which column, which row), cut to\nBOWER_REFUSAL_MAX_LENGTH, so the run says why. `missing`: the inputs from\nother steps it went without (their cells left out), and why.",
       "properties": {
         "accepted": {
           "anyOf": [
@@ -649,6 +654,13 @@
         "http_status": {
           "title": "Http Status",
           "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/MissingInput"
+          },
+          "title": "Missing",
+          "type": "array"
         }
       },
       "required": [
@@ -2092,6 +2104,18 @@
       "title": "HackerNewsFeedSourceSpec",
       "type": "object"
     },
+    "InputRef": {
+      "oneOf": [
+        {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/StepOutput"
+        }
+      ]
+    },
     "InstanceInfo": {
       "description": "`GET /v1/instance`: public facts about this server, no sign-in needed.",
       "properties": {
@@ -2103,6 +2127,25 @@
         "deployment"
       ],
       "title": "InstanceInfo",
+      "type": "object"
+    },
+    "ItemFieldOption": {
+      "description": "An item field a step can take: its name (what its map names) and a\nlabel to show.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "label"
+      ],
+      "title": "ItemFieldOption",
       "type": "object"
     },
     "LogActionInput": {
@@ -2192,7 +2235,7 @@
       "type": "object"
     },
     "LogConfig": {
-      "description": "Config for a WatchAction with kind == 'log'.\n\nWrites the item to the server log under `prefix`. `include_fields`\nwhitelists item fields (empty = all). `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched. No\nsecrets, so the dump is plain and an edit replaces wholesale.\n\nDigest log delivery is best-effort AT-LEAST-ONCE: a crash after the batch\nis logged but before it's marked done re-logs the line on the next flush\n(a log line carries no idempotency key to dedup on, unlike webhook). A\nduplicate log line is harmless ; don't treat the log as an exactly-once\nrecord.",
+      "description": "Config for a WatchAction with kind == 'log'.\n\nWrites the item to the server log under `prefix`. `fields` maps each key it sends\nto its input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent, and `include_fields`\n(an item field whitelist, empty = all, as before) must be empty.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched. No secrets, so the dump is plain and an edit replaces wholesale.\n\nDigest log delivery is best-effort AT-LEAST-ONCE: a crash after the batch\nis logged but before it's marked done re-logs the line on the next flush\n(a log line carries no idempotency key to dedup on, unlike webhook). A\nduplicate log line is harmless ; don't treat the log as an exactly-once\nrecord.",
       "properties": {
         "delivery": {
           "$ref": "#/$defs/DeliveryCadence",
@@ -2204,10 +2247,25 @@
           "title": "Digest Interval Seconds",
           "type": "integer"
         },
+        "fields": {
+          "additionalProperties": {
+            "$ref": "#/$defs/InputRef"
+          },
+          "maxProperties": 128,
+          "propertyNames": {
+            "maxLength": 64,
+            "minLength": 1
+          },
+          "title": "Fields",
+          "type": "object"
+        },
         "include_fields": {
           "items": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           },
+          "maxItems": 128,
           "title": "Include Fields",
           "type": "array"
         },
@@ -2221,8 +2279,15 @@
       "type": "object"
     },
     "LogResult": {
-      "description": "Result a log run writes: the line it emitted (kept for the audit).",
+      "description": "Result a log run writes: the line it emitted (kept for the audit), and\nthe inputs from other steps it went without, and why.",
       "properties": {
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/MissingInput"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
         "rendered": {
           "default": "",
           "title": "Rendered",
@@ -2337,6 +2402,53 @@
       ],
       "title": "LogRunWire",
       "type": "object"
+    },
+    "MissingInput": {
+      "description": "An input from another step that a run's item went without (it was sent\nas None): its `key`, where it comes from, and why. Each run keeps its own.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MissingReason"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Reason"
+        },
+        "step": {
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "step",
+        "field",
+        "reason"
+      ],
+      "title": "MissingInput",
+      "type": "object"
+    },
+    "MissingReason": {
+      "description": "Why an input from another step was None.",
+      "enum": [
+        "not_run",
+        "failed",
+        "no_value",
+        "unreadable"
+      ],
+      "title": "MissingReason",
+      "type": "string"
     },
     "NewProductHuntLaunchPayload": {
       "additionalProperties": true,
@@ -4044,6 +4156,133 @@
       "title": "SourceWire",
       "type": "object"
     },
+    "StepInUseResponse": {
+      "description": "`DELETE /v1/actions/{id}` refused (409) while other steps take its\noutputs: change those steps first. Not retryable, unlike the 409 a\nconcurrent chain change gets (which carries no `error`).",
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "error": {
+          "const": "step_in_use",
+          "default": "step_in_use",
+          "title": "Error",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/StepInUseStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "detail"
+      ],
+      "title": "StepInUseResponse",
+      "type": "object"
+    },
+    "StepInUseStep": {
+      "description": "A step that takes an output of a step someone tried to remove.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "rank": {
+          "minimum": 0,
+          "title": "Rank",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "rank",
+        "kind"
+      ],
+      "title": "StepInUseStep",
+      "type": "object"
+    },
+    "StepInputsResponse": {
+      "description": "What the step's input map can name: the item's fields and other steps'\noutputs.",
+      "properties": {
+        "item": {
+          "items": {
+            "$ref": "#/$defs/ItemFieldOption"
+          },
+          "title": "Item",
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/StepOutputsOption"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "title": "StepInputsResponse",
+      "type": "object"
+    },
+    "StepOutput": {
+      "description": "Another step's output, as an input: `field` of the step whose id is\n`step` (one of its `output_fields`).",
+      "properties": {
+        "field": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "step": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "field"
+      ],
+      "title": "StepOutput",
+      "type": "object"
+    },
+    "StepOutputsOption": {
+      "description": "A step with outputs: its id (the `step` a map names), place in the\nchain (`rank`, 0-based), kind, and output fields.",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "rank": {
+          "title": "Rank",
+          "type": "integer"
+        },
+        "step": {
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "rank",
+        "kind"
+      ],
+      "title": "StepOutputsOption",
+      "type": "object"
+    },
     "TelemetryState": {
       "description": "The instance's telemetry mode, whether this user may change it (`can_set`), and\nthe server-computed `emitting` (will an event actually send right now; see the field).\n\nThe `is_*` helpers keep callers off the raw `mode` string -- the enum\ncomparison happens once, here, so a consumer reads `state.is_unset` rather\nthan `state.mode == \"unset\"`.",
       "properties": {
@@ -5449,7 +5688,7 @@
       "type": "object"
     },
     "WebhookConfig": {
-      "description": "Config for a WatchAction with kind == 'webhook'.\n\nSends the item to `url` via `method` (POST | PUT | PATCH) with `headers`\n(sent verbatim, so they carry any auth token). `include_fields` whitelists\nwhich item fields are sent (empty = all). `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched delivery.\n\nSecret-bearing: `url` path/query and every header VALUE are masked by\n`redacted_dump` and carried forward by `merge_preserving` when the\noperator leaves them masked on an edit.",
+      "description": "Config for a WatchAction with kind == 'webhook'.\n\nSends the item to `url` via `method` (POST | PUT | PATCH) with `headers`\n(sent verbatim, so they carry any auth token). `fields` maps each key it sends\nto its input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent, and `include_fields`\n(an item field whitelist, empty = all, as before) must be empty.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: `url` path/query and every header VALUE are masked by\n`redacted_dump` and carried forward by `merge_preserving` when the\noperator leaves them masked on an edit.",
       "properties": {
         "delivery": {
           "$ref": "#/$defs/DeliveryCadence",
@@ -5461,6 +5700,18 @@
           "title": "Digest Interval Seconds",
           "type": "integer"
         },
+        "fields": {
+          "additionalProperties": {
+            "$ref": "#/$defs/InputRef"
+          },
+          "maxProperties": 128,
+          "propertyNames": {
+            "maxLength": 64,
+            "minLength": 1
+          },
+          "title": "Fields",
+          "type": "object"
+        },
         "headers": {
           "additionalProperties": {
             "type": "string"
@@ -5470,8 +5721,11 @@
         },
         "include_fields": {
           "items": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           },
+          "maxItems": 128,
           "title": "Include Fields",
           "type": "array"
         },
@@ -5501,11 +5755,18 @@
       "type": "string"
     },
     "WebhookResult": {
-      "description": "Result a webhook run writes to WatchActionRun.result: the HTTP status\nof the call that SUCCEEDED (a 2xx ; a non-2xx raises and the run is\nFAILED instead).",
+      "description": "Result a webhook run writes to WatchActionRun.result: the HTTP status\nof the call that SUCCEEDED (a 2xx ; a non-2xx raises and the run is\nFAILED instead), and the inputs from other steps it went without, and why.",
       "properties": {
         "http_status": {
           "title": "Http Status",
           "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/MissingInput"
+          },
+          "title": "Missing",
+          "type": "array"
         }
       },
       "required": [
@@ -5753,6 +6014,12 @@
     },
     {
       "$ref": "#/$defs/BowerConnectResponse"
+    },
+    {
+      "$ref": "#/$defs/StepInputsResponse"
+    },
+    {
+      "$ref": "#/$defs/StepInUseResponse"
     },
     {
       "$ref": "#/$defs/BackfillPreview"

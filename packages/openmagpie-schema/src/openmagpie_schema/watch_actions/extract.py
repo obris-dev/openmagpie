@@ -5,8 +5,8 @@ the engine over an item to pull a USER-DECLARED set of fields out of the
 fuzzy source text and writes them, structured, onto the run's result. It
 gates nothing and delivers nothing ; it always advances. Downstream
 consumers read the persisted `extracted` blob off the run (e.g. a report
-projecting `result.extracted.*`), NOT a later action (an action only ever
-sees the feed item, never an upstream run's result).
+projecting `result.extracted.*`) and any step that takes one of its outputs
+(`{"step": <its id>, "field": <name>}`, read off its run when that step runs).
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, field_validator
 from openmagpie_schema.watch_enums import WatchActionKind
 
 from ._engine import EngineActionConfigBase, ExternalContentStatus
+from ._inputs import INPUT_KEY_MAX_LENGTH
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 
 # A field name must be a safe, stable key: it becomes `extracted.<name>` (the
@@ -36,8 +37,9 @@ class ExtractField(BaseModel):
     from it."""
 
     # max_length bounds the JSON-schema property name + prompt line the engine
-    # builds from it (cost): a slug never needs more.
-    name: str = Field(max_length=64)
+    # builds from it (cost): a slug never needs more. The same bound as a
+    # step's input names it by (`{"step", "field"}`), so any name fits one.
+    name: str = Field(max_length=INPUT_KEY_MAX_LENGTH)
     # The per-field guidance the engine follows; non-empty (an empty one gives the
     # engine nothing to go on) and bounded -- it's the larger per-field prompt
     # driver, so with the field count it caps the config-built prompt size.
@@ -109,6 +111,16 @@ class ExtractConfig(EngineActionConfigBase):
         shown = [f.name for f in self.fields[:5]]
         names = ", ".join(shown) + (f", +{len(self.fields) - len(shown)} more" if len(self.fields) > len(shown) else "")
         return WatchActionConfigSummary(detail=f"{self.engine_label()} extract {len(self.fields)} fields: {names}")
+
+    def output_fields(self) -> list[str]:
+        """Each declared field: what other steps can take from this one."""
+        return [f.name for f in self.fields]
+
+    @classmethod
+    def output_values(cls, result: dict[str, Any], /) -> dict[str, Any]:
+        """The run's `extracted` map: every field declared when it ran ("" for
+        one it found nothing for); a field added since is absent."""
+        return ExtractResult.model_validate(result).extracted
 
     def merge_preserving(self, prior: WatchActionConfigBase) -> ExtractConfig:
         """Nothing to carry forward: an extract config has no masked secrets
