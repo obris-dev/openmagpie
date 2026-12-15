@@ -11,6 +11,9 @@ export type FieldsProps<D> = {
   idPrefix: string;
   /** A new step: its first field takes the focus as the drawer opens. */
   autoFocus: boolean;
+  /** The watch the step is on (a form that lists what the step can take reads
+   * it from there). */
+  watchId: string;
 };
 
 /** Where a kind's form stands: the step to save, its kind and settings as the
@@ -23,6 +26,7 @@ export type FormState = { body: StepWrite | null; check: FormCheck };
  * server's) with their own, and report where the form stands through
  * `onState` on each change. */
 export type StepEditorProps = {
+  watchId: string;
   prior?: StepConfig;
   errors: Record<string, string>;
   idPrefix: string;

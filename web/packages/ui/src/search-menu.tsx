@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions } from "@headlessui/react";
 import { MagnifyingGlassIcon, PlusIcon } from "@heroicons/react/16/solid";
 
@@ -8,6 +8,30 @@ import { buttonClasses, type ButtonVariant } from "./button";
 import { fieldClasses } from "./input";
 import { Popover, PopoverButton, PopoverPanel } from "./popover";
 import type { ComboboxChoice } from "./combobox";
+import { matchRuns } from "./search-groups";
+
+/** A menu choice; `group` is the heading it's listed under, shown once above
+ * the first choice of each group ("The post", "Step 1 | Extract"), so give a
+ * grouped menu its choices group by group (`searchGroups` narrows them). */
+export type SearchMenuChoice<T> = ComboboxChoice<T> & { group?: string; groupContent?: ReactNode };
+
+/** `text` with the words of `query` that it holds in bold, for showing what a
+ * search matched. */
+export function Highlight({ text, query }: { text: string; query: string }) {
+  return (
+    <>
+      {matchRuns(text, query).map((run, index) =>
+        run.match ? (
+          <b key={index} className="font-semibold text-foreground">
+            {run.text}
+          </b>
+        ) : (
+          <Fragment key={index}>{run.text}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
 
 /** Tells its caller the menu opened, and closed again when it unmounts (the
  * panel's content only exists while open). */
@@ -44,7 +68,7 @@ export function SearchMenu<T>({
   label: string;
   query: string;
   onQueryChange: (query: string) => void;
-  choices: ComboboxChoice<T>[];
+  choices: SearchMenuChoice<T>[];
   onPick: (value: T) => void;
   placeholder?: string;
   /** What the menu says when nothing matches ("No feeds match"). */
@@ -89,14 +113,23 @@ export function SearchMenu<T>({
             </div>
             {choices.length > 0 ? (
               <ComboboxOptions static className="mt-1 max-h-72 overflow-y-auto outline-none sm:text-sm">
-                {choices.map((choice) => (
-                  <ComboboxOption
-                    key={choice.key}
-                    value={choice.value}
-                    className="cursor-default px-3 py-2 text-foreground select-none data-focus:bg-wash"
-                  >
-                    {choice.content}
-                  </ComboboxOption>
+                {choices.map((choice, index) => (
+                  <Fragment key={choice.key}>
+                    {choice.group !== undefined && choice.group !== choices[index - 1]?.group && (
+                      <div
+                        role="presentation"
+                        className={`px-3 pt-2 pb-1 text-xs text-muted select-none ${index > 0 ? "mt-1 border-t border-hairline" : ""}`}
+                      >
+                        {choice.groupContent ?? choice.group}
+                      </div>
+                    )}
+                    <ComboboxOption
+                      value={choice.value}
+                      className="cursor-default px-3 py-2 text-foreground select-none data-focus:bg-wash"
+                    >
+                      {choice.content}
+                    </ComboboxOption>
+                  </Fragment>
                 ))}
               </ComboboxOptions>
             ) : (

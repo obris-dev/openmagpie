@@ -4,9 +4,10 @@ import { useState, type ComponentType } from "react";
 import type { StepWrite } from "@magpie/api-utils";
 import { WatchActionKindSchema, type WatchActionKind } from "@magpie/schema";
 
-import { EXTRACT_FORM, FILTER_FORM, editedFields, type StepConfig, type StepForm } from "../../_lib/step-forms";
+import { EXTRACT_FORM, FILTER_FORM, LOG_FORM, editedFields, type StepConfig, type StepForm } from "../../_lib/step-forms";
 import { ExtractFields } from "./extract-fields";
 import { FilterFields } from "./filter-fields";
+import { LogFields } from "./log-fields";
 import type { FieldsProps, FormState, StepEditorProps } from "./view";
 
 export type { FormState, StepEditorProps } from "./view";
@@ -18,6 +19,8 @@ export type StepEditor = {
   start: (prior?: StepConfig) => FormState;
   /** The settings its fields show an error under (the form's own list). */
   fields: readonly string[];
+  /** Its settings that are maps, whose refusals keep the entry's key. */
+  maps: readonly string[];
   Fields: ComponentType<StepEditorProps>;
 };
 
@@ -36,7 +39,7 @@ function editor<D, C>(
     return { body: ready ? write(form.toConfig(values, prior)) : null, check };
   };
   const initial = (prior?: StepConfig) => (prior ? form.fromConfig(prior) : form.empty());
-  function StepFields({ prior, errors, idPrefix, autoFocus, onState, onEdited }: StepEditorProps) {
+  function StepFields({ watchId, prior, errors, idPrefix, autoFocus, onState, onEdited }: StepEditorProps) {
     const [values, setValues] = useState<D>(() => initial(prior));
     return (
       <Fields
@@ -50,10 +53,16 @@ function editor<D, C>(
         errors={{ ...form.check(values).problems, ...errors }}
         idPrefix={idPrefix}
         autoFocus={autoFocus}
+        watchId={watchId}
       />
     );
   }
-  return { start: (prior) => state(initial(prior), prior), fields: form.fields, Fields: StepFields };
+  return {
+    start: (prior) => state(initial(prior), prior),
+    fields: form.fields,
+    maps: form.maps ?? [],
+    Fields: StepFields,
+  };
 }
 
 /** Each kind's editor, or null where it has none yet: listed greyed in the Add
@@ -64,7 +73,7 @@ export const STEP_EDITORS: Record<WatchActionKind, StepEditor | null> = {
   extract: editor(EXTRACT_FORM, ExtractFields, (config) => ({ kind: "extract", config })),
   webhook: null,
   bower: null,
-  log: null,
+  log: editor(LOG_FORM, LogFields, (config) => ({ kind: "log", config })),
 };
 
 /** A step's kind, typed, when it has an editor (so its drawer can open), or

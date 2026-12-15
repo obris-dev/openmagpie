@@ -12,15 +12,32 @@ export {
   EXTRACT_INSTRUCTIONS_MAX,
   EXTRACT_MAX_FIELDS,
   FIELD_DESCRIPTION_MAX,
-  FIELD_NAME_MAX,
   ROW_PART,
-  fieldKey,
   fieldRow,
-  rowKey,
   rowPath,
   type ExtractValues,
   type FieldRow,
 } from "./extract";
+export { FIELD_NAME_MAX, checkNames, fieldKey, rowKey, type NamedRow } from "./keys";
+export {
+  LOG_FIELD,
+  LOG_FORM,
+  LOG_MAX_FIELDS,
+  LOG_PREFIX,
+  LOG_START_EVERY,
+  LOG_START_FIELDS,
+  POST_FIELDS_HEADING,
+  inputGroups,
+  inputRow,
+  logRowPath,
+  sameSource,
+  savedRowError,
+  sourceField,
+  sourceLabel,
+  stepHeading,
+  type InputRow,
+  type LogValues,
+} from "./log";
 
 /** How many steps a watch holds: the server's `PATH_MAX_ACTIONS` (the
  * contract's `WatchInput.actions` max, which a test holds this to). */
@@ -53,10 +70,13 @@ export const STEP_KINDS: Record<WatchActionKind, { description: string; noun: st
  * kind), for above the buttons, so a refusal is never silent. One nested in a
  * field folds to it (`config.engine.kind` under `engine`); one in a row of a
  * list keeps its row's path (`config.fields[1].name` under `fields[1].name`),
- * so it lands on that row. */
+ * so it lands on that row; one in an entry of a map (`maps`: the server names
+ * the entry by its key, `config.fields.who.[key]`) keeps its whole path, so
+ * the form finds the row saved as that key. */
 export function stepFieldErrors(
   errors: Record<string, string>,
   shown: readonly string[],
+  maps: readonly string[] = [],
 ): { fields: Record<string, string>; other: string | null } {
   const fields: Record<string, string> = {};
   let other: string | null = null;
@@ -66,7 +86,8 @@ export function stepFieldErrors(
       setting === null
         ? undefined
         : shown.find((name) => setting === name || setting.startsWith(`${name}.`) || setting.startsWith(`${name}[`));
-    if (field && setting !== null) fields[setting.startsWith(`${field}[`) ? setting : field] ??= message;
+    const kept = field !== undefined && setting !== null && (setting.startsWith(`${field}[`) || (maps.includes(field) && setting !== field));
+    if (field && setting !== null) fields[kept ? setting : field] ??= message;
     else other ??= message;
   }
   return { fields, other };

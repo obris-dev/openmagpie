@@ -83,6 +83,20 @@ describe("watchActions", () => {
     expect(sent()).toEqual(["http://api.test/v1/actions/s1", "DELETE", undefined]);
   });
 
+  it("asks what a step of a kind could take", async () => {
+    const answer = { item: [{ field: "title", label: "Title" }], steps: [] };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(answer), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { watchActions } = await import("./watches");
+
+    const result = await watchActions.stepInputs("w1", "log");
+
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toBe("http://api.test/v1/watches/w1/inputs?kind=log");
+    expect(result.status).toBe("ok");
+    if (result.status === "ok") expect(result.data.item?.[0]?.field).toBe("title");
+  });
+
   it("takes its request shapes from the contract", () => {
     // A step's kind and its settings must match: a log step has no threshold.
     expectTypeOf({ kind: "log" as const, config: { threshold: 2 } }).not.toMatchTypeOf<StepWrite>();

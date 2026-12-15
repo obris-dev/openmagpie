@@ -73,7 +73,7 @@ export function StepDrawer({
     setSaving(false);
     if (redirectIfUnauthenticated(res)) return;
     if (res.status !== RESULT.OK) {
-      const refused = stepFieldErrors(fieldErrors(res.body), editor?.fields ?? []);
+      const refused = stepFieldErrors(fieldErrors(res.body), editor?.fields ?? [], editor?.maps ?? []);
       setErrors(refused.fields);
       setFormError(refused.other ?? (Object.keys(refused.fields).length ? "" : res.message));
       return;
@@ -123,6 +123,7 @@ export function StepDrawer({
         <fieldset disabled={saving} className="min-w-0">
           {editor && (
             <editor.Fields
+              watchId={watchId}
               prior={prior}
               errors={{ ...required, ...errors }}
               idPrefix={FORM_ID}

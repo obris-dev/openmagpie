@@ -1,8 +1,9 @@
 """One step's routes: `WatchActionsView`, the chain-level
 `/v1/watches/<id>/actions` (list + add at a rank), and `ActionDetailView`
 (read / edit / remove) at `/v1/actions/<action_id>`, addressed by the step's
-own id, and `ActionInputsView` (what its input map can name) at
-`/v1/actions/<action_id>/inputs`. Split from `views.py` (the watch's own routes) to keep each under the
+own id, and what a step's input map can name: `ActionInputsView` at
+`/v1/actions/<action_id>/inputs` for a saved step, `WatchInputsView` at
+`/v1/watches/<id>/inputs?kind=` for one not added yet. Split from `views.py` (the watch's own routes) to keep each under the
 length cap."""
 
 from __future__ import annotations
@@ -189,4 +190,18 @@ class ActionInputsView(ActionScopedAPIView):
 
     def get(self, request, action_id: str):
         options = self.step_inputs_svc.options(self.action)
+        return Response(options.model_dump(mode="json"))
+
+
+class WatchInputsView(WatchScopedAPIView):
+    """`GET /v1/watches/<id>/inputs?kind=<kind>`: what a step of `kind` added
+    to the watch could take, before it exists (a form adding one lists its
+    choices from here), the item's fields and every step's outputs
+    (`StepInputsService.options_for`). 400 for a kind that isn't known."""
+
+    def get(self, request, watch_id: str):
+        kind = request.query_params.get("kind")
+        if (refused := _validate_kind(kind)) is not None:
+            return refused
+        options = self.step_inputs_svc.options_for(self.watch, str(kind))
         return Response(options.model_dump(mode="json"))

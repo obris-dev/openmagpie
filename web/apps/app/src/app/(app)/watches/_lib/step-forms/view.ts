@@ -28,4 +28,7 @@ export type StepForm<D, C = StepConfig> = {
   /** The settings under its Advanced section that are off their default, in a
    * word or two each ("Skips linked articles"). */
   changed(values: D): string[];
+  /** Its settings that are maps (`fields`, key to input): a refusal inside an
+   * entry keeps the entry's key (`fields.who`), for the row saved as it. */
+  maps?: readonly string[];
 };

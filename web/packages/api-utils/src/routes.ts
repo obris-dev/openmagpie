@@ -73,6 +73,10 @@ export const apiRoutes = {
       }),
     /** The watch's steps: add one (at a rank, or at the end). */
     steps: (id: string) => `/${VERSION}/watches/${encodeURIComponent(id)}/actions`,
+    /** What a step of `kind` added to the watch could take: the post's fields
+     * and every step's outputs. */
+    inputs: (id: string, kind: string) =>
+      withView(`/${VERSION}/watches/${encodeURIComponent(id)}/inputs`, { kind }),
   },
   // A watch step (an action), addressed by its own id.
   actions: {

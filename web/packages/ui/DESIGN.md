@@ -291,6 +291,16 @@ Every name typed in the app, new or changed, gets one style, lower case with
 `_` ("Company" is saved as `company`), so a payload's keys read alike; a
 saved name left as it was keeps its key (one the CLI saved as `Company`
 too), so what reads it isn't broken by an edit. An error lands on its row.
+A list whose rows say where a value comes from (a Log step's: From, then
+Name) adds a row from "+ Add a field", a menu of what the step can take
+(the post's fields under "The post", each other step's outputs under its
+"Step 2 | Extract"), only what isn't in the list yet; a row's name starts as
+its field's. A new Log step starts with the post's title and url (every post
+has them) and as a digest every 15 minutes; anything else, another step's
+output among them, is added from the menu; with every row removed the list says what
+it then sends, "The whole post", plainly: no aside about what it leaves out
+(a parenthetical caveat in the copy reads as confusing), and never "every
+field", which would read as including what other steps found.
 Settings that apply to the whole list (Extract's Instructions) are a main
 field when they shape the job, with a hint saying what goes there rather
 than in a row; only settings with a good default sit under Advanced.
@@ -484,7 +494,10 @@ chart or number.
   a button opening a menu with a focused search over the choices, as Linear's
   and GitHub's pickers do; never a standing search box, which reads as
   filtering what's already listed; the feed drawer's standing "Add a
-  source" box is the one left to move), `Combobox` where typing is the
+  source" box is the one left to move); choices from several places (a step's: the post's fields, each
+  other step's outputs) are listed under a heading each, and words that
+  match a heading show its whole group ("step 1", "extract"), the matched
+  words in bold (`searchGroups`), `Combobox` where typing is the
   field itself,
   `Textarea` for pastes. Errors sit under the field they belong to (the form
   checks what it can; the server's refusal is mapped back by `fieldErrors`);

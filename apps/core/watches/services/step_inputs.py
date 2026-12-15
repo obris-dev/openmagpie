@@ -34,7 +34,7 @@ from openmagpie_schema.watch_actions import (
     step_outputs,
 )
 from openmagpie_schema.watch_enums import FAILED_STATES, WatchActionKind, WatchActionRunState
-from watches.models import WatchAction, WatchActionRun
+from watches.models import Watch, WatchAction, WatchActionRun
 from watches.registry import get_config_class, known_kinds
 
 from ._bower_fields import cell_columns
@@ -104,21 +104,29 @@ class StepInputsService:
     # ── What a map can name ────────────────────────────────────────────
 
     def options(self, step: WatchAction, /) -> StepInputsResponse:
-        """The item's fields (every field the watch's items have; for an
-        OpenBower step, the ones a cell can hold) and every
-        OTHER step of the watch with outputs, in chain order. Reads configs,
-        never runs."""
+        """What saved `step` can take: `options_for` its watch, kind and path,
+        itself left out."""
         watch = self.watch_svc.get(self.watch_svc.watch_id_for_path(str(step.path_id)))
+        return self.options_for(watch, str(step.kind), path_id=str(step.path_id), step_id=str(step.id))
+
+    def options_for(
+        self, watch: Watch, kind: str, /, *, path_id: str | None = None, step_id: str | None = None
+    ) -> StepInputsResponse:
+        """What a step of `kind` on `watch`'s path (its first, unless
+        `path_id`) can take, before or after it exists: the item's fields
+        (every field the watch's items have; for an OpenBower step, the ones a
+        cell can hold) and every step of the path with outputs but `step_id`,
+        in chain order. Reads configs, never runs."""
         item_fields = self.item_fields_svc.fields(watch)  # none when its feeds have no sources yet
-        if str(step.kind) == WatchActionKind.BOWER:  # a cell holds no list or object: offer what it can
+        if kind == WatchActionKind.BOWER:  # a cell holds no list or object: offer what it can
             cells = {column.field for column in cell_columns(item_fields)}
             item_fields = [field for field in item_fields if field.name in cells]
-        chain = chain_steps(self.action_svc.list_for_path(str(step.path_id)))
+        chain = chain_steps(self.action_svc.list_for_path(path_id or str(watch.initial_path_id)))
         steps = [
             StepOutputsOption(step=other.id, rank=rank, kind=other.kind, fields=other.config.output_fields())
             for rank, other in enumerate(chain)
             if other.id is not None
-            and other.id != str(step.id)
+            and other.id != step_id
             and other.config is not None
             and other.config.output_fields()
         ]
