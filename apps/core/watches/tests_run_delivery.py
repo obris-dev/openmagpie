@@ -6,7 +6,7 @@ bodies are built by the real senders
 the real `delivery_key`, so a change to either side's shape fails here."""
 
 from collections.abc import Mapping
-from typing import Any, ClassVar
+from typing import Any
 from unittest import mock
 
 import ulid
@@ -20,14 +20,13 @@ from accounts.services import UserProfileService
 from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
 from openmagpie_schema.watch import RUN_DELIVERED_ITEM_VALUE_LENGTH
-from openmagpie_schema.watch_actions import BowerConfig, InputRef, WatchActionConfigBase, WebhookConfig
+from openmagpie_schema.watch_actions import BowerConfig, InputRef, WebhookConfig
 from openmagpie_schema.watch_enums import DeliveryCadence
-from watches import registry as config_registry
 from watches.actions import registry as actions_registry
 from watches.actions.bower import build_push
 from watches.actions.protocol import ActionContext, ActionItem
 from watches.actions.webhook import _build_payload
-from watches.delivered_item import delivered_item_order, delivered_item_values
+from watches.delivered_item import delivered_item_values
 from watches.delivery_key import delivery_key
 from watches.models import WatchAction, WatchActionDelivery, WatchActionRun
 from watches.services.step_inputs import StepInputsService
@@ -243,52 +242,12 @@ class RunDeliveryTests(TestCase):
         with self.assertRaises(ValueError):
             delivered_item_values("pinger", {"ping": True}, key="rss:x")
 
-    def test_what_it_sent_reads_by_name_where_the_step_keeps_no_order(self) -> None:
+    def test_what_it_sent_reads_by_name(self) -> None:
         item = self._item("o1", {"title": "t", "url": "u", "author": "a", "id": "1"})
         sent = self._detail(self._run("webhook", str(item.id), self._delivery(self._webhook_body([item]))))["delivery"][
             "item"
         ]
         self.assertEqual(list(sent), ["author", "id", "title", "url"])  # not jsonb's shortest-first
-
-    def test_a_built_in_step_keeps_no_order_its_fields_go_by_name(self) -> None:
-        # Every built-in step sends a map (stored as jsonb, which keeps no entry order).
-        webhook = WatchAction(
-            kind="webhook", config={"url": "https://hooks.example.com/x", "fields": {"title": "title", "url": "url"}}
-        )
-        bower = WatchAction(
-            kind="bower", config={"url": "https://bower.example.com/x", "columns": {"c_title": "title"}}
-        )
-        for step in (webhook, bower, None):
-            self.assertEqual(delivered_item_order(step), [])
-        body = {
-            "items": [
-                {
-                    "key": "rss:k",
-                    "source": {"label": "s", "kind": "rss"},
-                    "item": {"url": "u", "zeta": "z", "title": "t", "abc": "a"},
-                }
-            ]
-        }
-        sent = delivered_item_values("webhook", body, key="rss:k", order=delivered_item_order(webhook))
-        self.assertEqual(list(sent or {}), ["abc", "title", "url", "zeta"])
-
-    def test_a_plugin_that_keeps_an_order_has_its_fields_in_it(self) -> None:
-        class _PingerConfig(WatchActionConfigBase):
-            CONFIG_KIND: ClassVar[str] = "pinger"
-            fields: list[str] = []
-
-        class _Pinger:
-            kind = "pinger"
-
-            def delivered_item_order(self, config: _PingerConfig, /) -> list[str]:
-                return list(config.fields)
-
-        step = WatchAction(kind="pinger", config={"fields": ["z", "a"]})
-        with (
-            mock.patch.dict(config_registry._REGISTRY, {"pinger": _PingerConfig}),
-            mock.patch.dict(actions_registry._REGISTRY, {"pinger": _Pinger()}),
-        ):
-            self.assertEqual(delivered_item_order(step), ["z", "a"])
 
     def test_a_body_without_this_post_reads_as_nothing_sent(self) -> None:
         mine, other = self._item("p1"), self._item("p2")

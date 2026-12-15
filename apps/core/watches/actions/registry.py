@@ -42,8 +42,8 @@ def get(kind: str) -> Action:
 def register(action: Action) -> None:
     """Register a plugin action impl by its `kind`. Raises if `kind` is empty (mirrors
     the config registry) or a built-in (a plugin can't silently replace a core
-    executor; pick a distinct kind), or if a batch limit or a `delivered_item` /
-    `delivered_item_order` it has is the wrong shape."""
+    executor; pick a distinct kind), or if a batch limit or a `delivered_item` it
+    has is the wrong shape."""
     reject_bad_plugin_kind(
         action.kind, builtin_kinds=_BUILTIN_KINDS, noun="action", owner=f"{type(action).__name__}.kind"
     )

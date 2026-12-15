@@ -1,9 +1,11 @@
 """`include_fields`, the older way to write a Webhook or Log step's `fields`:
-still taken on input (an older CLI sends it), folded into `fields`, never
-stored or returned; and the migration that folds the saved ones."""
+refused on input (rather than dropped, which would send the whole item), except
+the `[]` a CLI from before `fields` sends on every save; and the migration
+that folds the saved ones into `fields`."""
 
 import importlib
-from typing import Any
+from typing import Any, ClassVar
+from unittest import mock
 
 from django.apps import apps as django_apps
 from django.test import TestCase
@@ -40,55 +42,68 @@ class IncludeFieldsTests(_OneWatch):
     def _saved(self, step_id: str) -> dict[str, Any]:
         return WatchAction.objects.get(id=step_id).config
 
-    def test_an_older_clients_list_is_saved_as_the_map_it_meant(self) -> None:
+    def test_a_list_is_refused_with_how_to_write_it_now(self) -> None:
         resp = self._add(_old_webhook(["title", "url"]))
-        self.assertEqual(resp.status_code, 201, resp.content)
-        self.assertEqual(resp.json()["action"]["config"]["fields"], {"title": "title", "url": "url"})
-        saved = self._saved(resp.json()["action"]["id"])
-        self.assertEqual(saved["fields"], {"title": "title", "url": "url"})
-        self.assertNotIn("include_fields", saved)
-
-    def test_an_edit_with_the_list_is_saved_as_the_map(self) -> None:
-        step_id = self._add({"kind": "log", "config": {"fields": {}}}).json()["action"]["id"]
-        resp = self.client.put(
-            f"/v1/actions/{step_id}", {"kind": "log", "config": {"include_fields": ["title"]}}, format="json"
-        )
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(self._saved(step_id)["fields"], {"title": "title"})
-
-    def test_an_empty_list_is_the_item_as_it_is(self) -> None:
-        resp = self._add(_old_webhook([]))
-        self.assertEqual(resp.json()["action"]["config"]["fields"], {})
-
-    def test_both_set_is_refused(self) -> None:
-        resp = self._add(_old_webhook(["title"], fields={"who": "author"}))
         self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertIn("include_fields is now fields", str(resp.json()))
 
-    def test_its_names_take_the_maps_checks(self) -> None:
-        for names in (["tit\u0000le"], [""], ["x" * 65], "title"):
-            self.assertEqual(self._add(_old_webhook(names)).status_code, 400, names)
+    def test_any_other_shape_is_refused_not_a_server_error(self) -> None:
+        for value in ([["title"]], [{"step": "01EXT", "field": "company"}], "", None, 0, "title"):
+            self.assertEqual(self._add(_old_webhook(value)).status_code, 400, value)
 
-    def test_its_names_take_the_maps_bound(self) -> None:
-        names = [f"f{i}" for i in range(129)]
-        self.assertEqual(self._add(_old_webhook(names)).status_code, 400)
-        self.assertEqual(self._add(_old_webhook(names[:128])).status_code, 201)
+    def test_an_older_clients_empty_list_is_the_item_as_it_is(self) -> None:
+        # Such a CLI sends `[]` on every save; it meant the whole item.
+        resp = self._add(_old_webhook([]))
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(resp.json()["action"]["config"]["fields"], {})
+        self.assertNotIn("include_fields", self._saved(resp.json()["action"]["id"]))
+
+    def test_an_older_clients_edit_of_a_step_with_a_map_is_told_to_upgrade(self) -> None:
+        # A migrated step has its map; that CLI can't send one back, so its edit
+        # would drop it: refused rather than widened to the whole item.
+        step_id = self._add({"kind": "webhook", "config": {"url": URL, "fields": {"title": "title"}}}).json()["action"][
+            "id"
+        ]
+        resp = self.client.put(f"/v1/actions/{step_id}", _old_webhook([]), format="json")
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertEqual(resp.json()["error"], "client_outdated")
+        self.assertEqual(self._saved(step_id)["fields"], {"title": "title"})
 
 
 class IncludeFieldsMigrationTests(_OneWatch):
-    def _row(self, config: dict[str, Any]) -> WatchAction:
-        """A log step whose config is `config`, as saved before `fields`."""
-        resp = self.client.post(f"/v1/watches/{self.watch_id}/actions", {"kind": "log", "config": {}}, format="json")
+    _MINIMAL: ClassVar[dict[str, dict[str, Any]]] = {
+        "log": {},
+        "webhook": {"url": URL},
+        "bower": {"url": "https://bower.example.com/x", "columns": {"c_title": "title"}},
+    }
+
+    def _row(self, kind: str, config: dict[str, Any]) -> str:
+        """A `kind` step whose stored config is `config`, as saved before this."""
+        step = {"kind": kind, "config": self._MINIMAL[kind]}
+        resp = self.client.post(f"/v1/watches/{self.watch_id}/actions", step, format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
         row_id = resp.json()["action"]["id"]
         WatchAction.objects.filter(id=row_id).update(config=config)
-        return WatchAction.objects.get(id=row_id)
+        return row_id
+
+    def _config(self, row_id: str) -> dict[str, Any]:
+        return WatchAction.objects.get(id=row_id).config
 
     def test_folds_a_saved_list_into_the_map_and_drops_it(self) -> None:
-        hook = self._row({"prefix": "[w]", "include_fields": ["title", "url"]})
-        kept = self._row({"prefix": "[w]", "include_fields": ["title"], "fields": {"who": "author"}})
-        empty = self._row({"prefix": "[w]", "include_fields": []})
-        _migration.include_fields_into_fields(django_apps, None)
-        self.assertEqual(
-            WatchAction.objects.get(id=hook.id).config, {"prefix": "[w]", "fields": {"title": "title", "url": "url"}}
+        # The shape every saved step has: the list beside an empty map (both dumped).
+        hook = self._row("webhook", {"url": URL, "include_fields": ["title", "url"], "fields": {}})
+        log = self._row("log", {"prefix": "[w]", "include_fields": ["title"]})
+        kept = self._row("log", {"prefix": "[w]", "include_fields": ["title"], "fields": {"who": "author"}})
+        empty = self._row("log", {"prefix": "[w]", "include_fields": [], "fields": {}})
+        null = self._row("log", {"prefix": "[w]", "include_fields": None})
+        other = self._row(
+            "bower", {"url": "https://bower.example.com/x", "columns": {"c": "t"}, "include_fields": ["t"]}
         )
-        self.assertEqual(WatchAction.objects.get(id=kept.id).config, {"prefix": "[w]", "fields": {"who": "author"}})
-        self.assertEqual(WatchAction.objects.get(id=empty.id).config, {"prefix": "[w]"})
+        with mock.patch.object(_migration, "_BATCH", 2):  # across batches
+            _migration.include_fields_into_fields(django_apps, None)
+        self.assertEqual(self._config(hook), {"url": URL, "fields": {"title": "title", "url": "url"}})
+        self.assertEqual(self._config(log), {"prefix": "[w]", "fields": {"title": "title"}})
+        self.assertEqual(self._config(kept), {"prefix": "[w]", "fields": {"who": "author"}})
+        self.assertEqual(self._config(empty), {"prefix": "[w]", "fields": {}})
+        self.assertEqual(self._config(null), {"prefix": "[w]"})
+        self.assertIn("include_fields", self._config(other))  # not a kind that had it: left alone

@@ -175,13 +175,13 @@ def watch_action_run_view(
             WatchRunJourneyStep(id=step_id, run=watch_action_run_wire(step_run) if step_run is not None else None)
             for step_id, step_run in journey or []
         ],
-        delivery=_run_delivery(run, delivery, action) if delivery is not None else None,
+        delivery=_run_delivery(run, delivery) if delivery is not None else None,
     )
 
 
-def _run_delivery(run: WatchActionRun, delivery: WatchActionDelivery, action: WatchAction | None) -> RunDelivery:
+def _run_delivery(run: WatchActionRun, delivery: WatchActionDelivery) -> RunDelivery:
     """The run's latest attempt with what it carried for the run's feed item."""
-    return RunDelivery(**_delivery_fields(delivery), item=delivered_item_for(run, delivery, action))
+    return RunDelivery(**_delivery_fields(delivery), item=delivered_item_for(run, delivery))
 
 
 def _delivery_fields(delivery: WatchActionDelivery) -> dict[str, Any]:

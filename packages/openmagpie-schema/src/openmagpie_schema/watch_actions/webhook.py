@@ -29,7 +29,7 @@ class WebhookConfig(DeliveryItemFields, DeliveryConfigBase):
     (sent verbatim, so they carry any auth token). `fields` maps each key it sends
     to its input (`_inputs`: an item field, or another step's output by
     `{"step", "field"}`); set, it is exactly what's sent; empty, the item as
-    it is (`DeliveryItemFields`, which also takes the older `include_fields`).
+    it is (`DeliveryItemFields`, which refuses the older `include_fields`).
     `delivery` / `digest_interval_seconds` (from the base) pick instant vs
     batched delivery.
 

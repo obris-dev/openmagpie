@@ -64,25 +64,19 @@ class DeliveryItemFields(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _fold_include_fields(cls, data: Any) -> Any:
-        """`include_fields`, the older way to write the same: a list of item
-        fields, read as a map of each to itself. Still taken on input so a CLI
-        from before `fields` keeps working (config models ignore a key they
-        don't know, so it would otherwise be dropped and the step would send
-        the whole item); never stored or returned. Its names then go through
-        `fields`' own limits."""
-        if not isinstance(data, dict) or "include_fields" not in data:
+    def _refuse_include_fields(cls, data: Any) -> Any:
+        """Refuse `include_fields`, the older way to write `fields`, rather than
+        let it be dropped: config models ignore a key they don't know, so a
+        saved list would vanish and the step would send the whole item. Only
+        `[]` passes (a CLI from before `fields` sends it on every save; it
+        meant the whole item, as an empty map does), and is dropped."""
+        if not isinstance(data, Mapping) or "include_fields" not in data:
             return data
-        data = dict(data)
-        names = data.pop("include_fields")
-        if not names:
-            return data
-        if not isinstance(names, list):
-            raise ValueError("include_fields is a list of item field names")
-        if data.get("fields"):
-            raise ValueError("set fields; include_fields is the older way to write the same")
-        data["fields"] = {name: name for name in names}
-        return data
+        if data["include_fields"] != []:
+            raise ValueError(
+                "include_fields is now fields: write fields: {title: title, url: url} for include_fields: [title, url]"
+            )
+        return {key: value for key, value in data.items() if key != "include_fields"}
 
     def input_map(self) -> Mapping[str, InputRef]:
         """`fields`: empty, the item as it is."""
