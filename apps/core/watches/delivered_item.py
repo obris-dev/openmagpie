@@ -3,12 +3,11 @@ for a run's drawer and `magpie activity get`.
 
 Two halves. What a delivery kind implements, beside its body builder (so one
 module owns a body's format both ways): `delivered_item(delivery_body, *, key)`
-to read one feed item's entry (`feed_item_entry` finds it) and, for a kind whose step
-lists its fields in an order, `delivered_item_order(config)`. Both are optional and off
+to read one feed item's entry (`feed_item_entry` finds it). It's optional and off
 the Action protocol, like the batch limits; `check_delivered_item_hooks` refuses a
 plugin's that can't take the call when it registers. And what the run detail
-calls: `delivered_item_reader_for` (does this kind's body read back?), `delivered_item_order`
-and `delivered_item_values` (this feed item's fields as text).
+calls: `delivered_item_reader_for` (does this kind's body read back?) and
+`delivered_item_values` (this feed item's fields as text, by name).
 """
 
 from __future__ import annotations
@@ -21,8 +20,7 @@ from typing import Any, Protocol
 from pydantic import ValidationError as PydanticValidationError
 
 from openmagpie_schema.watch import RUN_DELIVERED_ITEM_VALUE_LENGTH
-from watches.models import WatchAction, WatchActionDelivery, WatchActionRun
-from watches.registry import load_config
+from watches.models import WatchActionDelivery, WatchActionRun
 
 logger = logging.getLogger("watches")
 
@@ -43,30 +41,15 @@ def delivered_item_reader(action: object) -> DeliveredItemReader | None:
     return getattr(action, "delivered_item", None)
 
 
-# Optional beside `delivered_item`, on a kind whose step lists the fields it
-# sends in an order: `delivered_item_order(config)` returns that order (the webhook's
-# `include_fields`; a `fields` map keeps none), which "what it sent" follows first. A kind without one
-# keeps no order, and its fields go by name. `delivered_item_order_of` reads it.
-class DeliveredItemOrder(Protocol):
-    def __call__(self, config: Any, /) -> list[str]: ...
-
-
-def delivered_item_order_of(action: object) -> DeliveredItemOrder | None:
-    """An action's field order for what its delivery sent, None when its
-    step keeps none."""
-    return getattr(action, "delivered_item_order", None)
-
-
 # Each optional hook, with the call the run detail makes to it: a hook an
 # action has must take that call, or every drawer of its kind would fail.
 _DELIVERED_ITEM_HOOKS: tuple[tuple[str, tuple[Any, ...], dict[str, Any]], ...] = (
     ("delivered_item", ({},), {"key": ""}),
-    ("delivered_item_order", (None,), {}),
 )
 
 
 def check_delivered_item_hooks(action: object) -> None:
-    """Refuse an action whose `delivered_item` / `delivered_item_order`, when it has one,
+    """Refuse an action whose `delivered_item`, when it has one,
     isn't a method taking the run detail's call (checked by binding the call
     to its signature, not by running it), so a plugin's mistake fails when it
     registers, not on every drawer of its kind. Raises ValueError naming it."""
@@ -122,44 +105,12 @@ def delivered_item_reader_for(kind: str, /) -> DeliveredItemReader | None:
         return None
 
 
-def delivered_item_order(action: WatchAction | None, /) -> list[str]:
-    """The field order a run's "what it sent" follows first: the one the
-    step's kind keeps (`delivered_item_order` beside its `delivered_item`; the webhook's
-    `include_fields`). A kind or map that keeps none (OpenBower's `columns`, a
-    webhook's `fields`: mappings, stored as jsonb, which keeps keys by length,
-    not as entered) has its fields go by name (`delivered_item_values`). Empty for a removed step, a kind
-    that isn't registered, or a config that doesn't parse."""
-    if action is None:
-        return []
-    from watches.actions import registry as actions_registry  # see delivered_item_reader_for
-
-    try:
-        order_of = delivered_item_order_of(actions_registry.get(str(action.kind)))
-        if order_of is None:
-            return []
-        config = load_config(action)
-    except (KeyError, PydanticValidationError):
-        return []
-    order = order_of(config)
-    # A plugin's hook is checked for its call at registration, not its answer.
-    if not isinstance(order, list) or not all(isinstance(name, str) for name in order):
-        logger.warning(
-            "step %s has a delivered_item_order that isn't field names (kind=%s); ignoring it: %r",
-            action.id,
-            action.kind,
-            order,
-        )
-        return []
-    return order
-
-
 def delivered_item_values(
     kind: str,
     delivery_body: dict[str, Any],
     /,
     *,
     key: str,
-    order: list[str] | None = None,
     delivery_id: str = "",
 ) -> dict[str, str | None] | None:
     """What a delivery sent for one feed item, as name / value text, read out of
@@ -172,8 +123,8 @@ def delivered_item_values(
 
     A non-text value reads as its JSON (accents kept); a field sent as null or
     empty as None (nothing went in it); each value cut at
-    RUN_DELIVERED_ITEM_VALUE_LENGTH, ending in "…" when it was. In `order` first
-    (`delivered_item_order`), then by name. None when the body has no entry for the
+    RUN_DELIVERED_ITEM_VALUE_LENGTH, ending in "…" when it was. By name (the
+    body's own key order isn't kept). None when the body has no entry for the
     item, or its entry isn't the kind's shape, or a plugin's reader answers with
     something other than fields (each logged by `delivery_id`). A
     kind with no reader raises ValueError, so a caller that skips
@@ -200,10 +151,8 @@ def delivered_item_values(
         )
         return None
     # The body's own key order is lost (it's stored as jsonb, which keeps keys
-    # by length): `order`'s fields first, as listed, then the rest by name.
-    first = [name for name in order or [] if name in fields]
-    rest = sorted(str(name) for name in fields if name not in first)
-    return {name: _delivered_text(fields[name]) for name in [*first, *rest]}
+    # by length), so by name.
+    return {str(name): _delivered_text(fields[name]) for name in sorted(fields, key=str)}
 
 
 def _delivered_text(value: Any) -> str | None:
@@ -218,12 +167,10 @@ def _delivered_text(value: Any) -> str | None:
     return text[: RUN_DELIVERED_ITEM_VALUE_LENGTH - 1] + "…"
 
 
-def delivered_item_for(
-    run: WatchActionRun, delivery: WatchActionDelivery | None, action: WatchAction | None
-) -> dict[str, str | None] | None:
+def delivered_item_for(run: WatchActionRun, delivery: WatchActionDelivery | None) -> dict[str, str | None] | None:
     """A run's delivered item: its feed item as the run's latest attempt
     carried it, by the key the attempt recorded for it (so it outlives the
-    item), in the step's own field order where it keeps one. None without a
+    item), by name. None without a
     delivery, for a kind with no reader (checked first: the run detail reads
     such an attempt without its body or keys, so neither is touched), for an
     attempt with no key for the item (one sent before keys were recorded,
@@ -237,6 +184,5 @@ def delivered_item_for(
         str(run.kind),
         delivery.request_payload,
         key=key,
-        order=delivered_item_order(action),
         delivery_id=str(delivery.id),
     )

@@ -11,8 +11,8 @@ config (an Extract's field names), `output_values` on one of its run results.
 When the step runs, each item's inputs are read: an output whose step has no
 finished run for the item yet (it comes later in the chain, hasn't been
 reached, or failed) is None, and the run records why (`missing`). An item
-field the item doesn't have is left out instead, as `include_fields` always
-has: the item never had it, so there's nothing to wait for or explain.
+field the item doesn't have is left out instead: the item never had it, so
+there's nothing to wait for or explain.
 """
 
 from __future__ import annotations

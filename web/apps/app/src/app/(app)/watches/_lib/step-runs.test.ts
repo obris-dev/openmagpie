@@ -47,7 +47,7 @@ const EXTRACT = step("extract", {
   ],
   fetch_external_content: false,
 });
-const LOG = step("log", { prefix: "[q]", delivery: "instant", include_fields: ["title", "url"] });
+const LOG = step("log", { prefix: "[q]", delivery: "instant", fields: { title: "title", url: "url" } });
 const DIGEST = step("webhook", { url: "https://hooks.example.com/***", method: "POST", delivery: "digest", digest_interval_seconds: 3600 });
 const BOWER = step("bower", { url: "https://bower.example.com/***", delivery: "instant", columns: { c_title: "title", c_url: "url" } });
 const PLUGIN = step("slack_post", {}, "posts to #x");

@@ -2235,7 +2235,7 @@
       "type": "object"
     },
     "LogConfig": {
-      "description": "Config for a WatchAction with kind == 'log'.\n\nWrites the item to the server log under `prefix`. `fields` maps each key it sends\nto its input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent, and `include_fields`\n(an item field whitelist, empty = all, as before) must be empty.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched. No secrets, so the dump is plain and an edit replaces wholesale.\n\nDigest log delivery is best-effort AT-LEAST-ONCE: a crash after the batch\nis logged but before it's marked done re-logs the line on the next flush\n(a log line carries no idempotency key to dedup on, unlike webhook). A\nduplicate log line is harmless ; don't treat the log as an exactly-once\nrecord.",
+      "description": "Config for a WatchAction with kind == 'log'.\n\nWrites the item to the server log under `prefix`. `fields` maps each key it sends\nto its input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent; empty, the item as\nit is (`DeliveryItemFields`, which refuses the older `include_fields`).\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched. No secrets, so the dump is plain and an edit replaces wholesale.\n\nDigest log delivery is best-effort AT-LEAST-ONCE: a crash after the batch\nis logged but before it's marked done re-logs the line on the next flush\n(a log line carries no idempotency key to dedup on, unlike webhook). A\nduplicate log line is harmless ; don't treat the log as an exactly-once\nrecord.",
       "properties": {
         "delivery": {
           "$ref": "#/$defs/DeliveryCadence",
@@ -2258,16 +2258,6 @@
           },
           "title": "Fields",
           "type": "object"
-        },
-        "include_fields": {
-          "items": {
-            "maxLength": 64,
-            "minLength": 1,
-            "type": "string"
-          },
-          "maxItems": 128,
-          "title": "Include Fields",
-          "type": "array"
         },
         "prefix": {
           "default": "[watch]",
@@ -3225,7 +3215,7 @@
       "type": "object"
     },
     "RunDelivery": {
-      "description": "A run's latest delivery attempt, with the run's own feed item as that\nattempt carried it (`item`, its delivered item). The attempt is shared by\nevery run in its batch; the item is this run's alone.\n\n`item` is read from the stored body (OpenBower: its row's cells by column;\na webhook: its item's fields), each value cut at\nRUN_DELIVERED_ITEM_VALUE_LENGTH (the cut one ends in \"\u2026\" within that\nlength); a non-text value as its JSON text. The entry is found by the key\nthe attempt recorded for the item when it was sent, so it still reads once\nthe item itself is pruned. A webhook field sent as null or empty reads\nnull; OpenBower leaves a blank column out of its row, so it has no nulls (a\ncolumn that went blank is absent). Keys in the webhook step's\n`include_fields` order, then by name (the body's own order isn't kept).\nNull for a kind with no reader for its body, an attempt with no key for\nthe item (one sent before keys were recorded, whose item was already\npruned), or a body with no readable entry for it.",
+      "description": "A run's latest delivery attempt, with the run's own feed item as that\nattempt carried it (`item`, its delivered item). The attempt is shared by\nevery run in its batch; the item is this run's alone.\n\n`item` is read from the stored body (OpenBower: its row's cells by column;\na webhook: its item's fields), each value cut at\nRUN_DELIVERED_ITEM_VALUE_LENGTH (the cut one ends in \"\u2026\" within that\nlength); a non-text value as its JSON text. The entry is found by the key\nthe attempt recorded for the item when it was sent, so it still reads once\nthe item itself is pruned. A webhook field sent as null or empty reads\nnull; OpenBower leaves a blank column out of its row, so it has no nulls (a\ncolumn that went blank is absent). Keys by name (the body's own order\nisn't kept).\nNull for a kind with no reader for its body, an attempt with no key for\nthe item (one sent before keys were recorded, whose item was already\npruned), or a body with no readable entry for it.",
       "properties": {
         "action_id": {
           "title": "Action Id",
@@ -5688,7 +5678,7 @@
       "type": "object"
     },
     "WebhookConfig": {
-      "description": "Config for a WatchAction with kind == 'webhook'.\n\nSends the item to `url` via `method` (POST | PUT | PATCH) with `headers`\n(sent verbatim, so they carry any auth token). `fields` maps each key it sends\nto its input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent, and `include_fields`\n(an item field whitelist, empty = all, as before) must be empty.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: `url` path/query and every header VALUE are masked by\n`redacted_dump` and carried forward by `merge_preserving` when the\noperator leaves them masked on an edit.",
+      "description": "Config for a WatchAction with kind == 'webhook'.\n\nSends the item to `url` via `method` (POST | PUT | PATCH) with `headers`\n(sent verbatim, so they carry any auth token). `fields` maps each key it sends\nto its input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent; empty, the item as\nit is (`DeliveryItemFields`, which refuses the older `include_fields`).\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: `url` path/query and every header VALUE are masked by\n`redacted_dump` and carried forward by `merge_preserving` when the\noperator leaves them masked on an edit.",
       "properties": {
         "delivery": {
           "$ref": "#/$defs/DeliveryCadence",
@@ -5718,16 +5708,6 @@
           },
           "title": "Headers",
           "type": "object"
-        },
-        "include_fields": {
-          "items": {
-            "maxLength": 64,
-            "minLength": 1,
-            "type": "string"
-          },
-          "maxItems": 128,
-          "title": "Include Fields",
-          "type": "array"
         },
         "method": {
           "$ref": "#/$defs/WebhookMethod",

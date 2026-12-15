@@ -38,9 +38,8 @@ config:
 #   # engine: {kind: "", model: ""}   # optional; empty = server default
 #
 # webhook: POST matched items to a URL.  log: write them to the server log.
-# Both send the item's fields (`include_fields: [title, url]` narrows them), or
-# exactly what a `fields` map names (set one, not both), an item field or
-# another step's output:
+# Both send every field of the item, or, with a `fields` map, exactly what it
+# names (each key an item field or another step's output):
 #   fields:
 #     title: title
 #     company: {step: <extract step id>, field: company}

@@ -18,8 +18,8 @@ class LogConfig(DeliveryItemFields, DeliveryConfigBase):
 
     Writes the item to the server log under `prefix`. `fields` maps each key it sends
     to its input (`_inputs`: an item field, or another step's output by
-    `{"step", "field"}`); set, it is exactly what's sent, and `include_fields`
-    (an item field whitelist, empty = all, as before) must be empty.
+    `{"step", "field"}`); set, it is exactly what's sent; empty, the item as
+    it is (`DeliveryItemFields`, which refuses the older `include_fields`).
     `delivery` / `digest_interval_seconds` (from the base) pick instant vs
     batched. No secrets, so the dump is plain and an edit replaces wholesale.
 

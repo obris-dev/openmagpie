@@ -28,8 +28,8 @@ class WebhookConfig(DeliveryItemFields, DeliveryConfigBase):
     Sends the item to `url` via `method` (POST | PUT | PATCH) with `headers`
     (sent verbatim, so they carry any auth token). `fields` maps each key it sends
     to its input (`_inputs`: an item field, or another step's output by
-    `{"step", "field"}`); set, it is exactly what's sent, and `include_fields`
-    (an item field whitelist, empty = all, as before) must be empty.
+    `{"step", "field"}`); set, it is exactly what's sent; empty, the item as
+    it is (`DeliveryItemFields`, which refuses the older `include_fields`).
     `delivery` / `digest_interval_seconds` (from the base) pick instant vs
     batched delivery.
 
@@ -135,7 +135,7 @@ class WebhookSource(BaseModel):
 class WebhookItem(BaseModel):
     """One delivered item: its stable `key` (source:external_id), the
     originating `source`, and the `item` body: the step's inputs for it (its
-    `fields`, or `include_fields`, or every item field)."""
+    `fields`, or every item field)."""
 
     key: str
     source: WebhookSource

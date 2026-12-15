@@ -104,12 +104,11 @@ class StepInputRunTests(TestCase):
         self.assertEqual([one.missing for one in inputs.values()], [[], [], []])
 
     def test_no_query_when_the_map_takes_no_step_output(self) -> None:
-        webhook = self._step("webhook", {"url": URL, "include_fields": ["title"]}, rank=1)
+        webhook = self._step("webhook", {"url": URL, "fields": {"title": "title"}}, rank=1)
         feed_items = [self._feed_item("a")]
         with CaptureQueriesContext(connection) as queries:
             inputs = self._for_run(webhook, feed_items)
         self.assertEqual(len(queries), 0)
-        # `include_fields` is a map of each field to itself.
         self.assertEqual([one.inputs for one in inputs.values()], [{"title": "a"}])
 
     def test_an_empty_map_takes_the_item_as_it_is(self) -> None:

@@ -77,7 +77,7 @@ describe("bindStep display", () => {
         method: "POST",
         delivery: "digest",
         digest_interval_seconds: 3600,
-        include_fields: ["title", "url"],
+        fields: { title: "title", url: "url" },
       }),
     );
     expect(shown).toEqual({
@@ -106,9 +106,7 @@ describe("bindStep display", () => {
     ]);
     expect(inputSource("title")).toBe("title");
     expect(inputSource(fields.who)).toBe("company from another step");
-    expect(sentKeys({ include_fields: ["url"] })).toEqual(["url"]);
-    // A config saved with an empty map (the default) and a whitelist.
-    expect(sentKeys({ fields: {}, include_fields: ["url"] })).toEqual(["url"]);
+    expect(sentKeys({ fields: {} })).toEqual([]); // the item as it is: "every field"
     expect(showStep(step("log", { prefix: "[w]", delivery: "instant", fields })).facts).toEqual([
       "As each post comes",
       "Logs title, who",

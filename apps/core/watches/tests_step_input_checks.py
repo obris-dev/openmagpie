@@ -123,22 +123,10 @@ class StepInputCheckTests(TestCase):
         for fields in ({"w\u0000ho": "title"}, {"who": "tit\u0000le"}, {"who": self._ref("comp\u0000any")}):
             self.assertEqual(self._add(_webhook(fields)).status_code, 400, fields)
 
-    def test_include_fields_takes_the_maps_checks(self) -> None:
-        for names in (["tit\u0000le"], [""], ["x" * 65]):
-            step = {"kind": "webhook", "config": {"url": URL, "include_fields": names}}
-            self.assertEqual(self._add(step).status_code, 400, names)
-
     def test_another_steps_output_pasted_as_text_is_refused(self) -> None:
         # It would name no item field, so the key would be left out of every send.
         resp = self._add(_webhook({"who": '{"step": "01J00000000000000000000000", "field": "company"}'}))
         self.assertEqual(resp.status_code, 400, resp.content)
-
-    def test_include_fields_takes_the_maps_bound(self) -> None:
-        # Read as a map of each field to itself, so it's capped like one.
-        many = {"kind": "webhook", "config": {"url": URL, "include_fields": [f"f{i}" for i in range(129)]}}
-        self.assertEqual(self._add(many).status_code, 400)
-        many["config"]["include_fields"] = many["config"]["include_fields"][:128]
-        self.assertEqual(self._add(many).status_code, 201)
 
     def test_a_bad_map_entry_is_named(self) -> None:
         resp = self._add(_webhook({"k" * 70: "title"}))

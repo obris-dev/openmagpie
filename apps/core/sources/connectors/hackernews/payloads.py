@@ -80,7 +80,7 @@ class HackerNewsFeedPayload(_HackerNewsPayload):
             occurred_at=datetime(2026, 5, 27, 12, 0, tzinfo=UTC),
             source=HackerNewsFeedSourceSpec.SOURCE_KIND,
             title=f"Example HN story {n}: matched this watch",
-            content="(SourcePayload.content ; included in payload only if `include_fields` lists it.)",
+            content="(SourcePayload.content ; included in payload only if the step's `fields` names it, or it has none.)",
             url=f"https://news.ycombinator.com/item?id={item_id}",
             external_url=f"https://example.com/story-{n}",
             parent_external_id="",

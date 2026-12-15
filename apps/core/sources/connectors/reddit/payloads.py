@@ -72,7 +72,7 @@ class NewRedditPostPayload(SourcePayload):
             occurred_at=datetime(2026, 5, 27, 12, 0, tzinfo=UTC),
             source=RedditSubredditSourceSpec.SOURCE_KIND,
             title=f"Example post {n}: matched this watch",
-            content="(SourcePayload.content ; included in payload only if `include_fields` lists it.)",
+            content="(SourcePayload.content ; included in payload only if the step's `fields` names it, or it has none.)",
             url=f"https://www.reddit.com/r/example/comments/{slug}/example_post_{n}/",
             parent_external_id="",
             subreddit="example",
