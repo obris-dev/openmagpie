@@ -17,17 +17,14 @@ from functools import cached_property
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from feeds.services import FeedService, SourceService
 from openmagpie_schema.watch import (
     BowerConnectColumn,
     BowerConnectInput,
     BowerConnectNew,
     build_watch_action_input,
 )
-from openmagpie_schema.watch_actions import BowerConfig
+from openmagpie_schema.watch_actions import BowerConfig, InputRef
 from openmagpie_schema.watch_enums import WatchActionKind
-from sources.payload_registry import class_for_source
-from sources.payloads import SourcePayload
 from watches.models import Watch, WatchAction
 from watches.policy import PolicyError, enforce_digest_interval
 
@@ -41,8 +38,9 @@ from ._bower_errors import (
     NoItemFields,
     is_outage,
 )
-from ._bower_fields import LEADING_FIELDS, ChosenColumns, DerivedColumn, choose, field_label, scalar_fields
+from ._bower_fields import ChosenColumns, DerivedColumn, cell_columns, choose
 from ._bower_resolve import ResolvedSignal, existing, planned
+from .item_fields import WatchItemFieldsService
 from .watches import WatchService
 from .watches._actions import ConcurrentChainError
 
@@ -105,36 +103,16 @@ class BowerConnectService:
         return WatchService(account_id=self.account_id)
 
     @cached_property
-    def feeds(self) -> FeedService:
-        return FeedService(account_id=self.account_id)
-
-    @cached_property
-    def sources(self) -> SourceService:
-        return SourceService(account_id=self.account_id)
+    def item_fields_svc(self) -> WatchItemFieldsService:
+        return WatchItemFieldsService(account_id=self.account_id)
 
     def columns_for(self, watch: Watch) -> list[DerivedColumn]:
-        """One column per scalar item field the watch's sources produce: the
-        fields every source shares, then each source kind's own."""
-        kinds: list[str] = []
-        feed_ids = self.watches.feed_ids(watch)
-        # A deleted feed's subscription can outlive it (the trigger skips
-        # it too), so only the feeds still there give fields.
-        feeds = self.feeds.get_many(feed_ids)
-        for feed in feeds.values():
-            for source in self.sources.list(feed):
-                if source.kind not in kinds:
-                    kinds.append(source.kind)
-        if not kinds:
+        """One column per field the watch's items have that a cell can hold
+        (the item fields, in their order, less lists and objects)."""
+        fields = self.item_fields_svc.fields(watch)
+        if not fields:
             raise NoItemFields("the watch's feeds have no sources, so there are no item fields to send")
-        fields: dict[str, str] = scalar_fields(SourcePayload)
-        for kind in kinds:
-            payload = class_for_source(kind)
-            if payload is not None:
-                for name, column_type in scalar_fields(payload).items():
-                    fields.setdefault(name, column_type)
-        names = [name for name in LEADING_FIELDS if name in fields]
-        names += [name for name in fields if name not in names]
-        return [DerivedColumn(field=name, label=field_label(name), type=fields[name]) for name in names]
+        return cell_columns(fields)
 
     def chosen_for(self, watch: Watch, request: BowerConnectInput) -> ChosenColumns:
         """The columns the request sends: the fields it names, or every one.
@@ -213,9 +191,10 @@ class BowerConnectService:
     def _add_action(
         self, watch: Watch, request: BowerConnectInput, *, url: str, column_map: dict[str, str]
     ) -> WatchAction:
+        columns: dict[str, InputRef] = dict(column_map)  # item fields only
         config = BowerConfig(
             url=url,
-            columns=column_map,
+            columns=columns,
             delivery=request.delivery,
             digest_interval_seconds=request.digest_interval_seconds,
         )

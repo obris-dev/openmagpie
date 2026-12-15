@@ -43,7 +43,7 @@ class WebhookAction(Action):
         if config is None:
             # No call was made: a base result, no OutboundCall to log.
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.CONFIG_INVALID)
-        payload = _build_payload(action, config, items, context)
+        payload = _build_payload(action, items, context)
         # Dedup is uniform across cadences: every item carries its `key` in the
         # body (instant is a one-item batch), so there's no separate header.
         delivery = HttpDelivery(
@@ -67,7 +67,8 @@ class WebhookAction(Action):
     def delivered_item_order(self, config: WebhookConfig, /) -> list[str]:
         """The order the step lists its fields in (`include_fields`): the
         body's own order isn't kept (stored as jsonb), so this is the one
-        the step was given."""
+        the step was given. A `fields` map keeps none (a jsonb mapping, like
+        OpenBower's `columns`), so its fields go by name."""
         return list(config.include_fields)
 
 
@@ -82,12 +83,10 @@ def _result_for(http_status: int, _response: httpx.Response | None) -> dict[str,
     return WebhookResult(http_status=http_status).model_dump(mode="json")
 
 
-def _build_payload(
-    action: WatchAction, config: WebhookConfig, items: list[ActionItem], context: ActionContext
-) -> WebhookPayload:
+def _build_payload(action: WatchAction, items: list[ActionItem], context: ActionContext) -> WebhookPayload:
     """The self-describing body for both cadences: watch ref, cadence, the
     digest window (None for instant), and the per-item key/source plus the
-    field-filtered item body."""
+    item body: its inputs (`ActionItem.inputs`)."""
     window = (
         WebhookWindow(since=context.window_since, until=context.window_until)
         if context.window_since is not None and context.window_until is not None
@@ -104,16 +103,8 @@ def _build_payload(
                 source=WebhookSource(
                     label=it.source_label, kind=it.source_kind, pattern_id=it.source_meta.get("pattern_id")
                 ),
-                item=_filtered(it.data, config.include_fields),
+                item=it.inputs,
             )
             for it in items
         ],
     )
-
-
-def _filtered(item_data: dict, include_fields: list[str]) -> dict[str, Any]:
-    """The item dict, narrowed to `include_fields` (empty = send all).
-    Unknown field names are silently skipped (the whitelist is advisory)."""
-    if not include_fields:
-        return item_data
-    return {k: item_data[k] for k in include_fields if k in item_data}

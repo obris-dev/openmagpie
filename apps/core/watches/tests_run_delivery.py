@@ -5,6 +5,7 @@ bodies are built by the real senders
 (OpenBower's `build_push`, the webhook's `_build_payload`) from items keyed by
 the real `delivery_key`, so a change to either side's shape fails here."""
 
+from collections.abc import Mapping
 from typing import Any, ClassVar
 from unittest import mock
 
@@ -19,7 +20,7 @@ from accounts.services import UserProfileService
 from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
 from openmagpie_schema.watch import RUN_DELIVERED_ITEM_VALUE_LENGTH
-from openmagpie_schema.watch_actions import BowerConfig, WatchActionConfigBase, WebhookConfig
+from openmagpie_schema.watch_actions import BowerConfig, InputRef, WatchActionConfigBase, WebhookConfig
 from openmagpie_schema.watch_enums import DeliveryCadence
 from watches import registry as config_registry
 from watches.actions import registry as actions_registry
@@ -29,6 +30,7 @@ from watches.actions.webhook import _build_payload
 from watches.delivered_item import delivered_item_order, delivered_item_values
 from watches.delivery_key import delivery_key
 from watches.models import WatchAction, WatchActionDelivery, WatchActionRun
+from watches.services.step_inputs import StepInputsService
 
 
 class RunDeliveryTests(TestCase):
@@ -54,11 +56,18 @@ class RunDeliveryTests(TestCase):
             data=data or {"title": external_id},
         )
 
-    def _sent(self, items: list[FeedItem]) -> list[ActionItem]:
-        """The items as the senders get them, keyed by the real key."""
+    def _sent(self, items: list[FeedItem], input_map: Mapping[str, InputRef]) -> list[ActionItem]:
+        """The items as the senders get them for a step with `input_map`,
+        keyed by the real key."""
         self._keys = {str(it.id): delivery_key(it) for it in items}
         return [
-            ActionItem(data=it.data, key=delivery_key(it), source_label=it.source_label, source_kind=it.source_kind)
+            ActionItem(
+                data=it.data,
+                key=delivery_key(it),
+                source_label=it.source_label,
+                source_kind=it.source_kind,
+                inputs=StepInputsService.item_inputs(input_map, it.data).inputs,
+            )
             for it in items
         ]
 
@@ -92,12 +101,12 @@ class RunDeliveryTests(TestCase):
         action = WatchAction(id=ulid.ulid(), kind="webhook")
         config = WebhookConfig(url="https://hooks.example.com/x", include_fields=include_fields or [])
         context = ActionContext(watch_id=ulid.ulid(), watch_name="w", delivery=DeliveryCadence.INSTANT)
-        return _build_payload(action, config, self._sent(items), context).model_dump(mode="json")
+        return _build_payload(action, self._sent(items, config.input_map()), context).model_dump(mode="json")
 
     def _bower_body(self, items: list[FeedItem], columns: dict[str, str]) -> dict:
         """The push OpenBower is sent for these items."""
-        config = BowerConfig(url="https://bower.example.com/x", columns=columns)
-        return build_push(ulid.ulid(), config, self._sent(items)).model_dump(mode="json")
+        config = BowerConfig(url="https://bower.example.com/x", columns=dict[str, InputRef](columns))
+        return build_push(ulid.ulid(), self._sent(items, config.input_map())).model_dump(mode="json")
 
     def _run(self, kind: str, item_id: str, delivery: WatchActionDelivery | None) -> WatchActionRun:
         return WatchActionRun.objects.create(

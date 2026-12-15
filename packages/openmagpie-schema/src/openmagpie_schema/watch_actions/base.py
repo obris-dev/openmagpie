@@ -8,9 +8,12 @@ a silent hole (a blank preview, a secret-leaking dump).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, ClassVar
 
 from pydantic import BaseModel
+
+from ._inputs import InputRef
 
 
 class WatchActionConfigSummary(BaseModel):
@@ -42,6 +45,9 @@ class WatchActionConfigBase(BaseModel):
     # concrete kind overrides it. Empty on the base so a subclass that forgets
     # it fails loudly at register() rather than registering under "".
     CONFIG_KIND: ClassVar[str] = ""
+    # The config key a kind's input map is under (`input_map`), where a
+    # refusal of one of its inputs points (`fields.<key>`); "" for none.
+    INPUT_MAP_FIELD: ClassVar[str] = ""
 
     def redacted_dump(self) -> dict[str, Any]:
         raise NotImplementedError(
@@ -66,3 +72,20 @@ class WatchActionConfigBase(BaseModel):
         secrets never does. The chain-replace guard uses this to refuse an
         ambiguous secret pairing; secret-bearing kinds override it."""
         return False
+
+    def input_map(self) -> Mapping[str, InputRef]:
+        """What the step takes in for each item, key -> an item field or another
+        step's output (`_inputs`). Empty by default: the item as it is."""
+        return {}
+
+    def output_fields(self) -> list[str]:
+        """What this step produces for each item that other steps can take
+        (`{"step": <id>, "field": <name>}`): an Extract's field names. None by
+        default ; a kind that produces some overrides it and `output_values`."""
+        return []
+
+    @classmethod
+    def output_values(cls, result: dict[str, Any], /) -> dict[str, Any]:
+        """What one of its runs produced, by field name, read off the run's
+        `result` (the values of `output_fields`). Empty by default."""
+        return {}

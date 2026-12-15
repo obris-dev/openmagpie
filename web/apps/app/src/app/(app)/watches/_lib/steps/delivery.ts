@@ -1,4 +1,4 @@
-import { DeliveryCadenceSchema, type DeliveryCadence } from "@magpie/schema";
+import { DeliveryCadenceSchema, type DeliveryCadence, type InputRef } from "@magpie/schema";
 
 import { formatInterval } from "@/app/_lib/interval";
 import type { StepSetting } from "./view";
@@ -17,14 +17,26 @@ export function isDigest(config: Cadenced): boolean {
   return config.delivery === DeliveryCadenceSchema.enum.digest;
 }
 
-/** Which item fields a delivery sends, as a fact: "Sends title, url" (an
- * empty list sends them all: "Sends every field"). */
+/** An input's source in words: the item field's name, or "company from
+ * another step" (the step is named where the chain is known). */
+export function inputSource(ref: InputRef): string {
+  return typeof ref === "string" ? ref : `${ref.field} from another step`;
+}
+
+/** The keys a delivery sends: its `fields` map's, else the item fields it
+ * narrows to (`include_fields`; empty sends every field). */
+export function sentKeys(config: { fields?: Record<string, InputRef>; include_fields?: string[] }): string[] {
+  const mapped = Object.keys(config.fields ?? {});
+  return mapped.length > 0 ? mapped : (config.include_fields ?? []);
+}
+
+/** The keys a delivery sends, as a fact: "Sends title, url" (an empty list
+ * sends every field: "Sends every field"). */
 export function sends(verb: string, fields: string[] | undefined): string {
   return fields && fields.length > 0 ? `${verb} ${fields.join(", ")}` : `${verb} every field`;
 }
 
-/** The same fields as a Details setting: each as a chip (extract's fields
- * look), or "Every field". */
+/** The same keys as a Details setting: each as a chip, or "Every field". */
 export function fieldsSetting(label: string, fields: string[] | undefined): StepSetting {
   return fields && fields.length > 0 ? { label, chips: fields } : { label, value: "Every field" };
 }

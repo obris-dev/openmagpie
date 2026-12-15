@@ -31,10 +31,12 @@ from watches.actions import registry as actions_registry
 from watches.actions.protocol import ActionResult, OutboundActionResult
 from watches.models import WatchAction, WatchActionRun
 from watches.services import WatchActionDeliveryService, WatchActionRunService, WatchActionService
+from watches.services.step_inputs import StepInputsService
 
 from .advance import enqueue_next
 from .result_enforce import enforce_result_schema
-from .run_inputs import build_run_inputs
+from .result_missing import with_missing
+from .run_args import build_run_args
 
 logger = logging.getLogger("watches")
 
@@ -65,6 +67,10 @@ class WatchDrainOperation:
     @cached_property
     def delivery_svc(self) -> WatchActionDeliveryService:
         return WatchActionDeliveryService(account_id=self.account_id)
+
+    @cached_property
+    def step_inputs_svc(self) -> StepInputsService:
+        return StepInputsService(account_id=self.account_id)
 
     def run(self) -> ActionResult | None:
         """Dispatch the run and persist the result ; return it, or None if the
@@ -158,10 +164,11 @@ class WatchDrainOperation:
             return action, ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.NO_EXECUTOR), {}
         # Uniform dispatch: one item, built like the flush builds a batch, so
         # filter + delivery share the call site. The impl reads what it needs.
-        items, context = build_run_inputs(
-            [(run, item)],
-            watch_id=str(run.watch_id),
-            delivery=DeliveryCadence.INSTANT,
+        # What the step takes for the item: one query when its map names another step's output.
+        watch_id = str(run.watch_id)
+        step_inputs = self.step_inputs_svc.for_run(action, watch_id=watch_id, feed_items=[item])
+        items, context = build_run_args(
+            [(run, item)], watch_id=watch_id, delivery=DeliveryCadence.INSTANT, step_inputs=step_inputs
         )
         entry_keys = {str(run.feed_item_id): items[0].key}
         try:
@@ -176,7 +183,10 @@ class WatchDrainOperation:
             return action, ActionResult(state=WatchActionRunState.FAILED, error=run_messages.TRANSIENT), entry_keys
         # A SUCCEEDED result that violates the kind's registered result schema is a
         # defect, normalized to ERRORED here alongside the other terminal outcomes.
-        return action, self._enforce_result_schema(action, result), entry_keys
+        # What this run's item went without is this run's own record (after the
+        # check on purpose: `missing` is the operations layer's, not the kind's).
+        result = with_missing(self._enforce_result_schema(action, result), step_inputs[str(item.id)].missing)
+        return action, result, entry_keys
 
     def _maybe_emit_first_match(self, action: WatchAction | None) -> None:
         """Called on EVERY successful run; emits the `first_match` milestone only on

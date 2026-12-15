@@ -1,7 +1,8 @@
 """One step's routes: `WatchActionsView`, the chain-level
 `/v1/watches/<id>/actions` (list + add at a rank), and `ActionDetailView`
 (read / edit / remove) at `/v1/actions/<action_id>`, addressed by the step's
-own id. Split from `views.py` (the watch's own routes) to keep each under the
+own id, and `ActionInputsView` (what its input map can name) at
+`/v1/actions/<action_id>/inputs`. Split from `views.py` (the watch's own routes) to keep each under the
 length cap."""
 
 from __future__ import annotations
@@ -14,11 +15,21 @@ from common.api_params import wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import build_watch_action_input
 
-from .api import ActionScopedAPIView, WatchActionNotFound, WatchScopedAPIView, chain_full, kind_immutable
+from .api import (
+    ActionScopedAPIView,
+    WatchActionNotFound,
+    WatchScopedAPIView,
+    chain_full,
+    kind_immutable,
+    refuse_dropped_map,
+    step_in_use,
+    step_input_refused,
+)
 from .policy import PolicyError, kind_change_refusal
 from .registry import known_kinds, parse_config
 from .serializers import watch_action_mutation, watch_action_wire
 from .services.watches._actions import ChainFullError, ConcurrentChainError
+from .services.watches._step_input_checks import StepInputError, StepInUseError
 
 
 def _validate_kind(kind: object) -> Response | None:
@@ -92,6 +103,8 @@ class WatchActionsView(WatchScopedAPIView):
             return Response({"config": pydantic_errors_to_drf(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except ChainFullError as exc:
             return chain_full(str(exc))
+        except StepInputError as exc:
+            return step_input_refused(exc)
         except PolicyError as exc:
             return Response({"config": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except ConcurrentChainError as exc:
@@ -139,6 +152,8 @@ class ActionDetailView(ActionScopedAPIView):
             return kind_err
         if (refusal := kind_change_refusal(str(self.action.id), str(self.action.kind), body["kind"])) is not None:
             return kind_immutable(refusal)
+        if (refused := refuse_dropped_map("This step", self.action, config)) is not None:
+            return refused
         dry_run = wants_dry_run(request)
         try:
             # See WatchActionsView.post: parse first for clean per-kind config errors, so
@@ -150,6 +165,8 @@ class ActionDetailView(ActionScopedAPIView):
             )
         except PydanticValidationError as exc:
             return Response({"config": pydantic_errors_to_drf(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except StepInputError as exc:
+            return step_input_refused(exc)
         except PolicyError as exc:
             return Response({"config": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
@@ -159,6 +176,17 @@ class ActionDetailView(ActionScopedAPIView):
     def delete(self, request, action_id: str):
         try:
             self.action_svc.remove(self.action)
+        except StepInUseError as exc:
+            return step_in_use(exc)
         except ConcurrentChainError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ActionInputsView(ActionScopedAPIView):
+    """`GET /v1/actions/<id>/inputs`: what the step's input map can name, the
+    item's fields and other steps' outputs (`StepInputsService.options`)."""
+
+    def get(self, request, action_id: str):
+        options = self.step_inputs_svc.options(self.action)
+        return Response(options.model_dump(mode="json"))

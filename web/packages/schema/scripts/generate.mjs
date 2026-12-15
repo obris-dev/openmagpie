@@ -102,14 +102,35 @@ const constName = (node) => `${node.$ref.split("/").pop()}Schema`;
 // (1) a oneOf carrying an OpenAPI discriminator becomes a real
 //     z.discriminatedUnion (the tool ignores the discriminator keyword and would
 //     otherwise emit a verbose z.any().superRefine);
-// (2) a $ref becomes a reference to its named const (lazy only for cycle back-edges);
-// (3) a date-time string becomes zod 4's z.iso.datetime (the tool still emits the
+// (2) a NAMED def that is a oneOf with no discriminator, of strings and $refs
+//     (what Pydantic's callable Discriminator emits for `InputRef`), becomes a
+//     z.union of them, typed, not z.any().superRefine. Each string member goes
+//     through the tool, so its constraints (min/max length) are kept. The
+//     members must be disjoint (a string and objects), as z.union takes the
+//     first match where oneOf wants exactly one. Only a def's own root; its
+//     `description` is kept (`.describe`), a `title` is dropped as every def's
+//     is, and any other root key, or a member it doesn't handle, FAILS
+//     generation rather than quietly becoming `any`;
+// (3) a $ref becomes a reference to its named const (lazy only for cycle back-edges);
+// (4) a date-time string becomes zod 4's z.iso.datetime (the tool still emits the
 //     deprecated z.string().datetime() even under --zodVersion 4). `offset: true`
 //     mirrors the tool's default and matches the server's tz-aware ISO output.
+let currentDef = null; // the def being converted, so (2) only rewrites a def's own root
+let currentName = "";
+const isRefOrString = (m) => m.$ref || m.type === "string";
+const stringMember = (m) => jsonSchemaToZod(m, { parserOverride, module: "none", noImport: true, zodVersion: "4" });
 const parserOverride = (schema) => {
   const tag = schema?.discriminator?.propertyName;
   if (tag && Array.isArray(schema.oneOf) && schema.oneOf.every((m) => m.$ref)) {
     return `z.discriminatedUnion("${tag}", [${schema.oneOf.map(constName).join(", ")}])`;
+  }
+  if (schema === currentDef && !tag && Array.isArray(schema.oneOf)) {
+    const handledKeys = Object.keys(schema).every((k) => ["oneOf", "description", "title"].includes(k));
+    if (!handledKeys || !schema.oneOf.every(isRefOrString)) {
+      throw new Error(`named oneOf ${currentName} has a shape the generator doesn't handle`);
+    }
+    const union = `z.union([${schema.oneOf.map((m) => (m.$ref ? constName(m) : stringMember(m))).join(", ")}])`;
+    return schema.description ? `${union}.describe(${JSON.stringify(schema.description)})` : union;
   }
   if (schema && typeof schema.$ref === "string") {
     return cyclic.length ? `z.lazy(() => ${constName(schema)})` : constName(schema);
@@ -124,6 +145,8 @@ let out =
   "// Source: openmagpie-schema (Pydantic) -> packages/openmagpie-schema/schema.json -> zod.\n" +
   'import { z } from "zod";\n\n';
 for (const name of order) {
+  currentDef = defs[name];
+  currentName = name;
   const body = jsonSchemaToZod(defs[name], {
     parserOverride,
     module: "none",

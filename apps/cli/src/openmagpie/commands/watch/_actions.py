@@ -3,9 +3,10 @@
 The complement to the whole-watch YAML on `watch create`/`edit`: inspect, add,
 edit, or drop one action without round-tripping the full config. `list`/`add`
 take `--watch` (no action id yet); `get`/`edit`/`delete` take the action's own
-id. `template` emits the starter file `add`/`edit` consume. All wrap the server's
-`/v1/watches/<id>/actions` (chain list/add) and `/v1/actions/<id>` (per-action
-get/edit/delete) endpoints.
+id (as does `inputs`, in `_action_inputs.py`). `template` emits the starter file `add`/`edit` consume. All wrap
+the server's `/v1/watches/<id>/actions` (chain list/add), `/v1/actions/<id>`
+(per-action get/edit/delete) and `/v1/actions/<id>/inputs` (what its input map
+can name) endpoints.
 
 The run / delivery AUDIT for an action is not here: it lives under the flat
 `magpie activity` and `magpie delivery` nouns (observability is queried, not

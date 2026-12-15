@@ -26,24 +26,9 @@ from watches.models import WatchAction, WatchActionDigestWindow
 from watches.policy import PolicyError, enforce_kind_unchanged
 from watches.registry import known_kinds, load_config, merge_config, validate_config
 
+from ._chain_errors import ChainFullError, ConcurrentChainError
 from ._chain_inputs import resolve_prior, submitted_has_masked_secret
-
-
-class ConcurrentChainError(RuntimeError):
-    """Another chain mutation holds `path_chain_lock` for this path. The
-    caller maps this to a 409 ; the operator retries. Its message is shown as
-    is (a 409's detail is user copy), so it names no internals."""
-
-    def __init__(self) -> None:
-        super().__init__("someone else is changing this watch's steps; try again in a moment")
-
-
-class ChainFullError(PolicyError):
-    """The chain already holds PATH_MAX_ACTIONS steps. A PolicyError, so every
-    caller that maps one to a 400 refuses this too."""
-
-    def __init__(self) -> None:
-        super().__init__(f"a watch has at most {PATH_MAX_ACTIONS} steps")
+from ._step_input_checks import ChainStep, chain_steps, check_add, check_edit, problem, refuse_removal
 
 
 class WatchActionGlobal:
@@ -149,6 +134,7 @@ class WatchActionService:
                 raise ChainFullError()
             existing = {str(a.id): a for a in self.list_for_path(path_id)}
             ordered: builtins.list[WatchAction] = []  # final chain order (updated + new)
+            steps: builtins.list[ChainStep] = []  # the same, for the input-map check
             updated: builtins.list[WatchAction] = []
             created: builtins.list[WatchAction] = []
             kept_ids: set[str] = set()
@@ -173,6 +159,7 @@ class WatchActionService:
                     load_config(prior_row) if prior_row else None,
                 )
                 blob = merged.model_dump(mode="json")
+                steps.append(ChainStep(id=str(prior_row.id) if prior_row else None, kind=spec.kind, config=merged))
                 is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
                 if prior_row is not None:
                     kept_ids.add(str(prior_row.id))
@@ -191,6 +178,8 @@ class WatchActionService:
                     temp_rank += 1
                     created.append(row)
                     ordered.append(row)
+            if (found := problem(steps)) is not None:
+                raise found
             removed_ids = [sid for sid in existing if sid not in kept_ids]
             # Refuse a full-replace that would delete an action the client was never
             # shown. watch_view omits a row whose stored kind isn't a known kind
@@ -248,6 +237,7 @@ class WatchActionService:
             # share watch_action_wire, so neither path duplicates the preview.
             chain_len = self.assert_room(path_id)
             insert_at = chain_len if rank is None else max(0, min(rank, chain_len))
+            check_add(self.list_for_path(path_id), action.kind, config, insert_at)
             return WatchAction(
                 account_id=self.account_id,
                 path_id=path_id,
@@ -263,6 +253,7 @@ class WatchActionService:
                 if len(chain) >= PATH_MAX_ACTIONS:
                     raise ChainFullError()
                 insert_at = len(chain) if rank is None else max(0, min(rank, len(chain)))
+                check_add(chain, action.kind, config, insert_at)
                 # Save the new row at a temporary rank past the end so it
                 # can't collide with an existing rank; _renumber then
                 # assigns every row its final dense rank.
@@ -289,7 +280,9 @@ class WatchActionService:
         the operator left masked) is carried forward.
 
         No chain lock: rank is irrelevant here (a digest is allowed at any position,
-        head included), so there's no chain-state race to guard. The row write +
+        head included). The input-map check (`check_edit`) reads the chain
+        unlocked, a race accepted on purpose: a reference a concurrent change
+        leaves dangling reads as a missing input when the step runs. The row write +
         window cleanup share one transaction so an edit AWAY from digest can't
         half-apply (config instant but window lingering = stranded runs, since
         claim_due excludes a run while its action has a window). An edit INTO digest
@@ -302,6 +295,7 @@ class WatchActionService:
             raise ValueError(f"action account_id mismatch: {action.account_id!r} not in scope {self.account_id!r}")
         enforce_kind_unchanged(str(action.id), str(action.kind), spec.kind)
         merged = merge_config(spec.kind, spec.config.model_dump(mode="json"), load_config(action))
+        check_edit(self.list_for_path(str(action.path_id)), action, merged)
         action.config = merged.model_dump(mode="json")
         if dry_run:  # validated + merged in memory; persist nothing, touch no window
             return action
@@ -315,7 +309,8 @@ class WatchActionService:
     def remove(self, action: WatchAction, /) -> None:
         """Delete one action and close the rank gap on its path. Drops the
         removed action's digest window (if any). Raises `ConcurrentChainError`
-        if another chain mutation holds the lock."""
+        if another chain mutation holds the lock, `StepInUseError` while another
+        step takes its outputs."""
         if str(action.account_id) != self.account_id:
             raise ValueError(f"action account_id mismatch: {action.account_id!r} not in scope {self.account_id!r}")
         path_id = str(action.path_id)
@@ -323,11 +318,12 @@ class WatchActionService:
         with path_chain_lock(path_id) as acquired:
             if not acquired:
                 raise ConcurrentChainError()
+            chain = self.list_for_path(path_id)
+            refuse_removal(action_id, chain_steps(chain))
             with transaction.atomic():
                 action.delete()
                 self._clear_digest_windows([action_id])
-                chain = self.list_for_path(path_id)
-                self._renumber(chain)
+                self._renumber([row for row in chain if str(row.id) != action_id])
 
     def _renumber(self, ordered: builtins.list[WatchAction]) -> None:
         """Assign dense ranks 0..N-1 in list order (all rows already saved).

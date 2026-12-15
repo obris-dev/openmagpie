@@ -57,6 +57,8 @@ from openmagpie_schema.watch import (
     LogActionInput,
     PluginActionInput,
     SemanticFilterActionInput,
+    StepInputsResponse,
+    StepInUseResponse,
     WatchActionDeliveryListResponse,
     WatchActionDeliveryView,
     WatchActionMutationResponse,
@@ -125,6 +127,9 @@ CONTRACT_MODELS = [
     BowerConnectExisting,
     BowerConnectNew,
     BowerConnectResponse,
+    # What a step's input map can name (the item's fields, other steps' outputs)
+    StepInputsResponse,
+    StepInUseResponse,
     # Backfill (re-run an action over the previous step's passes)
     BackfillPreview,
     BackfillJob,
@@ -172,6 +177,7 @@ EXCLUDED_MODELS = frozenset(
         "EngineActionConfigBase",
         "DeliveryConfigBase",
         "DeliveryCadenceFields",
+        "DeliveryItemFields",
         "_BowerConnectCommon",
         "SourceFields",
         "_HackerNewsSpec",

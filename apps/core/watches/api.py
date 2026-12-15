@@ -9,6 +9,7 @@ per request, lazily.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from functools import cached_property
 from typing import Any
 
@@ -17,9 +18,11 @@ from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView, AccountScopedRequest
+from openmagpie_schema.watch import StepInUseResponse, StepInUseStep
 
 from .models import Watch, WatchAction
-from .policy import kind_change_refusal
+from .policy import input_map_refusal, kind_change_refusal
+from .registry import get_config_class, known_kinds
 from .services import (
     WatchActionBackfillService,
     WatchActionDeliveryService,
@@ -27,6 +30,8 @@ from .services import (
     WatchActionService,
     WatchService,
 )
+from .services.step_inputs import StepInputsService
+from .services.watches._step_input_checks import StepInputError, StepInUseError, step_label
 
 
 class WatchScopedRequest(AccountScopedRequest):
@@ -138,6 +143,10 @@ class WatchSvcMixin:
     def backfill_svc(self) -> WatchActionBackfillService:
         return WatchActionBackfillService(account_id=self.request.account_id)
 
+    @cached_property
+    def step_inputs_svc(self) -> StepInputsService:
+        return StepInputsService(account_id=self.request.account_id)
+
 
 class WatchScopedAPIView(WatchSvcMixin, AccountScopedAPIView):
     """APIView for endpoints scoped to one watch within the caller's
@@ -196,22 +205,85 @@ def kind_immutable(detail: str) -> Response:
     return Response({"error": "kind_immutable", "detail": detail}, status=status.HTTP_409_CONFLICT)
 
 
+CLIENT_OUTDATED = "client_outdated"
+
+
+def client_outdated(detail: str) -> Response:
+    """The refusal of a save that leaves out a step's saved input map
+    (`input_map_refusal`): 400 `client_outdated`, so it's refused rather than
+    the map dropped."""
+    return Response({"error": CLIENT_OUTDATED, "detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def _submitted_saved(actions: list[WatchAction], body: object) -> Iterator[tuple[int, dict[str, Any], WatchAction]]:
+    """Each action a watch edit sends with the id of a saved one: its place in
+    the edit, the entry and the saved row. Entries too malformed to pair are
+    left to the serializer."""
+    raw: Any = body
+    submitted: Any = raw.get("actions") if isinstance(raw, dict) else None
+    if not isinstance(submitted, list):
+        return
+    saved = {str(action.id): action for action in actions}
+    for index, raw_entry in enumerate(submitted):
+        if not isinstance(raw_entry, dict):
+            continue
+        entry: dict[str, Any] = {str(key): value for key, value in raw_entry.items()}
+        if (action := saved.get(str(entry.get("id") or "").strip())) is not None:
+            yield index, entry, action
+
+
+def refuse_dropped_map(label: str, action: WatchAction, sent: dict[str, Any]) -> Response | None:
+    """A save of saved step `action` (named `label`) as `sent`, refused with a
+    400 `client_outdated` when it leaves out the step's saved input map."""
+    kind = str(action.kind)
+    config_cls = get_config_class(kind) if kind in known_kinds() else None
+    refusal = input_map_refusal(label, config_cls, action.config or {}, sent)
+    return client_outdated(refusal) if refusal is not None else None
+
+
+def refuse_outdated_client(actions: list[WatchAction], body: object) -> Response | None:
+    """A watch edit's `actions` checked against the chain's saved ones before
+    anything is validated or written: an existing step sent without its saved
+    input map (`refuse_dropped_map`)."""
+    for index, entry, action in _submitted_saved(actions, body):
+        config = entry.get("config")
+        if isinstance(config, dict) and (
+            refused := refuse_dropped_map(step_label(index, str(action.kind)), action, config)
+        ):
+            return refused
+    return None
+
+
+def step_input_refused(exc: StepInputError) -> Response:
+    """One step's save refused for an input no step gives: 400 under the
+    input's own key (`config.fields.company`), where its config errors go."""
+    return Response({"config": exc.errors()}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def chain_step_input_refused(exc: StepInputError) -> Response:
+    """A whole-watch save refused for one step's input: 400 under the step's
+    place in `actions` and the input's key (`actions.2.config.fields.company`)."""
+    return Response({"actions": {str(exc.index): {"config": exc.errors()}}}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def step_in_use(exc: StepInUseError) -> Response:
+    """The refusal of removing a step others take outputs from: 409
+    `step_in_use`, naming them, so a client can tell it from the retryable 409
+    of a concurrent chain change (the shape a feed in use gets)."""
+    steps = [StepInUseStep(id=str(step.id), rank=index, kind=step.kind) for index, step in exc.takers]
+    refusal = StepInUseResponse(detail=str(exc), steps=steps)
+    return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
+
+
 def refuse_kind_change(actions: list[WatchAction], body: object) -> Response | None:
     """A watch edit's `actions` checked against the chain's current ones,
     before anything is validated or written (so a refused edit saves nothing,
     and its dry run refuses too): an action sent with an existing id must keep
     its kind. Entries too malformed to compare are left to the serializer."""
-    raw: Any = body
-    submitted: Any = raw.get("actions") if isinstance(raw, dict) else None
-    if not isinstance(submitted, list):
-        return None
-    current = {str(action.id): str(action.kind) for action in actions}
-    for entry in submitted:
-        if not isinstance(entry, dict) or not isinstance(entry.get("kind"), str):
+    for _, entry, action in _submitted_saved(actions, body):
+        if not isinstance(entry.get("kind"), str):
             continue
-        action_id = str(entry.get("id") or "").strip()
-        if action_id in current:
-            refusal = kind_change_refusal(action_id, current[action_id], entry["kind"])
-            if refusal is not None:
-                return kind_immutable(refusal)
+        refusal = kind_change_refusal(str(action.id), str(action.kind), entry["kind"])
+        if refusal is not None:
+            return kind_immutable(refusal)
     return None

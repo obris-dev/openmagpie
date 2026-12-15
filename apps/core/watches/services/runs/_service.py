@@ -281,6 +281,19 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         )
         return {str(run.action_id): run for run in runs}
 
+    def runs_for_items(
+        self, *, watch_id: str, action_ids: list[str], feed_item_ids: list[str]
+    ) -> dict[tuple[str, str], WatchActionRun]:
+        """Each `(step id, item id)` pair's run, for the steps a step takes inputs
+        from and the items it's running on (`for_item` for many items): ONE
+        query on the unique `(account_id, watch_id, action_id, feed_item_id)`
+        index, bounded by both lists (a run's batch and its input map), loading
+        only what an input reads."""
+        runs = WatchActionRun.objects.filter(
+            account_id=self.account_id, watch_id=watch_id, action_id__in=action_ids, feed_item_id__in=feed_item_ids
+        ).only("id", "action_id", "feed_item_id", "kind", "state", "result")
+        return {(str(run.action_id), str(run.feed_item_id)): run for run in runs}
+
     def summary_for_action(
         self,
         action_id: str,

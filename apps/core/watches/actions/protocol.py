@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches.models import WatchAction
@@ -28,17 +28,19 @@ class ActionItem:
     """One enriched item handed to an action: the FeedItem's stored `data`
     dump, its stable `key` (source:external_id), and the originating source
     (`source_label` / `source_kind` from the FeedItem row). A filter reads
-    `data` and ignores the rest ; a delivery uses all of it. NOT the wire body:
-    a delivery narrows `data` by `include_fields` into what it sends. (Upstream
-    run results, e.g. the filter score, are deliberately NOT here ; that
-    run-chain provenance is a separate opt-in enrichment, walked only for
-    deliveries that request it.)"""
+    `data` and ignores the rest ; a delivery uses all of it. `inputs`: the
+    step's input map read for this item (the item's fields and other steps'
+    outputs it names, key by key; the item as it is when the map is empty),
+    what a delivery sends (from `StepInputsService.for_run`, attached by
+    `build_run_args`). The outputs it took as None, and why, are recorded on
+    the run by the operations layer (`result.missing`), not here."""
 
     data: dict
     key: str
     source_label: str
     source_kind: str
     source_meta: dict = field(default_factory=dict)
+    inputs: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

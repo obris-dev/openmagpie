@@ -177,7 +177,7 @@ Delivery is **instant** (per item) or **digest** (a window of items batched into
 }
 ```
 
-`item` is the feed item narrowed to the action's `include_fields`. Each item's `key` is `source:external_id`; delivery is at-least-once, so receivers dedup on it. Every call is recorded as a `WatchActionDelivery` you can inspect:
+`item` is what the action's `fields` map names, each key filled from the item (`title: title`) or from another step's output (`company: {step: <extract step id>, field: company}`); without a map, it's the feed item narrowed to `include_fields`, or all of it. Another step's output the item doesn't have (its step hasn't run for it, failed, or gave no value) is sent as `null`, and the run's result lists it under `missing` with why. An item field the item doesn't have is left out, as `include_fields` always has. `magpie watch action inputs <id>` lists what a step can take. Each item's `key` is `source:external_id`; delivery is at-least-once, so receivers dedup on it. Every call is recorded as a `WatchActionDelivery` you can inspect:
 
 ```bash
 make local-cli ARGS="delivery list --action <webhook_action_id>"    # the list: state / HTTP / host / items / attempt

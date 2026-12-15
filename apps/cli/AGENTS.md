@@ -162,7 +162,7 @@ aligned divider, truncation) for every tabular surface; don't hand-roll
 `console.log(f"  {a} | {b}")` rows. Two layers sit on it:
 
 - **List views** (feed / watch / feed item / feed source / watch action /
-  activity / delivery) render through the dot-path `--columns` mechanic in
+  watch action inputs / activity / delivery) render through the dot-path `--columns` mechanic in
   `commands/_shared/columns/` (`extract.py` parses a `HEADER:path` token and
   renders a cell from the row's JSON; `options.py` declares the flag family;
   `render.py` is the emit, `_emit_columns_paginated` / `_emit_columns_items`).

@@ -15,6 +15,7 @@ from openmagpie_schema.backfill import BackfillJob, BackfillListResponse, Backfi
 from openmagpie_schema.watch import (
     BowerConnectInput,
     BowerConnectResponse,
+    StepInputsResponse,
     WatchActionMutationResponse,
     WatchActionWire,
     WatchChangeInput,
@@ -121,6 +122,12 @@ class WatchApi:
         own id; the watch/chain is resolved server-side, not in the path."""
         raw = self._http.get(routes.actions.detail(action_id))
         return watch_action_wire_adapter.validate_python(raw)
+
+    def get_action_inputs(self, action_id: str) -> StepInputsResponse:
+        """GET what a step's input map can name: the item's fields and every
+        other step's outputs, each as its map writes it."""
+        raw = self._http.get(routes.actions.inputs(action_id))
+        return StepInputsResponse.model_validate(raw)
 
     def add_action(
         self, watch_id: str, kind: str, config: dict[str, Any], *, rank: int | None = None, dry_run: bool = False

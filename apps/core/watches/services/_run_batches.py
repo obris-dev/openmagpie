@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import builtins
 import itertools
-from collections.abc import Iterable
+import json
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 
 from django.conf import settings
@@ -20,6 +21,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from common.db import ID_IN_CHUNK
+from openmagpie_schema.watch_actions import MissingInput, result_with_missing
 from openmagpie_schema.watch_enums import WatchActionRunState
 from watches import run_messages
 from watches.models import WatchActionRun
@@ -125,15 +127,19 @@ class DigestBatchMixin:
         error: str = "",
         delivery_id: str = "",
         now: datetime | None = None,
+        missing_by_run: Mapping[str, builtins.list[MissingInput]] | None = None,
     ) -> int:
-        """Mark a digest batch terminal in one UPDATE. Guarded on state ==
-        PENDING so a double flush can't re-complete an already-emitted batch.
-        Returns the count written.
+        """Mark a digest batch terminal. Guarded on state == PENDING so a double
+        flush can't re-complete an already-emitted batch. Returns the count
+        written.
 
         `result` (the rendered digest) is written onto EVERY run in the batch,
         so the runs audit shows the same batch render N times. Acceptable
         duplication for a v1 audit ; the batch is the unit of delivery, the
-        per-run row is just its membership. `delivery_id` links every run to the
+        per-run row is just its membership. What a run's own item went without
+        (`missing_by_run`, by run id) is that run's alone, never the batch's:
+        one UPDATE for the runs that went without nothing, and one per distinct
+        `missing` list for the rest (usually a handful; at most one per run). `delivery_id` links every run to the
         WatchActionDelivery (HTTP call) that carried the batch (blank for the
         local log, which makes no call). `run.kind` is left as enqueued (an
         action's kind is fixed once it exists). Chunked under the DB's
@@ -149,6 +155,22 @@ class DigestBatchMixin:
         }
         if delivery_id:
             fields["delivery_id"] = delivery_id
+        # Runs that went without the same inputs share one write. Only onto a
+        # result: a batch that ended with none (a blocked send) records none,
+        # since its kind's result model can't read one holding only `missing`.
+        groups: dict[str, tuple[builtins.list[MissingInput], builtins.list[str]]] = {}
+        for run_id, missing in (missing_by_run or {}).items() if result else ():
+            same = json.dumps([entry.model_dump(mode="json") for entry in missing], sort_keys=True)
+            groups.setdefault(same, (missing, []))[1].append(run_id)
+        grouped = {run_id for _, ids in groups.values() for run_id in ids}
+        written = self._complete_pending([rid for rid in run_ids if rid not in grouped], fields)
+        for missing, ids in groups.values():
+            written += self._complete_pending(ids, {**fields, "result": result_with_missing(result or {}, missing)})
+        return written
+
+    def _complete_pending(self, run_ids: builtins.list[str], fields: dict) -> int:
+        """Write `fields` onto the still-PENDING runs among `run_ids`, chunked
+        under the DB's per-statement parameter ceiling."""
         written = 0
         for chunk in itertools.batched(run_ids, ID_IN_CHUNK, strict=False):
             written += WatchActionRun.objects.filter(id__in=chunk, account_id=self.account_id, state=_PENDING).update(

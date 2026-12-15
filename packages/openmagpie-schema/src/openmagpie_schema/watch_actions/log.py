@@ -8,17 +8,20 @@ from pydantic import BaseModel, Field
 
 from openmagpie_schema.watch_enums import WatchActionKind
 
-from ._delivery import DeliveryConfigBase
+from ._delivery import DeliveryConfigBase, DeliveryItemFields
+from ._inputs import MissingInput
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 
 
-class LogConfig(DeliveryConfigBase):
+class LogConfig(DeliveryItemFields, DeliveryConfigBase):
     """Config for a WatchAction with kind == 'log'.
 
-    Writes the item to the server log under `prefix`. `include_fields`
-    whitelists item fields (empty = all). `delivery` /
-    `digest_interval_seconds` (from the base) pick instant vs batched. No
-    secrets, so the dump is plain and an edit replaces wholesale.
+    Writes the item to the server log under `prefix`. `fields` maps each key it sends
+    to its input (`_inputs`: an item field, or another step's output by
+    `{"step", "field"}`); set, it is exactly what's sent, and `include_fields`
+    (an item field whitelist, empty = all, as before) must be empty.
+    `delivery` / `digest_interval_seconds` (from the base) pick instant vs
+    batched. No secrets, so the dump is plain and an edit replaces wholesale.
 
     Digest log delivery is best-effort AT-LEAST-ONCE: a crash after the batch
     is logged but before it's marked done re-logs the line on the next flush
@@ -29,7 +32,6 @@ class LogConfig(DeliveryConfigBase):
     CONFIG_KIND: ClassVar[str] = WatchActionKind.LOG.value
 
     prefix: str = "[watch]"
-    include_fields: list[str] = Field(default_factory=list)
 
     model_config = {"extra": "ignore"}
 
@@ -46,6 +48,8 @@ class LogConfig(DeliveryConfigBase):
 
 
 class LogResult(BaseModel):
-    """Result a log run writes: the line it emitted (kept for the audit)."""
+    """Result a log run writes: the line it emitted (kept for the audit), and
+    the inputs from other steps it went without, and why."""
 
     rendered: str = ""
+    missing: list[MissingInput] = Field(default_factory=list)

@@ -113,12 +113,18 @@ def _server_url() -> str | None:
 def _print_api_error(e: ApiError) -> None:
     """Pretty-print a server-side error.
 
-    On 400 the body is the serializer's flat `{path: [messages]}` shape
+    On 400 the body is the serializer's flat `{path: [messages]}` shape, or a
+    coded refusal (`{"error","detail"}`, printed as its detail alone)
     (`{"data": {"streams[0].spec.kind": ["..."]}}`); walk it and print
     one line per leaf. Non-400 (404/409/5xx) carry a structured
     `{"error","detail"}`; surface the `detail`/`error` string only -
     never the whole body, which can carry tokens on other endpoints.
     """
+    if e.status == 400 and _is_coded_refusal(e.body):
+        # A refusal with its own code (`client_outdated`, `chain_full`): the
+        # detail is the message, not a field that failed.
+        console.error(f"Refused: {e.body['detail']}")
+        return
     if e.status == 400 and isinstance(e.body, dict):
         console.error("Validation error:")
         for line in _flatten_errors(e.body):
@@ -132,6 +138,12 @@ def _print_api_error(e: ApiError) -> None:
                 detail = f" {val}"
                 break
     console.error(f"Server returned an error (HTTP {e.status}).{detail}")
+
+
+def _is_coded_refusal(body: Any) -> bool:
+    """Whether a body is the `{"error": <code>, "detail": <message>}`
+    envelope rather than a serializer's per-field errors."""
+    return isinstance(body, dict) and isinstance(body.get("error"), str) and isinstance(body.get("detail"), str)
 
 
 def _flatten_errors(body: Any, prefix: str = "") -> list[str]:
