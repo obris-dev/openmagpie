@@ -64,13 +64,6 @@ class WebhookAction(Action):
         item = feed_item_entry(delivery_body, entries="items", key_field="key", key=key)
         return WebhookItem.model_validate(item).item if item is not None else None
 
-    def delivered_item_order(self, config: WebhookConfig, /) -> list[str]:
-        """The order the step lists its fields in (`include_fields`): the
-        body's own order isn't kept (stored as jsonb), so this is the one
-        the step was given. A `fields` map keeps none (a jsonb mapping, like
-        OpenBower's `columns`), so its fields go by name."""
-        return list(config.include_fields)
-
 
 _MESSAGES = DeliveryMessages(
     blocked=run_messages.WEBHOOK_BLOCKED,

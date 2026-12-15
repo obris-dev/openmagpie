@@ -23,11 +23,9 @@ export function inputSource(ref: InputRef): string {
   return typeof ref === "string" ? ref : `${ref.field} from another step`;
 }
 
-/** The keys a delivery sends: its `fields` map's, else the item fields it
- * narrows to (`include_fields`; empty sends every field). */
-export function sentKeys(config: { fields?: Record<string, InputRef>; include_fields?: string[] }): string[] {
-  const mapped = Object.keys(config.fields ?? {});
-  return mapped.length > 0 ? mapped : (config.include_fields ?? []);
+/** The keys a delivery sends: its `fields` map's (empty sends every field). */
+export function sentKeys(config: { fields?: Record<string, InputRef> }): string[] {
+  return Object.keys(config.fields ?? {});
 }
 
 /** The keys a delivery sends, as a fact: "Sends title, url" (an empty list

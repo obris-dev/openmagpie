@@ -84,11 +84,11 @@ class WebhookRunTests(TestCase):
 
     def test_payload_is_self_describing(self) -> None:
         # The unified body carries watch ref, cadence, the digest window, and
-        # per-item key/source plus the include_fields-filtered item.
+        # per-item key/source plus the item as its `fields` map names it.
         action = WatchAction(
             id=ulid.ulid(),
             kind="webhook",
-            config={"url": "https://h.example.com/hook", "include_fields": ["title"]},
+            config={"url": "https://h.example.com/hook", "fields": {"title": "title"}},
         )
         item = ActionItem(
             data={"source": "reddit", "external_id": "abc", "title": "T", "url": "U"},
@@ -111,7 +111,7 @@ class WebhookRunTests(TestCase):
         (sent,) = body["items"]
         self.assertEqual(sent["key"], "reddit:abc")
         self.assertEqual(sent["source"], {"label": "r/ClaudeAI", "kind": "reddit_subreddit", "pattern_id": None})
-        self.assertEqual(sent["item"], {"title": "T"})  # url dropped by include_fields
+        self.assertEqual(sent["item"], {"title": "T"})  # url left out: the map doesn't name it
 
     def test_pattern_id_flows_from_source_meta(self) -> None:
         # The contract extension: operator-supplied pattern_id on the source

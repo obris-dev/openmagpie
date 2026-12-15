@@ -96,10 +96,10 @@ class RunDeliveryTests(TestCase):
             entry_keys=self._keys if keys is None else keys,
         )
 
-    def _webhook_body(self, items: list[FeedItem], include_fields: list[str] | None = None) -> dict:
-        """The body the webhook sends for these items."""
+    def _webhook_body(self, items: list[FeedItem]) -> dict:
+        """The body the webhook sends for these items (every item field)."""
         action = WatchAction(id=ulid.ulid(), kind="webhook")
-        config = WebhookConfig(url="https://hooks.example.com/x", include_fields=include_fields or [])
+        config = WebhookConfig(url="https://hooks.example.com/x")
         context = ActionContext(watch_id=ulid.ulid(), watch_name="w", delivery=DeliveryCadence.INSTANT)
         return _build_payload(action, self._sent(items, config.input_map()), context).model_dump(mode="json")
 
@@ -250,11 +250,16 @@ class RunDeliveryTests(TestCase):
         ]
         self.assertEqual(list(sent), ["author", "id", "title", "url"])  # not jsonb's shortest-first
 
-    def test_a_webhook_steps_listed_fields_come_first_in_its_order(self) -> None:
-        step = WatchAction(
-            kind="webhook", config={"url": "https://hooks.example.com/x", "include_fields": ["title", "url"]}
+    def test_a_built_in_step_keeps_no_order_its_fields_go_by_name(self) -> None:
+        # Every built-in step sends a map (stored as jsonb, which keeps no entry order).
+        webhook = WatchAction(
+            kind="webhook", config={"url": "https://hooks.example.com/x", "fields": {"title": "title", "url": "url"}}
         )
-        self.assertEqual(delivered_item_order(step), ["title", "url"])
+        bower = WatchAction(
+            kind="bower", config={"url": "https://bower.example.com/x", "columns": {"c_title": "title"}}
+        )
+        for step in (webhook, bower, None):
+            self.assertEqual(delivered_item_order(step), [])
         body = {
             "items": [
                 {
@@ -264,19 +269,8 @@ class RunDeliveryTests(TestCase):
                 }
             ]
         }
-        sent = delivered_item_values("webhook", body, key="rss:k", order=delivered_item_order(step))
-        self.assertEqual(list(sent or {}), ["title", "url", "abc", "zeta"])
-
-    def test_only_a_webhook_step_has_a_kept_order(self) -> None:
-        self.assertEqual(
-            delivered_item_order(
-                WatchAction(
-                    kind="bower", config={"url": "https://bower.example.com/x", "columns": {"c_title": "title"}}
-                )
-            ),
-            [],
-        )
-        self.assertEqual(delivered_item_order(None), [])
+        sent = delivered_item_values("webhook", body, key="rss:k", order=delivered_item_order(webhook))
+        self.assertEqual(list(sent or {}), ["abc", "title", "url", "zeta"])
 
     def test_a_plugin_that_keeps_an_order_has_its_fields_in_it(self) -> None:
         class _PingerConfig(WatchActionConfigBase):

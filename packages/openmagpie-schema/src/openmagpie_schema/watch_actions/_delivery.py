@@ -5,13 +5,13 @@ The FILTER kind (semantic_filter) doesn't deliver, so it doesn't carry these."""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, Field, model_validator
 
 from openmagpie_schema.watch_enums import DeliveryCadence
 
-from ._inputs import INPUT_MAP_MAX_ENTRIES, InputKey, InputRef, ItemFieldName
+from ._inputs import INPUT_MAP_MAX_ENTRIES, InputKey, InputRef
 from .base import WatchActionConfigBase
 
 
@@ -55,23 +55,35 @@ class DeliveryConfigBase(WatchActionConfigBase, DeliveryCadenceFields):
 class DeliveryItemFields(BaseModel):
     """What a delivery that sends the item's fields sends (Webhook, Log):
     `fields` maps each key it sends to its input (`_inputs`: an item field, or
-    another step's output by `{"step", "field"}`), exactly what's sent; or
-    `include_fields`, an item field whitelist read as a map of each field to
-    itself; or neither, the item as it is. One or the other, not both."""
+    another step's output by `{"step", "field"}`), exactly what's sent; empty,
+    the item as it is."""
 
     INPUT_MAP_FIELD: ClassVar[str] = "fields"
 
-    # Read as a map of each field to itself, so it takes the maps' limits.
-    include_fields: list[ItemFieldName] = Field(default_factory=list, max_length=INPUT_MAP_MAX_ENTRIES)
     fields: dict[InputKey, InputRef] = Field(default_factory=dict, max_length=INPUT_MAP_MAX_ENTRIES)
 
-    @model_validator(mode="after")
-    def _one_way_to_pick(self) -> DeliveryItemFields:
-        if self.fields and self.include_fields:
-            raise ValueError("set fields or include_fields, not both")
-        return self
+    @model_validator(mode="before")
+    @classmethod
+    def _fold_include_fields(cls, data: Any) -> Any:
+        """`include_fields`, the older way to write the same: a list of item
+        fields, read as a map of each to itself. Still taken on input so a CLI
+        from before `fields` keeps working (config models ignore a key they
+        don't know, so it would otherwise be dropped and the step would send
+        the whole item); never stored or returned. Its names then go through
+        `fields`' own limits."""
+        if not isinstance(data, dict) or "include_fields" not in data:
+            return data
+        data = dict(data)
+        names = data.pop("include_fields")
+        if not names:
+            return data
+        if not isinstance(names, list):
+            raise ValueError("include_fields is a list of item field names")
+        if data.get("fields"):
+            raise ValueError("set fields; include_fields is the older way to write the same")
+        data["fields"] = {name: name for name in names}
+        return data
 
     def input_map(self) -> Mapping[str, InputRef]:
-        """`fields`; else `include_fields` as a map of each field to itself;
-        else empty (the item as it is)."""
-        return self.fields or {name: name for name in self.include_fields}
+        """`fields`: empty, the item as it is."""
+        return self.fields

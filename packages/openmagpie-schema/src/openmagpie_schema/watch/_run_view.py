@@ -31,8 +31,9 @@ class RunDelivery(WatchActionDeliveryWire):
     the attempt recorded for the item when it was sent, so it still reads once
     the item itself is pruned. A webhook field sent as null or empty reads
     null; OpenBower leaves a blank column out of its row, so it has no nulls (a
-    column that went blank is absent). Keys in the webhook step's
-    `include_fields` order, then by name (the body's own order isn't kept).
+    column that went blank is absent). Keys in the order the step's kind
+    keeps, if it keeps one (a plugin's), else by name (the body's own order
+    isn't kept).
     Null for a kind with no reader for its body, an attempt with no key for
     the item (one sent before keys were recorded, whose item was already
     pruned), or a body with no readable entry for it."""
