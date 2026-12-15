@@ -31,10 +31,11 @@ from watches.actions import registry as actions_registry
 from watches.actions.protocol import ActionResult, OutboundActionResult
 from watches.models import WatchAction, WatchActionRun
 from watches.services import WatchActionDeliveryService, WatchActionRunService, WatchActionService
+from watches.services.delivery_values import DeliveryValuesService
 
 from .advance import enqueue_next
 from .result_enforce import enforce_result_schema
-from .run_inputs import RunItem, build_run_inputs, load_step_runs
+from .run_inputs import RunItem, build_run_inputs
 
 logger = logging.getLogger("watches")
 
@@ -158,13 +159,15 @@ class WatchDrainOperation:
             return action, ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.NO_EXECUTOR), {}
         # Uniform dispatch: one item, built like the flush builds a batch, so
         # filter + delivery share the call site. The impl reads what it needs.
-        run_items = [RunItem(run=run, feed_item=item)]
+        # A delivery's map values for the item: one query when it maps another step.
+        values = DeliveryValuesService(account_id=self.account_id).for_send(
+            action, watch_id=str(run.watch_id), feed_items=[item]
+        )
         items, context = build_run_inputs(
-            run_items,
+            [RunItem(run=run, feed_item=item)],
             watch_id=str(run.watch_id),
             delivery=DeliveryCadence.INSTANT,
-            action=action,
-            step_runs=load_step_runs(action, run_items),
+            values=values,
         )
         entry_keys = {str(run.feed_item_id): items[0].key}
         try:

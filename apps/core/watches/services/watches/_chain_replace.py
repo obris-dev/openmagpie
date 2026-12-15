@@ -17,9 +17,9 @@ from watches.models import WatchAction
 from watches.policy import PolicyError, enforce_kind_unchanged
 from watches.registry import known_kinds, load_config, merge_config
 
+from ..delivery_values import ChainStep, DeliveryValuesService
 from ._chain_errors import ChainFullError, ConcurrentChainError
 from ._chain_inputs import resolve_prior, submitted_has_masked_secret
-from ._refs import ChainStep, step_value_problem
 
 
 class ChainReplaceMixin:
@@ -32,6 +32,8 @@ class ChainReplaceMixin:
         def list_for_path(self, path_id: str, /) -> builtins.list[WatchAction]: ...
         def _clear_digest_windows(self, action_ids: builtins.list[str]) -> None: ...
         def _renumber(self, ordered: builtins.list[WatchAction]) -> None: ...
+        @property
+        def delivery_values(self) -> DeliveryValuesService: ...
 
     def replace_chain(self, *, path_id: str, actions: builtins.list[WatchActionInput]) -> builtins.list[WatchAction]:
         """Reconcile a path's chain to `actions` (list order = rank 0..N-1).
@@ -114,7 +116,7 @@ class ChainReplaceMixin:
                     temp_rank += 1
                     created.append(row)
                     ordered.append(row)
-            if (problem := step_value_problem(steps)) is not None:
+            if (problem := self.delivery_values.problem(steps)) is not None:
                 raise problem
             removed_ids = [sid for sid in existing if sid not in kept_ids]
             # Refuse a full-replace that would delete an action the client was never

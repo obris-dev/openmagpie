@@ -35,6 +35,11 @@ watches/
     _run_batches.py       DigestBatchMixin (digest_batch / complete_batch / fail_batch)
     digest.py             WatchDigestWindowService (window open/close coordination) + Global
     deliveries.py         WatchActionDeliveryService (record / list) for the HTTP-call audit
+    delivery_values.py    DeliveryValuesService: a delivery's value map (`fields` / `columns`, key -> an item field or
+                          another step's `{step, field}`) end to end: `options` (what it can name; GET
+                          /v1/actions/<id>/values), `problem` / `refuse_removal` (the checks every chain change runs, in
+                          Python over the chain, never by querying configs), `for_send` (what each item of a send
+                          carries: one query for the mapped steps' runs on the send's items, none when it maps none)
     bower_connect.py      BowerConnectService: add the bower action delivering to an OpenBower custom signal, an
                           existing one (its webhook URL; columns matched by label) or a new one created from the
                           watch's item fields (an API key used once, never stored). Helpers: _bower_fields.py (the
@@ -52,8 +57,8 @@ watches/
   operations/             one-shot orchestrators: trigger.py, drain.py, digest_flush.py, advance.py (enqueue_next),
                           backfill.py (WatchBackfillOperation: re-run an action over the previous step's passes),
                           run_inputs.py (build_run_inputs: enrich a send's RunItems (a step's queued run + its feed
-                          item) into ActionItem/ActionContext, a delivery's value map filled in per item from one
-                          load_step_runs query),
+                          item) into ActionItem/ActionContext, attaching each item's map values from
+                          DeliveryValuesService.for_send),
                           result_enforce.py (enforce_result_schema: shared by drain + digest flush)
   registry.py             CONFIG registry: kind -> Pydantic config class (parse / validate / load_config)
   policy.py               write-time guards (engine registered, digest interval bound, webhook / bower URL SSRF, an action's kind fixed)

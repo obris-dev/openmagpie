@@ -1,3 +1,5 @@
+import dataclasses
+from collections.abc import Mapping
 from unittest import mock
 
 import httpx
@@ -9,15 +11,23 @@ from openmagpie_schema.watch_actions import (
     BOWER_MAX_ROWS_PER_PUSH,
     BOWER_REFUSAL_MAX_LENGTH,
     BowerConfig,
+    ValueRef,
 )
 from openmagpie_schema.watch_actions._secrets import REDACTED
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches import run_messages
-from watches.actions._values import with_values
 from watches.actions.bower import BowerAction, build_push
 from watches.actions.protocol import ActionContext, ActionItem, ActionResult, OutboundActionResult
 from watches.models import WatchAction
 from watches.policy import PolicyError, enforce_action_policy
+from watches.services.delivery_values import DeliveryValuesService
+
+
+def _with_values(item: ActionItem, value_map: Mapping[str, ValueRef]) -> ActionItem:
+    """`item` carrying `value_map`'s values, as a real send builds it."""
+    values, missing = DeliveryValuesService.values_for_item(value_map, item.data)
+    return dataclasses.replace(item, values=values, missing=missing)
+
 
 URL = "https://api.example.io/v1/signals/01ABC/ingest/tok_secret"
 COLUMNS = {"title": "title", "subreddit": "subreddit", "posted_at": "occurred_at", "points": "points"}
@@ -52,7 +62,7 @@ class BowerPushTests(SimpleTestCase):
             content="not mapped",
         )
         config = _config(columns={**COLUMNS, "tags": "categories", "missing": "nope"})
-        push = build_push("act_1", config, [with_values(item, config.value_map())])
+        push = build_push("act_1", config, [_with_values(item, config.value_map())])
         self.assertEqual(len(push.rows), 1)
         self.assertEqual(push.rows[0].external_id, "reddit_subreddit:abc")
         self.assertEqual(
@@ -100,7 +110,7 @@ class BowerRunTests(SimpleTestCase):
             mock.patch("watches.actions._http_delivery.httpx.request", side_effect=fake_request),
         ):
             result = BowerAction().run(
-                action, items=[with_values(_item("abc", title="T"), _config().value_map())], context=context
+                action, items=[_with_values(_item("abc", title="T"), _config().value_map())], context=context
             )
         return result, captured
 
@@ -141,7 +151,7 @@ class BowerRunTests(SimpleTestCase):
         context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)
         with mock.patch("watches.actions._http_delivery.destination_block_reason", return_value="private address"):
             result = BowerAction().run(
-                action, items=[with_values(_item("abc", title="T"), _config().value_map())], context=context
+                action, items=[_with_values(_item("abc", title="T"), _config().value_map())], context=context
             )
         self.assertEqual(result.error, run_messages.BOWER_BLOCKED)
 

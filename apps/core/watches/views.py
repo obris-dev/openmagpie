@@ -44,8 +44,8 @@ from .serializers import (
     watch_view,
 )
 from .services import WatchService
+from .services.delivery_values import StepValueError
 from .services.watches._actions import ConcurrentChainError
-from .services.watches._refs import StepValueError
 from .services.watches._service import FeedsGoneError
 
 logger = logging.getLogger("watches")

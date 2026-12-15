@@ -5,6 +5,8 @@ bodies are built by the real senders
 (OpenBower's `build_push`, the webhook's `_build_payload`) from items keyed by
 the real `delivery_key`, so a change to either side's shape fails here."""
 
+import dataclasses
+from collections.abc import Mapping
 from typing import Any, ClassVar
 from unittest import mock
 
@@ -23,13 +25,19 @@ from openmagpie_schema.watch_actions import BowerConfig, ValueRef, WatchActionCo
 from openmagpie_schema.watch_enums import DeliveryCadence
 from watches import registry as config_registry
 from watches.actions import registry as actions_registry
-from watches.actions._values import with_values
 from watches.actions.bower import build_push
 from watches.actions.protocol import ActionContext, ActionItem
 from watches.actions.webhook import _build_payload
 from watches.delivered_item import delivered_item_order, delivered_item_values
 from watches.delivery_key import delivery_key
 from watches.models import WatchAction, WatchActionDelivery, WatchActionRun
+from watches.services.delivery_values import DeliveryValuesService
+
+
+def _with_values(item: ActionItem, value_map: Mapping[str, ValueRef]) -> ActionItem:
+    """`item` carrying `value_map`'s values, as a real send builds it."""
+    values, missing = DeliveryValuesService.values_for_item(value_map, item.data)
+    return dataclasses.replace(item, values=values, missing=missing)
 
 
 class RunDeliveryTests(TestCase):
@@ -98,7 +106,7 @@ class RunDeliveryTests(TestCase):
     def _bower_body(self, items: list[FeedItem], columns: dict[str, str]) -> dict:
         """The push OpenBower is sent for these items."""
         config = BowerConfig(url="https://bower.example.com/x", columns=dict[str, ValueRef](columns))
-        sent = [with_values(item, config.value_map()) for item in self._sent(items)]
+        sent = [_with_values(item, config.value_map()) for item in self._sent(items)]
         return build_push(ulid.ulid(), config, sent).model_dump(mode="json")
 
     def _run(self, kind: str, item_id: str, delivery: WatchActionDelivery | None) -> WatchActionRun:

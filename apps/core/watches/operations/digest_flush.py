@@ -40,10 +40,11 @@ from watches.services import (
     WatchActionService,
     WatchDigestWindowService,
 )
+from watches.services.delivery_values import DeliveryValuesService
 
 from .advance import enqueue_next_batch
 from .result_enforce import enforce_result_schema
-from .run_inputs import RunItem, build_run_inputs, load_step_runs, within_bytes
+from .run_inputs import RunItem, build_run_inputs, within_bytes
 
 logger = logging.getLogger("watches")
 
@@ -187,8 +188,10 @@ class WatchDigestFlushOperation:
                 count=len(runs),
             )
 
-        step_runs = load_step_runs(action, run_items)  # what its map takes from other steps: one query
-        run_items = within_bytes(run_items, batch_limit(impl, "max_batch_bytes"), step_runs)
+        values = DeliveryValuesService(account_id=self.account_id).for_send(  # one query when it maps a step
+            action, watch_id=str(run_items[0].run.watch_id), feed_items=[ri.feed_item for ri in run_items]
+        )
+        run_items = within_bytes(run_items, batch_limit(impl, "max_batch_bytes"), values)
         batch_runs = [run_item.run for run_item in run_items]
         # The window is keyed on action_id and an action belongs to one watch, so
         # every run shares a watch_id. CHECK it with a raise (not an assert: -O
@@ -204,8 +207,7 @@ class WatchDigestFlushOperation:
             delivery=DeliveryCadence.DIGEST,
             window_since=since,
             window_until=until,
-            action=action,
-            step_runs=step_runs,
+            values=values,
         )
 
         # Emit OUTSIDE any transaction (network). A transient failure is
@@ -225,10 +227,9 @@ class WatchDigestFlushOperation:
         # result-shape guarantee as an instant one. Preserves an OutboundActionResult
         # subtype, so a violating delivery still records its audit row below.
         result = enforce_result_schema(str(action.kind), result, label=f"digest action {self.action_id} batch")
-        # Record EVERY outbound attempt (success or transient) as a delivery row
-        # for the audit. Delivery is at-least-once (a crash before complete_batch
-        # re-emits next flush) ; receivers dedup on the body's own keys, so
-        # there is no server-side dedup to do here.
+        # Record EVERY outbound attempt (success or transient) as a delivery row for
+        # the audit. Delivery is at-least-once (a crash before complete_batch re-emits
+        # next flush); receivers dedup on the body's own keys, so none here.
         delivery_id = (
             self._record(batch_runs, items, result.outbound, result) if isinstance(result, OutboundActionResult) else ""
         )

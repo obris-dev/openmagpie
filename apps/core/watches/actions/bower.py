@@ -62,7 +62,7 @@ class BowerAction(Action):
             item_count=len(items),
             messages=_MESSAGES,
         )
-        missing = tally(m for it in items for m in it.missing)
+        missing = tally(items)
         return deliver(delivery, lambda http_status, response: _result_for(http_status, response, missing))
 
     def delivered_item(self, delivery_body: dict[str, Any], /, *, key: str) -> dict[str, Any] | None:

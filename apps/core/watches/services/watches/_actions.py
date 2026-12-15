@@ -14,6 +14,7 @@ add-first-action race a row lock would miss. The loser of the race gets
 """
 
 import builtins
+from functools import cached_property
 
 from django.db import transaction
 from django.db.models import Count, QuerySet
@@ -26,9 +27,9 @@ from watches.models import WatchAction, WatchActionDigestWindow
 from watches.policy import PolicyError, enforce_kind_unchanged
 from watches.registry import load_config, merge_config, validate_config
 
+from ..delivery_values import ChainStep, DeliveryValuesService
 from ._chain_errors import ChainFullError, ConcurrentChainError
 from ._chain_replace import ChainReplaceMixin
-from ._refs import ChainStep, chain_steps, refuse_if_used, step_value_problem, users_of
 
 
 class WatchActionGlobal:
@@ -50,6 +51,11 @@ class WatchActionService(ChainReplaceMixin):
         if not account_id:
             raise ValueError("WatchActionService requires account_id")
         self.account_id = account_id
+
+    @cached_property
+    def delivery_values(self) -> DeliveryValuesService:
+        """The value-map checks every chain change runs."""
+        return DeliveryValuesService(account_id=self.account_id)
 
     # ── Reads ──────────────────────────────────────────────────────────
 
@@ -212,13 +218,13 @@ class WatchActionService(ChainReplaceMixin):
         """Refuse an edit that maps a value no step offers, or drops a field
         another step maps: a StepValueError, at this step's own value when it
         is the one mapping it, else naming the step that does."""
-        chain = chain_steps(self.list_for_path(str(action.path_id)))
+        chain = self.delivery_values.chain_steps(self.list_for_path(str(action.path_id)))
         index = next(i for i, step in enumerate(chain) if step.id == str(action.id))
         chain[index] = ChainStep(id=str(action.id), kind=str(action.kind), config=merged)
-        problem = step_value_problem(chain)
+        problem = self.delivery_values.problem(chain)
         if problem is None:
             return
-        users = users_of(str(action.id), chain)
+        users = self.delivery_values.users_of(str(action.id), chain)
         if problem.index == index or not users:
             raise problem
         raise PolicyError(f"{', '.join(users)} sends a field this edit removes; change it first")
@@ -228,9 +234,9 @@ class WatchActionService(ChainReplaceMixin):
     ) -> None:
         """Refuse a new step (`config`, going in at `insert_at`) that maps a
         value no step of the chain offers."""
-        chain = chain_steps(rows)
+        chain = self.delivery_values.chain_steps(rows)
         chain.insert(insert_at, ChainStep(id=None, kind=kind, config=config))
-        if (problem := step_value_problem(chain)) is not None:
+        if (problem := self.delivery_values.problem(chain)) is not None:
             raise problem
 
     def remove(self, action: WatchAction, /) -> None:
@@ -248,7 +254,7 @@ class WatchActionService(ChainReplaceMixin):
             # The chain before the delete: refused while another step maps a
             # value from it, and what's left renumbered (no second read).
             chain = self.list_for_path(path_id)
-            refuse_if_used(action_id, chain_steps(chain))
+            self.delivery_values.refuse_removal(action_id, self.delivery_values.chain_steps(chain))
             with transaction.atomic():
                 action.delete()
                 self._clear_digest_windows([action_id])

@@ -39,8 +39,8 @@ from openmagpie_schema.watch_actions import WatchActionConfigSummary
 from watches.models import Watch, WatchAction
 from watches.policy import PolicyError
 from watches.registry import known_kinds, load_config, validate_config
+from watches.services.delivery_values import ChainStep, DeliveryValuesService
 from watches.services.watches._actions import ChainFullError
-from watches.services.watches._refs import ChainStep, step_value_problem
 
 logger = logging.getLogger("watches")
 
@@ -104,7 +104,8 @@ class WatchCreateSerializer(serializers.Serializer):
             )
         # A value mapped from a step that isn't in the submitted chain, before
         # anything is written (a create's watch row included).
-        if not errors and (problem := step_value_problem(steps)) is not None:
+        values = DeliveryValuesService(account_id=self.context["account_id"])
+        if not errors and (problem := values.problem(steps)) is not None:
             errors[str(problem.index)] = {"config": {problem.path: [str(problem)]}}
         if errors:
             raise serializers.ValidationError({"actions": errors})

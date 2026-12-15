@@ -18,9 +18,8 @@ from .api import ActionScopedAPIView, WatchActionNotFound, WatchScopedAPIView, c
 from .policy import PolicyError, kind_change_refusal
 from .registry import known_kinds, parse_config
 from .serializers import watch_action_mutation, watch_action_wire
-from .services.step_values import StepValuesService
+from .services.delivery_values import DeliveryValuesService, StepInUseError, StepValueError
 from .services.watches._actions import ChainFullError, ConcurrentChainError
-from .services.watches._refs import StepInUseError, StepValueError
 
 
 def _validate_kind(kind: object) -> Response | None:
@@ -179,8 +178,8 @@ def _step_value_refused(exc: StepValueError) -> Response:
 
 class ActionValuesView(ActionScopedAPIView):
     """`GET /v1/actions/<id>/values`: what the step's value map can name, the
-    item's fields and the other steps' values (`StepValuesService`)."""
+    item's fields and the other steps' values (`DeliveryValuesService`)."""
 
     def get(self, request, action_id: str):
-        values = StepValuesService(account_id=self.request.account_id).options(self.action)
+        values = DeliveryValuesService(account_id=self.request.account_id).options(self.action)
         return Response(values.model_dump(mode="json"))

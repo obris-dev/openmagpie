@@ -21,7 +21,8 @@ from watches.actions._values import tally
 from watches.actions.log import LogAction
 from watches.actions.webhook import _build_payload
 from watches.models import WatchAction, WatchActionRun
-from watches.operations.run_inputs import RunItem, build_run_inputs, load_step_runs, within_bytes
+from watches.operations.run_inputs import RunItem, build_run_inputs, within_bytes
+from watches.services.delivery_values import DeliveryValuesService
 
 URL = "https://h.example.com/x"
 
@@ -75,6 +76,12 @@ class StepValueSendTests(TestCase):
             for feed_item in feed_items
         ]
 
+    def _values_for(self, delivery: WatchAction, run_items: list[RunItem]):
+        """What each item of this send carries: the service the drain and flush call."""
+        return DeliveryValuesService(account_id=self.account_id).for_send(
+            delivery, watch_id=self.watch_id, feed_items=[run_item.feed_item for run_item in run_items]
+        )
+
     def _extracted(self, feed_item: FeedItem, values: dict[str, str]) -> None:
         self._run(self.extract, feed_item, result={"extracted": values, "status": "complete"})
 
@@ -85,10 +92,10 @@ class StepValueSendTests(TestCase):
             self._extracted(feed_item, {"company": company, "role": "x"})
         run_items = self._run_items(webhook, feed_items)
         with CaptureQueriesContext(connection) as queries:
-            step_runs = load_step_runs(webhook, run_items)
+            values = self._values_for(webhook, run_items)
         self.assertEqual(len(queries), 1)
         items, context = build_run_inputs(
-            run_items, watch_id=self.watch_id, delivery=DeliveryCadence.DIGEST, action=webhook, step_runs=step_runs
+            run_items, watch_id=self.watch_id, delivery=DeliveryCadence.DIGEST, values=values
         )
         config = WebhookConfig.model_validate(webhook.config)
         sent = [entry.item for entry in _build_payload(webhook, config, items, context).items]
@@ -102,7 +109,7 @@ class StepValueSendTests(TestCase):
         webhook = self._webhook({"title": "title"})
         run_items = self._run_items(webhook, [self._feed_item("a")])
         with CaptureQueriesContext(connection) as queries:
-            self.assertEqual(load_step_runs(webhook, run_items), {})
+            self._values_for(webhook, run_items)
         self.assertEqual(len(queries), 0)
 
     def test_a_value_with_no_finished_run_goes_out_null_with_why(self) -> None:
@@ -116,14 +123,13 @@ class StepValueSendTests(TestCase):
             run_items,
             watch_id=self.watch_id,
             delivery=DeliveryCadence.DIGEST,
-            action=webhook,
-            step_runs=load_step_runs(webhook, run_items),
+            values=self._values_for(webhook, run_items),
         )
         self.assertEqual([item.values for item in items], [{"who": None}] * 4)
         step = str(self.extract.id)
         # Tallied per value and reason, so a big digest's result stays small.
         self.assertEqual(
-            tally(m for it in items for m in it.missing),
+            tally(items),
             [
                 MissingValue(key="who", step=step, field="company", reason=MissingReason.NOT_RUN, items=2),
                 MissingValue(key="who", step=step, field="company", reason=MissingReason.FAILED),
@@ -138,8 +144,7 @@ class StepValueSendTests(TestCase):
             run_items,
             watch_id=self.watch_id,
             delivery=DeliveryCadence.INSTANT,
-            action=log,
-            step_runs=load_step_runs(log, run_items),
+            values=self._values_for(log, run_items),
         )
         result = LogAction().run(log, items=items, context=context).result
         self.assertEqual(result["missing"][0]["reason"], "not_run")
@@ -153,8 +158,8 @@ class StepValueSendTests(TestCase):
         for feed_item in feed_items:
             self._extracted(feed_item, {"company": "x" * 200})
         run_items = self._run_items(webhook, feed_items)
-        step_runs = load_step_runs(webhook, run_items)
+        values = self._values_for(webhook, run_items)
         # Room for both items' own data, but not with their step values too.
         self.assertEqual(len(within_bytes(run_items, 150)), 2)
-        self.assertEqual(len(within_bytes(run_items, 150, step_runs)), 1)
-        self.assertEqual(len(within_bytes(run_items, 600, step_runs)), 2)
+        self.assertEqual(len(within_bytes(run_items, 150, values)), 1)
+        self.assertEqual(len(within_bytes(run_items, 600, values)), 2)

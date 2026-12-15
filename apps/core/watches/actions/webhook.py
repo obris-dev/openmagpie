@@ -43,7 +43,7 @@ class WebhookAction(Action):
             # No call was made: a base result, no OutboundCall to log.
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.CONFIG_INVALID)
         payload = _build_payload(action, config, items, context)
-        missing = tally(m for it in items for m in it.missing)
+        missing = tally(items)
         # Dedup is uniform across cadences: every item carries its `key` in the
         # body (instant is a one-item batch), so there's no separate header.
         delivery = HttpDelivery(

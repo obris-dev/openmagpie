@@ -33,8 +33,8 @@ class ActionItem:
     a delivery narrows `data` by `include_fields`, or sends `values`.
     `values`: its delivery's value map filled in for this item (`fields` /
     `columns`, key -> value; empty when the step has no map), and `missing`:
-    the step values in it sent as None, and why (`actions._values.fill_in`,
-    run while the item is built)."""
+    the step values in it sent as None, and why (worked out by
+    `DeliveryValuesService.for_send`, attached by `build_run_inputs`)."""
 
     data: dict
     key: str

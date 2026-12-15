@@ -42,7 +42,7 @@ class LogAction(Action):
             rendered = f"{config.prefix} digest of {len(items)}:\n" + "\n".join(lines)
         logger.info(rendered)
         # No HTTP call -> a plain ActionResult, so no WatchActionDelivery row.
-        missing = tally(m for it in items for m in it.missing)
+        missing = tally(items)
         return ActionResult(
             state=WatchActionRunState.SUCCEEDED,
             result=LogResult(rendered=rendered, missing=missing).model_dump(mode="json"),
