@@ -66,7 +66,7 @@ watches/
                           each item carrying its `inputs` from StepInputsService.for_run; window_bounds),
                           result_enforce.py (enforce_result_schema: shared by drain + digest flush),
                           result_missing.py (with_missing / missing_by_run: each run's own `missing` on its result)
-  registry.py             CONFIG registry: kind -> Pydantic config class (parse / validate / load_config;
+  registry.py             CONFIG registry: kind -> Pydantic config class (parse / validate / merge / load_config;
                           check_inputs_and_outputs on every register: a kind's outputs and input map fit)
   policy.py               write-time guards (engine registered, digest interval bound, webhook / bower URL SSRF, an action's kind fixed,
                           a delivery's saved `fields` map kept: input_map_refusal)
@@ -268,7 +268,7 @@ with upstream. **Read `plugins/README.md` before adding to it.** In short:
 
 ### Discriminated-config endpoints
 
-For resources whose schema varies by `kind` (a `WatchAction` with `kind=semantic_filter|extract|webhook|bower|log`), the write accepts an envelope `{kind, config}` with `kind` a sibling of the config blob. Validate `config` via the Pydantic registry that owns the typed-blob schema (`watches.registry.validate_config(kind, data)`); don't duplicate the schema in a DRF serializer. Translate Pydantic `ValidationError` into DRF's nested 400 shape so a deep failure surfaces at the right path; a bad kind keys at `actions.N.kind` (a kind *change* to an existing action is the 409 `kind_immutable` instead, see the watches rules). Example: `watches/serializers.py`.
+For resources whose schema varies by `kind` (a `WatchAction` with `kind=semantic_filter|extract|webhook|bower|log`), the write accepts an envelope `{kind, config}` with `kind` a sibling of the config blob. Validate `config` via the Pydantic registry that owns the typed-blob schema (`watches.registry.merge_config(kind, data, prior)` for anything that writes a step, `prior` None for a new one, which also refuses a masked secret there; `validate_config(kind, data)` for a read-only check such as a preview); don't duplicate the schema in a DRF serializer. Translate Pydantic `ValidationError` into DRF's nested 400 shape so a deep failure surfaces at the right path; a bad kind keys at `actions.N.kind` (a kind *change* to an existing action is the 409 `kind_immutable` instead, see the watches rules). Example: `watches/serializers.py`.
 
 ### Normalized list responses (keyed side tables, not per-row embeds)
 

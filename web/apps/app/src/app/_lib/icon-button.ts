@@ -17,7 +17,8 @@ export const TITLE_ICON_BUTTON =
 export const REMOVE_ICON_BUTTON =
   "inline-grid shrink-0 place-items-center rounded-sm p-0.5 text-faint hover:bg-wash hover:text-foreground focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-40 max-sm:size-11";
 
-/** "+ Add a …" as a list's last row (Extract's fields, Log's rows): the
- * list's width, muted until hovered, 44px on a phone. */
+/** "+ Add a …" as a list's last row (Extract's fields, a delivery step's
+ * rows, Webhook's headers): the list's width, muted until hovered, 44px on a
+ * phone. */
 export const ADD_ROW_BUTTON =
   "flex w-full items-center gap-1.5 rounded-b-sm px-3 py-2 text-sm text-muted hover:bg-wash hover:text-foreground data-open:bg-wash data-open:text-foreground max-sm:min-h-11";

@@ -6,6 +6,14 @@ export type StepConfig = Record<string, unknown>;
  * the values that don't fit, by field (said under the field as typed). */
 export type FormCheck = { required: string[]; problems: Partial<Record<string, string>> };
 
+/** A check being filled in, row by row (the shared row checks write into it). */
+export type CheckInto = { required: string[]; problems: Record<string, string> };
+
+/** An empty check to fill. */
+export function newCheck(): CheckInto {
+  return { required: [], problems: {} };
+}
+
 /** One kind's form as pure functions over its values (`D`, the fields as
  * typed): empty for a new step, filled from a saved one, turned back into
  * settings, and checked. The write side of the step registry (`_lib/steps`
@@ -31,4 +39,9 @@ export type StepForm<D, C = StepConfig> = {
   /** Its settings that are maps (`fields`, key to input): a refusal inside an
    * entry keeps the entry's key (`fields.who`), for the row saved as it. */
   maps?: readonly string[];
+  /** The settings of a saved step it can't show (a value the server knows
+   * and the app doesn't yet), in the words the form labels them with. Any at
+   * all and the step isn't edited here: guessing a value for them would
+   * change or drop them on save. */
+  unreadable?(config: StepConfig): string[];
 };

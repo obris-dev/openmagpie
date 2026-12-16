@@ -17,7 +17,14 @@ def check_delivery_url(url: str) -> str:
     The port is validated HERE so a bad one can never persist: `.port` is
     a lazy property that raises only on access, so a URL like
     `https://h:99999/p` would otherwise pass and then crash every read
-    (redacted_dump) and the send-time resolve."""
+    (redacted_dump) and the send-time resolve.
+
+    A space or a backslash anywhere is refused: urlsplit takes them into the
+    host (`https://h.example.com\\in` has host `h.example.com\\in`), so the URL
+    would save and then fail on every send, where a browser reads `\\` as
+    `/` and the app's form would have let it through."""
+    if "\\" in url or any(char.isspace() for char in url):
+        raise ValueError("url can't hold a space or a backslash")
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError("url must be an http(s) URL with a host")

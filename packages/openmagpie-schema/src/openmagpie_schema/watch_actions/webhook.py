@@ -85,9 +85,10 @@ class WebhookConfig(DeliveryItemFields, DeliveryConfigBase):
 
     def has_masked_secret(self) -> bool:
         """Conservative: does this config look like it still carries a masked
-        URL or header? Shape-based (looks_redacted_url), used only by the
-        chain-replace guard to refuse an ambiguous pairing ; a false positive
-        there is a safe refusal, never a silent secret swap."""
+        URL or header? Shape-based (looks_redacted_url), used by the core's
+        write path to refuse a masked secret on a new step (nothing to restore
+        it from) ; a false positive there is a safe refusal, never a silent
+        secret swap."""
         return looks_redacted_url(self.url) or any(v == REDACTED for v in self.headers.values())
 
 

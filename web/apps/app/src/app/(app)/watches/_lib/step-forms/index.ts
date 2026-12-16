@@ -1,9 +1,9 @@
 import type { WatchActionKind } from "@magpie/schema";
 import { formatCount } from "@magpie/ui";
 
-import type { StepForm } from "./view";
+import type { StepConfig, StepForm } from "./view";
 
-export type { FormCheck, StepConfig, StepForm } from "./view";
+export { newCheck, type CheckInto, type FormCheck, type StepConfig, type StepForm } from "./view";
 export { engineOf, engineValue } from "./engine";
 export { FILTER_FIELD, FILTER_FORM, type FilterValues } from "./filter";
 export {
@@ -18,26 +18,58 @@ export {
   type ExtractValues,
   type FieldRow,
 } from "./extract";
-export { FIELD_NAME_MAX, checkNames, fieldKey, rowKey, type NamedRow } from "./keys";
+export { FIELD_NAME_MAX, checkNames, fieldKey, nextRowKey, rowKey, type NamedRow } from "./keys";
 export {
-  LOG_FIELD,
-  LOG_FORM,
-  LOG_MAX_FIELDS,
-  LOG_PREFIX,
-  LOG_START_EVERY,
-  LOG_START_FIELDS,
+  DELIVERY_FIELD,
+  DELIVERY_MAP,
+  DIGEST_MAX_SECONDS,
+  DIGEST_MIN_SECONDS,
   ITEM_FIELDS_HEADING,
+  DELIVERY_MAX_FIELDS,
+  START_EVERY,
+  START_FIELDS,
   inputGroups,
   inputRow,
-  logRowPath,
+  mapRowPath,
   sameSource,
-  savedRowError,
+  savedEntryError,
   sourceField,
   sourceLabel,
   stepHeading,
+  type DeliveryMap,
+  unreadableDelivery,
+  type DeliveryValues,
+  checkDelivery,
+  deliveryConfig,
+  deliveryOf,
   type InputRow,
-  type LogValues,
-} from "./log";
+} from "./delivery";
+export { MASKED, isMaskedUrl } from "./masked";
+export { LOG_FIELD, LOG_FORM, LOG_LIST_HEADING, LOG_PREFIX, type LogValues } from "./log";
+export {
+  HEADER_PART,
+  authorizationOf,
+  SECRET_HEADER,
+  SECRET_PATH,
+  WEBHOOK_FIELD,
+  WEBHOOK_FORM,
+  WEBHOOK_LIST_HEADING,
+  checkTarget,
+  emptyTarget,
+  headerPath,
+  headerRow,
+  isSecretPath,
+  secretError,
+  targetAdvancedError,
+  targetChanged,
+  targetConfig,
+  targetOf,
+  unreadableWebhook,
+  type HeaderPart,
+  type HeaderRow,
+  type WebhookTarget,
+  type WebhookValues,
+} from "./webhook";
 
 /** How many steps a watch holds: the server's `PATH_MAX_ACTIONS` (the
  * contract's `WatchInput.actions` max, which a test holds this to). */
@@ -59,7 +91,7 @@ export function editedFields<D>(form: Pick<StepForm<D, unknown>, "fieldOf">, bef
 export const STEP_KINDS: Record<WatchActionKind, { description: string; noun: string; one: string }> = {
   semantic_filter: { description: "Keep the posts that match what you describe", noun: "filter", one: "a filter" },
   extract: { description: "Pull named fields out of each post", noun: "extract step", one: "an extract step" },
-  webhook: { description: "Send each post to a URL", noun: "webhook", one: "a webhook" },
+  webhook: { description: "Send each post to a URL", noun: "webhook step", one: "a webhook step" },
   bower: { description: "Send each post to an OpenBower signal", noun: "OpenBower step", one: "an OpenBower step" },
   log: { description: "Write each post to the server log", noun: "log step", one: "a log step" },
 };
@@ -99,6 +131,28 @@ export function stepFieldErrors(
 export function withoutEdited(errors: Record<string, string>, edited: readonly string[]): Record<string, string> {
   const inside = (key: string, field: string) => key === field || key.startsWith(`${field}[`) || key.startsWith(`${field}.`);
   return Object.fromEntries(Object.entries(errors).filter(([key]) => !edited.some((field) => inside(key, field))));
+}
+
+/** Why a saved step can't be edited here: said in the drawer in place of its
+ * fields, with no Save. `null` when it can be. A saved step whose settings
+ * didn't come at all (the server couldn't read them, so it sends none) is
+ * refused whole: drawn as a new step, a save would replace them. Otherwise
+ * the settings its form can't show are named (`StepForm.unreadable`). */
+export function editRefusal(
+  saved: boolean,
+  prior: StepConfig | undefined,
+  unreadable: (prior: StepConfig) => string[],
+): string | null {
+  if (!saved) return null;
+  if (prior === undefined) return "This step's settings can't be read here, so it can't be edited.";
+  const settings = unreadable(prior);
+  return settings.length ? unreadableNote(settings) : null;
+}
+
+/** The settings a form can't show, named. */
+export function unreadableNote(settings: readonly string[]): string {
+  const what = settings.length === 1 ? "a setting" : "settings";
+  return `This step has ${what} the app can't show yet (${settings.join(", ")}), so it can't be edited here.`;
 }
 
 /** Where a new step goes: before step `n` (1-based) is rank `n - 1`; none

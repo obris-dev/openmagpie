@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { RESULT, fieldErrors, watchActions } from "@magpie/api-utils";
 import type { WatchActionKind } from "@magpie/schema";
@@ -8,7 +8,7 @@ import { Button, Drawer, FormActions, MetaLine } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { REQUIRED } from "@/app/_lib/form-copy";
-import { STEP_KINDS, stepFieldErrors, withoutEdited } from "../_lib/step-forms";
+import { STEP_KINDS, editRefusal, stepFieldErrors, withoutEdited } from "../_lib/step-forms";
 import type { StepWire } from "../_lib/steps";
 import { STEP_EDITORS, type FormState } from "./step-forms";
 
@@ -51,18 +51,33 @@ export function StepDrawer({
   const [tried, setTried] = useState(false);
   const { noun, one } = STEP_KINDS[target.kind];
   const editing = target.step !== undefined;
+  // Settings that didn't come, or one the form can't show (a value newer
+  // than this app): the step isn't edited here, since a guess would change
+  // or drop them on save.
+  // Bumped by a Save with something still to fill in: the first box that
+  // needs something, empty or wrong, takes the focus, in the form's order (a
+  // list's rows can mix the two).
+  // The ids are read at the Save, not as people type afterwards.
+  const [focusFlagged, setFocusFlagged] = useState(0);
+  const flaggedIds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!focusFlagged) return;
+    const boxes = document.getElementById(FORM_ID)?.querySelectorAll<HTMLElement>("[id]") ?? [];
+    [...boxes].find((box) => flaggedIds.current.has(box.id))?.focus();
+  }, [focusFlagged]);
+  const refusal = editRefusal(editing, prior, (saved) => editor?.unreadable(saved) ?? []);
 
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!form?.body) {
       setTried(true);
-      // The first box that needs something, empty or wrong, in the form's
-      // order (a list's rows can mix the two).
-      const flagged = new Set(
+      flaggedIds.current = new Set(
         [...(form?.check.required ?? []), ...Object.keys(form?.check.problems ?? {})].map((field) => `${FORM_ID}-${field}`),
       );
-      const boxes = document.getElementById(FORM_ID)?.querySelectorAll<HTMLElement>("[id]") ?? [];
-      [...boxes].find((box) => flagged.has(box.id))?.focus();
+      // Focused once the form has drawn with its "Required" messages, which
+      // can open a closed Advanced to show one: before then the box isn't
+      // there to take the focus.
+      setFocusFlagged((count) => count + 1);
       return;
     }
     setSaving(true);
@@ -112,19 +127,23 @@ export function StepDrawer({
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form={FORM_ID} loading={saving}>
-            {editing ? (saving ? "Saving…" : "Save step") : saving ? "Adding…" : "Add step"}
-          </Button>
+          {!refusal && (
+            <Button type="submit" form={FORM_ID} loading={saving}>
+              {editing ? (saving ? "Saving…" : "Save step") : saving ? "Adding…" : "Add step"}
+            </Button>
+          )}
         </FormActions>
       }
     >
       <form id={FORM_ID} onSubmit={(event) => void save(event)} noValidate>
         {/* Off while saving: what's sent was read when it was pressed. */}
         <fieldset disabled={saving} className="min-w-0">
-          {editor && (
+          {refusal ? (
+            <p className="text-sm text-muted">{refusal}</p>
+          ) : editor && (
             <editor.Fields
               watchId={watchId}
-              insertAt={editing ? null : target.number - 1}
+              place={target.step ? { stepId: target.step.id } : { insertAt: target.number - 1 }}
               prior={prior}
               errors={{ ...required, ...errors }}
               idPrefix={FORM_ID}

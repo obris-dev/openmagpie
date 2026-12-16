@@ -4,10 +4,11 @@ import { useState, type ComponentType } from "react";
 import type { StepWrite } from "@magpie/api-utils";
 import { WatchActionKindSchema, type WatchActionKind } from "@magpie/schema";
 
-import { EXTRACT_FORM, FILTER_FORM, LOG_FORM, editedFields, type StepConfig, type StepForm } from "../../_lib/step-forms";
+import { EXTRACT_FORM, FILTER_FORM, LOG_FORM, WEBHOOK_FORM, editedFields, type StepConfig, type StepForm } from "../../_lib/step-forms";
 import { ExtractFields } from "./extract-fields";
 import { FilterFields } from "./filter-fields";
 import { LogFields } from "./log-fields";
+import { WebhookFields } from "./webhook-fields";
 import type { FieldsProps, FormState, StepEditorProps } from "./view";
 
 export type { FormState, StepEditorProps } from "./view";
@@ -21,6 +22,8 @@ export type StepEditor = {
   fields: readonly string[];
   /** Its settings that are maps, whose refusals keep the entry's key. */
   maps: readonly string[];
+  /** A saved step's settings it can't show (none: it can be edited). */
+  unreadable: (prior?: StepConfig) => string[];
   Fields: ComponentType<StepEditorProps>;
 };
 
@@ -39,7 +42,7 @@ function editor<D, C>(
     return { body: ready ? write(form.toConfig(values, prior)) : null, check };
   };
   const initial = (prior?: StepConfig) => (prior ? form.fromConfig(prior) : form.empty());
-  function StepFields({ watchId, insertAt, prior, errors, idPrefix, autoFocus, onState, onEdited }: StepEditorProps) {
+  function StepFields({ watchId, place, prior, errors, idPrefix, autoFocus, onState, onEdited }: StepEditorProps) {
     const [values, setValues] = useState<D>(() => initial(prior));
     return (
       <Fields
@@ -54,7 +57,7 @@ function editor<D, C>(
         idPrefix={idPrefix}
         autoFocus={autoFocus}
         watchId={watchId}
-        insertAt={insertAt}
+        place={place}
       />
     );
   }
@@ -62,6 +65,7 @@ function editor<D, C>(
     start: (prior) => state(initial(prior), prior),
     fields: form.fields,
     maps: form.maps ?? [],
+    unreadable: (prior) => (prior && form.unreadable ? form.unreadable(prior) : []),
     Fields: StepFields,
   };
 }
@@ -72,7 +76,7 @@ function editor<D, C>(
 export const STEP_EDITORS: Record<WatchActionKind, StepEditor | null> = {
   semantic_filter: editor(FILTER_FORM, FilterFields, (config) => ({ kind: "semantic_filter", config })),
   extract: editor(EXTRACT_FORM, ExtractFields, (config) => ({ kind: "extract", config })),
-  webhook: null,
+  webhook: editor(WEBHOOK_FORM, WebhookFields, (config) => ({ kind: "webhook", config })),
   bower: null,
   log: editor(LOG_FORM, LogFields, (config) => ({ kind: "log", config })),
 };

@@ -65,6 +65,9 @@ export const watchActions = {
   stepInputs: (id: string, kind: WatchActionKind) =>
     http.get(apiRoutes.watches.inputs(id, kind), StepInputsResponseSchema),
 
+  /** What saved step `stepId` can take: the same answer, itself left out. */
+  savedStepInputs: (stepId: string) => http.get(apiRoutes.actions.inputs(stepId), StepInputsResponseSchema),
+
   /** Remove one step; the steps after it move up. */
   removeStep: (stepId: string) => http.delete(apiRoutes.actions.detail(stepId)),
 

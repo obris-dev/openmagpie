@@ -21,6 +21,7 @@ from openmagpie_schema.watch_actions import (
     WatchActionConfigBase,
     WebhookConfig,
 )
+from openmagpie_schema.watch_actions._secrets import REDACTED
 from watches.models import WatchAction
 from watches.policy import PolicyError, enforce_action_policy
 
@@ -144,10 +145,11 @@ def load_config(action: WatchAction) -> WatchActionConfigBase:
 
 
 def merge_config(kind: str, data: dict, prior: WatchActionConfigBase | None) -> WatchActionConfigBase:
-    """Edit-path validate: parse (shape) -> merge_preserving(prior) ->
-    policy. `prior` is the at-rest config of the action being replaced, or
-    None when there's nothing to carry forward (a fresh action; an
-    action's kind is fixed once it exists). merge_preserving restores edit-round-trip state the submitted
+    """Write-path validate for a step's config: parse (shape) ->
+    merge_preserving(prior) -> policy. `prior` is the at-rest config of the
+    action being replaced, or None for a new one (a single add, a new step in
+    a chain replace; an action's kind is fixed once it exists), which can't
+    carry a masked secret: refused here, the one place every write passes. merge_preserving restores edit-round-trip state the submitted
     config must not reset (a redacted secret the operator left masked) ;
     today's semantic_filter has none and returns self, but the contract is
     wired so secret-bearing kinds (webhook/log) work without touching this.
@@ -156,9 +158,17 @@ def merge_config(kind: str, data: dict, prior: WatchActionConfigBase | None) -> 
     PolicyError (-> 400), never a 500. Raises KeyError (unknown kind),
     PydanticValidationError (shape), or PolicyError (policy / merge)."""
     submitted = parse_config(kind, data)
-    if prior is not None:
-        try:
-            submitted = submitted.merge_preserving(prior)
-        except ValueError as exc:
-            raise PolicyError(str(exc)) from exc
+    if prior is None:
+        # Nothing to restore a masked secret (`***`, a masked URL) from: saved
+        # as sent, it would BE the secret. Checked before policy, so a masked
+        # URL is refused as masked, not as an unsafe URL.
+        if submitted.has_masked_secret():
+            raise PolicyError(
+                f"{kind!r} action has a masked secret ({REDACTED}) and nothing to restore it from; provide the real value"
+            )
+        return enforce_action_policy(submitted)
+    try:
+        submitted = submitted.merge_preserving(prior)
+    except ValueError as exc:
+        raise PolicyError(str(exc)) from exc
     return enforce_action_policy(submitted)

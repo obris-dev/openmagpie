@@ -69,8 +69,9 @@ class WatchActionConfigBase(BaseModel):
     def has_masked_secret(self) -> bool:
         """Whether this config still carries a masked secret (the operator
         left a redaction sentinel in place). Default False ; a kind with no
-        secrets never does. The chain-replace guard uses this to refuse an
-        ambiguous secret pairing; secret-bearing kinds override it."""
+        secrets never does. The core's write path uses this to refuse a
+        masked secret on a new step (no prior to restore it from);
+        secret-bearing kinds override it."""
         return False
 
     def input_map(self) -> Mapping[str, InputRef]:
