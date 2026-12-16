@@ -105,7 +105,10 @@ jobs:
     # test DB needs a real Postgres ; mirror the compose dev creds.
     services:
       postgres:
-        image: postgres:16-alpine
+        # The official image through ECR Public's mirror: Docker Hub limits
+        # anonymous pulls per IP, which shared runners exhaust (a 429 fails
+        # the job before any test runs).
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_DB: openmagpie
           POSTGRES_USER: openmagpie
