@@ -1,8 +1,8 @@
 import type { ExtractConfig } from "@magpie/schema";
 
 import { engineOf, readLinkedChanged, savedModel, savedReadLinked } from "./engine";
-import { checkNames, rowKey } from "./keys";
-import type { StepConfig, StepForm } from "./view";
+import { checkNames, nextRowKey, rowKey } from "./keys";
+import { newCheck, type StepConfig, type StepForm } from "./view";
 
 /** An extract's settings as the form sends them, keyed as the contract names
  * them; a field row's own settings live under `fields[i].name` /
@@ -41,15 +41,13 @@ export type FieldRow = { key: string; name: string; description: string; saved: 
  * reads the page a post links to, and the model (empty for the server's). */
 export type ExtractValues = { fields: FieldRow[]; instructions: string; readLinked: boolean; model: string };
 
-let rowCount = 0;
 /** A row, empty unless given what's typed; `saved`, the key of the saved
  * field it opens. */
 export function fieldRow(
   field: { name: string; description: string } = { name: "", description: "" },
   saved: string | null = null,
 ): FieldRow {
-  rowCount += 1;
-  return { key: `row-${rowCount}`, name: field.name, description: field.description, saved };
+  return { key: nextRowKey("row"), name: field.name, description: field.description, saved };
 }
 
 function savedFields(config: StepConfig): FieldRow[] {
@@ -91,14 +89,13 @@ export const EXTRACT_FORM: StepForm<ExtractValues, ExtractConfig> = {
   }),
   changed: (values) => readLinkedChanged(values.readLinked),
   check: (values) => {
-    const required: string[] = [];
-    const problems: Record<string, string> = {};
+    const check = newCheck();
     // The drawer focuses the first flagged box on the page, so order here
     // doesn't matter.
     values.fields.forEach((row, index) => {
-      if (!row.description.trim()) required.push(rowPath(index, ROW_PART.DESCRIPTION));
+      if (!row.description.trim()) check.required.push(rowPath(index, ROW_PART.DESCRIPTION));
     });
-    checkNames(values.fields, (index) => rowPath(index, ROW_PART.NAME), { required, problems });
-    return { required, problems };
+    checkNames(values.fields, (index) => rowPath(index, ROW_PART.NAME), check);
+    return check;
   },
 };

@@ -3,6 +3,16 @@
  * key kept while its name is left as it was, and one rule for two rows
  * saved as the same key. Shared by the forms whose rows are named. */
 
+import type { CheckInto } from "./view";
+
+let rowCount = 0;
+/** A key for a new row in any list inside a step (for React; never sent),
+ * one count for every list so no two rows on a page share one. */
+export function nextRowKey(prefix: string): string {
+  rowCount += 1;
+  return `${prefix}-${rowCount}`;
+}
+
 /** How long a key is: the contract's limit on a field name and an input
  * map's key (a test holds it to both). */
 export const FIELD_NAME_MAX = 64;
@@ -47,7 +57,7 @@ export function rowKey(row: NamedRow): string {
 export function checkNames(
   rows: readonly NamedRow[],
   namePath: (index: number) => string,
-  { required, problems }: { required: string[]; problems: Record<string, string> },
+  { required, problems }: CheckInto,
 ): void {
   const keys = rows.map((row) => (row.name.trim() ? rowKey(row) : null));
   const keeper = (key: string) => {

@@ -86,6 +86,9 @@ export const apiRoutes = {
     runs: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/activity`,
     /** One run in full (`magpie activity get`, a run's drawer). */
     run: (id: string) => `/${VERSION}/action-activity/${encodeURIComponent(id)}`,
+    /** What the saved step can take, its own outputs left out (its form's
+     * choices when editing). */
+    inputs: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/inputs`,
   },
   // Checking a batch of sources before it is saved.
   feedSources: {

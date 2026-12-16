@@ -24,10 +24,10 @@ from openmagpie_schema.watch import PATH_MAX_ACTIONS, WatchActionInput
 from openmagpie_schema.watch_actions import DeliveryConfigBase
 from watches.models import WatchAction, WatchActionDigestWindow
 from watches.policy import PolicyError, enforce_kind_unchanged
-from watches.registry import known_kinds, load_config, merge_config, validate_config
+from watches.registry import known_kinds, load_config, merge_config
 
 from ._chain_errors import ChainFullError, ConcurrentChainError
-from ._chain_inputs import resolve_prior, submitted_has_masked_secret
+from ._chain_inputs import resolve_prior
 from ._step_input_checks import ChainStep, chain_steps, check_add, check_edit, problem, refuse_removal
 
 
@@ -146,13 +146,7 @@ class WatchActionService:
                 if prior_row is not None:
                     enforce_kind_unchanged(str(prior_row.id), str(prior_row.kind), spec.kind)
                 # The prior row is the only thing a masked secret can restore
-                # from. Without one (a new action), a masked secret is
-                # unrestorable -> refuse, don't persist ***.
-                if prior_row is None and submitted_has_masked_secret(spec):
-                    raise PolicyError(
-                        f"{spec.kind!r} action has a masked secret (***) but no prior to restore it "
-                        f"from (a new action); provide the real value"
-                    )
+                # from; merge_config refuses one on a new action.
                 merged = merge_config(
                     spec.kind,
                     spec.config.model_dump(mode="json"),
@@ -228,7 +222,7 @@ class WatchActionService:
         When `dry_run`, validate + build the would-be row in memory (at its
         would-be rank) and return it WITHOUT a lock, save, or renumber -
         nothing is persisted."""
-        config = validate_config(action.kind, action.config.model_dump(mode="json"))
+        config = merge_config(action.kind, action.config.model_dump(mode="json"), None)
         if dry_run:
             # Build the would-be row in the service (no lock/save) so a
             # single-action preview reuses the watch_action_mutation serializer

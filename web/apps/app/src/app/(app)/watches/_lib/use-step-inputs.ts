@@ -7,20 +7,21 @@ import type { StepInputsResponse, WatchActionKind } from "@magpie/schema";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 
 /** What a step of `kind` on the watch can take (the item's fields and every
- * step's outputs), read once as its form opens; `retry` reads it again after
- * a failure, keeping the form as it is. */
+ * step's outputs), read once as its form opens: for saved step `stepId`, its
+ * own answer (itself left out), else the watch's for a new step. `retry`
+ * reads it again after a failure, keeping the form as it is. */
 export type StepInputsRead = Loaded & { retry: () => void };
 
 type Loaded = { status: "loading" } | { status: "ok"; inputs: StepInputsResponse } | { status: "error" };
 
-export function useStepInputs(watchId: string, kind: WatchActionKind): StepInputsRead {
+export function useStepInputs(watchId: string, kind: WatchActionKind, stepId: string | null): StepInputsRead {
   const [read, setRead] = useState<Loaded>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
     async function load() {
-      const res = await watchActions.stepInputs(watchId, kind);
+      const res = stepId ? await watchActions.savedStepInputs(stepId) : await watchActions.stepInputs(watchId, kind);
       if (!live || redirectIfUnauthenticated(res)) return;
       setRead(res.status === RESULT.OK ? { status: "ok", inputs: res.data } : { status: "error" });
     }
@@ -28,7 +29,7 @@ export function useStepInputs(watchId: string, kind: WatchActionKind): StepInput
     return () => {
       live = false;
     };
-  }, [watchId, kind, attempt]);
+  }, [watchId, kind, stepId, attempt]);
 
   const retry = useCallback(() => {
     setRead({ status: "loading" });

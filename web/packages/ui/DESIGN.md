@@ -259,7 +259,9 @@ with "Not available yet". Picking one opens that kind's drawer, empty, and
 saving adds the step at that place. Edit on a step opens the same drawer,
 filled, and saving keeps the step's id, so its runs and counts carry on; a
 step whose kind has no form shows no Edit (never a disabled one without a
-reason). Each kind's drawer comes from one form registry, keyed by kind like
+reason). A saved step the form can't show in full (a setting newer than the
+app, or settings that didn't come) opens to a line saying so, naming what
+it can't show, with no Save: a guess would change or drop them on save. Each kind's drawer comes from one form registry, keyed by kind like
 the read registry, so a new kind fails the type check until it's listed.
 Remove step is in each step's menu, and its confirm says what goes with it
 ("Its 4 waiting posts won't be processed. The steps after it move up.").
@@ -292,21 +294,39 @@ Every name typed in the app, new or changed, gets one style, lower case with
 `_` ("Company" is saved as `company`), so a payload's keys read alike; a
 saved name left as it was keeps its key (one the CLI saved as `Company`
 too), so what reads it isn't broken by an edit. An error lands on its row.
-A list whose rows say where a value comes from (a Log step's: From, then
-Name) adds a row from "+ Add a field", a menu of what the step can take
-(the post's fields under "The post", each other step's outputs under its
-"Step 2: Extract", numbered as the chain will be once the step is saved),
-only what isn't in the list yet; a row's name starts as its field's. A
-row's From is read out with its name box and its ×, so two "company" rows
-are told apart. A new Log step starts with the post's title and url (every post
-has them), sent in batches every 15 minutes; anything else, another step's
-output among them, is added from the menu; with every row removed the list says what
-it then sends, "The whole post", plainly: no aside about what it leaves out
-(a parenthetical caveat in the copy reads as confusing), and never "every
+A list whose rows say where a value comes from (a delivery step's, Log's or
+Webhook's: From, then Name) adds a row from "+ Add a field", a menu of what
+the step can take (the post's fields under "The post", each other step's
+outputs under its "Step 2: Extract", numbered as the chain will be once the
+step is saved), only what isn't in the list yet; a row's name starts as its
+field's. A row's From is read out with its name box and its ×, so two
+"company" rows are told apart. A new Log or Webhook step starts with the
+post's title and url (every post has them), sent in batches every 15
+minutes (one list and one cadence for every delivery step: `InputMapField`,
+`CadenceFields`); anything else, another step's output among them, is added
+from the menu; with every row removed the list says what it then sends,
+"The whole post", plainly: no aside about what it leaves out (a
+parenthetical caveat in the copy reads as confusing), and never "every
 field", which would read as including what other steps found. The step's
 card and Details say it the same way ("Logs the whole post"). Delivery is
 "As each post comes" or "In batches", the read view's words, from one
 source.
+A Webhook step's URL comes first, then an optional Secret, sent in the
+Authorization header (the one header people need named, so it isn't left to
+the Headers table, which refuses it in any case): a token on its own is
+sent as Bearer, a value naming its scheme (`Basic …`, `token …`) as typed,
+and the hint says so, since a saved one can't show which it was. The
+method and any other headers sit under Advanced, a Name | Value list like
+the rows above; on a phone, where its column heads are hidden, each box has
+its own caption. A saved secret never comes back: the URL shows masked
+(`https://hooks.example.com/***`), the Secret and a header's value as
+"Saved", each with "Replace", which empties the box to type a new one and
+moves into it ("Keep the saved one" puts it back), so nothing saved is
+half-edited. A renamed saved header asks for its value again; a saved
+Secret replaced and left empty says, under its box, that saving removes it.
+A saved header left as it was isn't held to the form's name rules (the CLI
+may have saved one with a space, or two names differing only in case): the
+server took it, so it goes back as it came; renamed, the rules apply.
 Settings that apply to the whole list (Extract's Instructions) are a main
 field when they shape the job, with a hint saying what goes there rather
 than in a row; only settings with a good default sit under Advanced.
@@ -517,14 +537,20 @@ chart or number.
   end. The section itself has no line explaining it (its checkboxes keep
   their own descriptions, as Choices says). Its heading names each setting off its
   default ("Advanced | Skips linked articles"), so a change is never hidden,
-  and it opens on its own when one of its fields has an error. A record's one-line summary (a step's facts) likewise names only
+  and it opens on its own when one of its fields has an error; nothing
+  closes or redraws it from outside, so a check that comes and goes as
+  someone types in it leaves their box alone. A record's one-line summary (a step's facts) likewise names only
   what's off its default ("Skips linked articles", never "Reads linked
   articles" on every step); its full settings list (Details) shows them all.
 - **Choices.** One of a few: `Select`. Several on or off: checkboxes, each
   with a short description of what it gives ("Show HN: projects people are
   showing off"); never toggle chips, which read as tabs. One of many by
   typing: `SearchMenu` (see Fields). An amount: a number box and a unit `Select` side by
-  side ("5 | minutes", "24 | hours ago"), never a format to type ("6h").
+  side ("5 | minutes", "24 | hours ago"), never a format to type ("6h"). A
+  URL: `UrlInput`, its scheme built into the box's left end (`https://` by
+  default, `http://` a pick away), so nobody types one; a pasted or typed
+  scheme moves into it, and a saved URL shows its scheme fixed with the rest
+  masked.
 - **Times people choose** are in their own time zone: presets first ("Now",
   "The start of today", "As far back as the feed keeps items (30 days)"),
   then the two custom kinds, named for what you pick: "Hours or days ago…"

@@ -85,6 +85,35 @@ class WatchEditTests(TestCase):
         self.assertEqual(added.status_code, 201, added.content)
         self.assertEqual([step for step, _, _ in self._chain(watch_id)], [first, added.json()["action"]["id"], second])
 
+    def test_a_step_added_with_a_masked_secret_is_refused(self) -> None:
+        # A new step has nothing to restore `***` from: saved as sent, it
+        # would be the secret. The chain replace refuses the same.
+        watch_id = self._create([LOG]).json()["id"]
+        for config in (
+            {"url": "https://h.example.com/in", "headers": {"Authorization": "***"}},
+            {"url": "https://h.example.com/***"},
+        ):
+            refused = self.client.post(
+                f"/v1/watches/{watch_id}/actions", {"kind": "webhook", "config": config}, format="json"
+            )
+            self.assertEqual(refused.status_code, 400, refused.content)
+            self.assertIn("masked secret", refused.json()["config"][0])
+        self.assertEqual(len(self._chain(watch_id)), 1)
+        real = {"url": "https://h.example.com/in", "headers": {"Authorization": "Bearer t"}}
+        added = self.client.post(f"/v1/watches/{watch_id}/actions", {"kind": "webhook", "config": real}, format="json")
+        self.assertEqual(added.status_code, 201, added.content)
+
+    def test_a_url_with_a_space_or_a_backslash_is_refused(self) -> None:
+        # Python reads either into the host, so it would save and fail on
+        # every send; a browser reads a backslash as a slash.
+        watch_id = self._create([LOG]).json()["id"]
+        for url in ("https://h.example.com\\in", "https://h.example.com/a b", "https://h.example.com\tin"):
+            refused = self.client.post(
+                f"/v1/watches/{watch_id}/actions", {"kind": "webhook", "config": {"url": url}}, format="json"
+            )
+            self.assertEqual(refused.status_code, 400, url)
+            self.assertIn("url", refused.json()["config"], url)
+
     # ── PATCH: name and feeds ──────────────────────────────────────────
 
     def test_patch_renames_and_leaves_the_chain(self) -> None:

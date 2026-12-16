@@ -2,6 +2,13 @@ import type { StepWrite } from "@magpie/api-utils";
 
 import type { FormCheck, StepConfig } from "../../_lib/step-forms";
 
+/** Which step the form is for: a new one going in at `insertAt` (its 0-based
+ * place; the steps from there move down one as it's saved, so they're
+ * numbered as they'll be), or saved step `stepId` (editing moves nothing). A
+ * new step has no id until it's saved; a saved one is addressed by its id,
+ * since places change. */
+export type StepPlace = { insertAt: number; stepId?: undefined } | { stepId: string; insertAt?: undefined };
+
 /** What a kind's fields take: its values, a way to change them, the messages
  * to show under each, and a prefix for their ids. */
 export type FieldsProps<D> = {
@@ -14,9 +21,7 @@ export type FieldsProps<D> = {
   /** The watch the step is on (a form that lists what the step can take reads
    * it from there). */
   watchId: string;
-  /** A new step's place among the others (0-based), the ones from there
-   * moving down one as it's saved; null when editing. */
-  insertAt: number | null;
+  place: StepPlace;
 };
 
 /** Where a kind's form stands: the step to save, its kind and settings as the
@@ -30,9 +35,7 @@ export type FormState = { body: StepWrite | null; check: FormCheck };
  * `onState` on each change. */
 export type StepEditorProps = {
   watchId: string;
-  /** A new step's place among the others (0-based), the ones from there
-   * moving down one as it's saved; null when editing. */
-  insertAt: number | null;
+  place: StepPlace;
   prior?: StepConfig;
   errors: Record<string, string>;
   idPrefix: string;

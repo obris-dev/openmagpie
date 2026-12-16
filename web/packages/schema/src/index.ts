@@ -74,6 +74,7 @@ export {
   ExternalContentStatusSchema,
   ExtractConfigSchema,
   ExtractResultSchema,
+  InputRefSchema,
   LogConfigSchema,
   LogResultSchema,
   SemanticFilterConfigSchema,
@@ -93,6 +94,7 @@ export {
   WatchRunSummarySchema,
   WatchViewSchema,
   WebhookConfigSchema,
+  WebhookMethodSchema,
   WebhookResultSchema,
 } from "./generated";
 export type {
@@ -121,6 +123,8 @@ export type {
   WatchStepRunCounts,
   WatchView,
   WatchWire,
+  WebhookConfig,
+  WebhookMethod,
 } from "./generated";
 
 // A step's input (a value of its `fields` / `columns` map): an item field by
