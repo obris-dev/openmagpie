@@ -5,8 +5,10 @@ A step's input map (its config's `input_map()`: a delivery's `fields` /
 output (`{"step": <id>, "field": "company"}`, one of that step's
 `output_fields`, an Extract's field names). This service reads it:
 
-- `options`: what a step's map can name (the item's fields, every other
-  step's outputs), for the form and `GET /v1/actions/<id>/inputs`;
+- `options_for`: what a step of a kind on a watch can name (the item's
+  fields, every step's outputs), before it exists, for a form adding one
+  (`GET /v1/watches/<id>/inputs?kind=`); `options`, the same for a saved
+  step, itself left out (`GET /v1/actions/<id>/inputs`);
 - `for_run`: each item's inputs when a step runs, by feed item id. ONE query
   for the runs of the steps the map names, on the run's items, none when it
   names none; an output with no finished run for the item is None, with the
@@ -121,7 +123,7 @@ class StepInputsService:
         if kind == WatchActionKind.BOWER:  # a cell holds no list or object: offer what it can
             cells = {column.field for column in cell_columns(item_fields)}
             item_fields = [field for field in item_fields if field.name in cells]
-        chain = chain_steps(self.action_svc.list_for_path(path_id or str(watch.initial_path_id)))
+        chain = chain_steps(self.action_svc.list_for_path(path_id or watch.initial_path_id))
         steps = [
             StepOutputsOption(step=other.id, rank=rank, kind=other.kind, fields=other.config.output_fields())
             for rank, other in enumerate(chain)

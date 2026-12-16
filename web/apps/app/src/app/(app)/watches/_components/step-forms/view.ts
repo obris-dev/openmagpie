@@ -14,6 +14,9 @@ export type FieldsProps<D> = {
   /** The watch the step is on (a form that lists what the step can take reads
    * it from there). */
   watchId: string;
+  /** A new step's place among the others (0-based), the ones from there
+   * moving down one as it's saved; null when editing. */
+  insertAt: number | null;
 };
 
 /** Where a kind's form stands: the step to save, its kind and settings as the
@@ -27,6 +30,9 @@ export type FormState = { body: StepWrite | null; check: FormCheck };
  * `onState` on each change. */
 export type StepEditorProps = {
   watchId: string;
+  /** A new step's place among the others (0-based), the ones from there
+   * moving down one as it's saved; null when editing. */
+  insertAt: number | null;
   prior?: StepConfig;
   errors: Record<string, string>;
   idPrefix: string;

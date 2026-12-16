@@ -61,7 +61,7 @@ export const watchActions = {
     http.put(apiRoutes.actions.detail(stepId), WatchActionMutationResponseSchema, step),
 
   /** What a step of `kind` added to the watch could take (a step form's
-   * choices): the post's fields and every step's outputs, with their place. */
+   * choices): the item's fields and every step's outputs, with their place. */
   stepInputs: (id: string, kind: WatchActionKind) =>
     http.get(apiRoutes.watches.inputs(id, kind), StepInputsResponseSchema),
 

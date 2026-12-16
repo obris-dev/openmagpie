@@ -1,20 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { RESULT, watchActions } from "@magpie/api-utils";
 import type { StepInputsResponse, WatchActionKind } from "@magpie/schema";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 
-/** What a step of `kind` on the watch can take (the post's fields and every
- * step's outputs), read once as its form opens. */
-export type StepInputsRead =
-  | { status: "loading" }
-  | { status: "ok"; inputs: StepInputsResponse }
-  | { status: "error" };
+/** What a step of `kind` on the watch can take (the item's fields and every
+ * step's outputs), read once as its form opens; `retry` reads it again after
+ * a failure, keeping the form as it is. */
+export type StepInputsRead = Loaded & { retry: () => void };
+
+type Loaded = { status: "loading" } | { status: "ok"; inputs: StepInputsResponse } | { status: "error" };
 
 export function useStepInputs(watchId: string, kind: WatchActionKind): StepInputsRead {
-  const [read, setRead] = useState<StepInputsRead>({ status: "loading" });
+  const [read, setRead] = useState<Loaded>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -27,7 +28,11 @@ export function useStepInputs(watchId: string, kind: WatchActionKind): StepInput
     return () => {
       live = false;
     };
-  }, [watchId, kind]);
+  }, [watchId, kind, attempt]);
 
-  return read;
+  const retry = useCallback(() => {
+    setRead({ status: "loading" });
+    setAttempt((count) => count + 1);
+  }, []);
+  return { ...read, retry };
 }

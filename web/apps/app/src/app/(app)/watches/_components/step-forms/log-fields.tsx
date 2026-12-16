@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { XMarkIcon } from "@heroicons/react/16/solid";
-import type { DeliveryCadence, InputRef } from "@magpie/schema";
+import { DeliveryCadenceSchema, type DeliveryCadence, type InputRef } from "@magpie/schema";
 import {
   AdvancedSettings,
   FormField,
@@ -15,7 +15,7 @@ import {
   type SearchMenuChoice,
 } from "@magpie/ui";
 
-import { REMOVE_ICON_BUTTON } from "@/app/_lib/icon-button";
+import { ADD_ROW_BUTTON, REMOVE_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { INTERVAL_UNIT, type IntervalUnit } from "@/app/_lib/interval";
 import {
   FIELD_NAME_MAX,
@@ -32,13 +32,14 @@ import {
   type InputRow,
   type LogValues,
 } from "../../_lib/step-forms";
+import { CADENCE_LABEL } from "../../_lib/steps";
 import { useStepInputs } from "../../_lib/use-step-inputs";
 import type { FieldsProps } from "./view";
 
-const DELIVERY_OPTIONS: { value: DeliveryCadence; label: string }[] = [
-  { value: "instant", label: "As each post comes" },
-  { value: "digest", label: "In a digest" },
-];
+const DELIVERY_OPTIONS: { value: DeliveryCadence; label: string }[] = DeliveryCadenceSchema.options.map((value) => ({
+  value,
+  label: CADENCE_LABEL[value],
+}));
 
 const UNIT_OPTIONS: { value: IntervalUnit; label: string }[] = [
   { value: INTERVAL_UNIT.MINUTES, label: "minutes" },
@@ -50,7 +51,7 @@ const UNIT_OPTIONS: { value: IntervalUnit; label: string }[] = [
  * the value comes from, added from what the step can take), its cadence, and
  * its prefix under Advanced. A new step starts with the post's title and url;
  * anything else, another step's output among them, is added from the menu. */
-export function LogFields({ values, onChange, errors, idPrefix, autoFocus, watchId }: FieldsProps<LogValues>) {
+export function LogFields({ values, onChange, errors, idPrefix, autoFocus, watchId, insertAt }: FieldsProps<LogValues>) {
   const read = useStepInputs(watchId, "log");
   const inputs = read.status === "ok" ? read.inputs : null;
 
@@ -81,7 +82,7 @@ export function LogFields({ values, onChange, errors, idPrefix, autoFocus, watch
   }
 
   const choices: SearchMenuChoice<InputRef>[] = inputs
-    ? searchGroups(inputGroups(inputs, rows), query, sourceField).flatMap((group) =>
+    ? searchGroups(inputGroups(inputs, rows, insertAt), query, sourceField).flatMap((group) =>
         group.items.map((source) => ({
           key: `${group.heading}:${sourceField(source)}`,
           value: source,
@@ -92,13 +93,22 @@ export function LogFields({ values, onChange, errors, idPrefix, autoFocus, watch
       )
     : [];
   const noMatch =
-    read.status === "loading"
-      ? "Loading…"
-      : read.status === "error"
-        ? "Couldn't load what this step can take. Close and open the step again."
-        : query.trim()
-          ? "Nothing matches"
-          : "Every field is in the list";
+    read.status === "loading" ? (
+      "Loading…"
+    ) : read.status === "error" ? (
+      <span className="flex flex-wrap items-center gap-x-2">
+        Couldn&apos;t load the fields.
+        <button type="button" onClick={read.retry} className="text-foreground underline underline-offset-2 hover:no-underline">
+          Try again
+        </button>
+      </span>
+    ) : query.trim() ? (
+      "Nothing matches"
+    ) : inputGroups(read.inputs, [], insertAt).length === 0 ? (
+      "No fields to add yet"
+    ) : (
+      "Every field is in the list"
+    );
 
   return (
     <div className="space-y-6">
@@ -138,7 +148,7 @@ export function LogFields({ values, onChange, errors, idPrefix, autoFocus, watch
                     key={row.key}
                     row={row}
                     number={index + 1}
-                    from={sourceLabel(row.source, inputs)}
+                    from={sourceLabel(row.source, inputs, insertAt)}
                     nameId={id(logRowPath(index))}
                     nameError={errors[logRowPath(index)] ?? savedRowError(errors, rowKey(row))}
                     focus={row.key === added}
@@ -152,14 +162,14 @@ export function LogFields({ values, onChange, errors, idPrefix, autoFocus, watch
           ) : (
             <p className="px-3 py-2 text-sm text-muted">The whole post</p>
           )}
-          <div className="border-t border-hairline px-1.5 py-1">
+          <div className="border-t border-hairline">
             {rows.length >= LOG_MAX_FIELDS ? (
-              <p className="px-1.5 py-1 text-sm text-muted">At most {LOG_MAX_FIELDS} fields</p>
+              <p className="px-3 py-2 text-sm text-muted">At most {LOG_MAX_FIELDS} fields</p>
             ) : (
               <SearchMenu<InputRef>
                 id={addId}
                 label="Add a field"
-                variant="ghost"
+                buttonClassName={ADD_ROW_BUTTON}
                 placeholder="Search fields"
                 query={query}
                 onQueryChange={setQuery}
@@ -180,7 +190,7 @@ export function LogFields({ values, onChange, errors, idPrefix, autoFocus, watch
           options={DELIVERY_OPTIONS}
         />
       </FormField>
-      {values.delivery === "digest" && (
+      {values.delivery === DeliveryCadenceSchema.enum.digest && (
         <FormField label="Every" htmlFor={id(LOG_FIELD.EVERY)} error={errors[LOG_FIELD.EVERY]}>
           <div className="flex gap-2">
             <Input
@@ -268,12 +278,18 @@ function InputRowEditor({
           From {from.field}
           {from.step && ` | ${from.step}`}
         </p>
+        {/* What the name box and its × are about, for a screen reader (the
+            lines above are seen, not tied to them). */}
+        <span id={`${nameId}-from`} className="sr-only">
+          From {from.field}
+          {from.step && `, ${from.step}`}
+        </span>
       </div>
       <div className="col-span-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:border-l sm:border-hairline">
         <Input
           id={nameId}
           aria-label={`Field ${number} name`}
-          aria-describedby={`${nameId}-note`}
+          aria-describedby={`${nameId}-from ${nameId}-note`}
           autoFocus={focus}
           data-autofocus={openFocus || undefined}
           maxLength={FIELD_NAME_MAX}
@@ -299,6 +315,7 @@ function InputRowEditor({
         <button
           type="button"
           aria-label={`Remove field ${number}`}
+          aria-describedby={`${nameId}-from`}
           onClick={onRemove}
           className={cn(REMOVE_ICON_BUTTON, "max-sm:-mt-1")}
         >

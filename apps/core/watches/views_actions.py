@@ -197,7 +197,7 @@ class WatchInputsView(WatchScopedAPIView):
     """`GET /v1/watches/<id>/inputs?kind=<kind>`: what a step of `kind` added
     to the watch could take, before it exists (a form adding one lists its
     choices from here), the item's fields and every step's outputs
-    (`StepInputsService.options_for`). 400 for a kind that isn't known."""
+    (`StepInputsService.options_for`). 400 for a kind missing or not known."""
 
     def get(self, request, watch_id: str):
         kind = request.query_params.get("kind")

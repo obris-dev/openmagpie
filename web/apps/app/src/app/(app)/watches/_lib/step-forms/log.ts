@@ -1,9 +1,9 @@
-import { WatchActionKindSchema, type DeliveryCadence, type InputRef, type LogConfig, type StepInputsResponse } from "@magpie/schema";
+import { DeliveryCadenceSchema, WatchActionKindSchema, type DeliveryCadence, type InputRef, type LogConfig, type StepInputsResponse } from "@magpie/schema";
 import type { SearchGroup } from "@magpie/ui";
 
 import { INTERVAL_UNIT, intervalAmountOf, secondsOf, type IntervalAmount } from "@/app/_lib/interval";
 
-import { kindLabel } from "../steps";
+import { kindLabel, stepName } from "../steps";
 import { checkNames, rowKey, type NamedRow } from "./keys";
 import type { StepConfig, StepForm } from "./view";
 
@@ -22,15 +22,17 @@ export const LOG_FIELD = {
 export const LOG_MAX_FIELDS = 128;
 
 /** What a new log step writes before anything is picked, and its cadence: the
- * post's `title` and `url` (every post has them), a digest every 15 minutes. */
+ * item's `title` and `url` (every item has them), a digest every 15 minutes. */
 export const LOG_START_FIELDS = ["title", "url"] as const;
 export const LOG_START_EVERY: IntervalAmount = { amount: "15", unit: INTERVAL_UNIT.MINUTES };
 export const LOG_PREFIX = "[watch]";
 
-/** The shortest digest the server takes (`DIGEST_MIN_INTERVAL_SECONDS`). */
-const DIGEST_MIN_SECONDS = 60;
+/** The digests the server takes (`DIGEST_MIN_INTERVAL_SECONDS`,
+ * `DIGEST_MAX_INTERVAL_SECONDS`): 1 minute to 7 days. */
+export const DIGEST_MIN_SECONDS = 60;
+export const DIGEST_MAX_SECONDS = 7 * 86_400;
 
-const CADENCE = { INSTANT: "instant", DIGEST: "digest" } as const satisfies Record<string, DeliveryCadence>;
+const CADENCE = DeliveryCadenceSchema.enum;
 
 /** One row: the name it's written under (`name`, as typed; `saved` the key it
  * was saved as, null for a new row) and where its value comes from
@@ -78,40 +80,53 @@ export function inputRow(source: InputRef, name: string = sourceField(source), s
   return { key: `input-${rowCount}`, name, source, saved };
 }
 
-/** The heading the post's own fields are listed under. */
-export const POST_FIELDS_HEADING = "The post";
+/** The heading the item's own fields are listed under. */
+export const ITEM_FIELDS_HEADING = "The post";
 
-/** A step as a heading names it: "Step 2 | Extract" (a plugin's kind as
- * itself). */
-export function stepHeading(step: { rank: number; kind: string }): string {
+/** Another step as the app names it, "Step 2: Extract" (a plugin's kind as
+ * itself), numbered as the chain will be once this step is saved: a new step
+ * going in at `insertAt` (its 0-based place) moves the ones from there down
+ * one; `null` when editing, where nothing moves. */
+export function stepHeading(step: { rank: number; kind: string }, insertAt: number | null): string {
   const known = WatchActionKindSchema.safeParse(step.kind);
-  return `Step ${step.rank + 1} | ${known.success ? kindLabel(known.data) : step.kind}`;
+  const moved = insertAt !== null && step.rank >= insertAt ? 1 : 0;
+  return stepName(step.rank + 1 + moved, known.success ? kindLabel(known.data) : step.kind);
 }
 
-/** What "+ Add a field" offers: the post's fields, then each step's outputs
+/** What "+ Add a field" offers: the item's fields, then each step's outputs
  * under its heading, leaving out what a row already takes. */
-export function inputGroups(inputs: StepInputsResponse, rows: readonly InputRow[]): SearchGroup<InputRef>[] {
+export function inputGroups(
+  inputs: StepInputsResponse,
+  rows: readonly InputRow[],
+  insertAt: number | null,
+): SearchGroup<InputRef>[] {
   const unused = (source: InputRef) => !rows.some((row) => sameSource(row.source, source));
-  const post: SearchGroup<InputRef> = {
-    heading: POST_FIELDS_HEADING,
+  const item: SearchGroup<InputRef> = {
+    heading: ITEM_FIELDS_HEADING,
     items: (inputs.item ?? []).map((option): InputRef => option.field).filter(unused),
   };
   const steps = (inputs.steps ?? []).map(
     (step): SearchGroup<InputRef> => ({
-      heading: stepHeading(step),
+      heading: stepHeading(step, insertAt),
       items: (step.fields ?? []).map((field): InputRef => ({ step: step.step, field })).filter(unused),
     }),
   );
-  return [post, ...steps].filter((group) => group.items.length > 0);
+  return [item, ...steps].filter((group) => group.items.length > 0);
 }
 
 /** Where a row's value comes from, in words: the field, and for another
- * step's output that step's heading ("Step 1 | Extract"), or "Another step"
- * until the steps are known or once that step is gone. */
-export function sourceLabel(source: InputRef, inputs: StepInputsResponse | null): { field: string; step: string | null } {
+ * step's output that step's heading ("Step 1: Extract"), or "Another step"
+ * once the steps are known and it isn't among them (it's gone). Nothing for
+ * the step while they load, or when they couldn't be read. */
+export function sourceLabel(
+  source: InputRef,
+  inputs: StepInputsResponse | null,
+  insertAt: number | null,
+): { field: string; step: string | null } {
   if (typeof source === "string") return { field: source, step: null };
-  const step = inputs?.steps?.find((option) => option.step === source.step);
-  return { field: source.field, step: step ? stepHeading(step) : "Another step" };
+  if (!inputs) return { field: source.field, step: null };
+  const step = inputs.steps?.find((option) => option.step === source.step);
+  return { field: source.field, step: step ? stepHeading(step, insertAt) : "Another step" };
 }
 
 function savedRows(config: StepConfig): InputRow[] {
@@ -138,7 +153,7 @@ export const LOG_FORM: StepForm<LogValues, LogConfig> = {
   },
   empty: () => ({
     rows: LOG_START_FIELDS.map((field) => inputRow(field)),
-    delivery: CADENCE.DIGEST,
+    delivery: CADENCE.digest,
     every: LOG_START_EVERY,
     prefix: LOG_PREFIX,
   }),
@@ -146,7 +161,7 @@ export const LOG_FORM: StepForm<LogValues, LogConfig> = {
     const seconds = typeof config.digest_interval_seconds === "number" ? config.digest_interval_seconds : 0;
     return {
       rows: savedRows(config),
-      delivery: config.delivery === CADENCE.DIGEST ? CADENCE.DIGEST : CADENCE.INSTANT,
+      delivery: config.delivery === CADENCE.digest ? CADENCE.digest : CADENCE.instant,
       every: seconds > 0 ? intervalAmountOf(seconds) : LOG_START_EVERY,
       prefix: typeof config.prefix === "string" ? config.prefix : LOG_PREFIX,
     };
@@ -157,17 +172,19 @@ export const LOG_FORM: StepForm<LogValues, LogConfig> = {
     // too old to know the map (refused, `client_outdated`).
     [LOG_FIELD.FIELDS]: Object.fromEntries(values.rows.map((row) => [rowKey(row), row.source])),
     [LOG_FIELD.DELIVERY]: values.delivery,
-    [LOG_FIELD.EVERY]: values.delivery === CADENCE.DIGEST ? (secondsOf(values.every) ?? 0) : 0,
+    [LOG_FIELD.EVERY]: values.delivery === CADENCE.digest ? (secondsOf(values.every) ?? 0) : 0,
     [LOG_FIELD.PREFIX]: values.prefix,
   }),
-  changed: (values) => (values.prefix === LOG_PREFIX ? [] : [`Prefix ${values.prefix}`]),
+  changed: (values) => (values.prefix === LOG_PREFIX ? [] : [values.prefix ? `Prefix ${values.prefix}` : "No prefix"]),
   check: (values) => {
     const required: string[] = [];
     const problems: Record<string, string> = {};
     checkNames(values.rows, logRowPath, { required, problems });
-    if (values.delivery === CADENCE.DIGEST) {
+    if (values.delivery === CADENCE.digest) {
       const seconds = secondsOf(values.every);
-      if (seconds === null || seconds < DIGEST_MIN_SECONDS) problems[LOG_FIELD.EVERY] = "Choose 1 minute or more.";
+      if (seconds === null || seconds < DIGEST_MIN_SECONDS || seconds > DIGEST_MAX_SECONDS) {
+        problems[LOG_FIELD.EVERY] = "Choose between 1 minute and 7 days.";
+      }
     }
     return { required, problems };
   },

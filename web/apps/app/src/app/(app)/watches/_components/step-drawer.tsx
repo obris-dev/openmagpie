@@ -124,6 +124,7 @@ export function StepDrawer({
           {editor && (
             <editor.Fields
               watchId={watchId}
+              insertAt={editing ? null : target.number - 1}
               prior={prior}
               errors={{ ...required, ...errors }}
               idPrefix={FORM_ID}

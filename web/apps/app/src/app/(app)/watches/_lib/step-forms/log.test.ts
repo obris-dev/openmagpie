@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { fieldErrors } from "@magpie/api-utils";
 import { LogConfigSchema } from "@magpie/schema";
 
-import { INTERVAL_UNIT } from "@/app/_lib/interval";
+import { INTERVAL_UNIT, type IntervalUnit } from "@/app/_lib/interval";
 
 import {
   FIELD_NAME_MAX,
@@ -79,17 +79,21 @@ describe("checking a log step", () => {
     });
   });
 
-  it("asks for a digest of a minute or more, and nothing as each post comes", () => {
-    const every = (amount: string) => ({ ...LOG_FORM.empty(), every: { amount, unit: INTERVAL_UNIT.MINUTES } });
-    expect(LOG_FORM.check(every("0.5")).problems[LOG_FIELD.EVERY]).toBe("Choose 1 minute or more.");
-    expect(LOG_FORM.check(every("")).problems[LOG_FIELD.EVERY]).toBe("Choose 1 minute or more.");
+  it("asks for a digest of 1 minute to 7 days, and nothing as each post comes", () => {
+    const BOUNDS = "Choose between 1 minute and 7 days.";
+    const every = (amount: string, unit: IntervalUnit = INTERVAL_UNIT.MINUTES) => ({ ...LOG_FORM.empty(), every: { amount, unit } });
+    expect(LOG_FORM.check(every("0.5")).problems[LOG_FIELD.EVERY]).toBe(BOUNDS);
+    expect(LOG_FORM.check(every("")).problems[LOG_FIELD.EVERY]).toBe(BOUNDS);
+    expect(LOG_FORM.check(every("8", INTERVAL_UNIT.DAYS)).problems[LOG_FIELD.EVERY]).toBe(BOUNDS);
     expect(LOG_FORM.check(every("1")).problems).toEqual({});
+    expect(LOG_FORM.check(every("7", INTERVAL_UNIT.DAYS)).problems).toEqual({});
     expect(LOG_FORM.check({ ...every(""), delivery: "instant" }).problems).toEqual({});
   });
 
   it("names a prefix off its default under Advanced", () => {
     expect(LOG_FORM.changed(LOG_FORM.empty())).toEqual([]);
     expect(LOG_FORM.changed({ ...LOG_FORM.empty(), prefix: "[hiring]" })).toEqual(["Prefix [hiring]"]);
+    expect(LOG_FORM.changed({ ...LOG_FORM.empty(), prefix: "" })).toEqual(["No prefix"]);
   });
 
   it("holds its bounds to the contract", () => {
@@ -127,18 +131,28 @@ describe("the server's refusal of a row", () => {
 describe("what a log step can add", () => {
   it("lists the post's fields, then each step's outputs, leaving out what rows take", () => {
     const rows = [inputRow("title"), inputRow({ step: EXTRACT, field: "company" })];
-    expect(inputGroups({ ...INPUTS, item: [...INPUTS.item, { field: "url", label: "Url" }] }, rows)).toEqual([
+    expect(inputGroups({ ...INPUTS, item: [...INPUTS.item, { field: "url", label: "Url" }] }, rows, null)).toEqual([
       { heading: "The post", items: ["url"] },
-      { heading: "Step 1 | Extract", items: [{ step: EXTRACT, field: "role" }] },
+      { heading: "Step 1: Extract", items: [{ step: EXTRACT, field: "role" }] },
     ]);
     // A group with nothing left to add isn't listed.
-    expect(inputGroups(INPUTS, [...rows, inputRow({ step: EXTRACT, field: "role" })])).toEqual([]);
+    expect(inputGroups(INPUTS, [...rows, inputRow({ step: EXTRACT, field: "role" })], null)).toEqual([]);
+  });
+
+  it("numbers the other steps as they'll be once a new step goes in", () => {
+    const heading = (insertAt: number | null) => inputGroups(INPUTS, [], insertAt)[1]?.heading;
+    expect(heading(null)).toBe("Step 1: Extract");
+    expect(heading(1)).toBe("Step 1: Extract"); // added after it
+    expect(heading(0)).toBe("Step 2: Extract"); // added before it, which moves it down
   });
 
   it("names where a row's value comes from", () => {
-    expect(sourceLabel("title", null)).toEqual({ field: "title", step: null });
-    expect(sourceLabel({ step: EXTRACT, field: "company" }, INPUTS)).toEqual({ field: "company", step: "Step 1 | Extract" });
-    expect(sourceLabel({ step: "gone", field: "x" }, INPUTS)).toEqual({ field: "x", step: "Another step" });
+    const company = { step: EXTRACT, field: "company" };
+    expect(sourceLabel("title", null, null)).toEqual({ field: "title", step: null });
+    expect(sourceLabel(company, INPUTS, null)).toEqual({ field: "company", step: "Step 1: Extract" });
+    expect(sourceLabel({ step: "gone", field: "x" }, INPUTS, null)).toEqual({ field: "x", step: "Another step" });
+    // Until the steps are read, no step rather than one that reads as gone.
+    expect(sourceLabel(company, null, null)).toEqual({ field: "company", step: null });
   });
 });
 

@@ -26,7 +26,7 @@ export {
   LOG_PREFIX,
   LOG_START_EVERY,
   LOG_START_FIELDS,
-  POST_FIELDS_HEADING,
+  ITEM_FIELDS_HEADING,
   inputGroups,
   inputRow,
   logRowPath,

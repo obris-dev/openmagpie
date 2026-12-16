@@ -76,4 +76,6 @@ class WatchInputsTests(TestCase):
         other = SignupOperation(email="watchinputsother@example.com", password="Str0ng-Passw0rd!").run()
         client = APIClient()
         client.force_authenticate(user=other)
-        self.assertEqual(self._inputs("log", client).status_code, 404)
+        resp = self._inputs("log", client)
+        self.assertEqual(resp.status_code, 404)
+        self.assertNotIn("item", resp.json())  # nothing of the watch's fields leaks

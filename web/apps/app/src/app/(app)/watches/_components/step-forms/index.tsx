@@ -39,7 +39,7 @@ function editor<D, C>(
     return { body: ready ? write(form.toConfig(values, prior)) : null, check };
   };
   const initial = (prior?: StepConfig) => (prior ? form.fromConfig(prior) : form.empty());
-  function StepFields({ watchId, prior, errors, idPrefix, autoFocus, onState, onEdited }: StepEditorProps) {
+  function StepFields({ watchId, insertAt, prior, errors, idPrefix, autoFocus, onState, onEdited }: StepEditorProps) {
     const [values, setValues] = useState<D>(() => initial(prior));
     return (
       <Fields
@@ -54,6 +54,7 @@ function editor<D, C>(
         idPrefix={idPrefix}
         autoFocus={autoFocus}
         watchId={watchId}
+        insertAt={insertAt}
       />
     );
   }

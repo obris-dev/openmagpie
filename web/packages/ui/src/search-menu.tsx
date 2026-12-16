@@ -1,17 +1,18 @@
 "use client";
 
-import { Fragment, useEffect, type ReactNode } from "react";
+import { Fragment, useEffect, useId, type ReactNode } from "react";
 import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions } from "@headlessui/react";
 import { MagnifyingGlassIcon, PlusIcon } from "@heroicons/react/16/solid";
 
 import { buttonClasses, type ButtonVariant } from "./button";
+import { cn } from "./cn";
 import { fieldClasses } from "./input";
 import { Popover, PopoverButton, PopoverPanel } from "./popover";
 import type { ComboboxChoice } from "./combobox";
 import { matchRuns } from "./search-groups";
 
 /** A menu choice; `group` is the heading it's listed under, shown once above
- * the first choice of each group ("The post", "Step 1 | Extract"), so give a
+ * the first choice of each group ("The post", "Step 1: Extract"), so give a
  * grouped menu its choices group by group (`searchGroups` narrows them). */
 export type SearchMenuChoice<T> = ComboboxChoice<T> & { group?: string; groupContent?: ReactNode };
 
@@ -31,6 +32,18 @@ export function Highlight({ text, query }: { text: string; query: string }) {
       )}
     </>
   );
+}
+
+/** `choices` cut into runs of one group each, in order (an ungrouped run
+ * has no `group`). */
+function runs<T>(choices: SearchMenuChoice<T>[]): { group?: string; choices: SearchMenuChoice<T>[] }[] {
+  const out: { group?: string; choices: SearchMenuChoice<T>[] }[] = [];
+  for (const choice of choices) {
+    const last = out.at(-1);
+    if (last && last.group === choice.group) last.choices.push(choice);
+    else out.push({ group: choice.group, choices: [choice] });
+  }
+  return out;
 }
 
 /** Tells its caller the menu opened, and closed again when it unmounts (the
@@ -59,6 +72,7 @@ export function SearchMenu<T>({
   placeholder,
   noMatch,
   variant = "outline",
+  buttonClassName,
   onOpenChange,
 }: {
   /** The button's id, for a form's label (pressing the label opens the
@@ -74,13 +88,17 @@ export function SearchMenu<T>({
   /** What the menu says when nothing matches ("No feeds match"). */
   noMatch: ReactNode;
   variant?: ButtonVariant;
+  /** The button's look in place of a `variant` button's (a list's last row,
+   * "+ Add a field"). */
+  buttonClassName?: string;
   /** Called with true as the menu opens and false as it closes; pass a stable
    * function (a state setter). */
   onOpenChange?: (open: boolean) => void;
 }) {
+  const menuId = useId();
   return (
     <Popover className="relative">
-      <PopoverButton id={id} aria-label={label} className={buttonClasses({ variant, size: "sm" }, "gap-1.5")}>
+      <PopoverButton id={id} aria-label={label} className={buttonClassName ?? buttonClasses({ variant, size: "sm" }, "gap-1.5")}>
         <PlusIcon aria-hidden className="size-4" />
         {label}
       </PopoverButton>
@@ -113,24 +131,32 @@ export function SearchMenu<T>({
             </div>
             {choices.length > 0 ? (
               <ComboboxOptions static className="mt-1 max-h-72 overflow-y-auto outline-none sm:text-sm">
-                {choices.map((choice, index) => (
-                  <Fragment key={choice.key}>
-                    {choice.group !== undefined && choice.group !== choices[index - 1]?.group && (
-                      <div
-                        role="presentation"
-                        className={`px-3 pt-2 pb-1 text-xs text-muted select-none ${index > 0 ? "mt-1 border-t border-hairline" : ""}`}
-                      >
-                        {choice.groupContent ?? choice.group}
-                      </div>
-                    )}
+                {runs(choices).map((run, index) => {
+                  const options = run.choices.map((choice) => (
                     <ComboboxOption
+                      key={choice.key}
                       value={choice.value}
                       className="cursor-default px-3 py-2 text-foreground select-none data-focus:bg-wash"
                     >
                       {choice.content}
                     </ComboboxOption>
-                  </Fragment>
-                ))}
+                  ));
+                  if (run.group === undefined) return <Fragment key={`run-${index}`}>{options}</Fragment>;
+                  // A heading names its options for a screen reader too, so
+                  // two "company" read as from different steps.
+                  const headingId = `${menuId}-group-${index}`;
+                  return (
+                    <div key={`run-${index}`} role="group" aria-labelledby={headingId}>
+                      <div
+                        id={headingId}
+                        className={cn("px-3 pt-2 pb-1 text-xs text-muted select-none", index > 0 && "mt-1 border-t border-hairline")}
+                      >
+                        {run.choices[0]?.groupContent ?? run.group}
+                      </div>
+                      {options}
+                    </div>
+                  );
+                })}
               </ComboboxOptions>
             ) : (
               <p className="px-3 py-2 text-sm text-muted">{noMatch}</p>

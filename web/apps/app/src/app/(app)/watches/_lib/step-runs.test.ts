@@ -99,7 +99,7 @@ describe("bindStep settings", () => {
     expect(bindStep(DIGEST).settings).toEqual([
       { label: "Target", value: "POST https://hooks.example.com/***" },
       { label: "Delivery", value: "Every 1 h" },
-      { label: "Sends", value: "Every field" },
+      { label: "Sends", value: "The whole post" },
     ]);
   });
 

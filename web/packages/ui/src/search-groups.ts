@@ -1,5 +1,5 @@
 /** Searching a grouped list (a picker's choices under headings: "The post",
- * "Step 1 | Extract"): words that match a heading keep its whole group, so
+ * "Step 1: Extract"): words that match a heading keep its whole group, so
  * "step 1" or "extract" shows everything under it; otherwise only the items
  * whose own text matches, still under their heading. One rule for every
  * grouped picker (DESIGN.md, "Fields"). */

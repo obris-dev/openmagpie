@@ -90,7 +90,7 @@ describe("bindStep display", () => {
   it("shows a log step and an OpenBower step", () => {
     expect(showStep(step("log", { prefix: "[watch]", delivery: "instant" }))).toEqual({
       label: "Log",
-      facts: ["As each post comes", "Logs every field"],
+      facts: ["As each post comes", "Logs the whole post"],
       body: { kind: "code", text: "[watch]" },
     });
     expect(
@@ -106,7 +106,7 @@ describe("bindStep display", () => {
     ]);
     expect(inputSource("title")).toBe("title");
     expect(inputSource(fields.who)).toBe("company from another step");
-    expect(sentKeys({ fields: {} })).toEqual([]); // the item as it is: "every field"
+    expect(sentKeys({ fields: {} })).toEqual([]); // the item as it is: "the whole post"
     expect(showStep(step("log", { prefix: "[w]", delivery: "instant", fields })).facts).toEqual([
       "As each post comes",
       "Logs title, who",

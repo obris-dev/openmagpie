@@ -4,8 +4,8 @@ import { matchRuns, searchGroups } from "./search-groups";
 
 const GROUPS = [
   { heading: "The post", items: ["content", "url", "external_url"] },
-  { heading: "Step 1 | Extract", items: ["company", "role"] },
-  { heading: "Step 4 | Extract", items: ["salary"] },
+  { heading: "Step 1: Extract", items: ["company", "role"] },
+  { heading: "Step 4: Extract", items: ["salary"] },
 ];
 const search = (query: string) => searchGroups(GROUPS, query, (item) => item);
 
@@ -32,11 +32,11 @@ describe("matchRuns", () => {
       { text: "external_", match: false },
       { text: "url", match: true },
     ]);
-    expect(matchRuns("Step 1 | Extract", "step 1")).toEqual([
+    expect(matchRuns("Step 1: Extract", "step 1")).toEqual([
       { text: "Step", match: true },
       { text: " ", match: false },
       { text: "1", match: true },
-      { text: " | Extract", match: false },
+      { text: ": Extract", match: false },
     ]);
     expect(matchRuns("title", "")).toEqual([{ text: "title", match: false }]);
   });
