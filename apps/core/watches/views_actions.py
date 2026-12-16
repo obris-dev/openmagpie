@@ -22,11 +22,11 @@ from .api import (
     WatchScopedAPIView,
     chain_full,
     kind_immutable,
-    refuse_dropped_map,
+    refuse_dropped_setting,
     step_in_use,
     step_input_refused,
 )
-from .policy import PolicyError, kind_change_refusal
+from .policy import PolicyError, kind_change_refusal, policy_error_body
 from .registry import known_kinds, parse_config
 from .serializers import watch_action_mutation, watch_action_wire
 from .services.watches._actions import ChainFullError, ConcurrentChainError
@@ -107,7 +107,7 @@ class WatchActionsView(WatchScopedAPIView):
         except StepInputError as exc:
             return step_input_refused(exc)
         except PolicyError as exc:
-            return Response({"config": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(policy_error_body(exc), status=status.HTTP_400_BAD_REQUEST)
         except ConcurrentChainError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         code = status.HTTP_200_OK if dry_run else status.HTTP_201_CREATED
@@ -153,7 +153,7 @@ class ActionDetailView(ActionScopedAPIView):
             return kind_err
         if (refusal := kind_change_refusal(str(self.action.id), str(self.action.kind), body["kind"])) is not None:
             return kind_immutable(refusal)
-        if (refused := refuse_dropped_map("This step", self.action, config)) is not None:
+        if (refused := refuse_dropped_setting("This step", self.action, config)) is not None:
             return refused
         dry_run = wants_dry_run(request)
         try:
@@ -169,7 +169,7 @@ class ActionDetailView(ActionScopedAPIView):
         except StepInputError as exc:
             return step_input_refused(exc)
         except PolicyError as exc:
-            return Response({"config": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(policy_error_body(exc), status=status.HTTP_400_BAD_REQUEST)
         return Response(
             watch_action_mutation(updated, dry_run=dry_run).model_dump(mode="json"), status=status.HTTP_200_OK
         )

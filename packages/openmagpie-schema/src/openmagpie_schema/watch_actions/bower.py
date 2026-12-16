@@ -56,7 +56,7 @@ class BowerConfig(DeliveryConfigBase):
     url: str
     columns: dict[InputKey, InputRef] = Field(min_length=1, max_length=INPUT_MAP_MAX_ENTRIES)
 
-    model_config = {"extra": "ignore"}
+    model_config = {"extra": "ignore", "hide_input_in_errors": True}
 
     @field_validator("url")
     @classmethod

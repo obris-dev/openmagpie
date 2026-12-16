@@ -4,6 +4,7 @@ wherever it sits (no ordering rule), and a step another one takes outputs
 from can't be removed or lose that field. The checks read the chain in
 Python, never the stored configs by query."""
 
+from collections.abc import Mapping
 from typing import Any, ClassVar
 
 import ulid
@@ -14,8 +15,8 @@ from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, Source
 from openmagpie_schema.watch_actions import BowerConfig, WebhookConfig
 from watches.models import Watch, WatchAction
-from watches.policy import input_map_refusal
-from watches.registry import check_inputs_and_outputs, get_config_class, known_kinds, load_config
+from watches.policy import outdated_client_refusal
+from watches.registry import check_config_class, get_config_class, known_kinds, load_config
 from watches.services.watches._step_input_checks import check_edit
 
 URL = "https://h.example.com/x"
@@ -224,8 +225,8 @@ class OutdatedClientTests(TestCase):
     def test_a_map_the_kind_requires_is_left_to_its_own_check(self) -> None:
         # OpenBower's `columns` is required: a save without it is "required", not "upgrade".
         saved = {"url": URL, "columns": {"c_title": "title"}}
-        self.assertIsNone(input_map_refusal("Step 1 (bower)", BowerConfig, saved, {"url": URL}))
-        self.assertIsNotNone(input_map_refusal("Step 1 (webhook)", WebhookConfig, {"fields": {"a": "title"}}, {}))
+        self.assertIsNone(outdated_client_refusal("Step 1 (bower)", BowerConfig, saved, {"url": URL}))
+        self.assertIsNotNone(outdated_client_refusal("Step 1 (webhook)", WebhookConfig, {"fields": {"a": "title"}}, {}))
 
     def test_sending_the_key_empty_clears_the_map(self) -> None:
         resp = self.client.put(f"/v1/actions/{self.webhook_id}", _webhook({}), format="json")
@@ -316,7 +317,7 @@ class InputsAndOutputsShapeTests(SimpleTestCase):
 
     def test_every_built_in_kind_fits(self) -> None:
         for kind in known_kinds():
-            check_inputs_and_outputs(get_config_class(kind))
+            check_config_class(get_config_class(kind))
 
     def test_outputs_without_reading_them_are_refused(self) -> None:
         class GivesOnly(WebhookConfig):
@@ -324,11 +325,19 @@ class InputsAndOutputsShapeTests(SimpleTestCase):
                 return ["x"]
 
         with self.assertRaises(ValueError):
-            check_inputs_and_outputs(GivesOnly)
+            check_config_class(GivesOnly)
 
     def test_inputs_under_no_field_are_refused(self) -> None:
         class NoKey(BowerConfig):
             INPUT_MAP_FIELD: ClassVar[str] = "nope"
 
         with self.assertRaises(ValueError):
-            check_inputs_and_outputs(NoKey)
+            check_config_class(NoKey)
+
+    def test_a_kept_setting_the_kind_lacks_is_refused(self) -> None:
+        # Misnamed, it would never be refused: older clients would drop it.
+        class Misnamed(WebhookConfig):
+            KEPT_WHEN_SAVED: ClassVar[Mapping[str, str]] = {"auht": "`auht: null`"}
+
+        with self.assertRaises(ValueError):
+            check_config_class(Misnamed)

@@ -48,6 +48,13 @@ config:
 # `magpie watch action inputs <id>` lists what a step can take, as the map writes it.
 # A step made in the same `watch create` has no id yet: create the watch, then
 # edit the step that takes from it.
+# A webhook signs in to its receiver with `auth`, whose header the server builds:
+#   auth: {kind: bearer, token: ...}                      # Authorization: Bearer <token>
+#   auth: {kind: basic, username: ..., password: ...}     # Authorization: Basic <encoded>
+#   auth: {kind: api_key, header: X-API-Key, key: ...}    # <header>: <key>
+# Its token, password or key comes back as ***; keep *** to keep it. Set it
+# without putting the secret in a file with `magpie watch action auth <id>`.
+# Any other header goes in `headers: {Name: value}`.
 #
 # bower: send each item as a row to an OpenBower custom signal. Add it with
 #   magpie watch connect-bower <watch_id> --webhook-url             # an existing signal (paste its Webhook URL)

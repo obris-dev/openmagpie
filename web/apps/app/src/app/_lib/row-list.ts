@@ -1,8 +1,8 @@
 import { cn } from "@magpie/ui";
 
-/** The classes every list inside a step shares (Extract's fields, a delivery
- * step's rows, Webhook's headers; DESIGN.md, "A list inside a step"), its
- * components in `_components/step-forms/row-list.tsx`. Each list keeps its
+/** The classes every list inside a form shares (Extract's fields, a delivery
+ * step's rows, a webhook's headers; DESIGN.md, "A list inside a step"), its
+ * components in `(app)/_components/row-list.tsx`. Each list keeps its
  * own column widths, written out whole in its file so Tailwind finds them
  * (`sm:grid-cols-[…_2rem]`, the × last). */
 

@@ -1,7 +1,7 @@
-/** A saved secret as the server sends it back, for any kind that has one (a
- * webhook's URL path and header values, an OpenBower step's URL): masked,
- * and taken back as "keep the saved one" (the server's `REDACTED`,
- * `merge_preserving`). */
+/** A saved secret as the server sends it back, for anything that has one (a
+ * webhook's URL path, header values and auth secret, an OpenBower step's
+ * URL): masked, and taken back as "keep the saved one" (the server's
+ * `REDACTED`, `merge_preserving`). */
 
 /** What a saved secret comes back as. */
 export const MASKED = "***";

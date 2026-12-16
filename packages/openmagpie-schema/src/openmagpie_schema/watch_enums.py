@@ -76,6 +76,16 @@ class WebhookMethod(StrEnum):
     PATCH = "PATCH"
 
 
+class WebhookAuthKind(StrEnum):
+    """How a webhook authenticates to its receiver (`WebhookConfig.auth`):
+    a Bearer token, Basic username + password (the server encodes them), or
+    a key in a header the receiver names."""
+
+    BEARER = "bearer"
+    BASIC = "basic"
+    API_KEY = "api_key"
+
+
 class WatchActionDeliveryState(StrEnum):
     """Lifecycle of one WatchActionDelivery (one outbound HTTP call attempt).
 

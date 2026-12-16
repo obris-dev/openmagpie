@@ -25,7 +25,7 @@ export type { UrlInputProps } from "./url-input";
 export { URL_SCHEME, URL_SCHEMES, joinUrl, schemeOf, splitUrl, type UrlScheme } from "./url-scheme";
 export { PasswordInput } from "./password-input";
 export type { PasswordInputProps } from "./password-input";
-export { FormField } from "./form-field";
+export { FormField, fieldMessageId } from "./form-field";
 export type { FormFieldProps } from "./form-field";
 export { Label } from "./label";
 export type { LabelProps } from "./label";

@@ -19,9 +19,10 @@ import {
 import { ModelField } from "./model-field";
 import { ReadLinkedField } from "./read-linked-field";
 import type { FieldsProps } from "./view";
-import { LIST_FRAME, cell, rowClass } from "../../_lib/row-list";
-import { useListFocus } from "../../_lib/use-list-focus";
-import { ColumnHeads, ListGroup, NameCell, RemoveCell } from "./row-list";
+import { LIST_FRAME, cell, rowClass } from "@/app/_lib/row-list";
+import { useListFocus } from "@/app/_lib/use-list-focus";
+import { ColumnHeads, ListGroup, RemoveCell } from "@/app/(app)/_components/row-list";
+import { NameCell } from "./name-cell";
 
 /** An extract's fields: the fields it pulls out (what to look for and what to
  * call it, one row each), the instructions for all of them and the model; whether it

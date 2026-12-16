@@ -1,0 +1,20 @@
+/** What a form's values need before it can save: `required` names the fields
+ * still empty (each says "Required" under it once Save is pressed), `problems`
+ * the values that don't fit, by field (said under the field as typed). */
+export type FormCheck = { required: string[]; problems: Partial<Record<string, string>> };
+
+/** A check being filled in, row by row (the shared row checks write into it). */
+export type CheckInto = { required: string[]; problems: Record<string, string> };
+
+/** An empty check to fill. */
+export function newCheck(): CheckInto {
+  return { required: [], problems: {} };
+}
+
+/** The server's messages for map `map`'s entry `key` (`fields.who`,
+ * `fields.who.[key]`, `fields.who.step_output.field`), first one. */
+export function savedEntryError(errors: Partial<Record<string, string>>, map: string, key: string): string | undefined {
+  const own = `${map}.${key}`;
+  const found = Object.entries(errors).find(([path]) => path === own || path.startsWith(`${own}.`));
+  return found?.[1];
+}

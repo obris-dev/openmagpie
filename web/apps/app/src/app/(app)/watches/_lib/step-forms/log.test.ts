@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fieldErrors } from "@magpie/api-utils";
 
+import { savedEntryError } from "@/app/_lib/form-check";
 import { INTERVAL_UNIT, type IntervalUnit } from "@/app/_lib/interval";
 
 import {
@@ -8,7 +9,6 @@ import {
   LOG_FORM,
   inputRow,
   mapRowPath,
-  savedEntryError,
   stepFieldErrors,
   type LogValues,
 } from ".";

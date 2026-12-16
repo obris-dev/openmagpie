@@ -1,6 +1,7 @@
 """Secret-redaction helpers shared by secret-bearing action configs.
 
-The secret-bearing kinds: `webhook` (its URL path/query + header values)
+The secret-bearing kinds: `webhook` (its URL path/query, header values and
+`auth` secret)
 and `bower` (its webhook URL, whose path carries the token).
 The redaction sentinel + URL masking live here so the read path and the
 edit round-trip (`redacted_dump` / `merge_preserving`) agree on one
@@ -12,6 +13,16 @@ from urllib.parse import urlsplit
 # What a redacted secret is dumped as, and recognized by on an edit
 # round-trip (the operator leaving it masked means "keep the stored one").
 REDACTED = "***"
+
+
+class SecretNotKeptError(ValueError):
+    """A secret sent back masked that can't be kept (nothing saved behind it,
+    or the URL moved to another host), naming the config `field` it's in
+    (`auth.bearer.token`, `headers.X-Team`), so a refusal lands under it."""
+
+    def __init__(self, message: str, field: str) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 def redact_url(url: str) -> str:

@@ -12,9 +12,10 @@ Guards today:
     `enforce_kind_unchanged`, a rule over the stored row, not the config): the
     views refuse a change up front (409 `kind_immutable`, like a feed's kind),
     and the service enforces it again as the backstop.
-  - a save of a delivery that sends item fields can't leave out its saved
-    `fields` map (`input_map_refusal`): only a client older than input maps
-    does, and it would drop a map it can't see (400 `client_outdated`).
+  - a save can't leave out a delivery's saved `fields` map or a kind's
+    `KEPT_WHEN_SAVED` setting (a webhook's `auth`) (`outdated_client_refusal`):
+    only a client older than that setting does, and it would drop what it
+    can't see (400 `client_outdated`).
 """
 
 from typing import Any
@@ -27,7 +28,6 @@ from openmagpie_schema.watch_actions import (
     BowerConfig,
     DeliveryCadenceFields,
     DeliveryConfigBase,
-    DeliveryItemFields,
     EngineActionConfigBase,
     WatchActionConfigBase,
     WebhookConfig,
@@ -36,7 +36,20 @@ from openmagpie_schema.watch_actions import (
 
 class PolicyError(ValueError):
     """A watch-action config violates server policy. Mapped to a 400 at
-    the HTTP boundary; the message is operator-facing."""
+    the HTTP boundary; the message is operator-facing. `field`, when set, is
+    the config path it's about (`auth.bearer.token`), so the refusal is
+    reported under it (`policy_error_body`) rather than the config as a whole."""
+
+    def __init__(self, message: str, field: str | None = None) -> None:
+        super().__init__(message)
+        self.field = field
+
+
+def policy_error_body(exc: PolicyError) -> dict[str, Any]:
+    """A step save's 400 body for `exc`: under its field when it names one
+    (`{"config": {"auth.bearer.token": [...]}}`), else the config's own."""
+    message = [str(exc)]
+    return {"config": {exc.field: message} if exc.field else message}
 
 
 def enforce_action_policy(config: WatchActionConfigBase) -> WatchActionConfigBase:
@@ -125,21 +138,22 @@ def enforce_kind_unchanged(action_id: str, current_kind: str, requested_kind: st
         raise PolicyError(refusal)
 
 
-def input_map_refusal(
+def outdated_client_refusal(
     label: str, config_cls: type[WatchActionConfigBase] | None, saved: dict[str, Any], sent: dict[str, Any]
 ) -> str | None:
     """Why a save of the step `label` (its config `saved`, of `config_cls`)
-    can't take the config `sent`, or None: a delivery that sends item fields
-    sent without the `fields` it has saved. Only a client older than input
-    maps leaves the key out (current ones send `{}` to clear it), and saving
-    it would drop a map that client can't see. A kind whose map is required
-    (OpenBower's `columns`) always sends it, so only these are judged."""
-    if config_cls is None or not issubclass(config_cls, DeliveryItemFields):
+    can't take the config `sent`, or None: it leaves out a setting the step
+    has saved that only a client older than that setting leaves out (its
+    model ignores the key), so saving would drop what that client can't see.
+    The settings are the kind's `KEPT_WHEN_SAVED`, each with what a current
+    client sends to do without it (a delivery's `fields` map, a webhook's
+    `auth`), said in the refusal."""
+    if config_cls is None:
         return None
-    key = config_cls.INPUT_MAP_FIELD
-    if key in sent or not saved.get(key):
-        return None
-    return (
-        f"{label} leaves out its saved `{key}`: send `{key}: {{}}` to clear it, "
-        f"or upgrade magpie if your version doesn't show `{key}`"
-    )
+    for key, without in config_cls.KEPT_WHEN_SAVED.items():
+        if key not in sent and saved.get(key):
+            return (
+                f"{label} leaves out its saved `{key}`. Send it back to keep it, or {without}. "
+                f"If your magpie doesn't show `{key}`, upgrade it."
+            )
+    return None

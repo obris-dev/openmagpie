@@ -311,19 +311,22 @@ field", which would read as including what other steps found. The step's
 card and Details say it the same way ("Logs the whole post"). Delivery is
 "As each post comes" or "In batches", the read view's words, from one
 source.
-A Webhook step's URL comes first, then an optional Secret, sent in the
-Authorization header (the one header people need named, so it isn't left to
-the Headers table, which refuses it in any case): a token on its own is
-sent as Bearer, a value naming its scheme (`Basic …`, `token …`) as typed,
-and the hint says so, since a saved one can't show which it was. The
-method and any other headers sit under Advanced, a Name | Value list like
-the rows above; on a phone, where its column heads are hidden, each box has
-its own caption. A saved secret never comes back: the URL shows masked
-(`https://hooks.example.com/***`), the Secret and a header's value as
-"Saved", each with "Replace", which empties the box to type a new one and
-moves into it ("Keep the saved one" puts it back), so nothing saved is
-half-edited. A renamed saved header asks for its value again; a saved
-Secret replaced and left empty says, under its box, that saving removes it.
+A Webhook step's URL comes first, then Authentication: a select (No auth,
+Bearer token, Basic auth, API key, the words Postman and the webhook
+gateways use) and, indented under it, only the picked kind's boxes: Token;
+Username and Password side by side; Header name and Key side by side.
+Nobody types a scheme or encodes anything: the server builds the header.
+Switching kinds keeps what was typed in each. The method and any other
+headers sit under Advanced, a Name | Value list like the rows above; on a
+phone, where its column heads are hidden, each box has its own caption. A
+saved secret never comes back: the URL shows masked
+(`https://hooks.example.com/***`), a token, password, key or header value
+as "Saved", each with "Replace", which empties the box to type a new one
+and moves into it ("Keep the saved one" puts it back), so nothing saved is
+half-edited. A renamed saved header asks for its value again. A header the
+picked auth also sends (an Authorization header saved before Authentication
+existed) says "Remove this" on its row, rather than the server refusing the
+save with nothing pointing at it; with No auth it's still sent as saved.
 A saved header left as it was isn't held to the form's name rules (the CLI
 may have saved one with a space, or two names differing only in case): the
 server took it, so it goes back as it came; renamed, the rules apply.
@@ -634,6 +637,13 @@ chart or number.
   confirm says what goes and that it can't be undone, nothing more: "Its
   sources and collected items are deleted too. This can't be undone." No
   counts the title already gives, no restating the title.
+- **An error says what's wrong and what to do, never how the feature
+  works.** "Remove "Bearer" from the token.", not "Bearer is added when it's
+  sent"; "Use a value other than ***.", not "there's no saved one to keep";
+  "The URL's host changed: enter the token again.", not how saved secrets
+  are kept. A server message shows as its own words (no "Value error, "
+  prefix), under the field it's about whenever it names one, so the footer
+  note stays for what no field can show.
 - **Say once.** A number appears in one place per view (a section's icons,
   or the footer note), not in a heading, a tally and a button at once.
 

@@ -179,6 +179,8 @@ EXCLUDED_MODELS = frozenset(
         "DeliveryCadenceFields",
         "DeliveryItemFields",
         "_BowerConnectCommon",
+        "_AuthBase",
+        "WebhookTargetFields",
         "SourceFields",
         "_HackerNewsSpec",
         # Kind-independent field bases for the action-node + run unions; their

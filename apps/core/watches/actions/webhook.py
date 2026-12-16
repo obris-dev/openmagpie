@@ -51,7 +51,7 @@ class WebhookAction(Action):
             log_label="webhook",
             url=config.url,
             method=config.method.value,
-            headers=dict(config.headers),
+            headers=config.sent_headers(),
             body=payload.model_dump(mode="json"),
             item_count=len(items),
             messages=_MESSAGES,

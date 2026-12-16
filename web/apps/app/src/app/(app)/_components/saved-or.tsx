@@ -5,9 +5,9 @@ import { Input, UrlInput, buttonClasses, cn, schemeOf } from "@magpie/ui";
 
 import { TOUCH_TARGET } from "@/app/_lib/touch";
 
-import { cell } from "../../_lib/row-list";
+import { cell } from "@/app/_lib/row-list";
 
-/** A value that may be a saved secret (a URL, the Secret, a header's value).
+/** A value that may be a saved secret (a URL, an auth secret, a header's value).
  * A saved one is shown as it came back (masked) with "Replace", which empties
  * the box to type a new one; "Keep the saved one" puts it back, so nothing
  * saved is half-edited. Focus follows: into the box on Replace, back to
@@ -29,7 +29,7 @@ export function SavedOr({
   onChange,
 }: {
   id: string;
-  /** What the box is, for "Replace <label>" ("URL", "Secret", "header 2's value"). */
+  /** What the box is, for "Replace <label>" ("URL", "Token", "header 2's value"). */
   label: string;
   /** What the server sent back, the saved value's stand-in; null for none. */
   saved: string | null;
@@ -63,8 +63,10 @@ export function SavedOr({
     else if (target === "replace") replace.current?.focus();
   });
   // Replacing is its own state, not "the value isn't the stand-in": typing
-  // the stand-in's text into the box keeps it a box.
-  const [replacing, setReplacing] = useState(false);
+  // the stand-in's text into the box keeps it a box. It starts from the
+  // value, so a box drawn again (its auth kind picked again) that was being
+  // replaced is still a box, not "Saved" over what was typed.
+  const [replacing, setReplacing] = useState(() => saved !== null && value !== saved);
   const boxClass = inList ? cell(invalid, "font-mono") : undefined;
   if (saved !== null && !replacing) {
     return (

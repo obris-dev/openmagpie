@@ -14,6 +14,12 @@ export interface FormFieldProps {
   className?: string;
 }
 
+/** The id of a field's message (its error, else its hint), for the box's
+ * `aria-describedby`, so a screen reader reads it with the box. */
+export function fieldMessageId(htmlFor: string): string {
+  return `${htmlFor}-message`;
+}
+
 export function FormField({
   label,
   htmlFor,
@@ -37,11 +43,13 @@ export function FormField({
       </label>
       {children}
       {error ? (
-        <p className="text-xs text-danger" role="alert">
+        <p id={fieldMessageId(htmlFor)} className="text-xs text-danger" role="alert">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-muted">{hint}</p>
+        <p id={fieldMessageId(htmlFor)} className="text-xs text-muted">
+          {hint}
+        </p>
       ) : null}
     </div>
   );

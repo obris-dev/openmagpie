@@ -1,5 +1,7 @@
 import { WebhookConfigSchema, WebhookResultSchema } from "@magpie/schema";
 
+import { AUTH_HEADING, AUTH_LABEL } from "@/app/_lib/webhook-target";
+
 import { cadence, fieldsSetting, isDigest, sends, sentKeys } from "./delivery";
 import { FAILED, SKIPPED, STOPPED, WAITING, done, sealed } from "./view";
 
@@ -12,6 +14,8 @@ export const WEBHOOK_VIEW = sealed({
   body: (c) => ({ kind: "code", text: `${c.method} ${c.url}` }),
   settings: (c) => [
     { label: "Target", value: `${c.method} ${c.url}` },
+    // None isn't said: a step saved with an Authorization header still sends it.
+    ...(c.auth ? [{ label: AUTH_HEADING, value: AUTH_LABEL[c.auth.kind] }] : []),
     { label: "Delivery", value: cadence(c) },
     fieldsSetting("Sends", sentKeys(c)),
   ],

@@ -1,8 +1,10 @@
 import type { ExtractConfig } from "@magpie/schema";
 
 import { engineOf, readLinkedChanged, savedModel, savedReadLinked } from "./engine";
-import { checkNames, nextRowKey, rowKey } from "./keys";
-import { newCheck, type StepConfig, type StepForm } from "./view";
+import { newCheck } from "@/app/_lib/form-check";
+import { nextRowKey } from "@/app/_lib/row-key";
+import { checkNames, rowKey } from "./keys";
+import type { StepConfig, StepForm } from "./view";
 
 /** An extract's settings as the form sends them, keyed as the contract names
  * them; a field row's own settings live under `fields[i].name` /

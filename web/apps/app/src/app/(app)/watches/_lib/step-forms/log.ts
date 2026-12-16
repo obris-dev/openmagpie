@@ -9,7 +9,8 @@ import {
   unreadableDelivery,
   type DeliveryValues,
 } from "./delivery";
-import { newCheck, type StepConfig, type StepForm } from "./view";
+import { newCheck } from "@/app/_lib/form-check";
+import type { StepConfig, StepForm } from "./view";
 
 /** A log step's settings as the form sends them, keyed as the contract names
  * them: what it logs and when (`DELIVERY_FIELD`), and its prefix. */

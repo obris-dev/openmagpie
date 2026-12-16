@@ -4,8 +4,11 @@ import type { SearchGroup } from "@magpie/ui";
 import { INTERVAL_UNIT, intervalAmountOf, secondsOf, type IntervalAmount } from "@/app/_lib/interval";
 
 import { kindLabel, stepName } from "../steps";
-import { checkNames, nextRowKey, rowKey, type NamedRow } from "./keys";
-import type { CheckInto, StepConfig } from "./view";
+import type { CheckInto } from "@/app/_lib/form-check";
+import { nextRowKey } from "@/app/_lib/row-key";
+import { checkNames, rowKey, type NamedRow } from "./keys";
+import type { StepConfig } from "./view";
+
 
 /** What every delivery step's form shares: what it sends, a map of name to
  * input, and when (`delivery`, `digest_interval_seconds`). The map is named
@@ -57,14 +60,6 @@ export type DeliveryValues = {
 /** Where row `index`'s name sits in map `map`: `fields[2].name`. */
 export function mapRowPath(map: DeliveryMap, index: number): string {
   return `${map}[${index}].name`;
-}
-
-/** The server's messages for map `map`'s entry `key` (`fields.who`,
- * `fields.who.[key]`, `fields.who.step_output.field`), first one. */
-export function savedEntryError(errors: Partial<Record<string, string>>, map: string, key: string): string | undefined {
-  const own = `${map}.${key}`;
-  const found = Object.entries(errors).find(([path]) => path === own || path.startsWith(`${own}.`));
-  return found?.[1];
 }
 
 /** Whether two inputs name the same thing. */

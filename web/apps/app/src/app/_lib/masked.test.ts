@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { MASKED, isMaskedUrl } from ".";
+import { MASKED, isMaskedUrl } from "./masked";
 
 /** The server's masking, read off disk: the masked stand-in isn't in the
  * contract. */
 const SECRETS = new URL(
-  "../../../../../../../../../packages/openmagpie-schema/src/openmagpie_schema/watch_actions/_secrets.py",
+  "../../../../../../packages/openmagpie-schema/src/openmagpie_schema/watch_actions/_secrets.py",
   import.meta.url,
 );
 

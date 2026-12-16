@@ -21,7 +21,7 @@ from accounts.api import AccountScopedAPIView, AccountScopedRequest
 from openmagpie_schema.watch import StepInUseResponse, StepInUseStep
 
 from .models import Watch, WatchAction
-from .policy import input_map_refusal, kind_change_refusal
+from .policy import kind_change_refusal, outdated_client_refusal
 from .registry import get_config_class, known_kinds
 from .services import (
     WatchActionBackfillService,
@@ -209,9 +209,9 @@ CLIENT_OUTDATED = "client_outdated"
 
 
 def client_outdated(detail: str) -> Response:
-    """The refusal of a save that leaves out a step's saved input map
-    (`input_map_refusal`): 400 `client_outdated`, so it's refused rather than
-    the map dropped."""
+    """The refusal of a save that leaves out a step's saved input map or
+    auth (`outdated_client_refusal`): 400 `client_outdated`, so it's refused
+    rather than dropped."""
     return Response({"error": CLIENT_OUTDATED, "detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -232,23 +232,24 @@ def _submitted_saved(actions: list[WatchAction], body: object) -> Iterator[tuple
             yield index, entry, action
 
 
-def refuse_dropped_map(label: str, action: WatchAction, sent: dict[str, Any]) -> Response | None:
+def refuse_dropped_setting(label: str, action: WatchAction, sent: dict[str, Any]) -> Response | None:
     """A save of saved step `action` (named `label`) as `sent`, refused with a
-    400 `client_outdated` when it leaves out the step's saved input map."""
+    400 `client_outdated` when it leaves out a setting the step has saved
+    that an older client can't see (`outdated_client_refusal`)."""
     kind = str(action.kind)
     config_cls = get_config_class(kind) if kind in known_kinds() else None
-    refusal = input_map_refusal(label, config_cls, action.config or {}, sent)
+    refusal = outdated_client_refusal(label, config_cls, action.config or {}, sent)
     return client_outdated(refusal) if refusal is not None else None
 
 
 def refuse_outdated_client(actions: list[WatchAction], body: object) -> Response | None:
     """A watch edit's `actions` checked against the chain's saved ones before
-    anything is validated or written: an existing step sent without its saved
-    input map (`refuse_dropped_map`)."""
+    anything is validated or written: an existing step sent without a saved
+    setting an older client can't see (`refuse_dropped_setting`)."""
     for index, entry, action in _submitted_saved(actions, body):
         config = entry.get("config")
         if isinstance(config, dict) and (
-            refused := refuse_dropped_map(step_label(index, str(action.kind)), action, config)
+            refused := refuse_dropped_setting(step_label(index, str(action.kind)), action, config)
         ):
             return refused
     return None

@@ -1,5 +1,31 @@
 {
   "$defs": {
+    "ApiKeyAuth": {
+      "properties": {
+        "header": {
+          "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
+          "title": "Header",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "api_key",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "header",
+        "key"
+      ],
+      "title": "ApiKeyAuth",
+      "type": "object"
+    },
     "AuthUser": {
       "description": "The authenticated user returned by `/v1/auth` (me / signup / login, and\nthe CLI device-session completed bag).\n\n`account_id` is REQUIRED: a user belongs to an account (signup creates one\nand binds the user), so a user response without an account is an invariant\nviolation, not a valid state. `created_at` is the user's join time.",
       "properties": {
@@ -277,6 +303,52 @@
         }
       },
       "title": "BackfillPreview",
+      "type": "object"
+    },
+    "BasicAuth": {
+      "properties": {
+        "kind": {
+          "const": "basic",
+          "title": "Kind",
+          "type": "string"
+        },
+        "password": {
+          "minLength": 1,
+          "title": "Password",
+          "type": "string"
+        },
+        "username": {
+          "minLength": 1,
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "username",
+        "password"
+      ],
+      "title": "BasicAuth",
+      "type": "object"
+    },
+    "BearerAuth": {
+      "properties": {
+        "kind": {
+          "const": "bearer",
+          "title": "Kind",
+          "type": "string"
+        },
+        "token": {
+          "minLength": 1,
+          "title": "Token",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "token"
+      ],
+      "title": "BearerAuth",
       "type": "object"
     },
     "BowerActionInput": {
@@ -5678,8 +5750,39 @@
       "type": "object"
     },
     "WebhookConfig": {
-      "description": "Config for a WatchAction with kind == 'webhook'.\n\nSends the item to `url` via `method` (POST | PUT | PATCH) with `headers`\n(sent verbatim, so they carry any auth token). `fields` maps each key it sends\nto its input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent; empty, the item as\nit is (`DeliveryItemFields`, which refuses the older `include_fields`).\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: `url` path/query and every header VALUE are masked by\n`redacted_dump` and carried forward by `merge_preserving` when the\noperator leaves them masked on an edit.",
+      "description": "Config for a WatchAction with kind == 'webhook'.\n\nWhere it sends and how it signs in are its target (`WebhookTargetFields`:\n`url`, `method`, `headers`, `auth`). `fields` maps each key it sends to\nits input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent; empty, the item as\nit is (`DeliveryItemFields`, which refuses the older `include_fields`).\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: the target's secrets are masked by `redacted_dump` and\ncarried forward by `merge_preserving` when the operator leaves them\nmasked on an edit (`target_redacted` / `target_restored`).",
       "properties": {
+        "auth": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "api_key": "#/$defs/ApiKeyAuth",
+                  "basic": "#/$defs/BasicAuth",
+                  "bearer": "#/$defs/BearerAuth"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/BearerAuth"
+                },
+                {
+                  "$ref": "#/$defs/BasicAuth"
+                },
+                {
+                  "$ref": "#/$defs/ApiKeyAuth"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How it signs in to the receiver: a Bearer token, Basic username and password, or a key in a named header; the server builds the header. Its token, password or key reads back as `***`, and `***` sent back keeps the saved one.",
+          "title": "Auth"
+        },
         "delivery": {
           "$ref": "#/$defs/DeliveryCadence",
           "default": "instant"
