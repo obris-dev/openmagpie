@@ -280,9 +280,10 @@ look for in the post"): a field's name labels what's found, not something in
 the post, and the header alone doesn't say so. A hint under the list's
 heading says once what a row's parts mean (above the list, not under it,
 where a long list would put it far away), so it stays there once the boxes
-are filled; the list's own error takes its place. A × on each row but the
-only one (a step needs one), always visible (faint until hovered), as
-Batches has it, and "+ Add a field" as the list's last row, which focuses
+are filled; the list's own error takes its place. A × on each row (on Extract's,
+but the only one: an Extract needs a field), always visible (faint until hovered), as
+Batches has it, and "+ Add a field" as the list's last row, full width,
+which focuses
 the new row; at the cap it gives way to "At most 64 fields". A name that
 becomes a key (a field's result key, letters, digits, `_` and `-`) takes
 what people type and, when the key differs, says under it what it's saved as
@@ -291,6 +292,21 @@ Every name typed in the app, new or changed, gets one style, lower case with
 `_` ("Company" is saved as `company`), so a payload's keys read alike; a
 saved name left as it was keeps its key (one the CLI saved as `Company`
 too), so what reads it isn't broken by an edit. An error lands on its row.
+A list whose rows say where a value comes from (a Log step's: From, then
+Name) adds a row from "+ Add a field", a menu of what the step can take
+(the post's fields under "The post", each other step's outputs under its
+"Step 2: Extract", numbered as the chain will be once the step is saved),
+only what isn't in the list yet; a row's name starts as its field's. A
+row's From is read out with its name box and its ×, so two "company" rows
+are told apart. A new Log step starts with the post's title and url (every post
+has them), sent in batches every 15 minutes; anything else, another step's
+output among them, is added from the menu; with every row removed the list says what
+it then sends, "The whole post", plainly: no aside about what it leaves out
+(a parenthetical caveat in the copy reads as confusing), and never "every
+field", which would read as including what other steps found. The step's
+card and Details say it the same way ("Logs the whole post"). Delivery is
+"As each post comes" or "In batches", the read view's words, from one
+source.
 Settings that apply to the whole list (Extract's Instructions) are a main
 field when they shape the job, with a hint saying what goes there rather
 than in a row; only settings with a good default sit under Advanced.
@@ -484,7 +500,11 @@ chart or number.
   a button opening a menu with a focused search over the choices, as Linear's
   and GitHub's pickers do; never a standing search box, which reads as
   filtering what's already listed; the feed drawer's standing "Add a
-  source" box is the one left to move), `Combobox` where typing is the
+  source" box is the one left to move); choices from several places (a step's: the post's fields, each
+  other step's outputs) are listed under a heading each, and words that
+  match a heading show its whole group ("step 1", "extract"), the matched
+  words in bold (`searchGroups`); each heading names its group for a
+  screen reader too; `Combobox` where typing is the
   field itself,
   `Textarea` for pastes. Errors sit under the field they belong to (the form
   checks what it can; the server's refusal is mapped back by `fieldErrors`);

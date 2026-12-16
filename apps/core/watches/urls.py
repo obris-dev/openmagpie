@@ -19,6 +19,11 @@ urlpatterns = [
         name="watch_actions",
     ),
     api_path(
+        "<str:watch_id>/inputs",
+        views_actions.WatchInputsView.as_view(),
+        name="watch_inputs",
+    ),
+    api_path(
         "<str:watch_id>/summary",
         views_summary.WatchSummaryView.as_view(),
         name="watch_summary",

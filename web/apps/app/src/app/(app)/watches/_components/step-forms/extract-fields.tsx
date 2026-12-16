@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { PlusIcon, XMarkIcon } from "@heroicons/react/16/solid";
 import { AdvancedSettings, FormField, Input, Textarea, cn } from "@magpie/ui";
 
-import { REMOVE_ICON_BUTTON } from "@/app/_lib/icon-button";
+import { ADD_ROW_BUTTON, REMOVE_ICON_BUTTON } from "@/app/_lib/icon-button";
 import {
   EXTRACT_FIELD,
   EXTRACT_FORM,
@@ -115,7 +115,7 @@ export function ExtractFields({ values, onChange, errors, idPrefix, autoFocus }:
                 ref={addRef}
                 type="button"
                 onClick={add}
-                className="flex w-full items-center gap-1.5 rounded-b-sm px-3 py-2 text-sm text-muted hover:bg-wash hover:text-foreground max-sm:min-h-11"
+                className={ADD_ROW_BUTTON}
               >
                 <PlusIcon aria-hidden className="size-4" />
                 Add a field

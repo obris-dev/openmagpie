@@ -28,6 +28,7 @@ import {
 import { WEBHOOK_VIEW } from "./webhook";
 
 export { OUTCOME, RUN } from "./view";
+export { CADENCE_LABEL, WHOLE_ITEM } from "./delivery";
 export type {
   Decision,
   NamedItem,

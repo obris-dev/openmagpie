@@ -5,11 +5,18 @@ import type { StepSetting } from "./view";
 
 type Cadenced = { delivery: DeliveryCadence; digest_interval_seconds: number };
 
-/** When a delivery goes out, in plain words (no "digest" or "instant"):
- * "As each post comes", or "Every 1 h" for a batch on a timer. The step's
- * other fact carries the verb ("Sends title, url"). */
+/** Each cadence in plain words (no "digest" or "instant"), as a form offers
+ * it: one at a time as items come, or batched on a timer. */
+export const CADENCE_LABEL: Record<DeliveryCadence, string> = {
+  instant: "As each post comes",
+  digest: "In batches",
+};
+
+/** When a delivery goes out, in plain words: "As each post comes", or
+ * "Every 1 h" for a batch on a timer. The step's other fact carries the verb
+ * ("Sends title, url"). */
 export function cadence(config: Cadenced): string {
-  return isDigest(config) ? `Every ${formatInterval(config.digest_interval_seconds)}` : "As each post comes";
+  return isDigest(config) ? `Every ${formatInterval(config.digest_interval_seconds)}` : CADENCE_LABEL.instant;
 }
 
 /** A delivery that batches its posts on a timer. */
@@ -23,19 +30,22 @@ export function inputSource(ref: InputRef): string {
   return typeof ref === "string" ? ref : `${ref.field} from another step`;
 }
 
-/** The keys a delivery sends: its `fields` map's (empty sends every field). */
+/** What an empty `fields` map sends, in words: the item as it came. */
+export const WHOLE_ITEM = "The whole post";
+
+/** The keys a delivery sends: its `fields` map's (empty sends the whole item). */
 export function sentKeys(config: { fields?: Record<string, InputRef> }): string[] {
   return Object.keys(config.fields ?? {});
 }
 
 /** The keys a delivery sends, as a fact: "Sends title, url" (an empty list
- * sends every field: "Sends every field"). */
+ * sends the whole item: "Sends the whole post"). */
 export function sends(verb: string, fields: string[] | undefined): string {
-  return fields && fields.length > 0 ? `${verb} ${fields.join(", ")}` : `${verb} every field`;
+  return fields && fields.length > 0 ? `${verb} ${fields.join(", ")}` : `${verb} ${WHOLE_ITEM.toLowerCase()}`;
 }
 
-/** The same keys as a Details setting: each as a chip, or "Every field". */
+/** The same keys as a Details setting: each as a chip, or "The whole post". */
 export function fieldsSetting(label: string, fields: string[] | undefined): StepSetting {
-  return fields && fields.length > 0 ? { label, chips: fields } : { label, value: "Every field" };
+  return fields && fields.length > 0 ? { label, chips: fields } : { label, value: WHOLE_ITEM };
 }
 

@@ -3,6 +3,7 @@ import {
   WatchChangeInputSchema,
   WatchActionRunListResponseSchema,
   WatchActionRunViewSchema,
+  StepInputsResponseSchema,
   WatchInputSchema,
   WatchListResponseSchema,
   WatchMutationResponseSchema,
@@ -58,6 +59,11 @@ export const watchActions = {
   /** Replace one step's settings; it keeps its id, place and run history. */
   editStep: (stepId: string, step: StepWrite) =>
     http.put(apiRoutes.actions.detail(stepId), WatchActionMutationResponseSchema, step),
+
+  /** What a step of `kind` added to the watch could take (a step form's
+   * choices): the item's fields and every step's outputs, with their place. */
+  stepInputs: (id: string, kind: WatchActionKind) =>
+    http.get(apiRoutes.watches.inputs(id, kind), StepInputsResponseSchema),
 
   /** Remove one step; the steps after it move up. */
   removeStep: (stepId: string) => http.delete(apiRoutes.actions.detail(stepId)),

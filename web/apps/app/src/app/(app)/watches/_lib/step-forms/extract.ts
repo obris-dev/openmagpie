@@ -1,6 +1,7 @@
 import type { ExtractConfig } from "@magpie/schema";
 
 import { engineOf, readLinkedChanged, savedModel, savedReadLinked } from "./engine";
+import { checkNames, rowKey } from "./keys";
 import type { StepConfig, StepForm } from "./view";
 
 /** An extract's settings as the form sends them, keyed as the contract names
@@ -29,30 +30,8 @@ export function rowPath(index: number, part?: RowPart): string {
  * a report column, so a slug: letters, digits, `_` and `-`) and description,
  * and the instructions. */
 export const EXTRACT_MAX_FIELDS = 64;
-export const FIELD_NAME_MAX = 64;
 export const FIELD_DESCRIPTION_MAX = 256;
 export const EXTRACT_INSTRUCTIONS_MAX = 2048;
-
-/** The key a typed name is saved as, made the way GitHub names a repository:
- * lower case, spaces to `_`, accents dropped to their letter, anything else
- * left out, so every new key has one style ("Company" and "Company name" are
- * `company` and `company_name`; "Start - end" is `start_end`). "" when
- * nothing usable is left. A saved key is kept as it is (`rowKey`). */
-export function fieldKey(typed: string): string {
-  return typed
-    .trim()
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/\s+/g, "_")
-    .replace(/[^a-z0-9_-]/g, "")
-    // A run of separators is one: `_` if it holds one, else `-`.
-    .replace(/[_-]{2,}/g, (run) => (run.includes("_") ? "_" : "-"))
-    .replace(/^[_-]+|[_-]+$/g, "")
-    .slice(0, FIELD_NAME_MAX)
-    // A cut can leave one at the end.
-    .replace(/[_-]+$/, "");
-}
 
 /** One field as typed; `key` is the row's own (for React), never sent;
  * `saved` the key it was saved as, null for a new row. */
@@ -71,14 +50,6 @@ export function fieldRow(
 ): FieldRow {
   rowCount += 1;
   return { key: `row-${rowCount}`, name: field.name, description: field.description, saved };
-}
-
-/** The key a row is saved as: its saved key while its name is left as it was
- * (a step saved with `Company`, by the CLI or before keys had one style,
- * isn't renamed under what reads it), otherwise its name made a key. */
-export function rowKey(row: FieldRow): string {
-  const typed = row.name.trim();
-  return row.saved !== null && typed === row.saved ? row.saved : fieldKey(typed);
 }
 
 function savedFields(config: StepConfig): FieldRow[] {
@@ -122,21 +93,12 @@ export const EXTRACT_FORM: StepForm<ExtractValues, ExtractConfig> = {
   check: (values) => {
     const required: string[] = [];
     const problems: Record<string, string> = {};
-    const keys = values.fields.map((row) => (row.name.trim() ? rowKey(row) : null));
-    // Of rows saved as one key, the one that keeps it: a saved row left as it
-    // was (nobody touched it, so it isn't the one to blame), else the first.
-    const keeper = (key: string) => {
-      const unchanged = keys.findIndex((other, index) => other === key && values.fields[index]!.saved === key);
-      return unchanged >= 0 ? unchanged : keys.indexOf(key);
-    };
+    // The drawer focuses the first flagged box on the page, so order here
+    // doesn't matter.
     values.fields.forEach((row, index) => {
-      // In the row's order (what to look for, then what to call it).
       if (!row.description.trim()) required.push(rowPath(index, ROW_PART.DESCRIPTION));
-      const key = keys[index];
-      if (key === null) required.push(rowPath(index, ROW_PART.NAME));
-      else if (!key) problems[rowPath(index, ROW_PART.NAME)] = "Use letters a to z or numbers.";
-      else if (keeper(key) !== index) problems[rowPath(index, ROW_PART.NAME)] = `Another field is saved as ${key}.`;
     });
+    checkNames(values.fields, (index) => rowPath(index, ROW_PART.NAME), { required, problems });
     return { required, problems };
   },
 };
