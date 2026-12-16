@@ -272,7 +272,12 @@ def _parse_action_or_abort(text: str) -> tuple[str, dict[str, Any]]:
 
 
 def _run_action_mutation(
-    mutate: Callable[[bool], WatchActionMutationResponse], *, is_edit: bool, dry_run: bool, yes: bool
+    mutate: Callable[[bool], WatchActionMutationResponse],
+    *,
+    is_edit: bool,
+    dry_run: bool,
+    yes: bool,
+    check_preview: Callable[[WatchActionWire], None] | None = None,
 ) -> WatchActionWire | None:
     """Shared dry-run preview -> confirm -> apply for `watch action add`/`edit`,
     mirroring `_run_mutation` for whole-watch (`is_edit` plays the role its
@@ -281,7 +286,9 @@ def _run_action_mutation(
     None on `--dry-run` (nothing applied). The interactive `[y/N]` confirm still
     gates a real apply; `--yes` skips it (required when piped). The response
     NESTS the action node under `.action` (dry-run add leaves `action.id` empty
-    since nothing persisted)."""
+    since nothing persisted). `check_preview` sees the preview before the
+    dry-run stop and the confirm, and refuses (raising) what the server's
+    answer shows it can't keep."""
     noun = "edit" if is_edit else "add"
     preview = mutate(True)
     # Server must honor dry_run (mirrors _run_mutation's guard): the preview must
@@ -294,6 +301,8 @@ def _run_action_mutation(
     label = preview.action.id
     title = f"Would {noun} action {label}:" if label else f"Would {noun} this action:"
     _print_action_detail(preview.action, title=title)
+    if check_preview is not None:
+        check_preview(preview.action)
     if dry_run:
         console.warn("Dry run only. Nothing was changed.")
         return None

@@ -3,26 +3,24 @@
 import { useState } from "react";
 import { PlusIcon } from "@heroicons/react/16/solid";
 import { WebhookMethodSchema, type WebhookMethod } from "@magpie/schema";
-import { FormField, Input, Select, cn } from "@magpie/ui";
+import { FormField, Input, Select, cn, fieldMessageId } from "@magpie/ui";
 
 import { ADD_ROW_BUTTON } from "@/app/_lib/icon-button";
+import { savedEntryError } from "@/app/_lib/form-check";
+import { MASKED, isMaskedUrl } from "@/app/_lib/masked";
+import { LIST_FRAME, SECOND_CELL, cell, rowClass } from "@/app/_lib/row-list";
+import { useListFocus } from "@/app/_lib/use-list-focus";
 import {
   HEADER_PART,
-  MASKED,
-  SECRET_PATH,
-  WEBHOOK_FIELD,
+  TARGET_FIELD,
   headerPath,
   headerRow,
-  isMaskedUrl,
-  savedEntryError,
-  secretError,
   type HeaderRow,
   type WebhookTarget,
-} from "../../_lib/step-forms";
-import { LIST_FRAME, SECOND_CELL, cell, rowClass } from "../../_lib/row-list";
-import { useListFocus } from "../../_lib/use-list-focus";
-import { ColumnHeads, ListGroup, RemoveCell } from "./row-list";
-import { SavedOr } from "./saved-or";
+} from "@/app/_lib/webhook-target";
+import { ColumnHeads, ListGroup, RemoveCell } from "../row-list";
+import { SavedOr } from "../saved-or";
+import { AuthFields } from "./auth-fields";
 
 const METHOD_OPTIONS: { value: WebhookMethod; label: string }[] = WebhookMethodSchema.options.map((value) => ({
   value,
@@ -38,52 +36,30 @@ type TargetProps = {
   autoFocus: boolean;
 };
 
-/** Where a webhook sends: its URL and Secret (each saved one masked, with
- * "Replace"). The method and other headers are `TargetAdvancedFields`. */
+/** Where a webhook sends: its URL (a saved one masked, with "Replace") and
+ * how it signs in (`AuthFields`). The method and other headers are
+ * `TargetAdvancedFields`. */
 export function TargetFields({ values, onChange, errors, idPrefix, autoFocus }: TargetProps) {
   const id = (field: string) => `${idPrefix}-${field}`;
   // What came back for a saved target, read once as the form opens.
-  const [saved] = useState(() => ({
-    url: isMaskedUrl(values.url) ? values.url : null,
-    secret: values.secret === MASKED ? MASKED : null,
-  }));
+  const [savedUrl] = useState(() => (isMaskedUrl(values.url) ? values.url : null));
   return (
     <>
-      <FormField label="URL" htmlFor={id(WEBHOOK_FIELD.URL)} error={errors[WEBHOOK_FIELD.URL]}>
+      <FormField label="URL" htmlFor={id(TARGET_FIELD.URL)} error={errors[TARGET_FIELD.URL]}>
         <SavedOr
-          id={id(WEBHOOK_FIELD.URL)}
+          id={id(TARGET_FIELD.URL)}
           label="URL"
-          saved={saved.url}
-          shown={saved.url ?? ""}
+          saved={savedUrl}
+          shown={savedUrl ?? ""}
           value={values.url}
           url
           openFocus={autoFocus}
-          invalid={Boolean(errors[WEBHOOK_FIELD.URL])}
+          invalid={Boolean(errors[TARGET_FIELD.URL])}
+          describedBy={errors[TARGET_FIELD.URL] ? fieldMessageId(id(TARGET_FIELD.URL)) : undefined}
           onChange={(url) => onChange({ ...values, url })}
         />
       </FormField>
-      <FormField
-        label="Secret"
-        optional
-        htmlFor={id(SECRET_PATH)}
-        hint={
-          saved.secret !== null && !values.secret.trim()
-            ? "Left empty, the saved secret is removed when you save."
-            : "Sent in the Authorization header. A token on its own is sent as Bearer."
-        }
-        error={secretError(errors)}
-      >
-        <SavedOr
-          id={id(SECRET_PATH)}
-          label="Secret"
-          saved={saved.secret}
-          shown="Saved"
-          value={values.secret}
-          type="password"
-          invalid={Boolean(secretError(errors))}
-          onChange={(secret) => onChange({ ...values, secret })}
-        />
-      </FormField>
+      <AuthFields values={values.auth} onChange={(auth) => onChange({ ...values, auth })} errors={errors} idPrefix={idPrefix} />
     </>
   );
 }
@@ -96,14 +72,14 @@ export function TargetAdvancedFields({ values, onChange, errors, idPrefix }: Omi
   const setRows = (headers: HeaderRow[]) => onChange({ ...values, headers });
   // The row just added takes the focus (its name); after a remove, "Add a
   // header" does.
-  const addId = id(`${WEBHOOK_FIELD.HEADERS}-add`);
+  const addId = id(`${TARGET_FIELD.HEADERS}-add`);
   const { added, onAdded, onRemoved } = useListFocus(addId);
   return (
     <div className="space-y-6">
-      <FormField label="Method" htmlFor={id(WEBHOOK_FIELD.METHOD)} error={errors[WEBHOOK_FIELD.METHOD]}>
+      <FormField label="Method" htmlFor={id(TARGET_FIELD.METHOD)} error={errors[TARGET_FIELD.METHOD]}>
         <div className="w-36">
           <Select
-            id={id(WEBHOOK_FIELD.METHOD)}
+            id={id(TARGET_FIELD.METHOD)}
             label="Method"
             value={values.method}
             onChange={(method) => onChange({ ...values, method })}
@@ -111,7 +87,7 @@ export function TargetAdvancedFields({ values, onChange, errors, idPrefix }: Omi
           />
         </div>
       </FormField>
-      <ListGroup id={id(WEBHOOK_FIELD.HEADERS)} heading="Headers" error={errors[WEBHOOK_FIELD.HEADERS]}>
+      <ListGroup id={id(TARGET_FIELD.HEADERS)} heading="Headers" error={errors[TARGET_FIELD.HEADERS]}>
         <div className={LIST_FRAME}>
           {rows.length > 0 && (
             <>
@@ -129,8 +105,8 @@ export function TargetAdvancedFields({ values, onChange, errors, idPrefix }: Omi
                       valueId={id(valuePath)}
                       nameError={
                         errors[namePath] ??
-                        savedEntryError(errors, WEBHOOK_FIELD.HEADERS, row.name.trim()) ??
-                        (row.saved !== null ? savedEntryError(errors, WEBHOOK_FIELD.HEADERS, row.saved) : undefined)
+                        savedEntryError(errors, TARGET_FIELD.HEADERS, row.name.trim()) ??
+                        (row.saved !== null ? savedEntryError(errors, TARGET_FIELD.HEADERS, row.saved) : undefined)
                       }
                       valueError={errors[valuePath]}
                       focus={row.key === added}

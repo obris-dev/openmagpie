@@ -3,13 +3,15 @@
 import { WatchActionKindSchema } from "@magpie/schema";
 import { AdvancedSettings } from "@magpie/ui";
 
-import { WEBHOOK_FIELD, WEBHOOK_FORM, WEBHOOK_LIST_HEADING, targetAdvancedError, type WebhookValues } from "../../_lib/step-forms";
+import { TargetAdvancedFields, TargetFields } from "@/app/(app)/_components/webhook-target/target-fields";
+import { targetAdvancedError } from "@/app/_lib/webhook-target";
+
+import { WEBHOOK_FIELD, WEBHOOK_FORM, WEBHOOK_LIST_HEADING, type WebhookValues } from "../../_lib/step-forms";
 import { CadenceFields } from "./cadence-fields";
 import { InputMapField } from "./input-map-field";
-import { TargetAdvancedFields, TargetFields } from "./webhook-target-fields";
 import type { FieldsProps } from "./view";
 
-/** A webhook step's fields: where it sends (URL, Secret), what
+/** A webhook step's fields: where it sends and how it signs in (URL, Authentication), what
  * (`InputMapField`), when (`CadenceFields`), and the method and other
  * headers under Advanced. */
 export function WebhookFields({

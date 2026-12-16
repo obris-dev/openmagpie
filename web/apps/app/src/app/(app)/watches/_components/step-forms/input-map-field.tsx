@@ -5,13 +5,13 @@ import type { InputRef, WatchActionKind } from "@magpie/schema";
 import { Highlight, SearchMenu, searchGroups, type SearchMenuChoice } from "@magpie/ui";
 
 import { ADD_ROW_BUTTON } from "@/app/_lib/icon-button";
+import { savedEntryError } from "@/app/_lib/form-check";
 import {
   DELIVERY_MAX_FIELDS,
   inputGroups,
   inputRow,
   mapRowPath,
   rowKey,
-  savedEntryError,
   sourceField,
   sourceLabel,
   type DeliveryMap,
@@ -20,9 +20,10 @@ import {
 import { WHOLE_ITEM } from "../../_lib/steps";
 import { useStepInputs } from "../../_lib/use-step-inputs";
 import type { StepPlace } from "./view";
-import { LIST_FRAME, rowClass } from "../../_lib/row-list";
-import { useListFocus } from "../../_lib/use-list-focus";
-import { ColumnHeads, ListGroup, NameCell, RemoveCell } from "./row-list";
+import { LIST_FRAME, rowClass } from "@/app/_lib/row-list";
+import { useListFocus } from "@/app/_lib/use-list-focus";
+import { ColumnHeads, ListGroup, RemoveCell } from "@/app/(app)/_components/row-list";
+import { NameCell } from "./name-cell";
 
 /** What a delivery step sends (Log's line, Webhook's body): a row per name
  * and where its value comes from, added from what the step can take (the

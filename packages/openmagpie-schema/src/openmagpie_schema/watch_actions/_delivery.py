@@ -59,6 +59,9 @@ class DeliveryItemFields(BaseModel):
     the item as it is."""
 
     INPUT_MAP_FIELD: ClassVar[str] = "fields"
+    # A client older than input maps leaves `fields` out (an OpenBower's
+    # required `columns` is always sent, so it isn't kept this way).
+    KEPT_WHEN_SAVED: ClassVar[Mapping[str, str]] = {INPUT_MAP_FIELD: "`fields: {}` to send the whole item"}
 
     fields: dict[InputKey, InputRef] = Field(default_factory=dict, max_length=INPUT_MAP_MAX_ENTRIES)
 

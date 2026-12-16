@@ -233,7 +233,7 @@ class ConnectFlowTests(unittest.TestCase):
 class ConnectErrorTests(unittest.TestCase):
     def test_a_bad_webhook_url_reads_as_its_own_message(self) -> None:
         with (
-            mock.patch.object(_bower, "_read_webhook_url", return_value="not a url"),
+            mock.patch.object(_bower, "_read_webhook_url", return_value="not-a-url"),
             mock.patch("openmagpie.commands._shared.errors.console") as console,
             self.assertRaises(typer.Exit),
         ):

@@ -1,95 +1,69 @@
 """The webhook kind: HTTP delivery config + result (POST | PUT | PATCH).
 
-The first SECRET-BEARING kind: the URL path/query and header values can
-carry auth tokens, so this is the module that exercises the
-`redacted_dump` / `merge_preserving` machinery (see `_secrets`).
+The first SECRET-BEARING kind: its target (`_webhook_target`: the URL
+path/query, header values and the `auth` secret) can carry tokens, so this is
+the module that exercises the `redacted_dump` / `merge_preserving` machinery
+(see `_secrets`).
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
-from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionKind, WebhookMethod
+from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionKind
 
 from ._delivery import DeliveryConfigBase, DeliveryItemFields
 from ._inputs import MissingInput
-from ._secrets import REDACTED, looks_redacted_url, redact_url
-from ._url import check_delivery_url, restore_masked_url
+from ._webhook_target import WebhookTargetFields
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 
 
-class WebhookConfig(DeliveryItemFields, DeliveryConfigBase):
+class WebhookConfig(WebhookTargetFields, DeliveryItemFields, DeliveryConfigBase):
     """Config for a WatchAction with kind == 'webhook'.
 
-    Sends the item to `url` via `method` (POST | PUT | PATCH) with `headers`
-    (sent verbatim, so they carry any auth token). `fields` maps each key it sends
-    to its input (`_inputs`: an item field, or another step's output by
+    Where it sends and how it signs in are its target (`WebhookTargetFields`:
+    `url`, `method`, `headers`, `auth`). `fields` maps each key it sends to
+    its input (`_inputs`: an item field, or another step's output by
     `{"step", "field"}`); set, it is exactly what's sent; empty, the item as
     it is (`DeliveryItemFields`, which refuses the older `include_fields`).
     `delivery` / `digest_interval_seconds` (from the base) pick instant vs
     batched delivery.
 
-    Secret-bearing: `url` path/query and every header VALUE are masked by
-    `redacted_dump` and carried forward by `merge_preserving` when the
-    operator leaves them masked on an edit."""
+    Secret-bearing: the target's secrets are masked by `redacted_dump` and
+    carried forward by `merge_preserving` when the operator leaves them
+    masked on an edit (`target_redacted` / `target_restored`)."""
 
     CONFIG_KIND: ClassVar[str] = WatchActionKind.WEBHOOK.value
+    KEPT_WHEN_SAVED: ClassVar[Mapping[str, str]] = {
+        **WebhookTargetFields.KEPT_WHEN_SAVED,
+        **DeliveryItemFields.KEPT_WHEN_SAVED,
+    }
 
-    url: str
-    method: WebhookMethod = WebhookMethod.POST
-    headers: dict[str, str] = Field(default_factory=dict)
-
-    model_config = {"extra": "ignore"}
-
-    @field_validator("url")
-    @classmethod
-    def _validate_url(cls, v: str) -> str:
-        return check_delivery_url(v)
+    model_config = {"extra": "ignore", "hide_input_in_errors": True}
 
     def redacted_dump(self) -> dict[str, Any]:
-        """Mask both secret carriers: the URL path/query and every header
-        value. The read path (CLI preview, GET) never sees a live token."""
-        data = self.model_dump(mode="json")
-        data["url"] = redact_url(self.url)
-        data["headers"] = dict.fromkeys(self.headers, REDACTED)
-        return data
+        """The config with its target's secrets masked (`target_redacted`)."""
+        return {**self.model_dump(mode="json"), **self.target_redacted()}
 
     def summary(self) -> WatchActionConfigSummary:
         host = urlsplit(self.url).hostname or "?"
         return WatchActionConfigSummary(detail=f"{self.method.value} {host} ({self.delivery_label()})")
 
     def merge_preserving(self, prior: WatchActionConfigBase) -> WebhookConfig:
-        """Restore secrets the operator left masked from `prior`.
-
-        URL restore is by EXACT match, not shape: the URL is restored only if
-        the operator submitted back precisely the masked form we showed for
-        THIS action's prior (`redact_url(prior.url)`). A real URL that merely
-        ends in `/***` therefore survives instead of being silently swapped
-        for the prior. Headers restore on the exact `***` sentinel; a header
-        left masked with no prior value to restore raises (re-enter it)."""
+        """Restore the target's secrets the operator left masked from `prior`
+        (`target_restored`)."""
         prior_webhook = prior if isinstance(prior, WebhookConfig) else None
-        url = restore_masked_url(self.url, prior_webhook.url if prior_webhook is not None else None)
-        headers: dict[str, str] = {}
-        for name, value in self.headers.items():
-            if value != REDACTED:
-                headers[name] = value
-            elif prior_webhook is not None and name in prior_webhook.headers:
-                headers[name] = prior_webhook.headers[name]
-            else:
-                raise ValueError(f"header {name!r} is masked but there is no prior value to restore; re-enter it")
-        return self.model_copy(update={"url": url, "headers": headers})
+        return self.model_copy(update=self.target_restored(prior_webhook))
 
     def has_masked_secret(self) -> bool:
-        """Conservative: does this config look like it still carries a masked
-        URL or header? Shape-based (looks_redacted_url), used by the core's
-        write path to refuse a masked secret on a new step (nothing to restore
-        it from) ; a false positive there is a safe refusal, never a silent
-        secret swap."""
-        return looks_redacted_url(self.url) or any(v == REDACTED for v in self.headers.values())
+        """Used by the core's write path to refuse a masked secret on a new
+        step (nothing to restore it from): `target_has_masked`."""
+        return self.target_has_masked()
 
 
 class WebhookResult(BaseModel):

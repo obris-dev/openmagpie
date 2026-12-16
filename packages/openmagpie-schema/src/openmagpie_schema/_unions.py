@@ -128,6 +128,8 @@ def clean_union_errors(errors: Sequence[Mapping[str, Any]]) -> list[dict[str, An
       - for a BUILT-IN kind at a given prefix, drop that prefix's fallback-branch errors
         (the rejection line AND its shared-field duplicates like a `rank` the typed
         branch already reported);
+      - drop pydantic's "Value error, " prefix from each message (a validator's own
+        words are what a person reads);
       - strip `tagged-union[...]` and plugin-member-name segments from surviving `loc`s,
         so `sources[0].spec.tagged-union[...].rss.url` reads `sources[0].spec.rss.url`
         and `PluginActionInput.config.1` reads `config.1`."""
@@ -170,5 +172,15 @@ def clean_union_errors(errors: Sequence[Mapping[str, Any]]) -> list[dict[str, An
                 and (seg.startswith(_TAGGED_UNION_LOC_PREFIX) or (i == boundary and seg in _PLUGIN_MEMBER_LOC_NAMES))
             )
         )
-        cleaned.append({**err, "loc": stripped})
+        cleaned.append({**err, "loc": stripped, "msg": _without_value_error(str(err.get("msg", "")))})
     return cleaned
+
+
+# Pydantic's prefix on a message a validator raised as ValueError: noise to a
+# person reading why a value was refused.
+_VALUE_ERROR_PREFIX = "Value error, "
+
+
+def _without_value_error(message: str) -> str:
+    """`message` without pydantic's "Value error, " prefix."""
+    return message.removeprefix(_VALUE_ERROR_PREFIX)

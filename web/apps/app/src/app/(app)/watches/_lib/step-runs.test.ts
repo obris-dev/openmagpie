@@ -101,6 +101,8 @@ describe("bindStep settings", () => {
       { label: "Delivery", value: "Every 1 h" },
       { label: "Sends", value: "The whole post" },
     ]);
+    const signed = { ...DIGEST, config: { ...DIGEST.config, auth: { kind: "basic", username: "ops", password: "***" } } };
+    expect(bindStep(signed).settings[1]).toEqual({ label: "Authentication", value: "Basic auth" });
   });
 
   it("lists OpenBower's target and each column with the field that fills it", () => {

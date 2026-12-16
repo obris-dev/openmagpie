@@ -82,6 +82,14 @@ class WebhookRunTests(TestCase):
             WebhookAction().run(action, items=[_with_inputs(action, item)], context=context)
         return captured
 
+    def test_sends_the_header_its_auth_builds(self) -> None:
+        item = ActionItem(data={"source": "x", "external_id": "1"}, key="x:1", source_label="x", source_kind="x")
+        context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)
+        auth = {"kind": "basic", "username": "ops", "password": "pw"}
+        action = WatchAction(id=ulid.ulid(), kind="webhook", config={"url": "https://h.example.com/hook", "auth": auth})
+        headers = self._capture_request(action, item, context)["headers"]
+        self.assertEqual(headers["Authorization"], "Basic b3BzOnB3")
+
     def test_payload_is_self_describing(self) -> None:
         # The unified body carries watch ref, cadence, the digest window, and
         # per-item key/source plus the item as its `fields` map names it.

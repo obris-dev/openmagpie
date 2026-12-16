@@ -1,6 +1,8 @@
 import type { StepWrite } from "@magpie/api-utils";
 
-import type { FormCheck, StepConfig } from "../../_lib/step-forms";
+import type { FormCheck } from "@/app/_lib/form-check";
+
+import type { StepConfig } from "../../_lib/step-forms";
 
 /** Which step the form is for: a new one going in at `insertAt` (its 0-based
  * place; the steps from there move down one as it's saved, so they're

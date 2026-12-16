@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LogConfigSchema, WebhookConfigSchema } from "@magpie/schema";
 
+import { newCheck } from "@/app/_lib/form-check";
+
 import {
   FIELD_NAME_MAX,
   LOG_FORM,
@@ -15,7 +17,6 @@ import {
   inputGroups,
   inputRow,
   mapRowPath,
-  newCheck,
   sourceLabel,
 } from ".";
 

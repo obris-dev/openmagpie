@@ -48,6 +48,13 @@ class WatchActionConfigBase(BaseModel):
     # The config key a kind's input map is under (`input_map`), where a
     # refusal of one of its inputs points (`fields.<key>`); "" for none.
     INPUT_MAP_FIELD: ClassVar[str] = ""
+    # Settings a client older than them would leave out of an edit (its model
+    # ignores unknown keys), dropping a saved value it never saw: an edit
+    # without one the step has saved is refused (`client_outdated`). Each key
+    # with what a current client sends to clear it (or to do without it),
+    # said in the refusal; every key must be one of the model's fields (the
+    # core's registry checks it as a kind registers).
+    KEPT_WHEN_SAVED: ClassVar[Mapping[str, str]] = {}
 
     def redacted_dump(self) -> dict[str, Any]:
         raise NotImplementedError(

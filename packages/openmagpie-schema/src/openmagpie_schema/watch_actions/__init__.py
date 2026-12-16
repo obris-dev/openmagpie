@@ -37,6 +37,9 @@ from ._inputs import (
     result_with_missing,
     step_outputs,
 )
+from ._secrets import SecretNotKeptError
+from ._webhook_auth import ApiKeyAuth, BasicAuth, BearerAuth, WebhookAuth
+from ._webhook_target import WebhookTargetFields
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 from .bower import (
     BOWER_MAX_PUSH_BYTES,
@@ -83,6 +86,9 @@ __all__ = [
     "INPUT_KEY_MAX_LENGTH",
     "INPUT_MAP_MAX_ENTRIES",
     "MISSING_INPUTS_KEY",
+    "ApiKeyAuth",
+    "BasicAuth",
+    "BearerAuth",
     "BowerConfig",
     "BowerPush",
     "BowerResult",
@@ -105,16 +111,19 @@ __all__ = [
     "MissingInput",
     "MissingReason",
     "ScoreScale",
+    "SecretNotKeptError",
     "SemanticFilterConfig",
     "SemanticFilterResult",
     "StepOutput",
     "WatchActionConfigBase",
     "WatchActionConfigSummary",
+    "WebhookAuth",
     "WebhookConfig",
     "WebhookItem",
     "WebhookPayload",
     "WebhookResult",
     "WebhookSource",
+    "WebhookTargetFields",
     "WebhookWatchRef",
     "WebhookWindow",
     "result_with_missing",
