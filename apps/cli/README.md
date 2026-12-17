@@ -37,6 +37,9 @@ Create a feed of sources to watch, then a watch that subscribes to it and runs a
 | `magpie feed item list` / `get` | A feed's items (read-only, server-produced): `list --feed <id>` the recent item stream, `get <item_id>` one item in full. No create / edit / delete |
 | `magpie watch create` / `list` / `get` / `edit` / `delete` | Watches over feeds (subscriptions + action chain); `list --feed <id>` only the watches that read that feed |
 | `magpie watch action list` / `get` / `add` / `edit` / `delete` / `template` | A watch's action chain: `list` / `add` take `--watch <id>`; `get` / `edit` / `delete` take the action's own id. `add` / `edit` take a `{kind, config}` file (`-f`, or omit for `$EDITOR`); `template` emits a starter |
+| `magpie webhook create` / `list` / `get` / `edit` / `delete` / `template` | Saved webhooks: set up once (name, URL, method, headers). Secrets read back as `***`; an edit that leaves one so keeps it |
+| `magpie webhook auth` / `test` | `auth <id> bearer\|basic\|api-key\|none` sets how it signs in, the secret piped or typed hidden (never argv); `test <id>` sends a sample delivery and prints what came back (exits 1 without a 2xx) |
+| `magpie watch action auth` | The same as `webhook auth`, for a webhook step with its own URL |
 | `magpie activity summary` / `list` / `get` | One action's run audit, scoped by `--action <id>`: `summary` is a per-state breakdown over a window, `list` the individual run log (`--state` / `--after`), `get <run_id>` one run in full. Works for every action kind (filter, webhook, log); item title + feed name come from the response join, with the filter score + reason shown only for `semantic_filter` actions |
 | `magpie delivery list` / `get` | Outbound webhook delivery audit: `list --action <id>` the attempts (state / HTTP / host / items / attempt), `get <delivery_id>` one call in full incl. the exact body sent |
 | `magpie feed template` / `watch template` | Emit a config skeleton to stdout |

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type ComponentType, type ReactNode } from "react";
+import { useId, useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import { Dialog, DialogBackdrop, DialogPanel } from "@headlessui/react";
 import {
+  ArrowLeftIcon,
   Bars3Icon,
   ChevronDownIcon,
   UserCircleIcon,
@@ -30,20 +31,105 @@ export type SidebarNavItem = {
   current?: boolean;
 };
 
+/** A group of nav items under an optional heading (Settings' "Sending",
+ * "Account"); the app's own nav is one group with none. */
+export type SidebarNavSection = { heading?: string; items: SidebarNavItem[] };
+
+/** A link back out of a section of the app with its own nav ("Back to
+ * app" from Settings), drawn first. */
+export type SidebarBackLink = { name: string; href: string };
+
 // A menu entry either navigates (href, a client-side transition) or acts (onClick).
 export type SidebarUserNavItem = { name: string; href: string } | { name: string; onClick: () => void };
+
+/** The nav as the sidebar draws it (desktop, its collapsed rail, the phone
+ * drawer): the back link when there is one, then each section, its heading
+ * hidden on the rail where there's no room for words. */
+function NavSections({
+  sections,
+  back,
+  collapsible = false,
+  onNavigate,
+}: {
+  sections: SidebarNavSection[];
+  back?: SidebarBackLink;
+  collapsible?: boolean;
+  onNavigate?: () => void;
+}) {
+  const railHidden = collapsible && "[[data-sidebar=collapsed]_&]:hidden";
+  return (
+    <div className="space-y-4">
+      {back && (
+        <Link
+          href={back.href}
+          onClick={onNavigate}
+          title={collapsible ? back.name : undefined}
+          className={cn(
+            "-mx-2 flex items-center gap-x-3 rounded-sm px-2 py-1.5 text-sm font-medium text-foreground hover:bg-wash",
+            collapsible && "[[data-sidebar=collapsed]_&]:justify-center",
+          )}
+        >
+          <ArrowLeftIcon aria-hidden className="h-[18px] w-[18px] shrink-0" />
+          <span className={cn(railHidden)}>{back.name}</span>
+        </Link>
+      )}
+      {sections.map((section, index) => (
+        <NavSection
+          key={section.heading ?? index}
+          section={section}
+          railHidden={railHidden}
+          collapsible={collapsible}
+          onNavigate={onNavigate}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** One section: its heading names its list, so a screen reader hears the
+ * group ("Sending, list") rather than one flat run of links. */
+function NavSection({
+  section,
+  railHidden,
+  collapsible,
+  onNavigate,
+}: {
+  section: SidebarNavSection;
+  railHidden: string | false;
+  collapsible: boolean;
+  onNavigate?: () => void;
+}) {
+  const headingId = useId();
+  return (
+    <div className="space-y-1">
+      {section.heading && (
+        <p id={headingId} className={cn("pb-0.5 text-xs text-muted", railHidden)}>
+          {section.heading}
+        </p>
+      )}
+      <NavItems
+        navigation={section.items}
+        collapsible={collapsible}
+        onNavigate={onNavigate}
+        labelledBy={section.heading ? headingId : undefined}
+      />
+    </div>
+  );
+}
 
 function NavItems({
   navigation,
   collapsible = false,
   onNavigate,
+  labelledBy,
 }: {
   navigation: SidebarNavItem[];
   collapsible?: boolean;
   onNavigate?: () => void;
+  labelledBy?: string;
 }) {
   return (
-    <ul role="list" className="-mx-2 space-y-1">
+    <ul role="list" aria-labelledby={labelledBy} className="-mx-2 space-y-1">
       {navigation.map((item) => (
         <li key={item.name}>
           <Link
@@ -73,6 +159,8 @@ export function Sidebar({
   brand = "OpenMagpie",
   homeHref = "/",
   navigation = [],
+  back,
+  navLabel = "Main",
   userNavigation = [],
   account = {},
   headerActions,
@@ -80,7 +168,12 @@ export function Sidebar({
   children: ReactNode;
   brand?: string;
   homeHref?: string;
-  navigation?: SidebarNavItem[];
+  /** The nav, in sections (one unheaded section for a plain list). */
+  navigation?: SidebarNavSection[];
+  /** A link back out, drawn first (Settings' "Back to app"). */
+  back?: SidebarBackLink;
+  /** What the nav is called for a screen reader ("Main", "Settings"). */
+  navLabel?: string;
   userNavigation?: SidebarUserNavItem[];
   account?: { email?: string };
   headerActions?: ReactNode;
@@ -145,8 +238,8 @@ export function Sidebar({
               <XMarkIcon aria-hidden className="h-5 w-5" />
             </button>
           </div>
-          <nav className="flex flex-1 flex-col">
-            <NavItems navigation={navigation} onNavigate={closeDrawer} />
+          <nav aria-label={navLabel} className="flex flex-1 flex-col">
+            <NavSections sections={navigation} back={back} onNavigate={closeDrawer} />
           </nav>
         </DialogPanel>
       </Dialog>
@@ -181,8 +274,8 @@ export function Sidebar({
               <PanelLeftIcon aria-hidden className="h-5 w-5" />
             </button>
           </div>
-          <nav className="flex flex-1 flex-col">
-            <NavItems navigation={navigation} collapsible />
+          <nav aria-label={navLabel} className="flex flex-1 flex-col">
+            <NavSections sections={navigation} back={back} collapsible />
           </nav>
         </div>
       </div>

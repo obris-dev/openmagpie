@@ -12,8 +12,9 @@ from unittest import mock
 
 import typer
 
+from openmagpie.commands._shared import errors
+from openmagpie.commands._shared.webhook_auth import AuthChoice
 from openmagpie.commands.watch import _action_auth
-from openmagpie.commands.watch._action_auth import AuthChoice
 from openmagpie_schema.watch import WatchActionMutationResponse, WatchActionWire, build_watch_action_wire
 
 URL = "https://hooks.example.com/***"
@@ -60,6 +61,7 @@ class ActionAuthTests(unittest.TestCase):
             mock.patch.object(_action_auth, "_read_secret", return_value=read) as reader,
             mock.patch.object(_action_auth.sys, "stdin", stdin),
             mock.patch.object(_action_auth, "console") as console,
+            mock.patch.object(errors, "console", new=console),
             mock.patch("openmagpie.commands.watch._actions.console"),
             mock.patch("openmagpie.commands.watch._actions._print_action_detail"),
             mock.patch.object(_action_auth, "_print_action_detail") as detail,

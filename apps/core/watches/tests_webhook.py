@@ -1,4 +1,5 @@
 import dataclasses
+import json
 from datetime import timedelta
 from unittest import mock
 
@@ -7,6 +8,7 @@ import ulid
 from django.test import TestCase
 from django.utils import timezone
 
+from openmagpie_schema.watch_actions import WebhookConfig
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches import run_messages
 from watches.actions.protocol import ActionContext, ActionItem, ActionResult, OutboundActionResult
@@ -72,7 +74,8 @@ class WebhookRunTests(TestCase):
         resp = httpx.Response(200, request=req)
 
         def fake_request(method, url, **kwargs):
-            captured.update(method=method, url=url, **kwargs)
+            # The body goes out as bytes (serialized once); read it back as JSON.
+            captured.update(method=method, url=url, json=json.loads(kwargs["content"]), **kwargs)
             return resp
 
         with (
@@ -87,8 +90,33 @@ class WebhookRunTests(TestCase):
         context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)
         auth = {"kind": "basic", "username": "ops", "password": "pw"}
         action = WatchAction(id=ulid.ulid(), kind="webhook", config={"url": "https://h.example.com/hook", "auth": auth})
-        headers = self._capture_request(action, item, context)["headers"]
-        self.assertEqual(headers["Authorization"], "Basic b3BzOnB3")
+        seen: list[bytes] = []
+        real = WebhookConfig.sent_headers
+
+        def spy(config: WebhookConfig, body: bytes) -> dict[str, str]:
+            seen.append(body)
+            return real(config, body)
+
+        with mock.patch.object(WebhookConfig, "sent_headers", spy):
+            sent = self._capture_request(action, item, context)
+        self.assertEqual(sent["headers"]["Authorization"], "Basic b3BzOnB3")
+        self.assertEqual(sent["headers"]["Content-Type"], "application/json")
+        # The headers are built from the exact bytes sent, so a signing auth
+        # signs what goes out.
+        self.assertEqual(seen, [sent["content"]])
+
+    def test_sends_one_content_type_the_steps_own_when_it_sets_one(self) -> None:
+        item = ActionItem(data={"source": "x", "external_id": "1"}, key="x:1", source_label="x", source_kind="x")
+        context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)
+        for headers, expected in (
+            ({"content-type": "application/vnd.api+json"}, "application/vnd.api+json"),
+            ({}, "application/json"),
+        ):
+            with self.subTest(headers=headers):
+                config = {"url": "https://h.example.com/hook", "headers": headers}
+                action = WatchAction(id=ulid.ulid(), kind="webhook", config=config)
+                sent = httpx.Headers(self._capture_request(action, item, context)["headers"])
+                self.assertEqual(sent.get_list("content-type"), [expected])
 
     def test_payload_is_self_describing(self) -> None:
         # The unified body carries watch ref, cadence, the digest window, and

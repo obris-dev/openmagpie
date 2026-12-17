@@ -1,9 +1,9 @@
-import type { Metadata } from "next";
-import { Cog6ToothIcon } from "@heroicons/react/24/outline";
-import { PageState } from "@magpie/ui";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Settings | OpenMagpie" };
+import { SETTINGS_AREAS } from "./_lib/settings-areas";
 
+/** Settings opens on its first area: the account menu's link always lands
+ * on a real page, never an overview of the areas. */
 export default function SettingsPage() {
-  return <PageState icon={Cog6ToothIcon} title="Settings" subtitle="Engines, connections (OpenBower), CLI tokens, and telemetry." />;
+  redirect(SETTINGS_AREAS[0]!.href);
 }

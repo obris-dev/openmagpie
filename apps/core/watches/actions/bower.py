@@ -55,7 +55,7 @@ class BowerAction(Action):
             log_label="bower",
             url=config.url,
             method="POST",
-            headers={},
+            headers_for=_no_headers,
             body=push.model_dump(mode="json"),
             item_count=len(items),
             messages=_MESSAGES,
@@ -103,6 +103,11 @@ def _request_id(action_id: str, items: list[ActionItem]) -> str:
 
 def _rejected(status: int) -> str:
     return run_messages.BOWER_URL_GONE if status in BOWER_URL_GONE_STATUSES else run_messages.BOWER_REJECTED
+
+
+def _no_headers(_body: bytes) -> dict[str, str]:
+    """An OpenBower push carries no headers of its own: the URL is its secret."""
+    return {}
 
 
 _MESSAGES = DeliveryMessages(

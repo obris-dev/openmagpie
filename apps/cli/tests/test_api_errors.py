@@ -29,3 +29,19 @@ class PrintApiErrorTests(unittest.TestCase):
         lines = self._printed(400, {"config": {"fields.who": ["names no item field"]}})
         self.assertEqual(lines[0], "Validation error:")
         self.assertIn("fields.who", lines[1])
+
+    def test_a_404_page_means_the_server_has_no_such_route(self) -> None:
+        # The API's own 404s are JSON; an HTML page is a server without the route.
+        with mock.patch.object(errors, "_server_url", return_value="https://magpie.example.com"):
+            lines = self._printed(404, "<!DOCTYPE html><title>Page not found</title>")
+        self.assertEqual(
+            lines,
+            [
+                "The OpenMagpie server at https://magpie.example.com doesn't have this command yet (HTTP 404). "
+                "Update the server, or check the URL is correct."
+            ],
+        )
+        self.assertEqual(
+            self._printed(404, {"error": "not_found", "detail": "no webhook wh1"}),
+            ["Server returned an error (HTTP 404). no webhook wh1"],
+        )

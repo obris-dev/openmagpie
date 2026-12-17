@@ -1,0 +1,21 @@
+# Magpie saved webhook.
+#
+# A saved webhook is a URL to send to and how to sign in there, set up once
+# and named. Save and run:
+#   magpie webhook create -f webhook.yaml
+#
+# Or, once filled in, through stdin (--yes required, no TTY to confirm on):
+#   magpie webhook create -f - --yes < webhook.yaml
+#
+# An edit keeps whatever its file leaves out (`auth: null` clears it).
+#
+# Set how it signs in afterwards, without putting the secret in a file:
+#   magpie webhook auth <id> bearer          # or basic --username <u>, api-key --header X-API-Key
+
+name: my-webhook
+url: https://hooks.example.com/in
+method: POST          # POST | PUT | PATCH
+
+# Any other headers it sends, name: value.
+# headers:
+#   X-Team: hiring

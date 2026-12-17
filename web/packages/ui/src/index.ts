@@ -67,4 +67,5 @@ export { formatCompactCount, formatCount } from "./number-format";
 export { CompactCount } from "./compact-count";
 export type { TimeFormat } from "./local-time-format";
 export { Sidebar, SidebarHeadScript, SIDEBAR_COLLAPSE_KEY } from "./sidebar";
-export type { SidebarNavItem, SidebarUserNavItem } from "./sidebar";
+export { WebhookIcon } from "./webhook-icon";
+export type { SidebarBackLink, SidebarNavItem, SidebarNavSection, SidebarUserNavItem } from "./sidebar";

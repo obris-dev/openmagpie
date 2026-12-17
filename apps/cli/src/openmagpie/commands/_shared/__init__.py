@@ -40,6 +40,7 @@ from .columns import (
 )
 from .errors import (
     CONTRACT_MISMATCH_MESSAGE,
+    _abort,
     _abort_contract_mismatch,
     _abort_union_validation_error,
     _flatten_errors,
@@ -74,6 +75,7 @@ __all__ = [
     "_DEFAULT_WINDOW",
     "_Col",
     "_Page",
+    "_abort",
     "_abort_contract_mismatch",
     "_abort_unexpected",
     "_abort_union_validation_error",

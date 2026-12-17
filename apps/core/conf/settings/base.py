@@ -62,6 +62,7 @@ LOCAL_APPS = [
     "feeds",
     "engine",
     "watches",
+    "webhooks",
     "waitlist",
     "mailer",
     "links",
@@ -320,10 +321,12 @@ REST_FRAMEWORK = {
     # request after a server-side revoke / expiry.
     "EXCEPTION_HANDLER": "auth_api.exception_handlers.auth_aware_exception_handler",
     # No DEFAULT_THROTTLE_CLASSES (the API isn't globally rate-limited).
-    # Only the public waitlist endpoint opts in, via ScopedRateThrottle +
-    # `throttle_scope = "waitlist"`; this maps that scope to a per-IP rate.
+    # An endpoint opts in via ScopedRateThrottle + `throttle_scope`; this maps
+    # each scope to a rate: the public waitlist per IP, a webhook test send
+    # (a request out from the server, on demand) per user.
     "DEFAULT_THROTTLE_RATES": {
         "waitlist": os.environ.get("WAITLIST_THROTTLE_RATE", "30/hour"),
+        "webhook_test": os.environ.get("WEBHOOK_TEST_THROTTLE_RATE", "10/minute"),
     },
 }
 

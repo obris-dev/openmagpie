@@ -5750,7 +5750,7 @@
       "type": "object"
     },
     "WebhookConfig": {
-      "description": "Config for a WatchAction with kind == 'webhook'.\n\nWhere it sends and how it signs in are its target (`WebhookTargetFields`:\n`url`, `method`, `headers`, `auth`). `fields` maps each key it sends to\nits input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent; empty, the item as\nit is (`DeliveryItemFields`, which refuses the older `include_fields`).\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: the target's secrets are masked by `redacted_dump` and\ncarried forward by `merge_preserving` when the operator leaves them\nmasked on an edit (`target_redacted` / `target_restored`).",
+      "description": "Config for a WatchAction with kind == 'webhook'.\n\nWhere it sends and how it signs in are its target (`WebhookTarget`:\n`url`, `method`, `headers`, `auth`). `fields` maps each key it sends to\nits input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent; empty, the item as\nit is (`DeliveryItemFields`, which refuses the older `include_fields`).\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: the target's secrets are masked by `redacted_dump` and\ncarried forward by `merge_preserving` when the operator leaves them\nmasked on an edit (`target_redacted` / `target_restored`).",
       "properties": {
         "auth": {
           "anyOf": [
@@ -5827,6 +5827,94 @@
       "title": "WebhookConfig",
       "type": "object"
     },
+    "WebhookInput": {
+      "description": "The body of a create or edit (`POST /v1/webhooks`, `PUT\n/v1/webhooks/<id>`): its name and its target. On an edit, a value sent\nback masked keeps the saved one. Read-only fields an edit seed carries\n(`id`, `created_at`) are ignored.",
+      "properties": {
+        "auth": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "api_key": "#/$defs/ApiKeyAuth",
+                  "basic": "#/$defs/BasicAuth",
+                  "bearer": "#/$defs/BearerAuth"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/BearerAuth"
+                },
+                {
+                  "$ref": "#/$defs/BasicAuth"
+                },
+                {
+                  "$ref": "#/$defs/ApiKeyAuth"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How it signs in to the receiver: a Bearer token, Basic username and password, or a key in a named header; the server builds the header. Its token, password or key reads back as `***`, and `***` sent back keeps the saved one.",
+          "title": "Auth"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "method": {
+          "$ref": "#/$defs/WebhookMethod",
+          "default": "POST"
+        },
+        "name": {
+          "maxLength": 255,
+          "title": "Name",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "name"
+      ],
+      "title": "WebhookInput",
+      "type": "object"
+    },
+    "WebhookListResponse": {
+      "description": "`GET /v1/webhooks` -> `{\"items\": [...], \"next_cursor\": ...}`, newest\nfirst. `next_cursor` is opaque: send it back verbatim as `?after=`; null\nexactly when no more rows exist.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/WebhookWire"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        }
+      },
+      "title": "WebhookListResponse",
+      "type": "object"
+    },
     "WebhookMethod": {
       "description": "HTTP verb a webhook action delivers with. Body-bearing verbs only:\nGET (no body) is deferred (it would map item fields to query params, a\nseparate shape). PUT / PATCH are idempotent, which pairs with the\ndelivery dedup.",
       "enum": [
@@ -5836,6 +5924,101 @@
       ],
       "title": "WebhookMethod",
       "type": "string"
+    },
+    "WebhookMutationResponse": {
+      "description": "Create / edit response (real and `?dry_run=true`). `id` is absent on a\ncreate's dry run; `dry_run` is true for a preview.",
+      "properties": {
+        "auth": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "api_key": "#/$defs/ApiKeyAuth",
+                  "basic": "#/$defs/BasicAuth",
+                  "bearer": "#/$defs/BearerAuth"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/BearerAuth"
+                },
+                {
+                  "$ref": "#/$defs/BasicAuth"
+                },
+                {
+                  "$ref": "#/$defs/ApiKeyAuth"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Auth"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "method": {
+          "$ref": "#/$defs/WebhookMethod",
+          "default": "POST"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url",
+        "user_id",
+        "dry_run"
+      ],
+      "title": "WebhookMutationResponse",
+      "type": "object"
     },
     "WebhookResult": {
       "description": "Result a webhook run writes to WatchActionRun.result: the HTTP status\nof the call that SUCCEEDED (a 2xx ; a non-2xx raises and the run is\nFAILED instead), and the inputs from other steps it went without, and why.",
@@ -5964,6 +6147,200 @@
       "title": "WebhookRunWire",
       "type": "object"
     },
+    "WebhookTestInput": {
+      "description": "`POST /v1/webhooks/test`: send a sample delivery to a target. With\n`webhook_id`, a value sent back masked is the saved webhook's (an edit\ndrawer testing before it saves); without, the target is sent as typed.",
+      "properties": {
+        "auth": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "api_key": "#/$defs/ApiKeyAuth",
+                  "basic": "#/$defs/BasicAuth",
+                  "bearer": "#/$defs/BearerAuth"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/BearerAuth"
+                },
+                {
+                  "$ref": "#/$defs/BasicAuth"
+                },
+                {
+                  "$ref": "#/$defs/ApiKeyAuth"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How it signs in to the receiver: a Bearer token, Basic username and password, or a key in a named header; the server builds the header. Its token, password or key reads back as `***`, and `***` sent back keeps the saved one.",
+          "title": "Auth"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "method": {
+          "$ref": "#/$defs/WebhookMethod",
+          "default": "POST"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "webhook_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Webhook Id"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "WebhookTestInput",
+      "type": "object"
+    },
+    "WebhookTestResponse": {
+      "description": "What the test send got back: `ok` for a 2xx; else the status (when\none came back) and `error`, what went wrong in a few words. `duration_ms`\nis how long the call took.",
+      "properties": {
+        "duration_ms": {
+          "default": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Http Status"
+        },
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "title": "WebhookTestResponse",
+      "type": "object"
+    },
+    "WebhookWire": {
+      "description": "A saved webhook on every read, its secrets masked: the URL as\n`scheme://host/***`, each header value and the auth's secret as `***`.\nPlain fields (no URL check), so a masked or older value always reads.",
+      "properties": {
+        "auth": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "api_key": "#/$defs/ApiKeyAuth",
+                  "basic": "#/$defs/BasicAuth",
+                  "bearer": "#/$defs/BearerAuth"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/BearerAuth"
+                },
+                {
+                  "$ref": "#/$defs/BasicAuth"
+                },
+                {
+                  "$ref": "#/$defs/ApiKeyAuth"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Auth"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "method": {
+          "$ref": "#/$defs/WebhookMethod",
+          "default": "POST"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "url",
+        "user_id"
+      ],
+      "title": "WebhookWire",
+      "type": "object"
+    },
     "YouTubeSearchSourceSpec": {
       "description": "Identity of one YouTube search stream. Bound to YouTubeSearchConnector.\n\n`query` is REQUIRED and NON-BLANK so a source always carries a server-side\npre-filter before any per-item LLM cost. `count` caps the per-cycle fetch\n(bounded at 50, the client's search cap).",
       "properties": {
@@ -6052,6 +6429,24 @@
     },
     {
       "$ref": "#/$defs/FeedInUseResponse"
+    },
+    {
+      "$ref": "#/$defs/WebhookWire"
+    },
+    {
+      "$ref": "#/$defs/WebhookListResponse"
+    },
+    {
+      "$ref": "#/$defs/WebhookMutationResponse"
+    },
+    {
+      "$ref": "#/$defs/WebhookInput"
+    },
+    {
+      "$ref": "#/$defs/WebhookTestInput"
+    },
+    {
+      "$ref": "#/$defs/WebhookTestResponse"
     },
     {
       "$ref": "#/$defs/SourceKindListResponse"

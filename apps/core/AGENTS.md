@@ -13,6 +13,7 @@ core/
   feeds/           Feed + Source + FeedItem + FeedCleanup models, poll orchestrator, item log
   engine/          Engine Protocol + OpenAICompatEngine + registry (+ probe)
   watches/         Watch + WatchFeed + WatchPath + WatchAction + WatchActionRun + WatchActionDigestWindow + WatchActionDelivery
+  webhooks/        Webhook (an account's saved webhook: name + target, secrets masked on read) + WebhookService + the test send
   plugins/         extension system: Registry[T] + startup hook loader + multi-DB routing (see plugins/README.md)
   links/           URL shortener served on SHORTLINK_HOST only (host-swap middleware -> links.urls); ClickEvent stats
   conf/            settings (base + local override), urls, wsgi
@@ -312,6 +313,10 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/action-activity/<id>                           GET        one run by own id, with its post, feed and step joined in, the start of the post's own text (`excerpt`), the post's `journey` (each step of the watch's chain with its run for the post, one query on the unique run key), and for a delivery step its latest attempt (`delivery`, a `RunDelivery`) with this feed item's entry of what it sent (`delivery.item`, the delivered item, built in the serializer by `delivered_item_for`, read out of the stored body by the kind's own `delivered_item` reader, defined beside its body builder and read through `delivered_item.py`, by name (the body's own key order isn't kept), by the post's key, which the attempt records with its body (`WatchActionDelivery.entry_keys`, feed item id -> key; migration 0014 filled older rows from the posts still stored), so it outlives the post; each value cut at RUN_DELIVERED_ITEM_VALUE_LENGTH; a kind without a reader has no `delivery.item` and its body isn't loaded); a run's drawer, `magpie activity get`
 /v1/action-deliveries/<id>                         GET        one delivery by own id
 /v1/action-backfills[/<id>]                        GET        backfill jobs (list, cursor) + one job by own id
+
+/v1/webhooks                                       GET/POST   saved webhooks in account, newest first (cursor); every read masks the target's secrets; POST `?dry_run`; a refusal is a 400 under its field (`name`, `url`, `auth.<kind>.<field>`, `headers.<name>`)
+/v1/webhooks/<id>                                  GET/PUT/DELETE   one by own id; PUT keeps each optional field the body leaves out (method, headers, auth: missing means keep, `null` / `{}` sent means clear, `KEPT_WHEN_OMITTED`) and each secret sent back masked (only for the host it was saved for); `?dry_run`
+/v1/webhooks/test                                  POST       send a sample delivery to a target through the step's sender (`watches.operations.webhook_test`), not recorded; 5s per phase, status only (body never read), throttled per user (`webhook_test`, `WEBHOOK_TEST_THROTTLE_RATE`, 429); with `webhook_id` a masked secret is that saved webhook's; 200 `{ok, http_status, error, duration_ms}` whether or not it worked (a blocked IP literal is a 400 under `url`; a host resolving to a blocked address is a 200 with `error`)
 
 /v1/engines                                        GET        registered engines + reachability
 /v1/source-kinds                                   GET        registered source kinds + whether each needs setup

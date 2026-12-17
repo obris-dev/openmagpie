@@ -19,14 +19,14 @@ from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionKind
 
 from ._delivery import DeliveryConfigBase, DeliveryItemFields
 from ._inputs import MissingInput
-from ._webhook_target import WebhookTargetFields
+from ._webhook_target import WebhookTarget
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 
 
-class WebhookConfig(WebhookTargetFields, DeliveryItemFields, DeliveryConfigBase):
+class WebhookConfig(WebhookTarget, DeliveryItemFields, DeliveryConfigBase):
     """Config for a WatchAction with kind == 'webhook'.
 
-    Where it sends and how it signs in are its target (`WebhookTargetFields`:
+    Where it sends and how it signs in are its target (`WebhookTarget`:
     `url`, `method`, `headers`, `auth`). `fields` maps each key it sends to
     its input (`_inputs`: an item field, or another step's output by
     `{"step", "field"}`); set, it is exactly what's sent; empty, the item as
@@ -40,7 +40,7 @@ class WebhookConfig(WebhookTargetFields, DeliveryItemFields, DeliveryConfigBase)
 
     CONFIG_KIND: ClassVar[str] = WatchActionKind.WEBHOOK.value
     KEPT_WHEN_SAVED: ClassVar[Mapping[str, str]] = {
-        **WebhookTargetFields.KEPT_WHEN_SAVED,
+        **WebhookTarget.KEPT_WHEN_SAVED,
         **DeliveryItemFields.KEPT_WHEN_SAVED,
     }
 

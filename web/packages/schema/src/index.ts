@@ -133,3 +133,20 @@ export type {
 // A step's input (a value of its `fields` / `columns` map): an item field by
 // name, or another step's output (`{step, field}`).
 export type { InputRef } from "./generated";
+
+export {
+  WebhookInputSchema,
+  WebhookListResponseSchema,
+  WebhookMutationResponseSchema,
+  WebhookTestInputSchema,
+  WebhookTestResponseSchema,
+  WebhookWireSchema,
+} from "./generated";
+export type {
+  WebhookInput,
+  WebhookListResponse,
+  WebhookMutationResponse,
+  WebhookTestInput,
+  WebhookTestResponse,
+  WebhookWire,
+} from "./generated";

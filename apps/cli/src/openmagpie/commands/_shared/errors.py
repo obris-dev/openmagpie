@@ -21,6 +21,13 @@ CONTRACT_MISMATCH_MESSAGE = (
 )
 
 
+def _abort(message: str) -> NoReturn:
+    """Say what's wrong and exit(1): a command's own refusal, before or
+    instead of any request."""
+    console.error(message)
+    raise typer.Exit(code=1)
+
+
 def _abort_contract_mismatch() -> NoReturn:
     """Print the contract-mismatch message and exit(1). One place for the
     auth identity-parse sites (status / login / device flow) that each catch a
@@ -95,6 +102,16 @@ def _unreachable_message() -> str:
     return f"Couldn't reach the OpenMagpie server{where}. Check the server is running and the URL is correct."
 
 
+def _missing_endpoint_message() -> str:
+    """A 404 page rather than the API's JSON: the route isn't on this server."""
+    server = _server_url()
+    where = f" at {server}" if server else ""
+    return (
+        f"The OpenMagpie server{where} doesn't have this command yet (HTTP 404). "
+        "Update the server, or check the URL is correct."
+    )
+
+
 def _server_url() -> str | None:
     """The CLI's effective server URL, or None if no app context is bound."""
     from ...context import app_ctx
@@ -124,6 +141,11 @@ def _print_api_error(e: ApiError) -> None:
         console.error("Validation error:")
         for line in _flatten_errors(e.body):
             console.error(f"  {line}")
+        return
+    if e.status == 404 and not isinstance(e.body, dict):
+        # Every 404 the API sends is JSON; a page instead means the route
+        # isn't there: a server older than this command, or not this API.
+        console.error(_missing_endpoint_message())
         return
     detail = ""
     if isinstance(e.body, dict):

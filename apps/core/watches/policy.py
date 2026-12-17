@@ -22,7 +22,7 @@ from typing import Any
 
 from django.conf import settings
 
-from common.ssrf import destination_block_reason
+from common.delivery_policy import delivery_url_refusal
 from engine import registry as engine_registry
 from openmagpie_schema.watch_actions import (
     BowerConfig,
@@ -79,18 +79,10 @@ def enforce_digest_interval(config: DeliveryCadenceFields) -> None:
 
 
 def _enforce_url_safety(url: str) -> None:
-    """Write-time SSRF gate: reject a require-https violation or an
-    IP-literal host in a blocked range. DNS resolution is deferred to send
-    time (the impl re-checks with resolve_dns=True), since a hostname's
-    address can change between create and delivery."""
-    reason = destination_block_reason(
-        url,
-        require_https=settings.WEBHOOK_REQUIRE_HTTPS,
-        block_private_ips=settings.WEBHOOK_BLOCK_PRIVATE_IPS,
-        resolve_dns=False,
-    )
-    if reason:
-        raise PolicyError(f"url rejected: {reason}")
+    """Write-time SSRF gate (`delivery_url_refusal`, shared with saved
+    webhooks); DNS is re-checked at send time."""
+    if refusal := delivery_url_refusal(url):
+        raise PolicyError(refusal)
 
 
 def _enforce_engine_registered(config: EngineActionConfigBase) -> None:

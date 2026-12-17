@@ -24,6 +24,7 @@ _ACTION_DELIVERIES = f"/{API_VERSION}/action-deliveries"
 _BACKFILLS = f"/{API_VERSION}/action-backfills"
 _ENGINES = f"/{API_VERSION}/engines"
 _TELEMETRY = f"/{API_VERSION}/telemetry"
+_WEBHOOKS = f"/{API_VERSION}/webhooks"
 
 
 class auth:
@@ -198,3 +199,14 @@ class telemetry:
     """`/v1/telemetry`: read the anonymous-telemetry mode (any user); an account owner sets it."""
 
     base = _TELEMETRY
+
+
+class webhooks:
+    """`/v1/webhooks/*` routes the CLI consumes."""
+
+    collection = _WEBHOOKS
+    test = f"{_WEBHOOKS}/test"
+
+    @staticmethod
+    def detail(webhook_id: str) -> str:
+        return f"{_WEBHOOKS}/{webhook_id}"

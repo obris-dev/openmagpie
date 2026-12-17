@@ -1,0 +1,53 @@
+import type { ComponentType } from "react";
+import { webRoutes } from "@magpie/api-utils";
+import { WebhookIcon } from "@magpie/ui";
+
+/** One area of Settings: its name (the sidebar item and the page's title),
+ * its route, its icon, and the group it's listed under. */
+export type SettingsArea = {
+  name: string;
+  href: string;
+  icon: ComponentType<{ className?: string }>;
+  group: string;
+};
+
+/** What Settings is called (the account menu item, its sidebar's label, the
+ * line above an area's drawer title), and its sidebar's way back. */
+export const SETTINGS_TITLE = "Settings";
+export const SETTINGS_BACK = "Back to app";
+
+export const WEBHOOKS_AREA: SettingsArea = {
+  name: "Webhooks",
+  href: webRoutes.settingsWebhooks,
+  icon: WebhookIcon,
+  group: "Sending",
+};
+
+/** Every area of Settings, in sidebar order, grouped. Adding one is a line
+ * here and its page under `settings/`. `/settings` opens the first. */
+export const SETTINGS_AREAS: readonly SettingsArea[] = [WEBHOOKS_AREA];
+
+/** Whether `pathname` is `route` or a page under it: `/settings/webhooks`
+ * is within `/settings`, `/settingsx` isn't. */
+export function isWithin(pathname: string, route: string): boolean {
+  return pathname === route || pathname.startsWith(`${route}/`);
+}
+
+/** An area page's browser title: "Webhooks | Settings | OpenMagpie". */
+export function settingsPageTitle(area: SettingsArea): string {
+  return `${area.name} | ${SETTINGS_TITLE} | OpenMagpie`;
+}
+
+/** The areas as the sidebar's sections, one per group, in order. */
+export function settingsSections(pathname: string) {
+  const groups = [...new Set(SETTINGS_AREAS.map((area) => area.group))];
+  return groups.map((heading) => ({
+    heading,
+    items: SETTINGS_AREAS.filter((area) => area.group === heading).map((area) => ({
+      name: area.name,
+      href: area.href,
+      icon: area.icon,
+      current: isWithin(pathname, area.href),
+    })),
+  }));
+}

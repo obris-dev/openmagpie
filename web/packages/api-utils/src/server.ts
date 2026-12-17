@@ -13,6 +13,7 @@ import {
   WatchListResponseSchema,
   WatchRunSummarySchema,
   WatchViewSchema,
+  WebhookListResponseSchema,
   type FeedItemListResponse,
   type FeedListResponse,
   type FeedView,
@@ -21,6 +22,7 @@ import {
   type WatchListResponse,
   type WatchRunSummary,
   type WatchView,
+  type WebhookListResponse,
 } from "@magpie/schema";
 import type { ZodType } from "zod";
 
@@ -107,6 +109,17 @@ export async function fetchFeedsPageWithCookie(cookieHeader: string): Promise<Se
     pageAfter(apiRoutes.feeds.index, null, LIST_PAGE),
     cookieHeader,
     FeedListResponseSchema,
+  );
+}
+
+/** Settings | Webhooks' first page. */
+export async function fetchWebhooksPageWithCookie(
+  cookieHeader: string,
+): Promise<ServerFetchResult<WebhookListResponse>> {
+  return fetchParsedWithCookie(
+    pageAfter(apiRoutes.webhooks.index, null, LIST_PAGE),
+    cookieHeader,
+    WebhookListResponseSchema,
   );
 }
 
