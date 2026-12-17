@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fieldErrors } from "@magpie/api-utils";
 
-import { savedEntryError } from "@/app/_lib/form-check";
+import { savedEntryError, withoutEdited } from "@/app/_lib/form-check";
 import { MASKED } from "@/app/_lib/masked";
 import { AUTH_KIND, AUTH_PATH, HEADER_PART, headerPath, headerRow, targetAdvancedError } from "@/app/_lib/webhook-target";
 
@@ -12,7 +12,6 @@ import {
   stepFieldErrors,
   editRefusal,
   unreadableNote,
-  withoutEdited,
   type WebhookValues,
 } from ".";
 
@@ -220,13 +219,15 @@ describe("the auth and headers as sent", () => {
     expect(WEBHOOK_FORM.check(basic).problems).toEqual({ [AUTH_PATH.PASSWORD]: "Use a value other than ***." });
   });
 
-  it("asks for a saved secret again when the URL moves to another host", () => {
+  it("asks for a saved secret again when the URL moves to another host or to plain http", () => {
     const saved = WEBHOOK_FORM.fromConfig({ ...SAVED, headers: { "X-Team": MASKED } });
     const moved = { ...saved, url: "https://elsewhere.example.net/in" };
     expect(WEBHOOK_FORM.check(moved).problems).toEqual({
-      [AUTH_PATH.TOKEN]: "The URL's host changed: enter the token again.",
-      [headerPath(0, HEADER_PART.VALUE)]: "The URL's host changed: enter its value again.",
+      [AUTH_PATH.TOKEN]: "The URL changed where it sends: enter the token again.",
+      [headerPath(0, HEADER_PART.VALUE)]: "The URL changed where it sends: enter its value again.",
     });
+    // The same host over plain http is somewhere else too.
+    expect(Object.keys(WEBHOOK_FORM.check({ ...saved, url: "http://hooks.example.com/in" }).problems)).toContain(AUTH_PATH.TOKEN);
     // Another path on the same host, or the secrets typed again: fine.
     expect(WEBHOOK_FORM.check({ ...saved, url: "https://hooks.example.com/other" }).problems).toEqual({});
     const retyped = {

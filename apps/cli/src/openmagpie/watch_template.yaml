@@ -6,8 +6,8 @@
 # Save and run:
 #   magpie watch create -f watch.yaml
 #
-# Or pipe through stdin (--yes required, no TTY to confirm on):
-#   magpie watch template | magpie watch create -f - --yes
+# Or, once filled in, through stdin (--yes required, no TTY to confirm on):
+#   magpie watch create -f - --yes < watch.yaml
 
 name: my-watch
 is_active: true

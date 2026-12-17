@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
-from openmagpie_schema.watch_actions import BasicAuth, WebhookConfig, WebhookTargetFields
+from openmagpie_schema.watch_actions import BasicAuth, WebhookConfig, WebhookTarget
 from openmagpie_schema.watch_actions._secrets import REDACTED
 from watches.models import WatchAction
 
@@ -22,18 +22,20 @@ def _config(**fields) -> WebhookConfig:
 
 class AuthConfigTests(SimpleTestCase):
     def test_each_kind_sends_its_header(self) -> None:
-        self.assertEqual(_config(auth=BEARER).sent_headers(), {"Authorization": "Bearer tok"})
+        self.assertEqual(_config(auth=BEARER).sent_headers(b""), {"Authorization": "Bearer tok"})
         basic = {"kind": "basic", "username": "ops", "password": "pw"}
-        self.assertEqual(_config(auth=basic).sent_headers(), {"Authorization": "Basic b3BzOnB3"})
+        self.assertEqual(_config(auth=basic).sent_headers(b""), {"Authorization": "Basic b3BzOnB3"})
         key = {"kind": "api_key", "header": "X-API-Key", "key": "k1"}
-        self.assertEqual(_config(auth=key, headers={"X-Team": "h"}).sent_headers(), {"X-Team": "h", "X-API-Key": "k1"})
+        self.assertEqual(
+            _config(auth=key, headers={"X-Team": "h"}).sent_headers(b""), {"X-Team": "h", "X-API-Key": "k1"}
+        )
 
     def test_masked_on_read_and_kept_when_sent_back_masked(self) -> None:
         saved = _config(auth=BEARER)
         self.assertEqual(saved.redacted_dump()["auth"], {"kind": "bearer", "token": REDACTED})
         self.assertIsNone(_config().redacted_dump()["auth"])
         masked = _config(auth={"kind": "bearer", "token": REDACTED})
-        self.assertEqual(masked.merge_preserving(saved).sent_headers(), {"Authorization": "Bearer tok"})
+        self.assertEqual(masked.merge_preserving(saved).sent_headers(b""), {"Authorization": "Bearer tok"})
         self.assertTrue(masked.has_masked_secret())
         with self.assertRaises(ValueError):
             masked.merge_preserving(_config())
@@ -48,22 +50,53 @@ class AuthConfigTests(SimpleTestCase):
         elsewhere = WebhookConfig.model_validate(
             {"url": "https://evil.example.net/in", "delivery": "instant", "auth": masked}
         )
-        with self.assertRaisesRegex(ValueError, "host changed"):
+        with self.assertRaisesRegex(ValueError, "changed where it sends"):
             elsewhere.merge_preserving(saved)
         header = _config(headers={"X-Team": REDACTED}).model_copy(update={"url": "https://evil.example.net/in"})
-        with self.assertRaisesRegex(ValueError, "host changed"):
+        with self.assertRaisesRegex(ValueError, "changed where it sends"):
             header.merge_preserving(saved)
         # The same host, another path: kept.
         moved_path = _config(auth=masked).model_copy(update={"url": "https://hooks.example.com/other"})
-        self.assertEqual(moved_path.merge_preserving(saved).sent_headers(), {"Authorization": "Bearer tok"})
+        self.assertEqual(moved_path.merge_preserving(saved).sent_headers(b""), {"Authorization": "Bearer tok"})
         # Typed again, it goes anywhere.
         retyped = elsewhere.model_copy(update={"auth": _config(auth=BEARER).auth})
         self.assertEqual(retyped.merge_preserving(saved).url, "https://evil.example.net/in")
 
-    def test_anything_built_on_the_target_keeps_its_auth_from_older_clients(self) -> None:
-        # Declared by the piece that owns `auth`, so a saved webhook gets it too.
-        self.assertIn("auth", WebhookTargetFields.KEPT_WHEN_SAVED)
-        self.assertLessEqual(WebhookTargetFields.KEPT_WHEN_SAVED.items(), WebhookConfig.KEPT_WHEN_SAVED.items())
+    def test_a_masked_secret_isnt_sent_over_plain_http(self) -> None:
+        # The same host over http is somewhere else: the token would go out in clear text.
+        downgraded = _config(auth={"kind": "bearer", "token": REDACTED}).model_copy(
+            update={"url": "http://hooks.example.com/in"}
+        )
+        with self.assertRaisesRegex(ValueError, "changed where it sends"):
+            downgraded.merge_preserving(_config(auth=BEARER))
+        # A default port written out is the same place.
+        explicit = _config(auth={"kind": "bearer", "token": REDACTED}).model_copy(
+            update={"url": "https://hooks.example.com:443/in"}
+        )
+        self.assertEqual(
+            explicit.merge_preserving(_config(auth=BEARER)).sent_headers(b""), {"Authorization": "Bearer tok"}
+        )
+
+    def test_a_header_is_checked_as_it_will_be_sent(self) -> None:
+        cases = (
+            ({"X-Team": "caf\u00e9"}, "headers.X-Team", "plain ASCII"),
+            ({"X-Team": "a\x00b"}, "headers.X-Team", "control character"),
+            ({"X-Team": " "}, "headers.X-Team", "empty"),
+            ({"X Team": "h"}, "headers", "can't have spaces"),
+        )
+        for headers, path, message in cases:
+            with self.subTest(headers=headers), self.assertRaises(ValidationError) as caught:
+                _config(headers=headers)
+            [error] = caught.exception.errors()
+            self.assertEqual((".".join(map(str, error["loc"])), message in error["msg"]), (path, True))
+        self.assertEqual(_config(headers={"X-Team": " hiring "}).headers, {"X-Team": "hiring"})
+        with self.assertRaises(ValidationError):
+            _config(url="https://hooks.example.com/in\x00")
+
+    def test_every_step_config_built_on_the_target_keeps_its_auth_from_older_clients(self) -> None:
+        # Declared by the piece that owns `auth`, so each step config gets it.
+        self.assertIn("auth", WebhookTarget.KEPT_WHEN_SAVED)
+        self.assertLessEqual(WebhookTarget.KEPT_WHEN_SAVED.items(), WebhookConfig.KEPT_WHEN_SAVED.items())
 
     def test_a_field_a_later_release_adds_is_ignored(self) -> None:
         # An older CLI reads a newer server's auth without failing the watch.
@@ -97,7 +130,7 @@ class AuthConfigTests(SimpleTestCase):
         assert isinstance(basic, BasicAuth)
         self.assertEqual(basic.password, " pw ")
         # Without `auth`, an Authorization header is still the caller's own.
-        self.assertEqual(_config(headers={"Authorization": "x"}).sent_headers(), {"Authorization": "x"})
+        self.assertEqual(_config(headers={"Authorization": "x"}).sent_headers(b""), {"Authorization": "x"})
 
 
 class AuthOutdatedClientTests(TestCase):
@@ -179,7 +212,7 @@ class AuthOutdatedClientTests(TestCase):
         )
         self.assertEqual(moved.status_code, 400, moved.content)
         self.assertEqual(
-            moved.json()["config"], {"auth.bearer.token": ["the URL's host changed: enter the token again"]}
+            moved.json()["config"], {"auth.bearer.token": ["the URL changed where it sends: enter the token again"]}
         )
 
     def test_a_new_step_with_a_masked_secret_is_refused(self) -> None:

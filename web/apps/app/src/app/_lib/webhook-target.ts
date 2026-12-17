@@ -13,8 +13,8 @@ import { nextRowKey } from "./row-key";
 
 /** Where a webhook sends and how it signs in, as a form holds it: the URL,
  * the auth, the method and the headers, with their checks and the settings
- * they're saved as: a webhook step's target (the server's
- * `WebhookTargetFields`), outside the watch pages so another form can use it. */
+ * they're saved as: a webhook step's target and a saved webhook's (the
+ * server's `WebhookTarget`), outside the watch pages so both forms use it. */
 
 /** The target's settings, keyed as the contract names them. `auth` is how it
  * signs in to the receiver, the header the server builds from it. A header
@@ -91,7 +91,7 @@ export type HeaderRow = { key: string; name: string; value: string; saved: strin
 /** Where a webhook sends: its URL (a saved one comes back masked,
  * `https://host/***`, and is sent back as it is unless replaced), its auth,
  * the method and any headers. `savedHost` is where a saved target sends
- * (its masked URL's host), so a secret left as saved is checked against a
+ * (its masked URL's scheme, host and port), so a secret left as saved is checked against a
  * new URL's; null for a new one. */
 export type WebhookTarget = {
   url: string;
@@ -163,10 +163,22 @@ function authConfig(auth: AuthValues): WebhookConfig["auth"] {
   }
 }
 
-/** Where `url` sends (its host and port), or null for one that can't be read. */
+/** Where `url` sends, for showing (a list's "Sends to"): its host and port,
+ * or the URL as it came when it can't be read. */
+export function shownHost(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
+}
+
+/** Where `url` sends (its scheme, host and port: the same host over plain
+ * http is somewhere else), or null for one that can't be read. */
 function hostOf(url: string): string | null {
   try {
-    return new URL(url).host.toLowerCase() || null;
+    const origin = new URL(url).origin;
+    return origin === "null" ? null : origin;
   } catch {
     return null;
   }
@@ -257,7 +269,7 @@ function checkAuth(auth: AuthValues, moved: boolean, { required, problems }: Che
     // The masked stand-in keeps a saved secret, so only in the saved kind's
     // box, and only while the URL stays on the host it was saved for.
     else if (secret && typed === MASKED && auth.saved !== auth.kind) problems[path] = "Use a value other than ***.";
-    else if (secret && typed === MASKED && moved) problems[path] = `The URL's host changed: enter the ${secretName(path)} again.`;
+    else if (secret && typed === MASKED && moved) problems[path] = `The URL changed where it sends: enter the ${secretName(path)} again.`;
     else if (typed !== MASKED && CONTROL.test(typed)) problems[path] = "Use one line, with no line breaks.";
     return typed !== MASKED && !problems[path] ? typed : null;
   };
@@ -321,7 +333,7 @@ export function checkTarget(target: WebhookTarget, { required, problems }: Check
     if (!row.value.trim()) required.push(valuePath);
     else if (row.value === MASKED && row.saved === null) problems[valuePath] = "Use a value other than ***.";
     else if (row.value === MASKED && name !== row.saved) problems[valuePath] = "Enter its value again.";
-    else if (row.value === MASKED && moved) problems[valuePath] = "The URL's host changed: enter its value again.";
+    else if (row.value === MASKED && moved) problems[valuePath] = "The URL changed where it sends: enter its value again.";
   });
 }
 

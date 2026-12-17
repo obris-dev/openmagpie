@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { fieldErrors } from "@magpie/api-utils";
 import { ExtractConfigSchema } from "@magpie/schema";
 
+import { withoutEdited } from "@/app/_lib/form-check";
+
 import {
   EXTRACT_FORM,
   EXTRACT_INSTRUCTIONS_MAX,
@@ -15,7 +17,6 @@ import {
   rowKey,
   rowPath,
   stepFieldErrors,
-  withoutEdited,
   type ExtractValues,
 } from ".";
 

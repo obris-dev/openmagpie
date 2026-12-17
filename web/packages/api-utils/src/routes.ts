@@ -52,6 +52,11 @@ export const apiRoutes = {
     deviceSessionDeny: (sessionId: string) =>
       `/${VERSION}/auth/device-sessions/${sessionId}/deny`,
   },
+  webhooks: {
+    index: `/${VERSION}/webhooks`,
+    detail: (id: string) => `/${VERSION}/webhooks/${encodeURIComponent(id)}`,
+    test: `/${VERSION}/webhooks/test`,
+  },
   feeds: {
     index: `/${VERSION}/feeds`,
     detail: (id: string) => `/${VERSION}/feeds/${encodeURIComponent(id)}`,
@@ -172,6 +177,8 @@ export const webRoutes = {
   watchStep: (id: string, stepId: string, view: StepView = {}) =>
     withView(`/watches/${encodeURIComponent(id)}/steps/${encodeURIComponent(stepId)}`, view),
   settings: "/settings",
+  /** Settings | Webhooks: the account's saved webhooks. */
+  settingsWebhooks: "/settings/webhooks",
   // A hosted deployment's only page (the middleware rewrites every route to it).
   selfHost: "/self-host",
 } as const;

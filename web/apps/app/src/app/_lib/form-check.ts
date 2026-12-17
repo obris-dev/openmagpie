@@ -18,3 +18,11 @@ export function savedEntryError(errors: Partial<Record<string, string>>, map: st
   const found = Object.entries(errors).find(([path]) => path === own || path.startsWith(`${own}.`));
   return found?.[1];
 }
+
+/** The messages left once `edited` fields change: an edit clears its field's
+ * own and every one inside it (a row of a list, a nested setting), as they
+ * were about the old value. */
+export function withoutEdited(errors: Record<string, string>, edited: readonly string[]): Record<string, string> {
+  const inside = (key: string, field: string) => key === field || key.startsWith(`${field}[`) || key.startsWith(`${field}.`);
+  return Object.fromEntries(Object.entries(errors).filter(([key]) => !edited.some((field) => inside(key, field))));
+}

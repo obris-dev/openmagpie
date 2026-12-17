@@ -5,9 +5,11 @@ unsafe to call under the given flags, or None if it's allowed. Flags
 (not settings) are passed in so the helper is pure and testable ; the
 caller reads the relevant settings.
 
-Used by the URL-bound delivery kinds (webhook, bower) at TWO seams: write-time (`watches.policy`,
-`resolve_dns=False` ; catch an operator pasting a private IP literal) and
-send-time (the impl, `resolve_dns=True` ; re-resolve the hostname so a
+Used by the URL-bound delivery kinds (webhook, bower) and saved webhooks at
+TWO seams: write-time (`common.delivery_policy.delivery_url_refusal`, which
+steps and saved webhooks share; `resolve_dns=False` ; catch an operator
+pasting a private IP literal) and send-time (`watches.actions._http_delivery`,
+`resolve_dns=True` ; re-resolve the hostname so a
 public name that points at an internal address, or DNS that changed since
 create, is still caught). Mirrors the split `feeds` uses for source URLs.
 """

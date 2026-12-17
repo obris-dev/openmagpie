@@ -1,6 +1,7 @@
-"""One HTTP delivery attempt for the URL-bound delivery kinds (webhook, bower):
-the send-time SSRF re-check, the call, and the status classification. Each
-kind builds its own body and result; how a response maps to a run state is
+"""One HTTP delivery attempt for the URL-bound delivery kinds (webhook, bower)
+and a saved webhook's test send (`watches.operations.webhook_test`): the
+send-time SSRF re-check, the call, and the status classification. Each
+caller builds its own body and result; how a response maps to a run state is
 the same for every destination.
   - 2xx                                  -> SUCCEEDED
   - 5xx / 408 / 429 / connect / timeout  -> FAILED (transient ; the run stays
@@ -9,12 +10,14 @@ the same for every destination.
 Redirects are NOT followed (a redirect Location is an unvetted SSRF hop).
 
 Every outcome returns an `OutboundActionResult` carrying an `OutboundCall`, so
-the operations layer logs it as a WatchActionDelivery. Logs never carry the
+the operations layer logs a step's as a WatchActionDelivery (a test send
+isn't logged: nothing ran). Logs never carry the
 URL (its path/query can carry a token).
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -43,9 +46,9 @@ ResultFor = Callable[[int, httpx.Response | None], dict[str, Any]]
 
 @dataclass(frozen=True)
 class DeliveryMessages:
-    """A kind's run errors for the permanent outcomes, in its own words (a
-    run_messages constant each): a blocked destination, a redirect, and a
-    refusal by status, since what a 4xx means depends on the receiver."""
+    """A caller's errors for the permanent outcomes, in its own words (a
+    step's are run_messages constants): a blocked destination, a redirect,
+    and a refusal by status, since what a 4xx means depends on the receiver."""
 
     blocked: str
     redirect: str
@@ -54,16 +57,31 @@ class DeliveryMessages:
 
 @dataclass(frozen=True)
 class HttpDelivery:
-    """What one attempt sends: where, how, and the body, already built."""
+    """What one attempt sends: where, how, and the body, already built.
+    `headers_for` gives the headers for the exact bytes sent (`body_bytes`),
+    so an auth that signs the body signs what goes out. `timeout_seconds`
+    (None: `WEBHOOK_TIMEOUT_SECONDS`) bounds each phase of the call; with
+    `read_response` off only the status is read, never the body."""
 
     action_id: str
     log_label: str
     url: str
     method: str
-    headers: dict[str, str]
+    headers_for: Callable[[bytes], dict[str, str]]
     body: dict[str, Any]
     item_count: int
     messages: DeliveryMessages
+    timeout_seconds: float | None = None
+    read_response: bool = True
+
+
+_JSON = "application/json"
+
+
+def body_bytes(body: dict[str, Any]) -> bytes:
+    """`body` as sent: compact UTF-8 JSON, serialized once, so what's signed
+    is what goes out (as httpx's own `json=` encodes it)."""
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
 
 
 def deliver(delivery: HttpDelivery, result_for: ResultFor) -> OutboundActionResult:
@@ -94,14 +112,14 @@ def deliver(delivery: HttpDelivery, result_for: ResultFor) -> OutboundActionResu
             state=WatchActionRunState.ERRORED, error=delivery.messages.blocked, outbound=make_call(None)
         )
 
+    content = body_bytes(delivery.body)
+    # The step's own Content-Type wins, in any case; JSON is only the
+    # default (as httpx's `json=` did). A plain dict would keep both spellings
+    # and send two Content-Type headers.
+    headers = httpx.Headers(delivery.headers_for(content))
+    headers.setdefault("Content-Type", _JSON)
     try:
-        response = httpx.request(
-            delivery.method,
-            delivery.url,
-            json=delivery.body,
-            headers=delivery.headers,
-            timeout=settings.WEBHOOK_TIMEOUT_SECONDS,
-        )
+        response = _send(delivery, content, headers)
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:
         return _classify_status(delivery, exc.response, result_for, make_call)
@@ -118,6 +136,22 @@ def deliver(delivery: HttpDelivery, result_for: ResultFor) -> OutboundActionResu
         result=result_for(response.status_code, response),
         outbound=make_call(response.status_code),
     )
+
+
+def _send(delivery: HttpDelivery, content: bytes, headers: httpx.Headers) -> httpx.Response:
+    """The call. With `read_response` off, the response is closed once its
+    status is in: a receiver can't hold the worker by trickling a body."""
+    request: dict[str, Any] = {
+        "method": delivery.method,
+        "url": delivery.url,
+        "content": content,
+        "headers": headers,
+        "timeout": delivery.timeout_seconds or settings.WEBHOOK_TIMEOUT_SECONDS,
+    }
+    if delivery.read_response:
+        return httpx.request(**request)
+    with httpx.stream(**request) as response:
+        return response
 
 
 def _classify_status(

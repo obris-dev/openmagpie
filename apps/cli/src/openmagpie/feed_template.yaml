@@ -5,8 +5,8 @@
 # subscribe to. Save and run:
 #   magpie feed create -f feed.yaml
 #
-# Or pipe through stdin (--yes required, no TTY to confirm on):
-#   magpie feed template | magpie feed create -f - --yes
+# Or, once filled in, through stdin (--yes required, no TTY to confirm on):
+#   magpie feed create -f - --yes < feed.yaml
 
 name: my-feed
 kind: curated

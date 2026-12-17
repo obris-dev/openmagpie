@@ -1,4 +1,5 @@
 import dataclasses
+import json
 from unittest import mock
 
 import httpx
@@ -98,7 +99,8 @@ class BowerRunTests(SimpleTestCase):
         captured: dict = {}
 
         def fake_request(method, url, **kwargs):
-            captured.update(method=method, url=url, **kwargs)
+            # The body goes out as bytes (serialized once); read it back as JSON.
+            captured.update(method=method, url=url, json=json.loads(kwargs["content"]), **kwargs)
             return httpx.Response(status, json=body, request=httpx.Request(method, url))
 
         with (
@@ -112,7 +114,7 @@ class BowerRunTests(SimpleTestCase):
         result, sent = self._run(202, {"request_id": "x", "accepted": 1})
         self.assertEqual(sent["method"], "POST")
         self.assertEqual(sent["url"], URL)
-        self.assertEqual(sent["headers"], {})
+        self.assertEqual(sent["headers"], {"Content-Type": "application/json"})
         self.assertEqual(set(sent["json"]), {"request_id", "rows"})
         self.assertEqual(sent["json"]["rows"], [{"external_id": "reddit_subreddit:abc", "cells": {"title": "T"}}])
         self.assertEqual(result.state, WatchActionRunState.SUCCEEDED)

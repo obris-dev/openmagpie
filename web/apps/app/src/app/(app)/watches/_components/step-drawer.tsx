@@ -7,8 +7,9 @@ import type { WatchActionKind } from "@magpie/schema";
 import { Button, Drawer, FormActions, MetaLine } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
-import { STEP_KINDS, editRefusal, stepFieldErrors, withoutEdited } from "../_lib/step-forms";
+import { STEP_KINDS, editRefusal, stepFieldErrors } from "../_lib/step-forms";
 import type { StepWire } from "../_lib/steps";
 import { STEP_EDITORS, type FormState } from "./step-forms";
 

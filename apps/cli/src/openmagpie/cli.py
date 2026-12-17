@@ -18,6 +18,7 @@ from .commands.telemetry import telemetry_app
 from .commands.upgrade import upgrade
 from .commands.version import version
 from .commands.watch import watch_app
+from .commands.webhook import webhook_app
 from .context import AppContext, bind_app_ctx, unbind_app_ctx
 from .update_check import maybe_nudge
 
@@ -61,6 +62,11 @@ app.add_typer(
     watch_app,
     name="watch",
     help="Build + manage watches (a feed subscription + action chain).",
+)
+app.add_typer(
+    webhook_app,
+    name="webhook",
+    help="Saved webhooks: set up once, named, and tested.",
 )
 app.add_typer(
     activity_app,

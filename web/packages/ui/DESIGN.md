@@ -147,6 +147,15 @@ rows exist (the server reads one row past the page), so "Show more" never
 loads an empty page; a list endpoint the app starts paging moves to the same
 rule.
 
+**Settings** opens from the account menu, never the left nav, and on its
+pages the sidebar holds Settings' own areas instead of the app's, grouped
+under small headings ("Sending: Webhooks"), with "Back to app" first
+(Linear's pattern; the same `Sidebar`, given other sections). `/settings`
+opens its first area, so the menu's link always lands on a real page. Each
+area is a list page titled by its name ("Webhooks"). A record with nothing
+to show beyond its form (a saved webhook) has no page of its own: its name
+opens its Edit drawer.
+
 **Acting on rows.** A record's own actions (Edit, Delete) sit in a "⋯" menu
 at the end of its row (`Dropdown`), so a list never needs a detail page to
 rename or delete. Actions on several rows appear once rows are selected (a
@@ -311,6 +320,11 @@ field", which would read as including what other steps found. The step's
 card and Details say it the same way ("Logs the whole post"). Delivery is
 "As each post comes" or "In batches", the read view's words, from one
 source.
+A saved webhook's drawer (Settings | Webhooks) is a Webhook step's target
+with a Name above it, and "Send a test" beside the buttons: its result is one
+line in the footer, the outcome as a dot and a word, then the status or what
+went wrong, then how long it took ("Test sent | HTTP 200 | 140 ms", "Test
+failed | HTTP 401 | 9 ms"), never a toast; it clears as the form changes.
 A Webhook step's URL comes first, then Authentication: a select (No auth,
 Bearer token, Basic auth, API key, the words Postman and the webhook
 gateways use) and, indented under it, only the picked kind's boxes: Token;

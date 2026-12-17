@@ -23,6 +23,7 @@ from .engine import EngineApi
 from .feed import FeedApi
 from .telemetry import TelemetryApi
 from .watch import WatchApi
+from .webhook import WebhookApi
 
 
 class Api:
@@ -57,5 +58,19 @@ class Api:
     def telemetry(self) -> TelemetryApi:
         return TelemetryApi(self._http)
 
+    @cached_property
+    def webhook(self) -> WebhookApi:
+        return WebhookApi(self._http)
 
-__all__ = ["ActivityApi", "Api", "AuthApi", "DeliveryApi", "EngineApi", "FeedApi", "TelemetryApi", "WatchApi"]
+
+__all__ = [
+    "ActivityApi",
+    "Api",
+    "AuthApi",
+    "DeliveryApi",
+    "EngineApi",
+    "FeedApi",
+    "TelemetryApi",
+    "WatchApi",
+    "WebhookApi",
+]

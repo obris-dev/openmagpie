@@ -84,6 +84,14 @@ from openmagpie_schema.watch_actions import (
     WebhookConfig,
     WebhookResult,
 )
+from openmagpie_schema.webhooks import (
+    WebhookInput,
+    WebhookListResponse,
+    WebhookMutationResponse,
+    WebhookTestInput,
+    WebhookTestResponse,
+    WebhookWire,
+)
 
 # Root models whose schemas (and everything they reference, pulled in as
 # `$defs`) make up the schema. Grouped by domain; nested models, the source
@@ -110,6 +118,13 @@ CONTRACT_MODELS = [
     SourceRemoveInput,
     SourceRemoveResult,
     FeedInUseResponse,
+    # Saved webhooks (Settings | Webhooks): read, write, and a test send
+    WebhookWire,
+    WebhookListResponse,
+    WebhookMutationResponse,
+    WebhookInput,
+    WebhookTestInput,
+    WebhookTestResponse,
     # Which source kinds this server can poll, and which need setup
     SourceKindListResponse,
     # Watch read + write
@@ -180,7 +195,7 @@ EXCLUDED_MODELS = frozenset(
         "DeliveryItemFields",
         "_BowerConnectCommon",
         "_AuthBase",
-        "WebhookTargetFields",
+        "WebhookTarget",
         "SourceFields",
         "_HackerNewsSpec",
         # Kind-independent field bases for the action-node + run unions; their
@@ -213,6 +228,8 @@ EXCLUDED_MODELS = frozenset(
 # the emitted request shape matches the model's own validation shape.
 INPUT_MODELS = [
     FeedInput,
+    WebhookInput,
+    WebhookTestInput,
     WatchInput,
     WatchChangeInput,
     SemanticFilterActionInput,

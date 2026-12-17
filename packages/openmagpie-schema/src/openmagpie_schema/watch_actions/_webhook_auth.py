@@ -95,6 +95,12 @@ class _AuthBase(BaseModel):
     def header_value(self) -> str:
         raise NotImplementedError(f"{type(self).__name__} doesn't build its header")
 
+    def headers_for(self, body: bytes) -> dict[str, str]:
+        """The headers a send of `body` carries for this auth: its one
+        header. A kind that signs the body would read it; these don't."""
+        del body
+        return {self.header_name(): self.header_value()}
+
     def secret_value(self) -> str:
         return getattr(self, self.SECRET_FIELD)
 

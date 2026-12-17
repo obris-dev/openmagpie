@@ -100,14 +100,6 @@ export function stepFieldErrors(
   return { fields, other };
 }
 
-/** The messages left once `edited` fields change: an edit clears its field's
- * own and every one inside it (a row of a list, a nested setting), as they
- * were about the old value. */
-export function withoutEdited(errors: Record<string, string>, edited: readonly string[]): Record<string, string> {
-  const inside = (key: string, field: string) => key === field || key.startsWith(`${field}[`) || key.startsWith(`${field}.`);
-  return Object.fromEntries(Object.entries(errors).filter(([key]) => !edited.some((field) => inside(key, field))));
-}
-
 /** Why a saved step can't be edited here: said in the drawer in place of its
  * fields, with no Save. `null` when it can be. A saved step whose settings
  * didn't come at all (the server couldn't read them, so it sends none) is
