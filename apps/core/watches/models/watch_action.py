@@ -4,12 +4,10 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from common.models import KIND_MAX_LENGTH, BaseModel
+from openmagpie_schema.watch_actions import SavedResource
 from openmagpie_schema.watch_enums import SavedResourceKind
 
 logger = logging.getLogger("watches")
-
-# A saved resource as a step points at it: its kind and id.
-Resource = tuple[SavedResourceKind, str]
 
 
 class WatchAction(BaseModel):
@@ -75,7 +73,7 @@ class WatchAction(BaseModel):
     RESOURCE_FIELDS = ("resource_kind", "resource_id")
 
     @property
-    def saved_resource(self) -> Resource | None:
+    def saved_resource(self) -> SavedResource | None:
         """The saved resource this step records, or None. A kind this version
         doesn't know (written by a newer one, then rolled back) reads as None,
         logged, so one step can't fail every read of its watch; a write of
@@ -83,20 +81,21 @@ class WatchAction(BaseModel):
         if not self.resource_kind or not self.resource_id:
             return None
         try:
-            return SavedResourceKind(self.resource_kind), self.resource_id
+            return SavedResource(SavedResourceKind(self.resource_kind), self.resource_id)
         except ValueError:
             logger.error("action %s points at a saved resource of unknown kind %r", self.id, self.resource_kind)
             return None
 
     @saved_resource.setter
-    def saved_resource(self, resource: Resource | None) -> None:
-        self.resource_kind, self.resource_id = (resource[0].value, resource[1]) if resource else ("", "")
+    def saved_resource(self, resource: SavedResource | None) -> None:
+        self.resource_kind, self.resource_id = (resource.kind.value, resource.id) if resource else ("", "")
 
     @property
     def saved_webhook_id(self) -> str | None:
-        """The saved webhook this step sends to, or None."""
-        resource = self.saved_resource
-        return resource[1] if resource and resource[0] is SavedResourceKind.WEBHOOK else None
+        """The saved webhook this step sends to, or None. Read off the columns
+        (a kind this version doesn't know is simply not a webhook), so a read
+        of a step's name doesn't log `saved_resource`'s unknown kind again."""
+        return (self.resource_id or None) if self.resource_kind == SavedResourceKind.WEBHOOK.value else None
 
     def __str__(self) -> str:
         return f"{self.kind}#{self.rank} ({self.id})"

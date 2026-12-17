@@ -10,7 +10,7 @@ from __future__ import annotations
 from ... import console
 from ...api.watch import WatchActionWire, WatchMutationResponse, WatchView
 from .._shared import col
-from ._newer_steps import say_newer_step
+from ._newer_steps import say_newer_steps
 
 # Default `watch list` columns, as dot-paths into a watch record. ACTIVE maps the
 # bool to the same active/paused label `watch get` shows; FEEDS is a list of feed
@@ -22,6 +22,13 @@ _WATCH_COLUMNS = [
     col("ACTIVE:is_active", fmt=console.active_or_paused),
     col("FEEDS:feed_ids"),
 ]
+
+
+def saved_webhook_label(webhook_name: str | None, webhook_id: str) -> str:
+    """The saved webhook a step sends to, as a line names it: "Hiring alerts
+    (wh1)", or, when the server names none (it's been deleted), "a saved
+    webhook that's gone (wh1)"."""
+    return f"{webhook_name} ({webhook_id})" if webhook_name else f"a saved webhook that's gone ({webhook_id})"
 
 
 def _print_watch(obj: WatchMutationResponse | WatchView, title: str) -> None:
@@ -52,6 +59,4 @@ def _print_watch(obj: WatchMutationResponse | WatchView, title: str) -> None:
         console.Column("SUMMARY", lambda a: a.summary.detail or console.EMPTY),
     ]
     console.table(obj.actions, chain_columns)
-    for action in obj.actions:
-        if action.config_unreadable:
-            say_newer_step(action.id)
+    say_newer_steps(obj.actions)

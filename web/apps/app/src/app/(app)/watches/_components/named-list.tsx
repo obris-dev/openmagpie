@@ -1,10 +1,10 @@
 "use client";
 
 import { useId, useState } from "react";
-import { MetaLine, cn, formatCount } from "@magpie/ui";
+import { MetaLine } from "@magpie/ui";
 
-import { ABOVE_ROW_LINK } from "@/app/_lib/row-link";
 import { ClampedText } from "../../_components/clamped-text";
+import { ShowAllToggle, TOGGLE_CLASS } from "../../_components/show-all-toggle";
 import type { NamedItem, NamedValue } from "../_lib/steps";
 
 /** How many named items show before "Show all" (Details' lists, a run
@@ -27,33 +27,6 @@ export function Chips({ items }: { items: string[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-// Above a row's stretched link (a run's row opens its drawer), so it stays clickable.
-const TOGGLE_CLASS = cn(ABOVE_ROW_LINK, "text-accent hover:underline");
-
-/** "Show all N" / "Show fewer" under a list cut at ITEMS_SHOWN, in place:
- * named for a screen reader by what it opens ("Show all 12 of What it sent",
- * the words after the count unseen) and pointing at the list it opens. */
-function ShowAllToggle({
-  open,
-  total,
-  label,
-  controls,
-  onToggle,
-}: {
-  open: boolean;
-  total: number;
-  label: string;
-  controls: string;
-  onToggle: () => void;
-}) {
-  return (
-    <button type="button" aria-expanded={open} aria-controls={controls} onClick={onToggle} className={TOGGLE_CLASS}>
-      {open ? "Show fewer" : `Show all ${formatCount(total)}`}
-      <span className="sr-only"> of {label}</span>
-    </button>
   );
 }
 

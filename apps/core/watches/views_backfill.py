@@ -15,7 +15,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
-from common.api_params import parse_limit, wants_dry_run
+from common.api_params import parse_after, parse_limit, wants_dry_run
 from openmagpie_schema.backfill import BackfillListResponse, BackfillPreview
 from openmagpie_schema.run_windows import RUN_WINDOW_PARAMS, resolve_run_windows
 
@@ -145,7 +145,7 @@ class BackfillListView(WatchSvcMixin, AccountScopedAPIView):
     paginated (`?after=<id>`, `?limit=`)."""
 
     def get(self, request):
-        after = request.query_params.get("after") or None
+        after = parse_after(request)
         limit = parse_limit(request)
         jobs = self.backfill_svc.list(after=after, limit=limit)
         next_cursor = str(jobs[-1].id) if len(jobs) == limit else None

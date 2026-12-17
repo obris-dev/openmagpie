@@ -17,7 +17,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
-from common.api_params import parse_limit
+from common.api_params import parse_after, parse_limit
 from common.pydantic_errors import ROOT_KEY, pydantic_errors_to_drf
 from openmagpie_schema.feed import SourceListResponse
 from openmagpie_schema.feed_sources import SOURCE_BATCH_MAX, SourceCheckResponse, SourceRemoveInput
@@ -76,7 +76,7 @@ class FeedSourcesView(SourceSvcMixin, FeedScopedAPIView):
             return Response(SourceListResponse(items=[source_wire(s) for s in sources]).model_dump(mode="json"))
         limit = parse_limit(request)
         # One row past the page proves there is a next one (see the feed list).
-        sources = self.source_svc.page(self.feed, after=params.get("after") or None, limit=limit + 1)
+        sources = self.source_svc.page(self.feed, after=parse_after(request), limit=limit + 1)
         has_more = len(sources) > limit
         sources = sources[:limit]
         next_cursor = str(sources[-1].id) if has_more else None

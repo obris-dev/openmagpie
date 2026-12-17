@@ -56,8 +56,8 @@ export const apiRoutes = {
     index: `/${VERSION}/webhooks`,
     detail: (id: string) => `/${VERSION}/webhooks/${encodeURIComponent(id)}`,
     test: `/${VERSION}/webhooks/test`,
-    /** The steps that send to a saved webhook (its Used by). */
-    steps: (id: string) => `/${VERSION}/webhooks/${encodeURIComponent(id)}/steps`,
+    /** The watches with a step that sends to a saved webhook (its Used by). */
+    usedBy: (id: string) => `/${VERSION}/webhooks/${encodeURIComponent(id)}/used-by`,
   },
   feeds: {
     index: `/${VERSION}/feeds`,

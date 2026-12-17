@@ -1,9 +1,10 @@
 """A saved webhook a step sends to: its delete refused while any live step
-does (the steps named, a step whose watch is gone never counting), the same
-steps read for its Used by, and a save from a client that couldn't read such
-a step refused."""
+does (its watches named, a step whose watch is gone never counting), the
+same watches read for its Used by, and a save from a client that couldn't
+read such a step refused."""
 
 from typing import Any
+from unittest import mock
 
 import ulid
 from django.db import connection
@@ -33,29 +34,30 @@ class WebhookInUseTests(TestCase):
         self.assertEqual(made.status_code, 201, made.content)
         return made.json()
 
-    def test_a_delete_is_refused_while_a_step_sends_to_it_and_names_the_steps(self) -> None:
+    def _used_by(self, **params: Any) -> dict[str, Any]:
+        return self.client.get(f"/v1/webhooks/{self.webhook_id}/used-by", params).json()
+
+    def test_a_delete_is_refused_while_a_step_sends_to_it_and_names_its_watch(self) -> None:
         watch = self._watch("Hiring watch", {"url": OWN_URL}, {"webhook_id": self.webhook_id})
         refused = self.client.delete(f"/v1/webhooks/{self.webhook_id}")
         self.assertEqual(refused.status_code, 409, refused.content)
         body = refused.json()
-        self.assertEqual((body["error"], body["step_count"]), ("webhook_in_use", 1))
+        self.assertEqual((body["error"], body["watch_count"]), ("webhook_in_use", 1))
+        self.assertEqual(body["watches"], [{"watch_id": watch["id"], "watch_name": "Hiring watch", "step_count": 1}])
         self.assertEqual(
-            body["steps"],
-            [{"id": watch["actions"][1]["id"], "rank": 1, "watch_id": watch["id"], "watch_name": "Hiring watch"}],
+            body["detail"],
+            "Used in 1 watch (Hiring watch). Point the steps that send to it at another webhook or a URL of their own first.",
         )
-        self.assertEqual(body["detail"], "Used by 1 step (Hiring watch, step 2). Point it at another webhook first.")
         self.assertTrue(Webhook.objects.filter(id=self.webhook_id).exists())
-        # The same steps, read for the Edit drawer.
-        used = self.client.get(f"/v1/webhooks/{self.webhook_id}/steps").json()
-        self.assertEqual((used["step_count"], used["steps"]), (1, body["steps"]))
+        # The same watches, read for the Edit drawer's Used by.
+        used = self._used_by()
+        self.assertEqual((used["watch_count"], used["watches"]), (1, body["watches"]))
 
     def test_once_no_step_uses_it_the_delete_goes_through(self) -> None:
         watch = self._watch("Hiring watch", {"webhook_id": self.webhook_id})
         removed = self.client.delete(f"/v1/watches/{watch['id']}")
         self.assertIn(removed.status_code, (200, 204), removed.content)
-        self.assertEqual(
-            self.client.get(f"/v1/webhooks/{self.webhook_id}/steps").json(), {"step_count": 0, "steps": []}
-        )
+        self.assertEqual(self._used_by(), {"watch_count": 0, "watches": [], "next_cursor": None})
         self.assertEqual(self.client.delete(f"/v1/webhooks/{self.webhook_id}").status_code, 204)
         self.assertFalse(Webhook.objects.filter(id=self.webhook_id).exists())
 
@@ -71,14 +73,8 @@ class WebhookInUseTests(TestCase):
             resource_kind="webhook",
             resource_id=self.webhook_id,
         )
-        self.assertEqual(self.client.get(f"/v1/webhooks/{self.webhook_id}/steps").json()["step_count"], 0)
+        self.assertEqual(self._used_by()["watch_count"], 0)
         self.assertEqual(self.client.delete(f"/v1/webhooks/{self.webhook_id}").status_code, 204)
-
-    def test_a_steps_place_is_its_order_in_the_chain_not_its_stored_rank(self) -> None:
-        watch = self._watch("Hiring watch", {"url": OWN_URL}, {"webhook_id": self.webhook_id})
-        WatchAction.objects.filter(id=watch["actions"][1]["id"]).update(rank=7)  # a gap
-        used = self.client.get(f"/v1/webhooks/{self.webhook_id}/steps").json()
-        self.assertEqual([step["rank"] for step in used["steps"]], [1])
 
     def test_a_watch_read_names_its_saved_webhooks_in_one_query(self) -> None:
         watch = self._watch("Many", *[{"webhook_id": self.webhook_id}] * 5)
@@ -87,12 +83,52 @@ class WebhookInUseTests(TestCase):
         self.assertEqual({step["webhook_name"] for step in read["actions"]}, {"Hiring alerts"})
         self.assertEqual(sum('"webhooks_webhook"' in query["sql"] for query in queries.captured_queries), 1)
 
-    def test_the_count_says_the_steps_it_doesnt_name(self) -> None:
-        many = [{"webhook_id": self.webhook_id}] * 12
-        self._watch("Many", *many)
+    def test_a_refusal_names_five_watches_and_its_cursor_reads_the_rest(self) -> None:
+        pointing = {"webhook_id": self.webhook_id}
+        made = [self._watch(f"W{i}", pointing, {"url": OWN_URL}, pointing) for i in range(7)]
         body = self.client.delete(f"/v1/webhooks/{self.webhook_id}").json()
-        self.assertEqual((body["step_count"], len(body["steps"])), (12, 10))
-        self.assertIn("and 2 more", body["detail"])
+        # A refusal names five watches, a CLI line's worth, each with its step count.
+        self.assertEqual(
+            (body["watch_count"], [w["watch_name"] for w in body["watches"]]), (7, [f"W{i}" for i in (6, 5, 4, 3, 2)])
+        )
+        self.assertEqual({w["step_count"] for w in body["watches"]}, {2})
+        self.assertTrue(body["detail"].startswith("Used in 7 watches (W6 (2 steps); W5 (2 steps);"))
+        self.assertIn("and 2 more)", body["detail"])
+        # Its cursor reads the rest through Used by (the delete dialog's Show all).
+        rest = self._used_by(after=body["next_cursor"], limit=100)
+        self.assertEqual(
+            ([w["watch_id"] for w in rest["watches"]], rest["next_cursor"]), ([made[1]["id"], made[0]["id"]], None)
+        )
+        # Used by's first page names ten watches: all seven here.
+        used = self._used_by()
+        self.assertEqual((used["watch_count"], len(used["watches"]), used["next_cursor"]), (7, 7, None))
+
+    def test_used_by_pages_watches_newest_first_each_once_with_its_step_count(self) -> None:
+        pointing = {"webhook_id": self.webhook_id}
+        made = [self._watch(f"W{i}", pointing, {"url": OWN_URL}, pointing) for i in range(4)]
+        made.append(self._watch("W4", pointing))
+        seen, after = [], None
+        for _ in range(4):  # three pages of two; a fourth would be a cursor that never ends
+            page = self._used_by(limit=2, **({"after": after} if after else {}))
+            self.assertEqual(page["watch_count"], 5)
+            seen += [(w["watch_id"], w["step_count"]) for w in page["watches"]]
+            after = page["next_cursor"]
+            if after is None:
+                break
+        self.assertEqual(seen, [(made[4]["id"], 1)] + [(w["id"], 2) for w in reversed(made[:4])])
+
+    def test_a_page_holds_at_most_the_largest_page_in_a_fixed_number_of_queries(self) -> None:
+        for i in range(5):
+            self._watch(f"W{i}", {"webhook_id": self.webhook_id}, {"webhook_id": self.webhook_id})
+        with mock.patch("webhooks.views.MAX_WATCHES_PAGE", 2):
+            capped = self._used_by(limit=1000)
+        self.assertEqual((len(capped["watches"]), capped["next_cursor"] is not None), (2, True))
+        # A later page (both its count and its steps read), however many watches it holds.
+        with CaptureQueriesContext(connection) as queries:
+            later = self._used_by(after=capped["next_cursor"], limit=3)
+        self.assertEqual(len(later["watches"]), 3)
+        steps_reads = [q for q in queries.captured_queries if '"watches_watchaction"' in q["sql"]]
+        self.assertLessEqual(len(steps_reads), 3)  # the page's subquery, the count's, the step counts
 
     def test_its_watches_list_every_one_that_sends_to_it_a_page_at_a_time(self) -> None:
         twice = self._watch("Twice", {"webhook_id": self.webhook_id}, {"webhook_id": self.webhook_id})

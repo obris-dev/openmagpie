@@ -15,12 +15,12 @@ from pydantic import (
     BaseModel,
     Field,
     ModelWrapValidatorHandler,
+    PrivateAttr,
     TypeAdapter,
     ValidationError,
     field_validator,
     model_validator,
 )
-from pydantic.json_schema import SkipJsonSchema
 
 from .._unions import _PLUGIN_MEMBER_LOC_NAMES, KIND_MAX_LENGTH, builtin_union_kinds, reject_builtin_kind
 from ..watch_actions import (
@@ -57,14 +57,19 @@ class WatchActionWireFields(BaseModel):
     created_at: datetime | None = None
     webhook_name: str | None = Field(
         default=None,
-        description="A webhook step that sends to a saved webhook: that webhook's name (its config holds only "
-        "`webhook_id`). Read only.",
+        description="A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's "
+        "name, null when it's gone. Read only.",
     )
-    # Set by the reader, never sent: the config came but didn't fit this
-    # reader's model of its kind (a newer server's shape, read by an older
-    # client), so it reads as None; the rest of the step, and the response
-    # around it, still read. A client says "update" rather than "corrupt".
-    config_unreadable: SkipJsonSchema[bool] = Field(default=False, exclude=True)
+    _config_unreadable: bool = PrivateAttr(default=False)
+
+    @property
+    def config_unreadable(self) -> bool:
+        """Set by the reader, never sent and never taken from a body: the
+        config came but didn't fit this reader's model of its kind (a newer
+        server's shape, read by an older client), so it reads as None; the
+        rest of the step, and the response around it, still read. A client
+        says "update" rather than "corrupt"."""
+        return self._config_unreadable
 
 
 # The WIRE config is Optional for two degrades, never for a config that reads:
@@ -96,7 +101,7 @@ class _BuiltinActionWire(WatchActionWireFields):
             if not config_only:
                 raise
         read = handler({**data, "config": None})
-        read.config_unreadable = True
+        read._config_unreadable = True
         return read
 
 

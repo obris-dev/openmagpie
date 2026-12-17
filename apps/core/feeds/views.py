@@ -19,7 +19,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
-from common.api_params import is_truthy, parse_limit, wants_dry_run
+from common.api_params import is_truthy, parse_after, parse_limit, wants_dry_run
 from common.keyset import decode_cursor, encode_cursor
 from openmagpie_schema.feed import (
     FeedItemListResponse,
@@ -118,7 +118,7 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
 
     def get(self, request):
         limit = parse_limit(request)
-        after = request.query_params.get("after") or None
+        after = parse_after(request)
         # One row past the page proves there is a next one, so a cursor is
         # only ever sent when more rows exist (never an empty last page).
         # `?q=`: names containing it (a picker's search box); absent, every feed.
@@ -273,7 +273,7 @@ class FeedWatchesView(FeedScopedAPIView):
     `WatchListResponse` the watch list answers."""
 
     def get(self, request, feed_id: str):
-        page = FeedWatches(self.feed).page(after=request.query_params.get("after") or None, limit=parse_limit(request))
+        page = FeedWatches(self.feed).page(after=parse_after(request), limit=parse_limit(request))
         return Response(page.model_dump(mode="json"), status=status.HTTP_200_OK)
 
 

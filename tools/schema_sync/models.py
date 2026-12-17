@@ -90,9 +90,9 @@ from openmagpie_schema.webhooks import (
     WebhookInUseResponse,
     WebhookListResponse,
     WebhookMutationResponse,
-    WebhookStepsResponse,
     WebhookTestInput,
     WebhookTestResponse,
+    WebhookUsedByResponse,
     WebhookWire,
 )
 
@@ -128,8 +128,7 @@ CONTRACT_MODELS = [
     WebhookInput,
     WebhookTestInput,
     WebhookTestResponse,
-    StepTestInput,
-    WebhookStepsResponse,
+    WebhookUsedByResponse,
     WebhookInUseResponse,
     # Which source kinds this server can poll, and which need setup
     SourceKindListResponse,
@@ -151,6 +150,8 @@ CONTRACT_MODELS = [
     # What a step's input map can name (the item's fields, other steps' outputs)
     StepInputsResponse,
     StepInUseResponse,
+    # A step's Send a test (the step as its form would save it)
+    StepTestInput,
     # Backfill (re-run an action over the previous step's passes)
     BackfillPreview,
     BackfillJob,
@@ -244,6 +245,7 @@ INPUT_MODELS = [
     ExtractActionInput,
     LogActionInput,
     WebhookActionInput,
+    StepTestInput,
     BowerActionInput,
     BowerConnectExisting,
     BowerConnectNew,

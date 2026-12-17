@@ -23,12 +23,17 @@ from rest_framework.exceptions import APIException
 _SEPARATOR = "|"
 
 
+# What a list says of a cursor it didn't issue, whichever kind it pages by
+# (an id here, `common.api_params.parse_after`; a time and an id, below).
+NOT_A_CURSOR = "the cursor isn't one a list gave: send back its next_cursor"
+
+
 class InvalidCursor(APIException):
     status_code = status.HTTP_400_BAD_REQUEST
     default_code = "invalid_cursor"
 
     def __init__(self) -> None:
-        super().__init__(detail={"error": "invalid_cursor", "detail": "`after` is not a cursor this list issued"})
+        super().__init__(detail={"error": "invalid_cursor", "detail": NOT_A_CURSOR})
 
 
 @dataclass(frozen=True)

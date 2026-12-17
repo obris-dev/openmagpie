@@ -40,7 +40,7 @@ from ._inputs import (
 from ._secrets import SecretNotKeptError
 from ._webhook_auth import ApiKeyAuth, BasicAuth, BearerAuth, WebhookAuth
 from ._webhook_target import WebhookTarget
-from .base import WatchActionConfigBase, WatchActionConfigSummary
+from .base import SavedResource, WatchActionConfigBase, WatchActionConfigSummary
 from .bower import (
     BOWER_MAX_PUSH_BYTES,
     BOWER_MAX_ROWS_PER_PUSH,
@@ -110,6 +110,7 @@ __all__ = [
     "LogResult",
     "MissingInput",
     "MissingReason",
+    "SavedResource",
     "ScoreScale",
     "SecretNotKeptError",
     "SemanticFilterConfig",

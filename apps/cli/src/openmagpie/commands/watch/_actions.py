@@ -52,7 +52,8 @@ from .._shared import (
 )
 from ._apps import WATCH_ACTION_TEMPLATE_YAML, action_app
 from ._config import _config_json, _edit_seed_config
-from ._newer_steps import refuse_newer_step, say_newer_step, step_json
+from ._newer_steps import editable_step, say_newer_step, say_newer_steps, step_json, step_record
+from ._render import saved_webhook_label
 
 # Default `watch action list` columns, as `HEADER:dot-path` into an action record.
 _ACTION_COLUMNS = [col("ID:id"), col("RANK:rank"), col("KIND:kind"), col("SUMMARY:summary.detail")]
@@ -69,9 +70,10 @@ def action_list(
     output: str | None = _list_output_option(paginated=False),
 ) -> None:
     """List a watch's action chain, in rank order."""
+    actions = app_ctx().api.watch.list_actions(watch_id)
     _emit_columns_items(
-        items=app_ctx().api.watch.list_actions(watch_id),
-        record_of=lambda a: a.model_dump(mode="json"),
+        items=actions,
+        record_of=step_record,
         default_columns=_ACTION_COLUMNS,
         columns=columns,
         transpose=transpose,
@@ -80,6 +82,7 @@ def action_list(
         output=output,
         empty_msg="No actions yet. Add one with `magpie watch action add`.",
     )
+    say_newer_steps(actions)
 
 
 @action_app.command("get")
@@ -93,7 +96,7 @@ def action_get(
     action = app_ctx().api.watch.get_action(action_id)
     webhook_id = getattr(action.config, "webhook_id", None)
     # A step sending to a saved webhook names it (its own config holds only the id).
-    sends_to = f"{action.webhook_name or 'a saved webhook'} ({webhook_id})" if webhook_id else None
+    sends_to = saved_webhook_label(action.webhook_name, webhook_id) if webhook_id else None
     _emit_detail(
         render=lambda: _print_action_detail(action, sends_to=sends_to),
         json_obj=lambda: step_json(action),
@@ -194,9 +197,7 @@ def action_edit(
     current config in $EDITOR (a masked secret left in place is preserved
     server-side)."""
     api = app_ctx().api.watch
-    current = api.get_action(action_id)
-    if current.config_unreadable:
-        refuse_newer_step(action_id)
+    current = editable_step(api, action_id)
     if file is None:
         # Shared corrupt-degrade rule (see _edit_seed_config): a corrupt at-rest config
         # comes back null, so seed an empty placeholder and flag why in the seed.

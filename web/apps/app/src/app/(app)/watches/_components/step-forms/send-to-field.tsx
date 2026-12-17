@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ArrowTopRightOnSquareIcon } from "@heroicons/react/20/solid";
-import { RESULT, webRoutes, webhookActions } from "@magpie/api-utils";
+import { FAILURE, RESULT, webRoutes, webhookActions } from "@magpie/api-utils";
 import type { WebhookWire } from "@magpie/schema";
 import { Button, FormField, MetaLine, Select, type SelectOption } from "@magpie/ui";
 
@@ -22,9 +22,14 @@ const MAX_PAGES = 10;
 /** What Send to is labelled. */
 export const SEND_TO = "Send to";
 
-/** What Send to says when the list couldn't be read, beside Retry (the
- * step's own URL and New webhook still work). */
-const UNREAD = "Couldn't load your saved webhooks.";
+/** What Send to says, beside Retry, when the list couldn't be read (the
+ * step's own URL and New webhook still work), or when only the step's own
+ * saved webhook, past the pages read, couldn't (the list still shows). */
+const UNREAD = {
+  LIST: "Couldn't load your saved webhooks.",
+  PICKED: "Couldn't load the saved webhook this step sends to.",
+} as const;
+type Unread = (typeof UNREAD)[keyof typeof UNREAD];
 
 /** Every saved webhook of the account, newest first (up to `MAX_PAGES`);
  * null when a page of it couldn't be read (a part would hide the rest). */
@@ -60,7 +65,7 @@ export function SendToField({
   autoFocus: boolean;
 }) {
   const [saved, setSaved] = useState<WebhookWire[]>([]);
-  const [unread, setUnread] = useState(false);
+  const [unread, setUnread] = useState<Unread | null>(null);
   // Each read's number: only the latest lands, so an earlier one finishing
   // last can't put back an older list.
   const latest = useRef(0);
@@ -74,8 +79,8 @@ export function SendToField({
   const unlisted = useEffectEvent((found: WebhookWire[]) =>
     value !== OWN_URL && !found.some((webhook) => webhook.id === value) ? value : null,
   );
-  const landed = useEffectEvent((found: WebhookWire[] | null) => {
-    setUnread(found === null);
+  const landed = useEffectEvent((found: WebhookWire[] | null, pickedUnread: boolean) => {
+    setUnread(found === null ? UNREAD.LIST : pickedUnread ? UNREAD.PICKED : null);
     if (found === null) return;
     setSaved(found);
     const pick = newPick.current.landed(found);
@@ -87,14 +92,17 @@ export function SendToField({
     async function refresh() {
       const read = ++latest.current;
       let found = await savedWebhooks();
+      let pickedUnread = false;
       // The step's own saved webhook, past the pages read: read on its own.
       const missing = found && unlisted(found);
       if (found && missing) {
         const res = await webhookActions.get(missing);
         if (redirectIfUnauthenticated(res)) return;
         if (res.status === RESULT.OK) found = [...found, res.data];
+        // Gone: nothing to show for it. Unread: said, with Retry, the list kept.
+        else pickedUnread = res.reason !== FAILURE.MISSING;
       }
-      if (live && read === latest.current) landed(found);
+      if (live && read === latest.current) landed(found, pickedUnread);
     }
     void refresh();
     reread.current = () => void refresh();
@@ -126,7 +134,8 @@ export function SendToField({
       label: "New webhook",
       description: "Opens Settings in a new tab",
       icon: ArrowTopRightOnSquareIcon,
-      divided: true,
+      // A line between the saved webhooks and the two other ways, when there are any.
+      divided: saved.length > 0,
     },
     { value: OWN_URL, label: "A URL for this step only", description: "Not saved in Settings" },
   ];
@@ -153,7 +162,7 @@ export function SendToField({
         // As a list's failed page reads (ListFooter): what's wrong, and Retry.
         <div className="-mt-4 flex items-center justify-between gap-3 text-xs">
           <p role="alert" className="text-danger">
-            {UNREAD}
+            {unread}
           </p>
           <Button type="button" variant="outline" size="sm" onClick={() => reread.current()}>
             Retry

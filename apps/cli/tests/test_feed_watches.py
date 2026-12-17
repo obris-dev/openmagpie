@@ -70,6 +70,9 @@ class WatchListByWebhookTests(unittest.TestCase):
         http.get.return_value = {"items": [], "next_cursor": None}
         WatchApi(http).list(webhook_id="WID", limit=5)
         http.get.assert_called_once_with(routes.webhooks.watches("WID"), params={"limit": 5})
+        # An empty id is still a scope (the server's 404), never every watch.
+        WatchApi(http).list(webhook_id="")
+        self.assertEqual(http.get.call_args.args[0], routes.webhooks.watches(""))
 
     @mock.patch("openmagpie.commands.watch._list.console")
     @mock.patch("openmagpie.commands.watch._list.app_ctx")
@@ -114,6 +117,32 @@ class WatchListByWebhookTests(unittest.TestCase):
                 output=None,
             )
         console.error.assert_called_once_with("Give --feed or --webhook, not both.")
+
+    @mock.patch("openmagpie.commands.watch._list.app_ctx")
+    @mock.patch("openmagpie.commands._shared.errors.console")
+    def test_an_empty_id_is_refused_rather_than_listing_every_watch(self, console, app_ctx) -> None:
+        from openmagpie.commands.watch._list import list_
+
+        cases = (
+            ({"feed": "", "webhook": None}, "--feed needs an id: leave it out to list every watch."),
+            ({"feed": None, "webhook": ""}, "--webhook needs an id: leave it out to list every watch."),
+            # Both given, one empty: still both.
+            ({"feed": "", "webhook": "WID"}, "Give --feed or --webhook, not both."),
+        )
+        for scope, refusal in cases:
+            with self.subTest(**scope), self.assertRaises(typer.Exit):
+                list_.__wrapped__(
+                    **scope,
+                    after=None,
+                    limit=None,
+                    columns=None,
+                    transpose=False,
+                    print_columns=False,
+                    jsonl=False,
+                    output=None,
+                )
+            console.error.assert_called_with(refusal)
+        app_ctx.assert_not_called()
 
 
 class FeedWatchCountTests(unittest.TestCase):

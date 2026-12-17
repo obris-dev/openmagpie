@@ -152,7 +152,7 @@ export type StepOutput = z.infer<typeof StepOutputSchema>;
 export const StepOutputsOptionSchema = z.object({ "fields": z.array(z.string()).optional(), "kind": z.string(), "rank": z.number().int(), "step": z.string() }).describe("A step with outputs: its id (the `step` a map names), place in the\nchain (`rank`, 0-based), kind, and output fields.");
 export type StepOutputsOption = z.infer<typeof StepOutputsOptionSchema>;
 
-export const StepTestInputSchema = z.object({ "config": z.record(z.string(), z.any()), "id": z.string().default(""), "kind": z.literal("webhook") }).describe("`POST /v1/watches/{id}/actions/test`: send a test from a webhook step,\nthe step as its form would save it. `id`, a saved step's, keeps its\nmasked secrets; leave it out for a step not added yet.");
+export const StepTestInputSchema = z.object({ "config": z.record(z.string(), z.any()), "id": z.string().default(""), "kind": z.literal("webhook") }).describe("`POST /v1/watches/{id}/actions/test`: send a test from a webhook step,\nthe step as its form would save it. `id`, a saved step's, keeps its\nmasked secrets; leave it out for a step not added yet. `config` is the\nstep's raw config: the server restores the saved step's masked secrets\ninto it, then checks it as a save would (shape and policy).");
 export type StepTestInput = z.infer<typeof StepTestInputSchema>;
 
 export const TelemetryStateSchema = z.object({ "can_set": z.boolean(), "emitting": z.union([z.boolean(), z.null()]).default(null), "mode": z.string() }).describe("The instance's telemetry mode, whether this user may change it (`can_set`), and\nthe server-computed `emitting` (will an event actually send right now; see the field).\n\nThe `is_*` helpers keep callers off the raw `mode` string -- the enum\ncomparison happens once, here, so a consumer reads `state.is_unset` rather\nthan `state.mode == \"unset\"`.");
@@ -203,12 +203,6 @@ export type WebhookMethod = z.infer<typeof WebhookMethodSchema>;
 export const WebhookMutationResponseSchema = z.object({ "auth": z.union([z.discriminatedUnion("kind", [BearerAuthSchema, BasicAuthSchema, ApiKeyAuthSchema]), z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "dry_run": z.boolean(), "headers": z.record(z.string(), z.string()).optional(), "id": z.union([z.string(), z.null()]).default(null), "method": WebhookMethodSchema, "name": z.string(), "url": z.string(), "user_id": z.string() }).describe("Create / edit response (real and `?dry_run=true`). `id` is absent on a\ncreate's dry run; `dry_run` is true for a preview.");
 export type WebhookMutationResponse = z.infer<typeof WebhookMutationResponseSchema>;
 
-export const WebhookStepSchema = z.object({ "id": z.string(), "rank": z.number().int(), "watch_id": z.string(), "watch_name": z.string() }).describe("A step that sends to a saved webhook: its id, its place in its watch's\nchain (`rank`, 0-based, as every step's place on the wire) and its\nwatch.");
-export type WebhookStep = z.infer<typeof WebhookStepSchema>;
-
-export const WebhookStepsResponseSchema = z.object({ "step_count": z.number().int().default(0), "steps": z.array(WebhookStepSchema).optional() }).describe("`GET /v1/webhooks/{id}/steps`: the steps that send to it, newest first.\n`step_count` is how many; `steps` names the first few.");
-export type WebhookStepsResponse = z.infer<typeof WebhookStepsResponseSchema>;
-
 export const WebhookTestInputSchema = z.object({
 /**How it signs in to the receiver: a Bearer token, Basic username and password, or a key in a named header; the server builds the header. Its token, password or key reads back as `***`, and `***` sent back keeps the saved one.*/
 "auth": z.union([z.discriminatedUnion("kind", [BearerAuthSchema, BasicAuthSchema, ApiKeyAuthSchema]), z.null()]).describe("How it signs in to the receiver: a Bearer token, Basic username and password, or a key in a named header; the server builds the header. Its token, password or key reads back as `***`, and `***` sent back keeps the saved one.").default(null), "headers": z.record(z.string(), z.string()).optional(), "method": WebhookMethodSchema, "url": z.string(), "webhook_id": z.union([z.string(), z.null()]).default(null) }).describe("`POST /v1/webhooks/test`: send a sample delivery to a target. With\n`webhook_id`, a value sent back masked is the saved webhook's (an edit\ndrawer testing before it saves); without, the target is sent as typed.");
@@ -216,6 +210,12 @@ export type WebhookTestInput = z.infer<typeof WebhookTestInputSchema>;
 
 export const WebhookTestResponseSchema = z.object({ "duration_ms": z.number().int().default(0), "error": z.union([z.string(), z.null()]).default(null), "http_status": z.union([z.number().int(), z.null()]).default(null), "ok": z.boolean() }).describe("What the test send got back: `ok` for a 2xx; else the status (when\none came back) and `error`, what went wrong in a few words. `duration_ms`\nis how long the call took.");
 export type WebhookTestResponse = z.infer<typeof WebhookTestResponseSchema>;
+
+export const WebhookUseSchema = z.object({ "step_count": z.number().int().gte(1), "watch_id": z.string(), "watch_name": z.string() }).describe("A watch with a step that sends to a saved webhook: the watch, and how\nmany of its steps do.");
+export type WebhookUse = z.infer<typeof WebhookUseSchema>;
+
+export const WebhookUsedByResponseSchema = z.object({ "next_cursor": z.union([z.string(), z.null()]).default(null), "watch_count": z.number().int().default(0), "watches": z.array(WebhookUseSchema).optional() }).describe("`GET /v1/webhooks/{id}/used-by`: the watches with a step that sends to\nit, newest first, a page at a time (`?after=<next_cursor>`, `?limit=`).\n`watch_count` is how many in all; `next_cursor` is null when the page\nholds the last of them.");
+export type WebhookUsedByResponse = z.infer<typeof WebhookUsedByResponseSchema>;
 
 export const WebhookWireSchema = z.object({ "auth": z.union([z.discriminatedUnion("kind", [BearerAuthSchema, BasicAuthSchema, ApiKeyAuthSchema]), z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "headers": z.record(z.string(), z.string()).optional(), "id": z.string(), "method": WebhookMethodSchema, "name": z.string(), "url": z.string(), "user_id": z.string() }).describe("A saved webhook on every read, its secrets masked: the URL as\n`scheme://host/***`, each header value and the auth's secret as `***`.\nPlain fields (no URL check), so a masked or older value always reads.");
 export type WebhookWire = z.infer<typeof WebhookWireSchema>;
@@ -266,8 +266,8 @@ export const PluginActionInputSchema = z.object({ "config": PluginConfigBlobSche
 export type PluginActionInput = z.infer<typeof PluginActionInputSchema>;
 
 export const PluginActionWireSchema = z.object({ "config": z.union([z.record(z.string(), z.any()), z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "id": z.string().default(""), "kind": z.string().min(1).max(32), "rank": z.number().int(), "summary": WatchActionConfigSummarySchema.optional(),
-/**A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.*/
-"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.").default(null) }).describe("Fallback wire member for a plugin (non-built-in) action kind. `kind` is any\nnon-built-in string; `config` is an untyped blob (a fork's typed config schema\nlives in the fork's own contract, and its web/CLI narrow on `kind`). Selected\nonly when no built-in discriminator matches (see the left-to-right union).");
+/**A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.*/
+"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.").default(null) }).describe("Fallback wire member for a plugin (non-built-in) action kind. `kind` is any\nnon-built-in string; `config` is an untyped blob (a fork's typed config schema\nlives in the fork's own contract, and its web/CLI narrow on `kind`). Selected\nonly when no built-in discriminator matches (see the left-to-right union).");
 export type PluginActionWire = z.infer<typeof PluginActionWireSchema>;
 
 export const PluginRunWireSchema = z.object({ "action_id": z.string(), "completed_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "error": z.string().default(""), "feed_item_id": z.string(), "id": z.string(), "kind": z.string().min(1).max(32), "result": z.union([z.record(z.string(), z.any()), z.null()]).default(null), "scheduled_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "started_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "state": WatchActionRunStateSchema, "watch_id": z.string() }).describe("Fallback run member for a plugin (non-built-in) action kind. `result` is an\nuntyped blob (a fork's typed result schema lives in its own contract). Selected\nonly when no built-in discriminator matches (left-to-right union).");
@@ -280,8 +280,8 @@ export const SemanticFilterActionInputSchema = z.object({ "config": SemanticFilt
 export type SemanticFilterActionInput = z.infer<typeof SemanticFilterActionInputSchema>;
 
 export const SemanticFilterActionWireSchema = z.object({ "config": z.union([SemanticFilterConfigSchema, z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "id": z.string().default(""), "kind": z.literal("semantic_filter").default("semantic_filter"), "rank": z.number().int(), "summary": WatchActionConfigSummarySchema.optional(),
-/**A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.*/
-"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.").default(null) });
+/**A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.*/
+"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.").default(null) });
 export type SemanticFilterActionWire = z.infer<typeof SemanticFilterActionWireSchema>;
 
 export const SemanticFilterRunWireSchema = z.object({ "action_id": z.string(), "completed_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "error": z.string().default(""), "feed_item_id": z.string(), "id": z.string(), "kind": z.literal("semantic_filter").default("semantic_filter"), "result": z.union([SemanticFilterResultSchema, z.null()]).default(null), "scheduled_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "started_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "state": WatchActionRunStateSchema, "watch_id": z.string() });
@@ -334,7 +334,7 @@ export const WebhookConfigSchema = z.object({
 "webhook_id": z.union([z.string(), z.null()]).describe("A saved webhook to send to (`magpie webhook list`), in place of `url`, `method`, `headers` and `auth`, which it takes from that webhook. A step has exactly one of `url` and `webhook_id`.").default(null) }).describe("Config for a WatchAction with kind == 'webhook'.\n\nWhere it sends is one of two: its own target (`url`, `method`,\n`headers`, `auth`: `own_target`), or a saved webhook (`webhook_id`),\nwhose target the server reads at send time. `fields` maps each key it\nsends to its input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent; empty, the item as\nit is (`DeliveryItemFields`, which refuses the older `include_fields`).\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: its own target's secrets are masked by `redacted_dump`\nand carried forward by `merge_preserving` when the operator leaves them\nmasked on an edit (`target_redacted` / `target_restored`). A saved\nwebhook's secrets are never in a step's config.");
 export type WebhookConfig = z.infer<typeof WebhookConfigSchema>;
 
-export const WebhookInUseResponseSchema = z.object({ "detail": z.string(), "error": z.literal("webhook_in_use").default("webhook_in_use"), "step_count": z.number().int().default(0), "steps": z.array(WebhookStepSchema).optional() }).describe("`DELETE /v1/webhooks/{id}` refused (409) while steps send to it: point\nthem at another webhook, or their own URL, first.");
+export const WebhookInUseResponseSchema = z.object({ "detail": z.string(), "error": z.literal("webhook_in_use").default("webhook_in_use"), "next_cursor": z.union([z.string(), z.null()]).default(null), "watch_count": z.number().int().default(0), "watches": z.array(WebhookUseSchema).optional() }).describe("`DELETE /v1/webhooks/{id}` refused (409) while steps send to it: the\nnewest few watches they're in (`next_cursor` reads the rest from\n`GET /v1/webhooks/{id}/used-by`); point their steps at another webhook,\nor a URL of their own, first.");
 export type WebhookInUseResponse = z.infer<typeof WebhookInUseResponseSchema>;
 
 export const WebhookInputSchema = z.object({
@@ -364,8 +364,8 @@ export const ExtractActionInputSchema = z.object({ "config": ExtractConfigSchema
 export type ExtractActionInput = z.infer<typeof ExtractActionInputSchema>;
 
 export const ExtractActionWireSchema = z.object({ "config": z.union([ExtractConfigSchema, z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "id": z.string().default(""), "kind": z.literal("extract").default("extract"), "rank": z.number().int(), "summary": WatchActionConfigSummarySchema.optional(),
-/**A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.*/
-"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.").default(null) });
+/**A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.*/
+"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.").default(null) });
 export type ExtractActionWire = z.infer<typeof ExtractActionWireSchema>;
 
 export const FeedInputSchema = z.object({ "data": CuratedFeedConfigSchema.optional(), "is_active": z.boolean().default(true), "kind": z.string().default("curated"), "name": z.string(), "poll_interval_seconds": z.number().int().default(300), "sources": z.array(SourceInputSchema).optional() }).describe("The envelope the CLI constructs for a feed write (request side). CLI-owned,\ndistinct from the server-emitted models (mirrors WatchInput). `data` carries\nthe kind-specific config (retention + default_field_map), opaque here; the\nserver validates it. `sources` is the optional starter source list for curated\nfeeds (the server creates Source rows atomically with the Feed). Extra keys\nignored so an edit seed's read-only fields drop on round-trip.");
@@ -384,8 +384,8 @@ export const LogActionInputSchema = z.object({ "config": LogConfigSchema, "id": 
 export type LogActionInput = z.infer<typeof LogActionInputSchema>;
 
 export const LogActionWireSchema = z.object({ "config": z.union([LogConfigSchema, z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "id": z.string().default(""), "kind": z.literal("log").default("log"), "rank": z.number().int(), "summary": WatchActionConfigSummarySchema.optional(),
-/**A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.*/
-"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.").default(null) });
+/**A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.*/
+"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.").default(null) });
 export type LogActionWire = z.infer<typeof LogActionWireSchema>;
 
 export const LogResultSchema = z.object({ "missing": z.array(MissingInputSchema).optional(), "rendered": z.string().default("") }).describe("Result a log run writes: the line it emitted (kept for the audit), and\nthe inputs from other steps it went without, and why.");
@@ -410,16 +410,16 @@ export const WebhookActionInputSchema = z.object({ "config": WebhookConfigSchema
 export type WebhookActionInput = z.infer<typeof WebhookActionInputSchema>;
 
 export const WebhookActionWireSchema = z.object({ "config": z.union([WebhookConfigSchema, z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "id": z.string().default(""), "kind": z.literal("webhook").default("webhook"), "rank": z.number().int(), "summary": WatchActionConfigSummarySchema.optional(),
-/**A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.*/
-"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.").default(null) });
+/**A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.*/
+"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.").default(null) });
 export type WebhookActionWire = z.infer<typeof WebhookActionWireSchema>;
 
 export const BowerActionInputSchema = z.object({ "config": BowerConfigSchema, "id": z.string().default(""), "kind": z.literal("bower").default("bower"), "rank": z.union([z.number().int(), z.null()]).default(null) });
 export type BowerActionInput = z.infer<typeof BowerActionInputSchema>;
 
 export const BowerActionWireSchema = z.object({ "config": z.union([BowerConfigSchema, z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "id": z.string().default(""), "kind": z.literal("bower").default("bower"), "rank": z.number().int(), "summary": WatchActionConfigSummarySchema.optional(),
-/**A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.*/
-"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.").default(null) });
+/**A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.*/
+"webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.").default(null) });
 export type BowerActionWire = z.infer<typeof BowerActionWireSchema>;
 
 export const BowerConnectResponseSchema = z.object({ "action": z.union([z.discriminatedUnion("kind", [SemanticFilterActionWireSchema, ExtractActionWireSchema, LogActionWireSchema, WebhookActionWireSchema, BowerActionWireSchema]), PluginActionWireSchema, z.null()]).default(null), "columns": z.array(BowerConnectColumnSchema).optional(), "dry_run": z.boolean(), "left_out_fields": z.array(z.string()).optional(), "signal_id": z.union([z.string(), z.null()]).default(null), "signal_label": z.string(), "unmatched_fields": z.array(z.string()).optional() }).describe("The connect's answer (real and `?dry_run=true`). A dry run adds\nnothing: one that creates names the signal and the columns it would\nmake, calling OpenBower not at all; one for an existing signal reads its\ncolumns and shows how the fields match. A real one carries the action\nadded to the watch (its URL masked). `signal_label` is empty for an\nexisting signal (its webhook URL does not name it); `unmatched_fields`\nare the chosen item fields no column takes, and `left_out_fields` the\nones `fields` left out.");

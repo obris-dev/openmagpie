@@ -66,6 +66,7 @@ Short flags are decided once here, not per command. A flag gets a short only whe
 | `--dry-run` | `-n` | preview-only, on the create / edit / set mutations |
 | `--yes` | `-y` | skip the confirm prompt; required when stdin is not a TTY so a pipe can't silently mutate |
 | `--feed` | none | no good short once `-f` is files; scope on `feed source` / `feed item` ops, and on `watch list` (the watches that read a feed, via `GET /v1/feeds/<id>/watches`) |
+| `--webhook` | none | scope on `watch list` (the watches with a step that sends to a saved webhook, via `GET /v1/webhooks/<id>/watches`); `-w` is `--watch` |
 | `--after` | none | cursor, rarely hand-typed; `-a` is `--action` |
 | `--window` | none | the `summary` preset; long-only (`-w` is `--watch`) |
 | `--format` | none | config-doc output serialization (`yaml`/`json`) on the `template` / `export` commands. NOT the observability format selector (that is `--jsonl`, a data-row stream, not a document) |
@@ -143,7 +144,7 @@ justifying why the shape is genuinely unknowable, or it's wrong.
 
 ## Steps newer than this CLI
 
-**A step this CLI can't read never fails the whole read.** Every step parses through the shared wire models, which read a step whose settings don't fit this version's model (a newer server's shape) with `config` None and `config_unreadable` set (`_BuiltinActionWire`, a tolerant reader; `config_unreadable` is never sent or dumped), so the rest of the watch reads. Such a step says so in the version's terms (`commands/watch/_newer_steps.py`: "they're newer than this version", with the hint "Are you on the latest? Run `magpie upgrade`."), never "corrupt" (that's a stored config the server sends as null). Every edit of it is refused before anything is sent, `-f` included (`watch action edit`, `config`, `auth`, and a whole-watch `edit` holding one): this version doesn't know the step's kind of settings, so the way to change it is to upgrade.
+**A step this CLI can't read never fails the whole read.** Every step parses through the shared wire models, which read a step whose settings don't fit this version's model (a newer server's shape) with `config` None and `config_unreadable` set (`_BuiltinActionWire`, a tolerant reader; `config_unreadable` is never sent, and `--jsonl` adds `config_unreadable: true` so a script can tell it from a corrupt null), so the rest of the watch reads. Such a step says so in the version's terms (`commands/watch/_newer_steps.py`: "they're newer than this version", with the hint "Are you on the latest? Run `magpie upgrade`."), never "corrupt" (that's a stored config the server sends as null). Every edit of it is refused before anything is sent, `-f` included (`watch action edit`, `config`, `auth`, and a whole-watch `edit` holding one, which names each such step); a command editing one step reads it through `editable_step`, which refuses: this version doesn't know the step's kind of settings, so the way to change it is to upgrade.
 
 ## Structured CLI identity (not User-Agent parsing)
 

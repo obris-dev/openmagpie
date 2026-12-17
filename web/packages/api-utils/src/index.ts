@@ -5,6 +5,7 @@ export { authActions, engineActions, feedActions, waitlistActions, watchActions,
 export type {
   FeedWrite,
   NewSource,
+  StepTest,
   StepWrite,
   WaitlistResult,
   WaitlistSource,

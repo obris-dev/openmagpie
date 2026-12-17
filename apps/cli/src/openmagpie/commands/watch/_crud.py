@@ -32,7 +32,7 @@ from .._shared import (
 )
 from ._apps import WATCH_TEMPLATE_YAML, watch_app
 from ._config import _edit_seed_config
-from ._newer_steps import refuse_newer_step, watch_json
+from ._newer_steps import refuse_newer_watch, watch_json
 from ._render import _print_watch
 
 # ── Template ───────────────────────────────────────────────────────────
@@ -113,8 +113,8 @@ def edit(
     ac = app_ctx()
     detail = ac.api.watch.get(watch_id)
     # A full replace would blank or drop a step this version can't read.
-    if newer := next((a for a in detail.actions if a.config_unreadable), None):
-        refuse_newer_step(newer.id)
+    if newer := [a for a in detail.actions if a.config_unreadable]:
+        refuse_newer_watch(watch_id, newer)
     seed = yaml.safe_dump(_edit_seed(detail), sort_keys=False)
     corrupt = _corrupt_config_note(detail.actions)
     if corrupt:

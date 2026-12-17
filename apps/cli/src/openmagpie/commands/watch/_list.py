@@ -46,8 +46,12 @@ def list_(
 
     Cursor-paginated: on a terminal it prompt-pages (Fetch next page? [Y/n]);
     piped/`-o` it emits one page plus the next cursor for a scripted loop."""
-    if feed and webhook:
+    if feed is not None and webhook is not None:
         _abort("Give --feed or --webhook, not both.")
+    for flag, given in (("--feed", feed), ("--webhook", webhook)):
+        if given == "":
+            # Empty (an unset shell variable, say), it would list every watch.
+            _abort(f"{flag} needs an id: leave it out to list every watch.")
     if feed:
         empty = "No watches read this feed."
     elif webhook:

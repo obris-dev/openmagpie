@@ -32,15 +32,15 @@ from openmagpie_schema.watch import (
     WatchWire,
     build_watch_action_input,
 )
+from openmagpie_schema.watch_actions import SavedResource
 from watches.models import Watch, WatchAction
-from watches.models.watch_action import Resource
 from watches.policy import PolicyError, policy_error_body
 from watches.registry import known_kinds, masked_secret_refusal, validate_config
 from watches.serializers_steps import watch_action_wire, webhook_names_of
 from watches.services import WatchActionService
 from watches.services.watches._actions import ChainFullError
 from watches.services.watches._step_input_checks import ChainStep, problem
-from watches.services.watches._step_targets import SavedResourceGone
+from watches.services.watches._step_targets import SavedResourceGoneError
 
 logger = logging.getLogger("watches")
 
@@ -78,7 +78,7 @@ class WatchCreateSerializer(serializers.Serializer):
         errors: dict[str, Any] = {}
         kinds = known_kinds()  # read once; the registry is fixed for the request
         action_svc = WatchActionService(account_id=self.context["account_id"])
-        resources: dict[int, Resource | None] = {}  # what each step points at
+        resources: dict[int, SavedResource | None] = {}  # what each step points at
         for i, raw in enumerate(attrs.get("actions") or []):
             kind = raw.get("kind") if isinstance(raw, dict) else None
             config = raw.get("config") if isinstance(raw, dict) else None
@@ -111,8 +111,8 @@ class WatchCreateSerializer(serializers.Serializer):
         # dry run writes nothing (a write's own check is its lock).
         missing = action_svc.missing_resources(resources.values())
         for i, resource in resources.items():
-            if resource is not None and resource[1] in missing:
-                errors[str(i)] = policy_error_body(SavedResourceGone(resource[1]))
+            if resource is not None and resource.id in missing:
+                errors[str(i)] = policy_error_body(SavedResourceGoneError(resource.id))
         # An output taken from a step that isn't in the submitted chain, before
         # anything is written (a create's watch row included).
         if not errors and (found := problem(steps)) is not None:

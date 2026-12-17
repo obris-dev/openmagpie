@@ -29,7 +29,7 @@ from watches.delivery_key import delivery_key_of
 from watches.models import Watch, WatchAction
 from watches.services import WatchActionService, WatchService
 from watches.services.step_inputs import StepInputsService
-from watches.services.watches._step_targets import TargetUnavailable
+from watches.services.watches._step_targets import TargetUnavailableError
 
 from .webhook_test import sample_payload, send_to
 
@@ -61,7 +61,7 @@ class StepTestOperation:
     def run(self) -> WebhookTestResponse:
         try:
             target = self.action_svc.step_target(self.config)
-        except TargetUnavailable as exc:
+        except TargetUnavailableError as exc:
             return WebhookTestResponse(ok=False, error=str(exc))
         step = WatchAction(id=self.action_id or ulid.ulid(), account_id=self.account_id, kind=WebhookConfig.CONFIG_KIND)
         now = timezone.now()

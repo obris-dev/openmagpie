@@ -86,10 +86,11 @@ class WatchApi:
         if limit is not None:
             params["limit"] = limit
         route = routes.watches.collection
-        if feed_id:
+        # Scoped whenever an id is given, even "" (a 404, never every watch).
+        if feed_id is not None:
             # A feed's watches come from the feed's own route (same shape).
             route = routes.feeds.watches(feed_id)
-        elif webhook_id:
+        elif webhook_id is not None:
             route = routes.webhooks.watches(webhook_id)
         raw = self._http.get(route, params=params or None)
         return WatchListResponse.model_validate(raw)

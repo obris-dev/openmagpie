@@ -94,28 +94,31 @@ class WebhookTestResponse(BaseModel):
     duration_ms: int = 0
 
 
-class WebhookStep(BaseModel):
-    """A step that sends to a saved webhook: its id, its place in its watch's
-    chain (`rank`, 0-based, as every step's place on the wire) and its
-    watch."""
+class WebhookUse(BaseModel):
+    """A watch with a step that sends to a saved webhook: the watch, and how
+    many of its steps do."""
 
-    id: str
-    rank: int
     watch_id: str
     watch_name: str
+    step_count: int = Field(ge=1)
 
 
-class WebhookStepsResponse(BaseModel):
-    """`GET /v1/webhooks/{id}/steps`: the steps that send to it, newest first.
-    `step_count` is how many; `steps` names the first few."""
+class WebhookUsedByResponse(BaseModel):
+    """`GET /v1/webhooks/{id}/used-by`: the watches with a step that sends to
+    it, newest first, a page at a time (`?after=<next_cursor>`, `?limit=`).
+    `watch_count` is how many in all; `next_cursor` is null when the page
+    holds the last of them."""
 
-    step_count: int = 0
-    steps: list[WebhookStep] = Field(default_factory=list)
+    watch_count: int = 0
+    watches: list[WebhookUse] = Field(default_factory=list)
+    next_cursor: str | None = None
 
 
-class WebhookInUseResponse(WebhookStepsResponse):
-    """`DELETE /v1/webhooks/{id}` refused (409) while steps send to it: point
-    them at another webhook, or their own URL, first."""
+class WebhookInUseResponse(WebhookUsedByResponse):
+    """`DELETE /v1/webhooks/{id}` refused (409) while steps send to it: the
+    newest few watches they're in (`next_cursor` reads the rest from
+    `GET /v1/webhooks/{id}/used-by`); point their steps at another webhook,
+    or a URL of their own, first."""
 
     error: Literal["webhook_in_use"] = "webhook_in_use"
     detail: str

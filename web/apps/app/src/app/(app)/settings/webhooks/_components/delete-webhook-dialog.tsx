@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { RESULT, webhookActions } from "@magpie/api-utils";
-import { WebhookInUseResponseSchema, type WebhookStepsResponse, type WebhookWire } from "@magpie/schema";
+import { WebhookInUseResponseSchema, type WebhookUsedByResponse, type WebhookWire } from "@magpie/schema";
 import { Button, DeleteQuestion, Dialog, Skeleton, formatCount, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
-import { WebhookStepList, useWebhookSteps } from "./webhook-steps";
+import { UsedByList, useUsedBy } from "./used-by";
 
 // The refusal's code, from the contract (its `error` literal).
 const WEBHOOK_IN_USE = WebhookInUseResponseSchema.shape.error.unwrap().value;
@@ -28,9 +28,9 @@ export function DeleteWebhookDialog({
 }) {
   const notify = useNotification();
   const [busy, setBusy] = useState(false);
-  const read = useWebhookSteps(webhook.id, open);
-  const [refused, setRefused] = useState<WebhookStepsResponse | null>(null);
-  const used = refused ?? (read && (read.step_count ?? 0) > 0 ? read : null);
+  const { read } = useUsedBy(webhook.id, open);
+  const [refused, setRefused] = useState<WebhookUsedByResponse | null>(null);
+  const used = refused ?? (read && (read.watch_count ?? 0) > 0 ? read : null);
   // The read has taken long enough that the dialog opens without it (DESIGN.md:
   // straight on the answer when it's quick, else a skeleton with only Cancel).
   const [slow, setSlow] = useState(false);
@@ -53,16 +53,17 @@ export function DeleteWebhookDialog({
     }
     const refusal = res.code === WEBHOOK_IN_USE ? WebhookInUseResponseSchema.safeParse(res.body) : null;
     if (refusal?.success) {
-      // A refusal means at least one step, whatever an older API's body says.
-      const steps = refusal.data.steps ?? [];
-      setRefused({ ...refusal.data, steps, step_count: Math.max(refusal.data.step_count ?? 0, steps.length, 1) });
+      // A refusal means at least one watch, whatever an older API's body says.
+      const watches = refusal.data.watches ?? [];
+      setRefused({ ...refusal.data, watches, watch_count: Math.max(refusal.data.watch_count ?? 0, watches.length, 1) });
       return;
     }
     notify({ title: "Couldn't delete the webhook", body: res.message, isError: true });
   }
 
   const close = busy ? () => {} : onClose;
-  const count = used?.step_count ?? 0;
+  // The watches it's used in.
+  const watches = used?.watch_count ?? 0;
   const shown = open && (read !== undefined || refused !== null || slow);
   // One Dialog throughout, so the confirm and "in use" change in place.
   return (
@@ -100,11 +101,11 @@ export function DeleteWebhookDialog({
       ) : used ? (
         <div className="space-y-3">
           <p>
-            <strong className="font-semibold">{webhook.name}</strong> is used by{" "}
-            {count === 1 ? "a step" : `${formatCount(count)} steps`}. Point {count === 1 ? "it" : "them"} at another
-            webhook or {count === 1 ? "its" : "their"} own URL, then delete it.
+            <strong className="font-semibold">{webhook.name}</strong> is used in{" "}
+            {watches === 1 ? "a watch" : `${formatCount(watches)} watches`}. Point the steps that send to it at another
+            webhook or a URL of their own, then delete this webhook.
           </p>
-          <WebhookStepList used={used} />
+          <UsedByList webhookId={webhook.id} used={used} />
         </div>
       ) : (
         <DeleteQuestion name={webhook.name} />
