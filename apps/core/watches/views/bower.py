@@ -14,9 +14,9 @@ from common.api_params import wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import BowerConnectInput, BowerConnectResponse
 
-from .api import WatchScopedAPIView
-from .serializers_steps import watch_action_wire
-from .services.bower_connect import BowerConnectError, BowerConnectService
+from ..api import WatchScopedAPIView
+from ..serializers.steps import watch_action_wire
+from ..services.bower_connect import BowerConnectError, BowerConnectService
 
 # The connect's two request shapes, told apart by which URL a body carries.
 _INPUT: TypeAdapter[BowerConnectInput] = TypeAdapter(BowerConnectInput)

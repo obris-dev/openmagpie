@@ -12,7 +12,7 @@ from functools import cached_property
 from feeds.models import Feed
 from openmagpie_schema.watch import WatchListResponse
 from watches.models import Watch
-from watches.serializers import watch_list_page
+from watches.serializers.watch import watch_list_page
 from watches.services import WatchService
 
 

@@ -18,7 +18,7 @@ from django.db import transaction
 
 from openmagpie_schema.watch import WatchListResponse
 from openmagpie_schema.webhooks import WebhookUse, WebhookUsedByResponse
-from watches.serializers import watch_list_page
+from watches.serializers.watch import watch_list_page
 from watches.services import WatchService
 from webhooks.models import Webhook
 from webhooks.services import WebhookService

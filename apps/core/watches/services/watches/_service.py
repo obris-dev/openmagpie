@@ -17,11 +17,13 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
+from common.locks import path_chain_lock
 from feeds.services import FeedService
 from openmagpie_schema.watch import WATCH_MAX_FEEDS, WatchActionInput
 from watches.models import Watch, WatchAction, WatchActionDigestWindow, WatchActionRun, WatchFeed, WatchPath
 
 from ._actions import WatchActionService
+from ._chain_errors import ConcurrentChainError
 from ._cursors import WatchCursorsMixin
 from ._feeds import WatchFeedsMixin
 from ._global import WatchGlobal
@@ -194,10 +196,10 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin, WatchWebhookStepsMixin):
         (pointed at by initial_path_id), one WatchFeed per feed, and the
         path's ordered WatchAction chain (dense rank 0..N-1).
 
-        The row, path, feeds and chain save in one transaction: the new path
-        has no concurrent traffic yet, so `replace_chain`'s lock is
-        uncontended inside it, and a chain it refuses (an `id` not on the
-        watch) takes the watch with it rather than leave one behind.
+        The row, path, feeds and chain save in one transaction, so a chain it
+        refuses (an `id` not on the watch) takes the watch with it rather than
+        leave one behind; nobody else can see the new path, so its chain takes
+        no lock (`replace_chain_locked`).
         `actions` are already checked (serializer); list order is the rank. Raises `FeedsGoneError`
         (nothing saved) if a feed was deleted after the request was checked:
         the feeds are locked before they're subscribed (see `_lock_feeds`).
@@ -216,7 +218,7 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin, WatchWebhookStepsMixin):
             WatchFeed.objects.bulk_create(
                 self._at_head(WatchFeed(account_id=self.account_id, watch_id=watch.id, feed_id=fid) for fid in wanted)
             )
-            self.action_svc.replace_chain(path_id=str(path.id), actions=actions)
+            self.action_svc.replace_chain_locked(path_id=str(path.id), actions=actions)
         return watch
 
     def update(
@@ -233,32 +235,30 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin, WatchWebhookStepsMixin):
         subscription set, and the action chain. `actions` are pre-validated.
 
         NOTE the PUT wire is full-replace: its serializer defaults is_active to True,
-        so a PUT body that OMITS it resets the watch to active (the same full-replace
-        rule by which an omitted feed_ids / actions resets the subscription set /
-        chain to empty). The targeted change is patch() (PATCH /
+        so a PUT body that OMITS it resets the watch to active (as an omitted feed_ids
+        / actions empties them). The targeted change is patch() (PATCH /
         `watch pause|resume`, rename, the feed set), which leaves the chain untouched.
 
-        Two scopes, not one: the scalar + feed writes are one transaction;
-        the chain replace is a SEPARATE lock+transaction owned by
-        `replace_chain` (the chain lock serializes against concurrent
-        `watch action add/remove`; nesting it inside this transaction
-        would release the lock before commit). A failure in the chain
-        replace after the scalars commit leaves a consistent, runnable
-        watch (new name, old chain) ; acceptable for an edit. Raises
-        `ConcurrentChainError` if a chain edit is already in progress, and
-        `FeedsGoneError` (nothing saved) if a feed being added was deleted
-        after the request was checked. Turning the watch on here is a resume
-        (`_save_active`); a feed added here starts from now."""
+        One scope: the path's chain lock (taken outside the transaction, so it outlives the
+        commit), then one transaction for the scalars, the feeds and the chain; a refusal saves
+        nothing. `ConcurrentChainError`: a chain edit in progress, or the lock lapsed while this
+        waited on the feeds' and the watch's rows (renewed before the chain is written).
+        `FeedsGoneError`: a feed being added was deleted after the request was checked.
+        Turning the watch on here is a resume (`_save_active`); a feed added here starts from now."""
         self._assert_scope(str(watch.account_id), "watch")
         if not watch.initial_path_id:
             raise ValueError(f"watch {watch.id} has no initial_path_id (corrupt; every watch gets one at create)")
         path_id = watch.initial_path_id
         _subscription_ids(feed_ids)  # the cap, before anything is written
-        with transaction.atomic():
-            self._set_feeds(watch, feed_ids)
-            self._save_active(watch, is_active=is_active, name=name)
-
-        self.action_svc.replace_chain(path_id=path_id, actions=actions)
+        with path_chain_lock(path_id) as acquired:
+            if not acquired:
+                raise ConcurrentChainError()
+            with transaction.atomic():
+                self._set_feeds(watch, feed_ids)
+                self._save_active(watch, is_active=is_active, name=name)
+                if not acquired.renew():  # lapsed while waiting on row locks: another edit may hold it
+                    raise ConcurrentChainError()
+                self.action_svc.replace_chain_locked(path_id=path_id, actions=actions)
         return watch
 
     def patch(

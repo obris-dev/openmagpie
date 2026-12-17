@@ -1,5 +1,5 @@
 """One run in full: `GET /v1/action-activity/<activity_id>`, the detail a
-run's drawer and `magpie activity get` read. Split from `views_audit.py` (the
+run's drawer and `magpie activity get` read. Split from `views/audit.py` (the
 run and delivery logs, the watch summary) to keep each module under the
 length cap: this one joins a single run to its post, feed, step, journey and,
 for a delivery step, its latest attempt with what it sent for the post.
@@ -13,10 +13,10 @@ from accounts.api import AccountScopedAPIView
 from feeds.models import Feed, FeedItem
 from feeds.services import FeedItemService, FeedService
 
-from .api import WatchActionRunNotFound, WatchSvcMixin
-from .delivered_item import delivered_item_reader_for
-from .models import Watch, WatchAction, WatchActionDelivery, WatchActionRun
-from .serializers_audit import watch_action_run_view, watch_action_run_wire
+from ..api import WatchActionRunNotFound, WatchSvcMixin
+from ..delivered_item import delivered_item_reader_for
+from ..models import Watch, WatchAction, WatchActionDelivery, WatchActionRun
+from ..serializers.audit import watch_action_run_view, watch_action_run_wire
 
 
 class ActionActivityDetailView(WatchSvcMixin, AccountScopedAPIView):

@@ -26,24 +26,24 @@ _V1 = settings.API_VERSION_PREFIX
 urlpatterns = [
     path("healthz", healthz, name="healthz"),
     api_include(f"{_V1}/auth", "auth_api.urls"),
-    api_include(f"{_V1}/feeds", "feeds.urls"),
+    api_include(f"{_V1}/feeds", "feeds.urls.feed"),
     # One item's / source's detail by its own ULID (dependent records of a feed,
     # so parent-qualified) ; the lists are nested under the feed.
-    api_include(f"{_V1}/feed-items", "feeds.item_urls"),
-    api_include(f"{_V1}/feed-sources", "feeds.source_urls"),
-    api_include(f"{_V1}/watches", "watches.urls"),
+    api_include(f"{_V1}/feed-items", "feeds.urls.item"),
+    api_include(f"{_V1}/feed-sources", "feeds.urls.source"),
+    api_include(f"{_V1}/watches", "watches.urls.watch"),
     # Per-action ops live at the top level (addressed by the action's own
-    # ULID), not under /watches/<id>/actions ; see watches.action_urls.
-    api_include(f"{_V1}/actions", "watches.action_urls"),
+    # ULID), not under /watches/<id>/actions ; see watches.urls.action.
+    api_include(f"{_V1}/actions", "watches.urls.action"),
     # One run's / delivery's detail by its own ULID (dependent records of an
     # action, so parent-qualified) ; the lists are nested under the action.
-    api_include(f"{_V1}/action-activity", "watches.activity_urls"),
-    api_include(f"{_V1}/action-deliveries", "watches.delivery_urls"),
+    api_include(f"{_V1}/action-activity", "watches.urls.activity"),
+    api_include(f"{_V1}/action-deliveries", "watches.urls.delivery"),
     api_include(f"{_V1}/webhooks", "webhooks.urls"),
     # A backfill job's list + status by its own ULID (dependent records of an action,
     # so parent-qualified, like action-activity / action-deliveries; the submit is
-    # action-scoped at /v1/actions/<id>/backfill ; see watches.backfill_urls).
-    api_include(f"{_V1}/action-backfills", "watches.backfill_urls"),
+    # action-scoped at /v1/actions/<id>/backfill ; see watches.urls.backfill).
+    api_include(f"{_V1}/action-backfills", "watches.urls.backfill"),
     api_include(f"{_V1}/engines", "engine.urls"),
     # The source kinds this server can poll, and which need setup first.
     api_include(f"{_V1}/source-kinds", "sources.urls"),

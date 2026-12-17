@@ -10,23 +10,23 @@ resolved server-side, not supplied by the caller. The feed-scoped set lives at
 
 from common.urls import api_path
 
-from . import views_seek, views_sources
+from ..views import seek, sources
 
 urlpatterns = [
     # Before `<source_id>`, which would otherwise match "check".
     api_path(
         "check",
-        views_sources.SourceCheckView.as_view(),
+        sources.SourceCheckView.as_view(),
         name="feed_source_check",
     ),
     api_path(
         "<str:source_id>",
-        views_sources.SourceDetailView.as_view(),
+        sources.SourceDetailView.as_view(),
         name="feed_source_detail_by_id",
     ),
     api_path(
         "<str:source_id>/seek",
-        views_seek.SourceSeekView.as_view(),
+        seek.SourceSeekView.as_view(),
         name="feed_source_seek_by_id",
     ),
 ]

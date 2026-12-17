@@ -1,6 +1,6 @@
 """One step's wire shape, for every read and preview of a step: its typed
 config redacted, its summary, and the saved webhook it sends to by name.
-Split from `serializers.py`
+Split from `serializers/watch.py`
 (the watch's own shapes) to keep each under the length cap; that module
 builds a watch's chain from these."""
 

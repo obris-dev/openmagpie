@@ -3,8 +3,8 @@
 `FeedListCreateView` handles POST (create) + GET (list). `FeedDetailView`
 handles GET / PUT / PATCH / DELETE on `/v1/feeds/<id>`: GET is the feed's
 config detail, PUT replaces its settings (and its sources, with
-`?replace_sources=true`), PATCH pauses / resumes. The source views live in `views_sources.py`, the
-watermark seek views (`POST .../seek`) in `views_seek.py`.
+`?replace_sources=true`), PATCH pauses / resumes. The source views live in `views/sources.py`, the
+watermark seek views (`POST .../seek`) in `views/seek.py`.
 
 The `/v1/feeds/<id>/...` views inherit `FeedScopedAPIView` and read
 `self.feed` directly ; a missing feed raises `FeedNotFound`, DRF
@@ -30,18 +30,18 @@ from openmagpie_schema.text import NUL, NUL_REFUSED
 from telemetry import events as telemetry_events
 from telemetry.constants import Surface
 
-from .api import (
+from ..api import (
     FeedItemNotFound,
     FeedItemSvcMixin,
     FeedScopedAPIView,
     FeedSvcMixin,
 )
-from .models import FeedItem
-from .models.feed import NAME_MAX_LENGTH
-from .operations.delete import FeedDeleteOperation, FeedInUseError
-from .operations.watches import FeedWatches
-from .policy import PolicyError, SourcesRefused, validate_source_specs
-from .serializers import (
+from ..models import FeedItem
+from ..models.feed import NAME_MAX_LENGTH
+from ..operations.delete import FeedDeleteOperation, FeedInUseError
+from ..operations.watches import FeedWatches
+from ..policy import PolicyError, SourcesRefused, validate_source_specs
+from ..serializers import (
     SOURCES_KEY,
     FeedCreateSerializer,
     FeedSetActiveSerializer,
@@ -50,7 +50,7 @@ from .serializers import (
     feed_mutation,
     feed_view,
 )
-from .services.sources import ConcurrentSetSourcesError
+from ..services.sources import ConcurrentSetSourcesError
 
 logger = logging.getLogger("feeds")
 

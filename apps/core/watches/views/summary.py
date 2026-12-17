@@ -1,6 +1,6 @@
 """The watch summary's read view: what every step of a watch did over a
 range, and the range's parsing (a preset, or bounds on when runs finished).
-Its own module beside the run and delivery reads (`views_audit`), whose
+Its own module beside the run and delivery reads (`views/audit.py`), whose
 window helpers it shares."""
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ from openmagpie_schema.run_windows import RUN_WINDOW_DEFAULT_SPAN, resolve_windo
 from openmagpie_schema.watch import WatchRunSummary, WatchStepRunCounts
 from openmagpie_schema.watch_enums import WatchActivityWindow
 
-from .api import WatchScopedAPIView
-from .views_audit import _parse_window, _window_bounds
+from ..api import WatchScopedAPIView
+from .audit import _parse_window, _window_bounds
 
 
 class SummaryRange(NamedTuple):
