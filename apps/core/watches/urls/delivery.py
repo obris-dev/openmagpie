@@ -9,12 +9,12 @@ under the action (`/v1/actions/<id>/deliveries`, lean rows). Mounted at
 
 from common.urls import api_path
 
-from . import views_audit
+from ..views import audit
 
 urlpatterns = [
     api_path(
         "<str:delivery_id>",
-        views_audit.ActionDeliveryDetailView.as_view(),
+        audit.ActionDeliveryDetailView.as_view(),
         name="delivery_detail",
     ),
 ]

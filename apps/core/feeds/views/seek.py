@@ -3,8 +3,8 @@
 `FeedSourcesSeekView` is `POST /v1/feeds/<id>/sources/seek` (every source on
 the feed); `SourceSeekView` is `POST /v1/feed-sources/<id>/seek` (one source by
 its own id). Both take `{to, dry_run?}`, resolve `to` on the SERVER clock, and
-return the per-direction `SourceSeekResult`. Split from `views.py` (the CRUD
-surface) so each module stays one concern, like `watches/views_backfill.py`.
+return the per-direction `SourceSeekResult`. Split from `views/feed.py` (the CRUD
+surface) so each module stays one concern, like `watches/views/backfill.py`.
 """
 
 from __future__ import annotations
@@ -17,11 +17,11 @@ from rest_framework.response import Response
 from accounts.api import AccountScopedAPIView
 from openmagpie_schema.feed import SourceSeekResult
 
-from .api import FeedScopedAPIView, SourceNotFound, SourceSvcMixin
-from .models import Source
-from .policy import PolicyError, SourceWatermarkError
-from .serializers import FeedSourcesSeekSerializer, SourceSeekSerializer
-from .services.sources import FeedPausedError
+from ..api import FeedScopedAPIView, SourceNotFound, SourceSvcMixin
+from ..models import Source
+from ..policy import PolicyError, SourceWatermarkError
+from ..serializers import FeedSourcesSeekSerializer, SourceSeekSerializer
+from ..services.sources import FeedPausedError
 
 
 def _seek_or_400(run: Callable[[str], SourceSeekResult], raw_to: str) -> Response:
@@ -36,7 +36,7 @@ def _seek_or_400(run: Callable[[str], SourceSeekResult], raw_to: str) -> Respons
 
     Both views hand `request.data` straight to the serializer: a non-object JSON
     body (a bare array, a string) is a serializer-level 400, so no hand-rolled
-    `isinstance` guard is needed, unlike `FeedSourcesView.put` in `views_sources.py`,
+    `isinstance` guard is needed, unlike `FeedSourcesView.put` in `views/sources.py`,
     which reads its body by hand."""
     try:
         result = run(raw_to)

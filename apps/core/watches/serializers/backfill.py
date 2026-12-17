@@ -1,7 +1,7 @@
 """Backfill read-path builder: the `WatchActionBackfill` -> wire shape.
 
-Split from `views_backfill.py` (the endpoints) so the model->wire mapping lives in
-a serializer module like every sibling (`serializers.py`, `serializers_audit.py`,
+Split from `views/backfill.py` (the endpoints) so the model->wire mapping lives in
+a serializer module like every sibling (`serializers/watch.py`, `serializers/audit.py`,
 `feeds/serializers.py`), not inline in a view. Populates the shared
 `openmagpie_schema.backfill.BackfillJob`, so the server is its authority and the CLI
 imports the same class.
@@ -13,7 +13,7 @@ from rest_framework import serializers
 
 from openmagpie_schema.backfill import BackfillJob
 
-from .models import WatchActionBackfill
+from ..models import WatchActionBackfill
 
 
 class BackfillInputSerializer(serializers.Serializer):

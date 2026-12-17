@@ -113,7 +113,8 @@ def feed_set_lock(feed_id: str) -> AbstractContextManager[LockLease]:
 
 
 def path_chain_lock(path_id: str) -> AbstractContextManager[LockLease]:
-    """Serialize chain mutations on one WatchPath (add / remove / replace).
+    """Serialize chain mutations on one WatchPath (a step add / remove, a
+    whole-watch edit).
 
     Rank uniqueness is per-path (`unique(account_id, path_id, rank)`), so
     the path is the right grain. Two concurrent add/removes each snapshot

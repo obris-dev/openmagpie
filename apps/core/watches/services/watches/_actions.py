@@ -119,82 +119,95 @@ class WatchActionService(StepTargetsMixin):
         is fixed once it exists (`enforce_kind_unchanged`), so its history is of one kind.
 
         Takes `path_chain_lock` (like `add`/`remove`) so concurrent chain
-        mutators on the path serialize ; the snapshot of existing rows is
-        read INSIDE the lock. Self-locking because the lock is chain state,
-        not watch state. Raises `ConcurrentChainError` on contention, or
-        `PolicyError` (-> 400) on an unknown id, a changed kind, an
-        unrestorable masked secret, or a saved webhook gone (`StepInputError`, under its step)."""
+        mutators on the path serialize, then one transaction; the snapshot of
+        existing rows is read INSIDE both. Raises `ConcurrentChainError` on
+        contention, or `PolicyError` (-> 400) on an unknown id, a changed
+        kind, an unrestorable masked secret, or a saved webhook gone
+        (`StepInputError`, under its step)."""
         with path_chain_lock(path_id) as acquired:
             if not acquired:
                 raise ConcurrentChainError()
-            if len(actions) > PATH_MAX_ACTIONS:
-                raise ChainFullError()
-            existing = {str(a.id): a for a in self.list_for_path(path_id)}
-            ordered: builtins.list[WatchAction] = []  # final chain order (updated + new)
-            steps: builtins.list[ChainStep] = []  # the same, for the input-map check
-            updated: builtins.list[WatchAction] = []
-            created: builtins.list[WatchAction] = []
-            kept_ids: set[str] = set()
-            windows_to_clear: builtins.list[str] = []  # edited away from digest
-            temp_rank = len(existing) + 1  # park new rows past any existing rank
-            for spec in actions:
-                sid = (spec.id or "").strip()
-                prior_row = resolve_prior(sid, existing, kept_ids)
-                if prior_row is not None:
-                    enforce_kind_unchanged(str(prior_row.id), str(prior_row.kind), spec.kind)
-                # The prior row is the only thing a masked secret can restore
-                # from; merge_config refuses one on a new action.
-                merged = merge_config(
-                    spec.kind,
-                    spec.config.model_dump(mode="json"),
-                    load_config(prior_row) if prior_row else None,
-                )
-                steps.append(ChainStep(id=str(prior_row.id) if prior_row else None, kind=spec.kind, config=merged))
-                is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
-                if prior_row is not None:
-                    kept_ids.add(str(prior_row.id))
-                    self.apply_config(prior_row, merged)
-                    updated.append(prior_row)
-                    ordered.append(prior_row)
-                    # An existing row edited away from digest must lose its
-                    # window or its now-instant runs strand (see
-                    # _clear_digest_windows). New rows have no window yet.
-                    if not is_digest:
-                        windows_to_clear.append(str(prior_row.id))
-                else:
-                    row = WatchAction(account_id=self.account_id, path_id=path_id, kind=spec.kind, rank=temp_rank)
-                    self.apply_config(row, merged)
-                    temp_rank += 1
-                    created.append(row)
-                    ordered.append(row)
-            if (found := problem(steps)) is not None:
-                raise found
-            removed_ids = [sid for sid in existing if sid not in kept_ids]
-            # Refuse a full-replace that would delete an action the client was never
-            # shown. watch_view omits a row whose stored kind isn't a known kind
-            # (unrenderable: a removed kind / manual corruption), so an edit seeded from
-            # that censored detail lacks its id; this delete would then silently drop it
-            # AND its run history. Reject rather than lose it (the server has the true set).
-            kinds = known_kinds()  # read once; the registry is fixed for the request
-            hidden = [sid for sid in removed_ids if str(existing[sid].kind) not in kinds]
-            if hidden:
-                raise PolicyError(
-                    f"actions {hidden} have an unreadable kind and aren't shown to the client; "
-                    "resolve them (migrate or remove) before replacing this watch's action chain"
-                )
             with transaction.atomic():
-                self.lock_chain_resources(ordered)
-                if removed_ids:
-                    WatchAction.objects.filter(account_id=self.account_id, id__in=removed_ids).delete()
-                # Removed actions + edits leaving digest both shed their windows.
-                self._clear_digest_windows(removed_ids + windows_to_clear)
-                if updated:
-                    # updated_at set by _renumber
-                    WatchAction.objects.bulk_update(updated, ["config", *WatchAction.RESOURCE_FIELDS])
-                if created:
-                    WatchAction.objects.bulk_create(created)
-                if ordered:
-                    self._renumber(ordered)
+                return self.replace_chain_locked(path_id=path_id, actions=actions)
+
+    def replace_chain_locked(
+        self, *, path_id: str, actions: builtins.list[WatchActionInput]
+    ) -> builtins.list[WatchAction]:
+        """`replace_chain`'s body, for a caller already holding the path's
+        chain lock and inside its own transaction (a whole-watch edit, so its
+        name, feeds and chain commit or roll back together), or one whose
+        path nobody else can see yet (a create). Raises `RuntimeError` outside a
+        transaction: its deletes, writes and two-pass renumber would commit one
+        at a time, so a refusal partway would leave half a chain."""
+        if not transaction.get_connection().in_atomic_block:
+            raise RuntimeError("replace_chain_locked runs inside the caller's transaction")
+        if len(actions) > PATH_MAX_ACTIONS:
+            raise ChainFullError()
+        existing = {str(a.id): a for a in self.list_for_path(path_id)}
+        ordered: builtins.list[WatchAction] = []  # final chain order (updated + new)
+        steps: builtins.list[ChainStep] = []  # the same, for the input-map check
+        updated: builtins.list[WatchAction] = []
+        created: builtins.list[WatchAction] = []
+        kept_ids: set[str] = set()
+        windows_to_clear: builtins.list[str] = []  # edited away from digest
+        temp_rank = len(existing) + 1  # park new rows past any existing rank
+        for spec in actions:
+            sid = (spec.id or "").strip()
+            prior_row = resolve_prior(sid, existing, kept_ids)
+            if prior_row is not None:
+                enforce_kind_unchanged(str(prior_row.id), str(prior_row.kind), spec.kind)
+            # The prior row is the only thing a masked secret can restore
+            # from; merge_config refuses one on a new action.
+            merged = merge_config(
+                spec.kind,
+                spec.config.model_dump(mode="json"),
+                load_config(prior_row) if prior_row else None,
+            )
+            steps.append(ChainStep(id=str(prior_row.id) if prior_row else None, kind=spec.kind, config=merged))
+            is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
+            if prior_row is not None:
+                kept_ids.add(str(prior_row.id))
+                self.apply_config(prior_row, merged)
+                updated.append(prior_row)
+                ordered.append(prior_row)
+                # An existing row edited away from digest must lose its
+                # window or its now-instant runs strand (see
+                # _clear_digest_windows). New rows have no window yet.
+                if not is_digest:
+                    windows_to_clear.append(str(prior_row.id))
+            else:
+                row = WatchAction(account_id=self.account_id, path_id=path_id, kind=spec.kind, rank=temp_rank)
+                self.apply_config(row, merged)
+                temp_rank += 1
+                created.append(row)
+                ordered.append(row)
+        if (found := problem(steps)) is not None:
+            raise found
+        removed_ids = [sid for sid in existing if sid not in kept_ids]
+        # Refuse a full-replace that would delete an action the client was never
+        # shown. watch_view omits a row whose stored kind isn't a known kind
+        # (unrenderable: a removed kind / manual corruption), so an edit seeded from
+        # that censored detail lacks its id; this delete would then silently drop it
+        # AND its run history. Reject rather than lose it (the server has the true set).
+        kinds = known_kinds()  # read once; the registry is fixed for the request
+        hidden = [sid for sid in removed_ids if str(existing[sid].kind) not in kinds]
+        if hidden:
+            raise PolicyError(
+                f"actions {hidden} have an unreadable kind and aren't shown to the client; "
+                "resolve them (migrate or remove) before replacing this watch's action chain"
+            )
+        self.lock_chain_resources(ordered)
+        if removed_ids:
+            WatchAction.objects.filter(account_id=self.account_id, id__in=removed_ids).delete()
+        # Removed actions + edits leaving digest both shed their windows.
+        self._clear_digest_windows(removed_ids + windows_to_clear)
+        if updated:
+            # updated_at set by _renumber
+            WatchAction.objects.bulk_update(updated, ["config", *WatchAction.RESOURCE_FIELDS])
+        if created:
+            WatchAction.objects.bulk_create(created)
+        if ordered:
+            self._renumber(ordered)
         return self.list_for_path(path_id)
 
     def _clear_digest_windows(self, action_ids: builtins.list[str]) -> None:

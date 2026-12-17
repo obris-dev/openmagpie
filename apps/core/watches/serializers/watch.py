@@ -4,7 +4,7 @@ Input: `WatchCreateSerializer` (the HTTP request-validation boundary,
 delegating each action's `config` blob to the watches registry / Pydantic
 union) and `validate_feed_ids` (shared with a change, whose body is the
 contract's own `WatchChangeInput`, validated in the view). Output: plain builders (`watch_wire` / `watch_view` /
-`watch_mutation`; a step's own, `watch_action_wire`, in `serializers_steps`) populating the shared
+`watch_mutation`; a step's own, `watch_action_wire`, in `serializers/steps.py`) populating the shared
 `openmagpie_schema.watch` models, so the server is their authority and
 the CLI imports the same classes.
 """
@@ -36,7 +36,7 @@ from openmagpie_schema.watch_actions import SavedResource
 from watches.models import Watch, WatchAction
 from watches.policy import PolicyError, policy_error_body
 from watches.registry import known_kinds, masked_secret_refusal, validate_config
-from watches.serializers_steps import watch_action_wire, webhook_names_of
+from watches.serializers.steps import watch_action_wire, webhook_names_of
 from watches.services import WatchActionService
 from watches.services.watches._actions import ChainFullError
 from watches.services.watches._step_input_checks import ChainStep, problem
@@ -106,9 +106,9 @@ class WatchCreateSerializer(serializers.Serializer):
             validated_actions.append(
                 build_watch_action_input(id=action_id, kind=kind, config=typed.model_dump(mode="json"))
             )
-        # Saved webhooks not the account's, in one read, before anything is
-        # written: an edit commits its name and feeds before its chain, and a
-        # dry run writes nothing (a write's own check is its lock).
+        # Saved webhooks not the account's, in one read, refused under their
+        # step before anything is written: a dry run writes nothing, and a
+        # write's own check (its lock) would refuse the whole edit at once.
         missing = action_svc.missing_resources(resources.values())
         for i, resource in resources.items():
             if resource is not None and resource.id in missing:
@@ -135,7 +135,7 @@ def validate_feed_ids(feed_ids: list[str], *, account_id: str) -> None:
         raise serializers.ValidationError({"feed_ids": errors})
 
 
-# ── Output (a step's own shape: `serializers_steps`) ───────────────────
+# ── Output (a step's own shape: `serializers/steps.py`) ───────────────────
 
 
 def watch_wire(watch: Watch, *, feed_ids: list[str]) -> WatchWire:

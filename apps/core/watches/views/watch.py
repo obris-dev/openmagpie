@@ -2,8 +2,8 @@
 
 `WatchListCreateView`: POST (create) + GET (list). `WatchDetailView`: GET /
 PUT / PATCH / DELETE on `/v1/watches/<id>`. One step's routes (add, edit,
-remove) are in `views_actions.py`; the read-only run views and the watch
-summary are in `views_audit.py` and `views_summary.py`.
+remove) are in `views/actions.py`; the read-only run views and the watch
+summary are in `views/audit.py` and `views/summary.py`.
 `WatchScopedAPIView` (in `api.py`) gives `self.watch`, a missing one a 404.
 """
 
@@ -27,21 +27,21 @@ from openmagpie_schema.watch import (
 from telemetry import events as telemetry_events
 from telemetry.constants import Surface
 
-from .api import (
+from ..api import (
     WatchScopedAPIView,
     WatchSvcMixin,
     chain_step_input_refused,
     refuse_kind_change,
     refuse_outdated_client,
 )
-from .models import Watch
-from .policy import PolicyError
-from .serializers import WatchCreateSerializer, validate_feed_ids, watch_list_page, watch_mutation, watch_view
-from .serializers_steps import preview_actions
-from .services import WatchService
-from .services.watches._actions import ConcurrentChainError
-from .services.watches._service import FeedsGoneError
-from .services.watches._step_input_checks import StepInputError
+from ..models import Watch
+from ..policy import PolicyError
+from ..serializers.steps import preview_actions
+from ..serializers.watch import WatchCreateSerializer, validate_feed_ids, watch_list_page, watch_mutation, watch_view
+from ..services import WatchService
+from ..services.watches._actions import ConcurrentChainError
+from ..services.watches._service import FeedsGoneError
+from ..services.watches._step_input_checks import StepInputError
 
 logger = logging.getLogger("watches")
 

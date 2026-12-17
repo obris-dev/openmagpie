@@ -188,7 +188,7 @@ class CorruptConfigWireTests(TestCase):
     fields), so the degrade is None, not a sentinel dict."""
 
     def test_unloadable_config_degrades_to_null(self) -> None:
-        from watches.serializers_steps import watch_action_wire
+        from watches.serializers.steps import watch_action_wire
 
         # semantic_filter requires `instructions`; this garbage blob can't type (a
         # manual DB edit, or a config written before a schema tightening).
@@ -199,7 +199,7 @@ class CorruptConfigWireTests(TestCase):
         self.assertIsNone(wire.config)  # unreadable config -> null, not a 500, not a sentinel
 
     def test_unknown_kind_skips_the_row(self) -> None:
-        from watches.serializers_steps import watch_action_wire
+        from watches.serializers.steps import watch_action_wire
 
         # A corrupt kind column (not a known action kind) is skipped by the
         # known_kinds() gate (None) rather than 500-ing the read. Callers over a

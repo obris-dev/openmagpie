@@ -3,7 +3,7 @@
 Per action, addressed by the action's own ULID: the run log
 (`/v1/actions/<action_id>/activity`) and the delivery log (`.../deliveries`),
 newest-first + cursor-paginated, account-scoped. A watch's summary is its
-own module (`views_summary`), sharing the window helpers here. Split from `views.py` (the watch/action CRUD) to keep each module under the
+own module (`views/summary.py`), sharing the window helpers here. Split from `views/watch.py` (the watch/action CRUD) to keep each module under the
 length cap and focused: this file is read-only audit, that one is mutation.
 """
 
@@ -36,20 +36,20 @@ from openmagpie_schema.watch_enums import (
     choices,
 )
 
-from .api import (
+from ..api import (
     ActionScopedAPIView,
     WatchActionDeliveryNotFound,
     WatchSvcMixin,
 )
-from .models import WatchActionDelivery
-from .serializers_audit import (
+from ..models import WatchActionDelivery
+from ..serializers.audit import (
     run_feed_item_wire,
     run_feed_wire,
     watch_action_delivery_view,
     watch_action_delivery_wire,
     watch_action_run_wire,
 )
-from .serializers_steps import watch_action_wire
+from ..serializers.steps import watch_action_wire
 
 
 def _window_bounds(window: WatchActivityWindow, now: datetime) -> tuple[datetime, datetime | None]:

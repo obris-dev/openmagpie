@@ -9,12 +9,12 @@ under the feed (`/v1/feeds/<id>/items`). Mounted at `/v1/feed-items` in
 
 from common.urls import api_path
 
-from . import views
+from ..views import feed
 
 urlpatterns = [
     api_path(
         "<str:item_id>",
-        views.FeedItemDetailView.as_view(),
+        feed.FeedItemDetailView.as_view(),
         name="feed_item_detail",
     ),
 ]

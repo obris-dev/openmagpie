@@ -5,7 +5,7 @@
 feed's settings and sources together, `PUT /v1/feeds/<id>`.)
 `SourceCheckView` checks a batch row by row before it is saved.
 `SourceDetailView` is one source by its own id. Sources are added and
-removed, never edited; resyncing from a time is `views_seek.py`.
+removed, never edited; resyncing from a time is `views/seek.py`.
 """
 
 from __future__ import annotations
@@ -22,11 +22,11 @@ from common.pydantic_errors import ROOT_KEY, pydantic_errors_to_drf
 from openmagpie_schema.feed import SourceListResponse
 from openmagpie_schema.feed_sources import SOURCE_BATCH_MAX, SourceCheckResponse, SourceRemoveInput
 
-from .api import FeedScopedAPIView, SourceNotFound, SourceSvcMixin
-from .models import Source
-from .policy import PolicyError
-from .serializers import SOURCE_INPUT_LIST_ADAPTER, SOURCES_KEY, source_wire
-from .services.sources import ConcurrentSetSourcesError
+from ..api import FeedScopedAPIView, SourceNotFound, SourceSvcMixin
+from ..models import Source
+from ..policy import PolicyError
+from ..serializers import SOURCE_INPUT_LIST_ADAPTER, SOURCES_KEY, source_wire
+from ..services.sources import ConcurrentSetSourcesError
 
 
 def _batch_rows(request) -> list[Any] | Response:

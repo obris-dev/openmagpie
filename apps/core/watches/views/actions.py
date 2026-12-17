@@ -3,7 +3,7 @@
 (read / edit / remove) at `/v1/actions/<action_id>`, addressed by the step's
 own id, and what a step's input map can name: `ActionInputsView` at
 `/v1/actions/<action_id>/inputs` for a saved step, `WatchInputsView` at
-`/v1/watches/<id>/inputs?kind=` for one not added yet. Split from `views.py` (the watch's own routes) to keep each under the
+`/v1/watches/<id>/inputs?kind=` for one not added yet. Split from `views/watch.py` (the watch's own routes) to keep each under the
 length cap."""
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from common.api_params import wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import build_watch_action_input
 
-from .api import (
+from ..api import (
     ActionScopedAPIView,
     WatchActionNotFound,
     WatchScopedAPIView,
@@ -26,11 +26,11 @@ from .api import (
     step_in_use,
     step_input_refused,
 )
-from .policy import PolicyError, kind_change_refusal, policy_error_body
-from .registry import known_kinds, parse_config
-from .serializers_steps import watch_action_mutation, watch_action_wire, webhook_names_of
-from .services.watches._actions import ChainFullError, ConcurrentChainError
-from .services.watches._step_input_checks import StepInputError, StepInUseError
+from ..policy import PolicyError, kind_change_refusal, policy_error_body
+from ..registry import known_kinds, parse_config
+from ..serializers.steps import watch_action_mutation, watch_action_wire, webhook_names_of
+from ..services.watches._actions import ChainFullError, ConcurrentChainError
+from ..services.watches._step_input_checks import StepInputError, StepInUseError
 
 
 def _validate_kind(kind: object) -> Response | None:

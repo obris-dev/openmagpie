@@ -1,8 +1,8 @@
 """Watches audit read-path builders: the runs (`activity`) + deliveries wire
 shapes.
 
-Split from `serializers.py` (the input + watch-envelope builders) so each module
-stays under the line cap and holds one concern; mirrors the `views_audit.py`
+Split from `serializers/watch.py` (the input + watch-envelope builders) so each module
+stays under the line cap and holds one concern; mirrors the `views/audit.py`
 split of the audit endpoints. These populate the shared `openmagpie_schema.watch`
 models, so the server is their authority and the CLI imports the same classes.
 """
@@ -30,8 +30,8 @@ from openmagpie_schema.watch import (
 from openmagpie_schema.watch_enums import WatchActionRunState
 from watches.models import WatchAction, WatchActionDelivery, WatchActionRun
 
-from .delivered_item import delivered_item_for
-from .serializers_steps import watch_action_wire
+from ..delivered_item import delivered_item_for
+from .steps import watch_action_wire
 
 logger = logging.getLogger("watches")
 
