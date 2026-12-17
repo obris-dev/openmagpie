@@ -26,7 +26,7 @@ from watches import run_messages
 from watches.delivered_item import feed_item_entry
 from watches.models import WatchAction
 from watches.services import WatchActionService
-from watches.services.watches._step_targets import TargetUnavailable
+from watches.services.watches._step_targets import TargetUnavailableError
 
 from ._config import load_typed
 from ._http_delivery import DeliveryMessages, HttpDelivery, deliver
@@ -47,7 +47,7 @@ class WebhookAction(Action):
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.CONFIG_INVALID)
         try:
             target = WatchActionService(account_id=str(action.account_id)).step_target(config)
-        except TargetUnavailable as exc:
+        except TargetUnavailableError as exc:
             return ActionResult(state=WatchActionRunState.ERRORED, error=str(exc))
         payload = build_payload(action, items, context)
         # Dedup is uniform across cadences: every item carries its `key` in the

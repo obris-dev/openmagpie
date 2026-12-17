@@ -219,14 +219,15 @@ class WebhookReadEditDeleteTests(unittest.TestCase):
     def test_a_delete_refused_while_in_use_says_why_and_where_to_list_them(self) -> None:
         api = mock.Mock()
         api.webhook.get.return_value = _wire()
-        detail = "Used by 12 steps (Hiring watch, step 2; … and 2 more). Point them at another webhook first."
+        detail = "Used in 7 watches (Hiring watch (2 steps); … and 2 more). Point the steps that send to it at another webhook or a URL of their own first."
         api.webhook.delete.side_effect = ApiError(
             409,
             {
                 "error": "webhook_in_use",
                 "detail": detail,
-                "step_count": 12,
-                "steps": [{"id": "act1", "rank": 1, "watch_id": "w1", "watch_name": "Hiring watch"}],
+                "watch_count": 7,
+                "watches": [{"watch_id": "w1", "watch_name": "Hiring watch", "step_count": 2}],
+                "next_cursor": "w1",
             },
         )
         with (

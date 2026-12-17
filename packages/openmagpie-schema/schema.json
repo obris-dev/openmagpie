@@ -440,7 +440,7 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
           "title": "Webhook Name"
         }
       },
@@ -1092,7 +1092,7 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
           "title": "Webhook Name"
         }
       },
@@ -2335,7 +2335,7 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
           "title": "Webhook Name"
         }
       },
@@ -3049,7 +3049,7 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
           "title": "Webhook Name"
         }
       },
@@ -3623,7 +3623,7 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
           "title": "Webhook Name"
         }
       },
@@ -4411,7 +4411,7 @@
       "type": "object"
     },
     "StepTestInput": {
-      "description": "`POST /v1/watches/{id}/actions/test`: send a test from a webhook step,\nthe step as its form would save it. `id`, a saved step's, keeps its\nmasked secrets; leave it out for a step not added yet.",
+      "description": "`POST /v1/watches/{id}/actions/test`: send a test from a webhook step,\nthe step as its form would save it. `id`, a saved step's, keeps its\nmasked secrets; leave it out for a step not added yet. `config` is the\nstep's raw config: the server restores the saved step's masked secrets\ninto it, then checks it as a save would (shape and policy).",
       "properties": {
         "config": {
           "additionalProperties": true,
@@ -5843,7 +5843,7 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
           "title": "Webhook Name"
         }
       },
@@ -5950,7 +5950,7 @@
       "type": "object"
     },
     "WebhookInUseResponse": {
-      "description": "`DELETE /v1/webhooks/{id}` refused (409) while steps send to it: point\nthem at another webhook, or their own URL, first.",
+      "description": "`DELETE /v1/webhooks/{id}` refused (409) while steps send to it: the\nnewest few watches they're in (`next_cursor` reads the rest from\n`GET /v1/webhooks/{id}/used-by`); point their steps at another webhook,\nor a URL of their own, first.",
       "properties": {
         "detail": {
           "title": "Detail",
@@ -5962,16 +5962,28 @@
           "title": "Error",
           "type": "string"
         },
-        "step_count": {
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "watch_count": {
           "default": 0,
-          "title": "Step Count",
+          "title": "Watch Count",
           "type": "integer"
         },
-        "steps": {
+        "watches": {
           "items": {
-            "$ref": "#/$defs/WebhookStep"
+            "$ref": "#/$defs/WebhookUse"
           },
-          "title": "Steps",
+          "title": "Watches",
           "type": "array"
         }
       },
@@ -6301,54 +6313,6 @@
       "title": "WebhookRunWire",
       "type": "object"
     },
-    "WebhookStep": {
-      "description": "A step that sends to a saved webhook: its id, its place in its watch's\nchain (`rank`, 0-based, as every step's place on the wire) and its\nwatch.",
-      "properties": {
-        "id": {
-          "title": "Id",
-          "type": "string"
-        },
-        "rank": {
-          "title": "Rank",
-          "type": "integer"
-        },
-        "watch_id": {
-          "title": "Watch Id",
-          "type": "string"
-        },
-        "watch_name": {
-          "title": "Watch Name",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "rank",
-        "watch_id",
-        "watch_name"
-      ],
-      "title": "WebhookStep",
-      "type": "object"
-    },
-    "WebhookStepsResponse": {
-      "description": "`GET /v1/webhooks/{id}/steps`: the steps that send to it, newest first.\n`step_count` is how many; `steps` names the first few.",
-      "properties": {
-        "step_count": {
-          "default": 0,
-          "title": "Step Count",
-          "type": "integer"
-        },
-        "steps": {
-          "items": {
-            "$ref": "#/$defs/WebhookStep"
-          },
-          "title": "Steps",
-          "type": "array"
-        }
-      },
-      "title": "WebhookStepsResponse",
-      "type": "object"
-    },
     "WebhookTestInput": {
       "description": "`POST /v1/webhooks/test`: send a sample delivery to a target. With\n`webhook_id`, a value sent back masked is the saved webhook's (an edit\ndrawer testing before it saves); without, the target is sent as typed.",
       "properties": {
@@ -6458,6 +6422,62 @@
         "ok"
       ],
       "title": "WebhookTestResponse",
+      "type": "object"
+    },
+    "WebhookUse": {
+      "description": "A watch with a step that sends to a saved webhook: the watch, and how\nmany of its steps do.",
+      "properties": {
+        "step_count": {
+          "minimum": 1,
+          "title": "Step Count",
+          "type": "integer"
+        },
+        "watch_id": {
+          "title": "Watch Id",
+          "type": "string"
+        },
+        "watch_name": {
+          "title": "Watch Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "watch_id",
+        "watch_name",
+        "step_count"
+      ],
+      "title": "WebhookUse",
+      "type": "object"
+    },
+    "WebhookUsedByResponse": {
+      "description": "`GET /v1/webhooks/{id}/used-by`: the watches with a step that sends to\nit, newest first, a page at a time (`?after=<next_cursor>`, `?limit=`).\n`watch_count` is how many in all; `next_cursor` is null when the page\nholds the last of them.",
+      "properties": {
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "watch_count": {
+          "default": 0,
+          "title": "Watch Count",
+          "type": "integer"
+        },
+        "watches": {
+          "items": {
+            "$ref": "#/$defs/WebhookUse"
+          },
+          "title": "Watches",
+          "type": "array"
+        }
+      },
+      "title": "WebhookUsedByResponse",
       "type": "object"
     },
     "WebhookWire": {
@@ -6651,10 +6671,7 @@
       "$ref": "#/$defs/WebhookTestResponse"
     },
     {
-      "$ref": "#/$defs/StepTestInput"
-    },
-    {
-      "$ref": "#/$defs/WebhookStepsResponse"
+      "$ref": "#/$defs/WebhookUsedByResponse"
     },
     {
       "$ref": "#/$defs/WebhookInUseResponse"
@@ -6709,6 +6726,9 @@
     },
     {
       "$ref": "#/$defs/StepInUseResponse"
+    },
+    {
+      "$ref": "#/$defs/StepTestInput"
     },
     {
       "$ref": "#/$defs/BackfillPreview"

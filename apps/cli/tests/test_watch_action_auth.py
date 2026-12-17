@@ -124,12 +124,12 @@ class ActionAuthTests(unittest.TestCase):
     def test_a_step_sending_to_a_saved_webhook_points_at_that_webhooks_auth(self) -> None:
         pointer = build_watch_action_wire(
             id="act1", kind="webhook", rank=1, config={"webhook_id": "wh1", "delivery": "instant", "fields": {}}
-        )
+        ).model_copy(update={"webhook_name": "Hiring alerts"})
         with self.assertRaises(typer.Exit):
             self._run(AuthChoice.BEARER, current=pointer)
         self.assertEqual(
             self.console.error.call_args.args[0],
-            "Action act1 sends to saved webhook wh1, whose auth it uses. To change it for every step that sends "
+            "Action act1 sends to saved webhook Hiring alerts (wh1), whose auth it uses. To change it for every step that sends "
             "there: `magpie webhook auth wh1 bearer`. To give this step its own URL and auth instead: "
             "`magpie watch action edit act1`.",
         )
@@ -142,6 +142,19 @@ class ActionAuthTests(unittest.TestCase):
             self._run(AuthChoice.BASIC, current=pointer, username="ops team")
         self.assertIn("`magpie webhook auth wh1 basic --username 'ops team'`", self.console.error.call_args.args[0])
         self.reader.assert_not_called()
+        self.api.edit_action.assert_not_called()
+
+    def test_a_step_whose_saved_webhook_is_gone_is_pointed_at_its_own_url(self) -> None:
+        gone = build_watch_action_wire(
+            id="act1", kind="webhook", rank=1, config={"webhook_id": "wh1", "delivery": "instant", "fields": {}}
+        )
+        with self.assertRaises(typer.Exit):
+            self._run(AuthChoice.BEARER, current=gone)
+        self.assertEqual(
+            self.console.error.call_args.args[0],
+            "Action act1 sends to a saved webhook that's gone (wh1). Give it a URL of its own: "
+            "`magpie watch action edit act1`.",
+        )
         self.api.edit_action.assert_not_called()
 
     def test_an_older_server_that_drops_auth_is_refused_before_anything_is_applied(self) -> None:

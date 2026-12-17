@@ -2,19 +2,21 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RESULT, fieldErrors, webhookActions } from "@magpie/api-utils";
-import type { WebhookTestResponse, WebhookWire } from "@magpie/schema";
+import type { WebhookTestResponse, WebhookUsedByResponse, WebhookWire } from "@magpie/schema";
 import {
   AdvancedSettings,
   Button,
   Drawer,
+  EmptyState,
   FormActions,
   FormField,
   Input,
   MetaLine,
+  PanelTabs,
+  Skeleton,
   fieldMessageId,
 } from "@magpie/ui";
 
-import { ListGroup } from "@/app/(app)/_components/row-list";
 import { TargetAdvancedFields, TargetFields } from "@/app/(app)/_components/webhook-target/target-fields";
 import { announceWebhookSaved } from "@/app/_lib/webhook-channel";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
@@ -35,10 +37,18 @@ import {
   type WebhookFormValues,
 } from "../_lib/webhook-form";
 import { TestResult } from "../../../_components/webhook-target/test-result";
+import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { SETTINGS_TITLE, WEBHOOKS_AREA } from "../../_lib/settings-areas";
-import { WebhookStepList, useWebhookSteps } from "./webhook-steps";
+import { UsedByList, useUsedBy } from "./used-by";
 
 const FORM_ID = "webhook-form";
+
+/** An edited webhook's tabs: its settings, and the watches that use it. */
+const TAB = { SETTINGS: "settings", USED_BY: "used-by" } as const;
+type DrawerTab = (typeof TAB)[keyof typeof TAB];
+
+/** What the Used by tab says when it couldn't read them, beside Retry. */
+const USED_BY_UNREAD = "Couldn't load the watches that use this webhook.";
 const NAME_ID = `${FORM_ID}-${NAME_FIELD}`;
 
 /** A saved webhook's form (DESIGN.md, Settings): its name, then where it
@@ -59,8 +69,9 @@ export function WebhookDrawer({
   webhook?: WebhookWire;
   onSaved: () => void;
 }) {
-  // The steps that send to it (an edit's Used by).
-  const used = useWebhookSteps(webhook?.id ?? null, open);
+  // The watches that use it (an edit's Used by tab).
+  const { read: used, retry: reread } = useUsedBy(webhook?.id ?? null, open);
+  const [tab, setTab] = useState<DrawerTab>(TAB.SETTINGS);
   const [values, setValues] = useState<WebhookFormValues>(() => (webhook ? webhookFormOf(webhook) : emptyWebhookForm()));
   // The server's refusals, by field; each clears as the field it's about changes.
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -164,6 +175,41 @@ export function WebhookDrawer({
     </div>
   );
 
+  const form = (
+        <form id={FORM_ID} onSubmit={(event) => void save(event)} noValidate>
+          {/* Off while saving: what's sent was read when it was pressed. */}
+          <fieldset disabled={busy} className="min-w-0 space-y-6">
+            <FormField label="Name" htmlFor={NAME_ID} error={errors[NAME_FIELD]}>
+              <Input
+                id={NAME_ID}
+                value={values.name}
+                maxLength={NAME_MAX}
+                // The drawer's Dialog focuses this as it opens (Headless UI).
+                data-autofocus={!webhook || undefined}
+                invalid={Boolean(errors[NAME_FIELD])}
+                aria-describedby={errors[NAME_FIELD] ? fieldMessageId(NAME_ID) : undefined}
+                onChange={(event) => change({ ...values, name: event.target.value })}
+              />
+            </FormField>
+            <TargetFields
+              values={values}
+              onChange={(target) => change({ ...values, ...target })}
+              errors={errors}
+              idPrefix={FORM_ID}
+              autoFocus={false}
+            />
+            <AdvancedSettings changed={targetChanged(values)} open={targetAdvancedError(errors)}>
+              <TargetAdvancedFields
+                values={values}
+                onChange={(target) => change({ ...values, ...target })}
+                errors={errors}
+                idPrefix={FORM_ID}
+              />
+            </AdvancedSettings>
+          </fieldset>
+        </form>
+  );
+
   return (
     <Drawer
       open={open}
@@ -179,8 +225,10 @@ export function WebhookDrawer({
           ]}
         />
       }
-      title={webhook ? `Edit ${webhook.name}` : "New webhook"}
+      title={webhook ? webhook.name : "New webhook"}
+      // Save and Send a test are the settings' own: Used by is read only.
       footer={
+        webhook && tab !== TAB.SETTINGS ? undefined : (
         <FormActions note={note}>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
@@ -189,45 +237,73 @@ export function WebhookDrawer({
             {webhook ? (saving ? "Saving…" : "Save changes") : saving ? "Adding…" : "Add webhook"}
           </Button>
         </FormActions>
+        )
       }
     >
-      <form id={FORM_ID} onSubmit={(event) => void save(event)} noValidate>
-        {/* Off while saving: what's sent was read when it was pressed. */}
-        <fieldset disabled={busy} className="min-w-0 space-y-6">
-          <FormField label="Name" htmlFor={NAME_ID} error={errors[NAME_FIELD]}>
-            <Input
-              id={NAME_ID}
-              value={values.name}
-              maxLength={NAME_MAX}
-              // The drawer's Dialog focuses this as it opens (Headless UI).
-              data-autofocus={!webhook || undefined}
-              invalid={Boolean(errors[NAME_FIELD])}
-              aria-describedby={errors[NAME_FIELD] ? fieldMessageId(NAME_ID) : undefined}
-              onChange={(event) => change({ ...values, name: event.target.value })}
-            />
-          </FormField>
-          <TargetFields
-            values={values}
-            onChange={(target) => change({ ...values, ...target })}
-            errors={errors}
-            idPrefix={FORM_ID}
-            autoFocus={false}
-          />
-          {used && (used.step_count ?? 0) > 0 && (
-            <ListGroup id="webhook-used-by" heading="Used by">
-              <WebhookStepList used={used} />
-            </ListGroup>
-          )}
-          <AdvancedSettings changed={targetChanged(values)} open={targetAdvancedError(errors)}>
-            <TargetAdvancedFields
-              values={values}
-              onChange={(target) => change({ ...values, ...target })}
-              errors={errors}
-              idPrefix={FORM_ID}
-            />
-          </AdvancedSettings>
-        </fieldset>
-      </form>
+      {webhook ? (
+        <PanelTabs
+          label={webhook.name}
+          selected={tab}
+          onChange={(key) => setTab(key as DrawerTab)}
+          // Held while Save or Send a test is out: its answer shows on Settings.
+          disabled={busy}
+          tabs={[
+            { key: TAB.SETTINGS, label: "Settings", panel: form },
+            {
+              key: TAB.USED_BY,
+              label: "Used by",
+              // Watches, as the tab's rows are (an older server sends no count: the rows it named).
+              count: used ? (used.watch_count ?? 0) : undefined,
+              panel: <UsedByPanel webhookId={webhook.id} used={used} onRetry={reread} />,
+            },
+          ]}
+        />
+      ) : (
+        form
+      )}
     </Drawer>
   );
+}
+
+/** The Used by tab: one row per watch with a step that sends to it. While
+ * it's read, nothing, then a skeleton past `SLOW_READ_MS` (DESIGN, Loading);
+ * what's wrong with Retry if it couldn't be. */
+function UsedByPanel({
+  webhookId,
+  used,
+  onRetry,
+}: {
+  webhookId: string;
+  used: WebhookUsedByResponse | null | undefined;
+  onRetry: () => void;
+}) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (used !== undefined) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_READ_MS);
+    return () => clearTimeout(timer);
+  }, [used]);
+  if (used === undefined) {
+    return slow ? (
+      <div className="space-y-2" role="status">
+        <span className="sr-only">Reading the watches that use this webhook…</span>
+        <Skeleton className="h-4 w-2/3" />
+        <Skeleton className="h-4 w-1/2" />
+      </div>
+    ) : null;
+  }
+  if (used === null) {
+    return (
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <p role="alert" className="text-danger">
+          {USED_BY_UNREAD}
+        </p>
+        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+  if (!used.watch_count) return <EmptyState title="No watch sends to this webhook" />;
+  return <UsedByList webhookId={webhookId} used={used} />;
 }

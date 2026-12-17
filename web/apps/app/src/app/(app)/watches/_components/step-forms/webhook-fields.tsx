@@ -28,7 +28,10 @@ export function WebhookFields({
   const advancedError = targetAdvancedError(errors);
   const own = !sendsToSaved(values);
   return (
-    <div className="space-y-6">
+    // A flex column, not space-y: a gap skips a hidden part (the step's own
+    // URL fields and Advanced while it sends to a saved webhook), a margin
+    // doesn't.
+    <div className="flex flex-col gap-6">
       <SendToField
         id={`${idPrefix}-${WEBHOOK_FIELD.WEBHOOK_ID}`}
         value={values.sendTo}
@@ -36,7 +39,10 @@ export function WebhookFields({
         error={errors[WEBHOOK_FIELD.WEBHOOK_ID]}
         autoFocus={autoFocus}
       />
-      {own && (
+      {/* Hidden, not unmounted, while it sends to a saved webhook: a switch
+          back finds the step's own URL as it was (a saved one still offers
+          to be kept). Only the variant picked is saved (`toConfig`). */}
+      <div hidden={!own} className="space-y-6">
         <TargetFields
           values={values}
           onChange={(target) => onChange({ ...values, ...target })}
@@ -44,7 +50,7 @@ export function WebhookFields({
           idPrefix={idPrefix}
           autoFocus={false}
         />
-      )}
+      </div>
       <InputMapField
         field={WEBHOOK_FIELD.FIELDS}
         heading={WEBHOOK_LIST_HEADING}
@@ -64,7 +70,7 @@ export function WebhookFields({
         errors={errors}
         idPrefix={idPrefix}
       />
-      {own && (
+      <div hidden={!own}>
         <AdvancedSettings changed={WEBHOOK_FORM.changed(values)} open={advancedError}>
           <TargetAdvancedFields
             values={values}
@@ -73,7 +79,7 @@ export function WebhookFields({
             idPrefix={idPrefix}
           />
         </AdvancedSettings>
-      )}
+      </div>
     </div>
   );
 }

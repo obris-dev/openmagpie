@@ -35,7 +35,8 @@ from .._shared.webhook_auth import (
 from ._actions import _print_action_detail, _run_action_mutation
 from ._apps import action_app
 from ._config import _edit_seed_config
-from ._newer_steps import refuse_newer_step
+from ._newer_steps import editable_step
+from ._render import saved_webhook_label
 
 
 @action_app.command("auth")
@@ -58,15 +59,22 @@ def action_auth(
     if problem := auth_option_problem(kind, username=username, header=header):
         _abort(problem)
     api = app_ctx().api.watch
-    current = api.get_action(action_id)
-    if current.kind != WatchActionKind.WEBHOOK.value:
-        _abort(f"Action {action_id} is a {current.kind} step. Only webhook steps have auth.")
-    if current.config_unreadable:
-        refuse_newer_step(action_id)
+
+    def webhook_only(step: WatchActionWire) -> None:
+        if step.kind != WatchActionKind.WEBHOOK.value:
+            _abort(f"Action {action_id} is a {step.kind} step. Only webhook steps have auth.")
+
+    current = editable_step(api, action_id, check_first=webhook_only)
     config, corrupt = _edit_seed_config(current)
     if corrupt:
         _abort(f"Action {action_id}'s stored config is unreadable; replace it with `magpie watch action edit`.")
-    if webhook_id := config.get("webhook_id"):
+    if (webhook_id := config.get("webhook_id")) and not current.webhook_name:
+        # Its saved webhook is gone: auth there would change nothing.
+        _abort(
+            f"Action {action_id} sends to {saved_webhook_label(None, webhook_id)}. Give it a URL of its own: "
+            f"`magpie watch action edit {action_id}`."
+        )
+    if webhook_id:
         # Its auth is the saved webhook's: say how to set that, as typed here.
         options = "".join(
             f" {flag} {shlex.quote(value)}"
@@ -74,9 +82,10 @@ def action_auth(
             if value is not None
         )
         _abort(
-            f"Action {action_id} sends to saved webhook {webhook_id}, whose auth it uses. To change it for every "
-            f"step that sends there: `magpie webhook auth {webhook_id} {kind.value}{options}`. To give this step "
-            f"its own URL and auth instead: `magpie watch action edit {action_id}`."
+            f"Action {action_id} sends to saved webhook {saved_webhook_label(current.webhook_name, webhook_id)}, "
+            f"whose auth it uses. To change it for every step that sends there: "
+            f"`magpie webhook auth {webhook_id} {kind.value}{options}`. To give this step its own URL and auth "
+            f"instead: `magpie watch action edit {action_id}`."
         )
     if not yes and not dry_run and not sys.stdin.isatty():
         _abort("Input is piped, so there is no prompt to confirm. Check it with --dry-run, then re-run with --yes.")

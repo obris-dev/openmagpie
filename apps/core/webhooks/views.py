@@ -10,17 +10,21 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
 from accounts.api import AccountScopedAPIView
-from common.api_params import parse_limit, wants_dry_run
-from common.fields import is_valid_ulid
+from common.api_params import parse_after, parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.webhooks import (
     WebhookInput,
     WebhookInUseResponse,
     WebhookListResponse,
-    WebhookStepsResponse,
     WebhookTestInput,
 )
-from watches.operations.webhook_steps import WebhookDeleteOperation, WebhookInUseError, WebhookSteps
+from watches.operations.webhook_steps import (
+    MAX_WATCHES_PAGE,
+    NAMED_WATCHES,
+    WebhookDeleteOperation,
+    WebhookInUseError,
+    WebhookUsedBy,
+)
 from watches.operations.webhook_test import WebhookTestOperation
 
 from .api import WebhookScopedAPIView, WebhookSvcMixin
@@ -41,12 +45,7 @@ class WebhookListCreateView(WebhookSvcMixin, AccountScopedAPIView):
 
     def get(self, request):
         limit = parse_limit(request)
-        after = request.query_params.get("after") or None
-        if after is not None and not is_valid_ulid(after):
-            return Response(
-                {"after": ["the cursor isn't one a list gave: send back its next_cursor"]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        after = parse_after(request)
         # One row past the page proves there is a next one.
         rows = self.webhook_svc.list(after=after, limit=limit + 1)
         page = rows[:limit]
@@ -96,18 +95,21 @@ class WebhookDetailView(WebhookScopedAPIView):
         try:
             WebhookDeleteOperation(self.webhook).run()
         except WebhookInUseError as exc:
-            refusal = WebhookInUseResponse(detail=str(exc), step_count=exc.count, steps=exc.steps)
+            refusal = WebhookInUseResponse(detail=str(exc), **exc.used.model_dump())
             return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class WebhookStepsView(WebhookScopedAPIView):
-    """GET /v1/webhooks/<id>/steps: the steps that send to it, newest first
-    (the Edit drawer's Used by)."""
+class WebhookUsedByView(WebhookScopedAPIView):
+    """GET /v1/webhooks/<id>/used-by: the watches with a step that sends to
+    it, newest first, each with how many of its steps do, a page at a time
+    (`?after=<next_cursor>`, `?limit=`, at most `MAX_WATCHES_PAGE`): the Edit
+    drawer's Used by and the in-use delete."""
 
     def get(self, request, webhook_id: str):
-        count, steps = WebhookSteps(self.request.account_id, str(self.webhook.id)).newest()
-        return Response(WebhookStepsResponse(step_count=count, steps=steps).model_dump(mode="json"))
+        limit = parse_limit(request, default=NAMED_WATCHES, maximum=MAX_WATCHES_PAGE)
+        used = WebhookUsedBy(request.account_id, str(self.webhook.id)).page(limit, after=parse_after(request))
+        return Response(used.model_dump(mode="json"))
 
 
 class WebhookTestView(WebhookSvcMixin, AccountScopedAPIView):
@@ -139,12 +141,10 @@ class WebhookWatchesView(WebhookScopedAPIView):
     """GET /v1/webhooks/<id>/watches: the watches with a step that sends to
     it, newest first, a page at a time (`?after=<next_cursor>`, `?limit=`);
     the same `WatchListResponse` the watch list answers (as a feed's
-    watches). Where Used by and a refused delete name the first few, this
-    lists all of them."""
+    watches), for `magpie watch list --webhook`. Used by reads the same
+    watches with their step counts (`/used-by`)."""
 
     def get(self, request, webhook_id: str):
-        after = request.query_params.get("after") or None
-        page = WebhookSteps(self.request.account_id, str(self.webhook.id)).watches(
-            after=after, limit=parse_limit(request)
-        )
+        after = parse_after(request)
+        page = WebhookUsedBy(request.account_id, str(self.webhook.id)).watches(after=after, limit=parse_limit(request))
         return Response(page.model_dump(mode="json"))

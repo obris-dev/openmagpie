@@ -156,9 +156,10 @@ pages the sidebar holds Settings' own areas instead of the app's, grouped
 under small headings ("Sending: Webhooks"), with "Back to app" first
 (Linear's pattern; the same `Sidebar`, given other sections). `/settings`
 opens its first area, so the menu's link always lands on a real page. Each
-area is a list page titled by its name ("Webhooks"). A record with nothing
-to show beyond its form (a saved webhook) has no page of its own: its name
-opens its Edit drawer.
+area is a list page titled by its name ("Webhooks"). A record that is
+mostly its form (a saved webhook) has no page of its own: its name opens its
+Edit drawer, and the one thing it has beside the form (a webhook's Used by)
+is a tab of that drawer (see Forms and drawers).
 
 **Acting on rows.** A record's own actions (Edit, Delete) sit in a "⋯" menu
 at the end of its row (`Dropdown`), so a list never needs a detail page to
@@ -191,7 +192,9 @@ several big lists gives each its own tab (`Tabs`, one route per tab under a
 shared layout, e.g. a feed's Items, Sources and Watches), and the Details
 column links counts to them; a small related list stays a section. A drawer
 is for inspecting one row without leaving its list, or for a form (see Forms
-and drawers), never for browsing a list. Then two columns: the main column
+and drawers), never for browsing a list of its own; a short list beside a
+form (a webhook's Used by, its rest read in place) is a tab of the form's
+drawer. Then two columns: the main column
 holds the tabs or `Section`s (16px semibold heading with an optional count
 and action, a hairline under it, its rows divided by hairlines), separated
 by space, never boxed; the right column is "Details", a `DescriptionList` of
@@ -332,14 +335,14 @@ failed | HTTP 401 | 9 ms"), never a toast; it clears as the form changes.
 A Webhook step starts with **Send to**: the account's saved webhooks (each
 with its host), then "New webhook" and "A URL for this step only", each with
 a line under it. A saved one shows its host and "Edit in Settings" under the
-choice, and the step's URL and Authentication go away. Making a saved thing
+choice, and the step's own URL, Authentication and Advanced go away. Making a saved thing
 from inside a step never stacks a drawer over the step's: "New webhook"
 opens Settings | Webhooks in a new tab with its New drawer open, the step
 staying as typed; saving there picks it in the step (the tabs tell each
 other), and coming back to the step's tab reads the list again. A Webhook
 step's drawer has "Send a test" too, adding or editing: it sends what the
 step would send, its result in the same one footer line.
-A Webhook step's URL comes first, then Authentication: a select (No auth,
+A Webhook step's own URL comes first under Send to, then Authentication: a select (No auth,
 Bearer token, Basic auth, API key, the words Postman and the webhook
 gateways use) and, indented under it, only the picked kind's boxes: Token;
 Username and Password side by side; Header name and Key side by side.
@@ -425,7 +428,11 @@ link, like a step's row: it tints while hovered, the title doesn't).
 delivery sent): show the first few where they are, say how many more, and open
 the rest in place ("Show all 8", "+4 more", "Show fewer"). Never a scroll box
 inside the page: nothing shows it holds more, and on a phone it fights the
-page's own scroll. Long text in a drawer (the line a log step wrote) is the
+page's own scroll. A list the server pages (a saved webhook's Used by, in its
+drawer's tab and its in-use delete) names the first few, and "Show all N" reads
+the rest there, never a link to somewhere else. Used by is a row per watch,
+with how many of its steps when more than one ("Hiring watch | 2 steps"): the
+watch is what you open to change them. Long text in a drawer (the line a log step wrote) is the
 same: four lines, then "Show more" / "Show less" in place (`ClampedText`), the
 toggle only when it's cut. On a page's Details (a step's prompt) "Show more"
 opens the whole text in a dialog titled by the setting, so Details stays
@@ -516,6 +523,13 @@ chart or number.
   so the drawer shows what will change ("3 to add | 2 to remove"). Wide
   (`4xl`) when the body has two columns, `md` for a short form (resyncing
   sources from a time); full width on a phone.
+- **A drawer with something to show beside its form** (a saved webhook's
+  Used by) has tabs under its title (`PanelTabs`): the form's tab first,
+  named for what it holds ("Settings", never "Edit", which the drawer already
+  is), and the other with its count ("Used by 3", the watches it lists). The title is the record's
+  name. Save and Send a test show only on the form's tab; what was typed is
+  kept across a switch. A drawer that creates the record has no tabs:
+  nothing uses it yet.
 - **Actions end a form** in `FormActions` (the drawer's footer): a note on
   the left when one is needed (why the main action is off, what will change,
   what went wrong), Cancel then the one primary action on the right, named
@@ -538,8 +552,9 @@ chart or number.
   keeps its words while it fades out, never going blank on the way out. When the server refuses, it says why
   and what to do instead of a toast: a refusal the user can act on stays in
   `ConfirmDialog`'s body; one that leaves nothing to confirm (a feed in use)
-  says how many are in the way, with Close and a link to them ("See its
-  watches"), never a red button that can't succeed. A dialog whose answer
+  says how many are in the way, with Close and a link to them where they
+  have a page ("See its watches"), else the list in place (a webhook's
+  Used by), never a red button that can't succeed. A dialog whose answer
   needs a read (is the feed still in use?) reads when it opens: an answer
   within 200ms ("Loading") opens straight on it, a slower one opens on a
   skeleton with only Cancel, and the answer replaces it in place (one

@@ -4,7 +4,7 @@ one that isn't the account's, and a send reads the saved webhook's target
 through the one resolver (`WatchActionService.step_target`)."""
 
 import json
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 
 import httpx
@@ -14,8 +14,8 @@ from pydantic import ValidationError
 from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
-from openmagpie_schema.watch_actions import WebhookConfig
-from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
+from openmagpie_schema.watch_actions import SavedResource, WebhookConfig
+from openmagpie_schema.watch_enums import DeliveryCadence, SavedResourceKind, WatchActionRunState
 from watches import run_messages
 from watches.actions.protocol import ActionContext, ActionItem
 from watches.actions.webhook import WebhookAction
@@ -80,11 +80,16 @@ class PointerConfigTests(SimpleTestCase):
         self.assertEqual(pointer.saved_resource(), ("webhook", "01MA0N93RJQ75YWR940K79F7QG"))
         self.assertIsNone(self._config(url=OWN_URL).saved_resource())
         # A kind of saved resource the save path has no check for fails loudly.
-        with (
-            mock.patch.object(WebhookConfig, "saved_resource", return_value=("connection", "x")),
-            self.assertRaises(ValueError),
-        ):
-            WatchActionService(account_id="acct").resource_of(pointer)
+        other = SavedResource(cast(SavedResourceKind, "connection"), "x")  # a kind this version doesn't have
+        actions = WatchActionService(account_id="acct")
+        with mock.patch.object(WebhookConfig, "saved_resource", return_value=other):
+            for check in (
+                lambda: actions.resource_of(pointer),
+                lambda: actions.missing_resources([other]),
+                lambda: actions.lock_resources([other]),
+            ):
+                with self.assertRaises(ValueError):
+                    check()
 
 
 class PointerSaveTests(TestCase):

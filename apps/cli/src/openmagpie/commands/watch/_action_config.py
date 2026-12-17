@@ -33,7 +33,7 @@ from .._shared import _abort_union_validation_error, _handle_api_errors, _read_s
 from ._actions import _print_action_detail, _run_action_mutation
 from ._apps import action_app
 from ._config import _edit_seed_config
-from ._newer_steps import refuse_newer_step, say_newer_step
+from ._newer_steps import editable_step, say_newer_step
 
 
 @action_app.command("config")
@@ -59,12 +59,13 @@ def action_config(
     Give a secret, such as a webhook or bower URL, with --secret: it is then
     piped or typed hidden, never taken as an argument."""
     api = app_ctx().api.watch
-    current = api.get_action(action_id)
-    if current.config_unreadable:
-        if key is None:  # only a read: say what it can't show
+    if key is None:
+        current = api.get_action(action_id)
+        if current.config_unreadable:  # only a read: say what it can't show
             say_newer_step(action_id)
             return
-        refuse_newer_step(action_id)
+    else:
+        current = editable_step(api, action_id)
     config, corrupt = _edit_seed_config(current)
     if corrupt:
         console.error(f"Action {action_id}'s stored config is unreadable; replace it with `magpie watch action edit`.")

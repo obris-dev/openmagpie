@@ -2,7 +2,7 @@ import {
   WebhookInputSchema,
   WebhookListResponseSchema,
   WebhookMutationResponseSchema,
-  WebhookStepsResponseSchema,
+  WebhookUsedByResponseSchema,
   WebhookTestInputSchema,
   WebhookTestResponseSchema,
   WebhookWireSchema,
@@ -20,6 +20,10 @@ export type WebhookWrite = z.input<typeof WebhookInputSchema>;
  * saved webhook's (an edit drawer testing before it saves). */
 export type WebhookTest = z.input<typeof WebhookTestInputSchema>;
 
+/** A page of a webhook's Used by past the first: the most the server gives
+ * in one (`MAX_WATCHES_PAGE`). */
+const USED_BY_PAGE = { limit: "100" };
+
 /** One function per saved-webhook endpoint, on the request funnel. The list
  * is a keyset page: pass the previous page's `next_cursor` as `after`. */
 export const webhookActions = {
@@ -33,6 +37,10 @@ export const webhookActions = {
   /** Send a sample delivery; answers what came back (a failed send is still
    * a 200: `ok` false with its status or what went wrong). */
   test: (body: WebhookTest) => http.post(apiRoutes.webhooks.test, WebhookTestResponseSchema, body),
-  /** The steps that send to it, newest first: how many, and the first few. */
-  steps: (id: string) => http.get(apiRoutes.webhooks.steps(id), WebhookStepsResponseSchema),
+  /** The watches with a step that sends to it, newest first, each with how
+   * many of its steps do: how many in all and the first few; with `after` (a
+   * page's `next_cursor`), the next page of the rest, at the server's largest
+   * page. */
+  usedBy: (id: string, after?: string | null) =>
+    http.get(pageAfter(apiRoutes.webhooks.usedBy(id), after, after ? USED_BY_PAGE : {}), WebhookUsedByResponseSchema),
 };

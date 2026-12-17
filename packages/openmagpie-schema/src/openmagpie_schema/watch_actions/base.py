@@ -9,13 +9,20 @@ a silent hole (a blank preview, a secret-leaking dump).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, ClassVar
+from typing import Any, ClassVar, NamedTuple
 
 from pydantic import BaseModel
 
 from openmagpie_schema.watch_enums import SavedResourceKind
 
 from ._inputs import InputRef
+
+
+class SavedResource(NamedTuple):
+    """A saved resource as a step points at it: its kind and id."""
+
+    kind: SavedResourceKind
+    id: str
 
 
 class WatchActionConfigSummary(BaseModel):
@@ -83,7 +90,7 @@ class WatchActionConfigBase(BaseModel):
         secret-bearing kinds override it."""
         return False
 
-    def saved_resource(self) -> tuple[SavedResourceKind, str] | None:
+    def saved_resource(self) -> SavedResource | None:
         """The saved resource this step points at (its kind and id), or None.
         A kind whose config can point at one overrides this; the server
         records it beside the step."""

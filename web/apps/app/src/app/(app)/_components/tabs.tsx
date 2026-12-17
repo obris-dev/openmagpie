@@ -4,7 +4,7 @@ import { useEffect, useRef, type MouseEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/20/solid";
-import { CompactCount, cn } from "@magpie/ui";
+import { CompactCount, TAB_ROW_HEIGHT, cn, tabClasses } from "@magpie/ui";
 
 import { isPlainClick } from "@/app/_lib/plain-click";
 import { useScrollRow } from "@/app/_lib/use-scroll-row";
@@ -14,15 +14,9 @@ import { useScrollRow } from "@/app/_lib/use-scroll-row";
  * left out, the tab whose `href` is the path is current. */
 export type Tab = { label: string; href: string; count?: number; current?: boolean };
 
-/** The one height a tab bar and a heading beside it share (a tab's label,
- * its 8px foot and its 2px underline), so their hairlines meet in one line.
- * Both read it from here; neither states it again. On a phone a tab is 44px
- * tall (a touch target; nothing sits beside the bar there). */
-const TAB_ROW_HEIGHT = "h-[30px]";
-const TAB_HEIGHT = cn(TAB_ROW_HEIGHT, "max-sm:h-11 max-sm:min-w-11");
-
 /** A heading that sits level with a tab bar, like a detail page's "Details"
- * beside its tabs: the tab row's height with the hairline at its foot. */
+ * beside its tabs: the tab row's height (`TAB_ROW_HEIGHT`, shared by every
+ * tab bar) with the hairline at its foot. */
 export const TAB_ROW_HEADING = cn(
   TAB_ROW_HEIGHT,
   "flex items-end border-b border-hairline pb-2 text-base leading-5 font-semibold text-foreground",
@@ -122,12 +116,7 @@ export function Tabs({
                 href={tab.href}
                 onClick={(event) => void select(event, tab.href)}
                 aria-current={current ? "page" : undefined}
-                className={cn(
-                  TAB_HEIGHT,
-                  "flex items-end justify-center gap-1.5 whitespace-nowrap rounded-t-sm border-b-2 pb-2 text-sm font-medium",
-                  "focus-visible:-outline-offset-2",
-                  current ? "border-accent text-foreground" : "border-transparent text-muted hover:text-foreground",
-                )}
+                className={tabClasses(current)}
               >
                 {tab.label}
                 {tab.count !== undefined && <CompactCount n={tab.count} className="tabular-nums text-muted" />}

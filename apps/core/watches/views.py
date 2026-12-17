@@ -16,7 +16,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
-from common.api_params import parse_limit, wants_dry_run
+from common.api_params import parse_after, parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import (
     WatchActionInput,
@@ -116,7 +116,7 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
 
     def get(self, request):
         limit = parse_limit(request)
-        after = request.query_params.get("after") or None
+        after = parse_after(request)
         page = watch_list_page(
             self.watch_svc.list(after=after, limit=limit + 1),
             limit=limit,

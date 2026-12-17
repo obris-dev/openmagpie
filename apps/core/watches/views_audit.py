@@ -17,7 +17,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
-from common.api_params import parse_limit
+from common.api_params import parse_after, parse_limit
 from feeds.services import FeedItemService, FeedService
 from openmagpie_schema.run_windows import (
     RUN_WINDOW_PARAMS,
@@ -167,7 +167,7 @@ class ActionRunsView(ActionScopedAPIView):
         if bad_window is not None:
             return bad_window
         limit = parse_limit(request)
-        after = request.query_params.get("after") or None
+        after = parse_after(request)
         # windows' keys ARE the list_for_action kwarg names (the RUN_WINDOW_PARAMS
         # single source); spread rather than re-spell them (a rename can't silently
         # drop a filter via a stale .get()).
@@ -244,7 +244,7 @@ class ActionDeliveriesView(ActionScopedAPIView):
         if bad_state is not None:
             return bad_state
         limit = parse_limit(request)
-        after = request.query_params.get("after") or None
+        after = parse_after(request)
         deliveries = self.delivery_svc.list_for_action(str(action.id), after=after, limit=limit, state=state)
         next_cursor = str(deliveries[-1].id) if len(deliveries) == limit else None
         items = [watch_action_delivery_wire(d) for d in deliveries]

@@ -21,7 +21,7 @@ from openmagpie_schema.watch_enums import DeliveryCadence, SavedResourceKind, Wa
 from ._delivery import DeliveryConfigBase, DeliveryItemFields
 from ._inputs import MissingInput
 from ._webhook_target import TargetFields, WebhookTarget
-from .base import WatchActionConfigBase, WatchActionConfigSummary
+from .base import SavedResource, WatchActionConfigBase, WatchActionConfigSummary
 
 # A saved webhook's id: a ULID (the `WatchAction.resource_id` column's length).
 WEBHOOK_ID_MAX = 26
@@ -92,9 +92,9 @@ class WebhookConfig(TargetFields, DeliveryItemFields, DeliveryConfigBase):
             raise ValueError(f"a step that sends to a saved webhook takes its {listed} from it: remove {listed}")
         return webhook_id
 
-    def saved_resource(self) -> tuple[SavedResourceKind, str] | None:
+    def saved_resource(self) -> SavedResource | None:
         """The saved webhook it sends to, if it does."""
-        return None if self.webhook_id is None else (SavedResourceKind.WEBHOOK, self.webhook_id)
+        return None if self.webhook_id is None else SavedResource(SavedResourceKind.WEBHOOK, self.webhook_id)
 
     def own_target(self) -> WebhookTarget | None:
         """Its own target, or None when it sends to a saved webhook. Its

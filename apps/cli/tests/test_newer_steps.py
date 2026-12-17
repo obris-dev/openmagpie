@@ -22,6 +22,11 @@ from openmagpie.commands.watch._newer_steps import UPGRADE_HINT
 from openmagpie_schema.watch import WatchView, watch_action_wire_adapter
 
 NEWER = "This magpie can't read step act-new's settings: they're newer than this version."
+REFUSED_STEP = "Can't edit step act-new: this magpie can't read its settings, which are newer than this version."
+REFUSED_WATCH = (
+    "Can't edit watch w1: this magpie can't read the settings of steps act-new, act-new2, which are newer than "
+    "this version."
+)
 
 # A webhook step in a shape this version's model doesn't know: an auth kind
 # a later release added.
@@ -76,6 +81,12 @@ class ReadsTests(unittest.TestCase):
         newer.hint.assert_called_once_with(UPGRADE_HINT)
         self.assertIn("corrupt at rest", corrupt.warn.call_args.args[0])
 
+    def test_a_body_cant_mark_a_step_it_reads(self) -> None:
+        # Only the reader sets it: a body claiming it is ignored.
+        step = watch_action_wire_adapter.validate_python({**OWN, "config_unreadable": True})
+        self.assertFalse(step.config_unreadable)
+        self.assertNotIn("config_unreadable", step.model_dump())
+
 
 class JsonlTests(unittest.TestCase):
     def test_jsonl_marks_a_step_it_cant_read_and_leaves_the_rest_as_sent(self) -> None:
@@ -86,6 +97,46 @@ class JsonlTests(unittest.TestCase):
         # A step it reads prints as it always has.
         self.assertEqual(_newer_steps.step_json(watch.actions[1]), watch.actions[1].model_dump_json())
         self.assertTrue(json.loads(_newer_steps.step_json(watch.actions[0]))["config_unreadable"])
+
+    def test_action_list_marks_it_and_says_so_once(self) -> None:
+        api = mock.Mock()
+        api.watch.list_actions.return_value = _watch(NEWER_STEP, {**NEWER_STEP, "id": "act-new2"}, OWN).actions
+        with (
+            mock.patch.object(_actions, "app_ctx", return_value=mock.Mock(api=api)),
+            mock.patch("openmagpie.console.jsonl") as jsonl,
+            mock.patch.object(_newer_steps, "console") as console,
+        ):
+            _actions.action_list.__wrapped__(
+                "w1", columns=None, transpose=False, print_columns=False, jsonl=True, output=None
+            )
+        rows = [json.loads(line) for line in jsonl.call_args.args[0]]
+        self.assertEqual([row.get("config_unreadable") for row in rows], [True, True, None])
+        self.assertEqual(console.warn.call_count, 2)
+        console.hint.assert_called_once_with(UPGRADE_HINT)
+
+
+class KindFirstTests(unittest.TestCase):
+    def test_auth_on_a_newer_step_of_another_kind_says_the_kind_not_upgrade(self) -> None:
+        # Its settings don't read here (a cadence this version doesn't know),
+        # but its kind does: upgrading wouldn't give a log step auth.
+        newer_log = watch_action_wire_adapter.validate_python(
+            {"id": "act-log", "kind": "log", "rank": 0, "config": {"delivery": "fortnightly"}}
+        )
+        self.assertTrue(newer_log.config_unreadable)
+        api = mock.Mock()
+        api.watch.get_action.return_value = newer_log
+        with (
+            mock.patch.object(_action_auth, "app_ctx", return_value=mock.Mock(api=api)),
+            mock.patch.object(_action_auth, "_abort", side_effect=typer.Exit(1)) as abort,
+            mock.patch.object(_newer_steps, "console") as newer,
+            self.assertRaises(typer.Exit),
+        ):
+            _action_auth.action_auth.__wrapped__(
+                "act-log", AuthChoice.BEARER, username=None, header=None, dry_run=False, yes=True
+            )
+        abort.assert_called_once_with("Action act-log is a log step. Only webhook steps have auth.")
+        newer.hint.assert_not_called()
+        api.watch.edit_action.assert_not_called()
 
 
 class ConfigReadTests(unittest.TestCase):
@@ -107,11 +158,12 @@ class EditsTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.api = mock.Mock()
-        self.api.watch.get.return_value = _watch(NEWER_STEP, OWN)
+        # Two steps it can't read, so a whole-watch edit names both.
+        self.api.watch.get.return_value = _watch(NEWER_STEP, OWN, {**NEWER_STEP, "id": "act-new2", "rank": 2})
         self.api.watch.get_action.return_value = watch_action_wire_adapter.validate_python(NEWER_STEP)
         self.ctx = mock.Mock(api=self.api)
 
-    def _refused(self, module: Any, run: Any) -> None:
+    def _refused(self, module: Any, run: Any, refusal: str) -> None:
         """`run` is refused with the newer-step error and the upgrade hint,
         before anything is read from a file or sent."""
         self.setUp()  # fresh mocks for each command
@@ -131,7 +183,7 @@ class EditsTests(unittest.TestCase):
         self.api.watch.edit_action.assert_not_called()
         self.api.watch.update.assert_not_called()
         read_file.assert_not_called()
-        console.error.assert_called_once_with(NEWER)
+        console.error.assert_called_once_with(refusal)
         console.hint.assert_called_once_with(UPGRADE_HINT)
 
     def test_every_edit_of_it_is_refused(self) -> None:
@@ -158,7 +210,7 @@ class EditsTests(unittest.TestCase):
         }
         for name, (module, run) in runs.items():
             with self.subTest(command=name):
-                self._refused(module, run)
+                self._refused(module, run, REFUSED_WATCH if module is _crud else REFUSED_STEP)
 
 
 if __name__ == "__main__":

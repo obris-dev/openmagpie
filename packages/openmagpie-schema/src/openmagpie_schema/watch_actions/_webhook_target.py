@@ -112,8 +112,9 @@ class WebhookTarget(TargetFields):
 
         URL restore is by EXACT match, not shape: the URL is restored only if
         the operator submitted back precisely the masked form shown for the
-        prior (`redact_url(prior.url)`), so a real URL that merely ends in
-        `/***` survives. Headers restore on the exact `***` sentinel by name;
+        prior (`redact_url(prior.url)`), so the saved URL is kept even when it
+        ends in `/***` itself; a new URL that only looks masked is refused
+        (below). Headers restore on the exact `***` sentinel by name;
         a header left masked with no prior value raises (re-enter it), and so
         does `auth`'s secret left masked with no saved auth of its kind. A
         secret is restored only to the host it was saved for: one left masked

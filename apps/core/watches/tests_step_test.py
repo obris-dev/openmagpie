@@ -137,3 +137,13 @@ class StepTestTests(TestCase):
                 self.assertEqual((refused.status_code, list(refused.json()), sent), (400, ["id"], {}))
         not_text, sent = self._test({"url": OWN_URL}, id={"x": 1})
         self.assertEqual((not_text.status_code, list(not_text.json()), sent), (400, ["id"], {}))
+
+    def test_another_watchs_step_cant_lend_its_secret(self) -> None:
+        # A webhook step of another of the account's watches: its masked
+        # token is never restored into this watch's test.
+        step = {"kind": "webhook", "config": {"url": OWN_URL, "auth": BEARER, "delivery": "instant", "fields": {}}}
+        made = self.client.post("/v1/watches", {"name": "Other", "feed_ids": [], "actions": [step]}, format="json")
+        theirs = made.json()["actions"][0]["id"]
+        masked = {"url": OWN_URL, "auth": {"kind": "bearer", "token": "***"}}
+        refused, sent = self._test(masked, id=theirs)
+        self.assertEqual((refused.status_code, list(refused.json()), sent), (400, ["id"], {}))

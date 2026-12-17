@@ -27,7 +27,7 @@ delivery is another). The `watches/` sub-structure:
 watches/
   models/                 one file per model (Watch, WatchFeed, WatchPath, WatchAction, WatchActionRun, WatchActionDigestWindow, WatchActionDelivery)
   services/
-    watches/              WatchService (+ _actions.py chain ops, _chain_inputs.py a submitted step's prior config and masked secrets, _chain_errors.py its lock and size refusals, _step_input_checks.py the input-map checks every chain change runs, _cursors.py where a watch starts reading, _feeds.py feeds <-> watches reads, _webhook_steps.py WatchWebhookStepsMixin: the steps and watches using a saved webhook, _step_targets.py StepTargetsMixin on WatchActionService: see below, _global.py cross-tenant)
+    watches/              WatchService (+ _actions.py chain ops, _chain_inputs.py a submitted step's prior config and masked secrets, _chain_errors.py its lock and size refusals, _step_input_checks.py the input-map checks every chain change runs, _cursors.py where a watch starts reading, _feeds.py feeds <-> watches reads, _webhook_steps.py WatchWebhookStepsMixin: the watches using a saved webhook, with their step counts, _step_targets.py StepTargetsMixin on WatchActionService: see below, _global.py cross-tenant)
     runs/                 WatchActionRunService + Global (_service.py enqueue / claim / complete;
                           _drain.py cross-tenant drain; _backfill_select.py BackfillSelectMixin: backfill
                           source-select + terminal-delete over a `present` Subquery; _counts.py
@@ -48,7 +48,9 @@ watches/
                           target or its saved webhook's: the one resolver every send reads); apply_config (sets a step's config and
                           what it points at together: every write and the preview's row), resource_of (what a
                           config points at, no query), missing_resources (one read for a whole chain, before
-                          anything is written, and a dry run's), lock_resources / lock_chain_resources (a write's
+                          anything is written, and a whole-watch dry run's), assert_resources (a single step's dry run), test_config (a step's
+                          Send a test: its config checked as a save would, a saved step's masked secrets
+                          restored), lock_resources / lock_chain_resources (a write's
                           check and its lock against a delete; a whole chain's refusal sits under its step,
                           `actions.N.config.webhook_id`). The step records it on `WatchAction.saved_resource` (`resource_kind` +
                           `resource_id`, from the config's `saved_resource()`)
@@ -78,7 +80,7 @@ watches/
                           webhook_test.py (WebhookTestOperation: Settings | Webhooks' Send a test of a target, a
                           sample item; plus the send both tests share, sample_payload / send_to), step_test.py
                           (StepTestOperation: a step drawer's Send a test, added or not: the watch's own id, name,
-                          delivery and newest item through the step's `fields`), webhook_steps.py (a saved webhook's steps: WebhookSteps, and
+                          delivery and newest item through the step's `fields`), webhook_steps.py (a saved webhook's Used by: WebhookUsedBy, and
                           WebhookDeleteOperation, refused while any step sends to it)
   registry.py             CONFIG registry: kind -> Pydantic config class (parse / validate / merge / load_config;
                           check_config_class on every register: a kind's outputs, input map and kept settings fit)
@@ -173,7 +175,7 @@ Each model carries queryable common fields top-level + a `data`/`config`/`result
 - **`WatchAction.config`** is the PURE kind-specific blob; the discriminator `kind` is a sibling column, NOT nested in the blob (k8s-style adjacent tag). Validated by `watches.registry` (kind -> config class): `semantic_filter` -> `SemanticFilterConfig`, `webhook` -> `WebhookConfig`, `bower` -> `BowerConfig`, `log` -> `LogConfig`. Per-kind classes carry a `CONFIG_KIND` ClassVar and no `kind` field. Validation is a registry dict, NOT a Pydantic discriminated union.
 - **`WatchActionRun.result`** is the kind-specific result blob (validated per kind), stored for the run audit: `SemanticFilterResult {passed, score, reason, enrichment_status, threshold, model}` (the bar the run was judged by, and the model), `ExtractResult {extracted, status, enrichment_status, model}` (`extracted` holds every declared field, "" for an unfilled one), `WebhookResult {http_status, missing}`, `BowerResult {http_status, accepted, error, detail, missing}`, `LogResult {rendered, missing}` (`missing`: the inputs from other steps the run's own item took as None, and why; recorded per run by the drain and the digest flush, never the batch's).
 - **`FeedItem.data`** is the full `SourcePayload.model_dump()` of a polled item (the browsable log; all items). `FeedItem.source_kind` / `source_label` / `source_meta` denormalize the producing Source row for cheap read paths. Actions read live `FeedItem.data` at run time (the run row stores no item snapshot).
-- **Secret-bearing configs** (webhook url + header values + `auth`'s secret, its token, password or key, sent as the header `WebhookTarget.sent_headers` builds, a step's own target through `WebhookConfig.own_target`; bower url) implement `redacted_dump()` (mask on read) and `merge_preserving()` (restore an unchanged masked secret from the prior row on edit). A webhook's `auth` kinds (`WebhookAuthKind`) are a closed union the CLI parses every watch with: a new kind is a contract change, so the CLI that knows it ships before the server that writes it (a new field on a kind is ignored by older CLIs). The server never returns a real secret; an edit that submits a still-masked secret with no prior to restore from (a new action) is rejected.
+- **Secret-bearing configs** (webhook url + header values + `auth`'s secret, its token, password or key, sent as the header `WebhookTarget.sent_headers` builds, a step's own target through `WebhookConfig.own_target`; bower url) implement `redacted_dump()` (mask on read) and `merge_preserving()` (restore an unchanged masked secret from the prior row on edit). A webhook's `auth` kinds (`WebhookAuthKind`) are a closed union: a CLI that doesn't know a new kind reads that step as one it can't read (the tolerant reader: "newer than this version", every edit of it refused), so the CLI that knows it ships before the server that writes it (a new field on a kind is ignored by older CLIs). The server never returns a real secret; an edit that submits a still-masked secret with no prior to restore from (a new action) is rejected.
 
 ## Watch execution model: trigger -> drain -> flush
 
@@ -293,6 +295,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 - A first-class entity (a hub other resources are addressed relative to) is a bare collection: `/v1/feeds`, `/v1/watches`, `/v1/actions`. Address one by its own globally-unique ULID at the flat collection (`/v1/actions/<id>`), even when it is created under a parent (`POST /v1/watches/<id>/actions`).
 - A dependent record/component (no value apart from its parent) is parent-qualified, kebab-case, for its by-own-id detail route: `/v1/feed-items/<id>`, `/v1/feed-sources/<id>`, `/v1/action-activity/<id>`, `/v1/action-deliveries/<id>`.
 - A child LIST stays nested under the parent; the sub-collection segment is bare, since the parent id is already in the path: `/v1/feeds/<id>/items`, `/v1/actions/<id>/activity`.
+- A list ordered by id pages with the last row's id as its cursor, read through `common.api_params.parse_after` (anything that isn't an id is a 400 under `after`, never a query).
 - A list ordered by a time pages with an opaque `(time, id)` keyset cursor (`common/keyset.py`: `encode_cursor` / `decode_cursor`; anything a list didn't issue, a bare id included, is a 400 `invalid_cursor`), backed by a plain index on `(account_id, parent_id, -time, -id)` over a NOT NULL time column (a feed's items: `occurred_at`). A list a client must read whole (the source set behind export / set) pages only when asked (`?limit=`).
 - Multi-word path segments are kebab-case (`feed-items`, never `feed_items` or `feeditems`).
 
@@ -329,9 +332,9 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/action-backfills[/<id>]                        GET        backfill jobs (list, cursor) + one job by own id
 
 /v1/webhooks                                       GET/POST   saved webhooks in account, newest first (cursor); every read masks the target's secrets; POST `?dry_run`; a refusal is a 400 under its field (`name`, `url`, `auth.<kind>.<field>`, `headers.<name>`)
-/v1/webhooks/<id>                                  GET/PUT/DELETE   one by own id; PUT keeps each optional field the body leaves out (method, headers, auth: missing means keep, `null` / `{}` sent means clear, `KEPT_WHEN_OMITTED`) and each secret sent back masked (only for the host it was saved for); `?dry_run`; DELETE while a step sends to it is a 409 `webhook_in_use` (`WebhookInUseResponse`: `detail`, `step_count`, the newest `steps`; `watches.operations.webhook_steps`, under the row lock)
-/v1/webhooks/<id>/steps                            GET        the steps that send to it, newest first: `step_count` and the newest ten with their watch and position (the Edit drawer's Used by)
-/v1/webhooks/<id>/watches                          GET        the watches with a step that sends to it, newest first, `?after=` / `?limit=`: the watch list's `WatchListResponse` (as `/v1/feeds/<id>/watches`; `magpie watch list --webhook`). Lists all of them, where `/steps` names the newest ten
+/v1/webhooks/<id>                                  GET/PUT/DELETE   one by own id; PUT keeps each optional field the body leaves out (method, headers, auth: missing means keep, `null` / `{}` sent means clear, `KEPT_WHEN_OMITTED`) and each secret sent back masked (only for the host it was saved for); `?dry_run`; DELETE while a step sends to it is a 409 `webhook_in_use` (`WebhookInUseResponse`, the Used by shape: `detail`, `watch_count`, the newest five `watches` with their step counts, `next_cursor` reading the rest from `/used-by`; `watches.operations.webhook_steps`, under the row lock)
+/v1/webhooks/<id>/used-by                          GET        its Used by: the watches with a step that sends to it, newest first, each with how many of its steps do (`WebhookUsedByResponse`: `watch_count`, a page of `watches`, ten by default, `?after=<next_cursor>`, `?limit=` up to `MAX_WATCHES_PAGE`, and `next_cursor`); the Edit drawer's Used by tab and the in-use delete
+/v1/webhooks/<id>/watches                          GET        the watches with a step that sends to it, newest first, `?after=` / `?limit=`: the watch list's `WatchListResponse` (as `/v1/feeds/<id>/watches`; `magpie watch list --webhook`): the same watches as `/used-by`, in the watch list's shape
 /v1/webhooks/test                                  POST       send a sample delivery to a target through the step's sender (`watches.operations.webhook_test`), not recorded; 5s per phase, status only (body never read), throttled per user (`webhook_test`, `WEBHOOK_TEST_THROTTLE_RATE`, 429); with `webhook_id` a masked secret is that saved webhook's; 200 `{ok, http_status, error, duration_ms}` whether or not it worked (a blocked IP literal is a 400 under `url`; a host resolving to a blocked address is a 200 with `error`)
 
 /v1/engines                                        GET        registered engines + reachability

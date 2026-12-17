@@ -80,6 +80,7 @@ export {
   SemanticFilterConfigSchema,
   SemanticFilterResultSchema,
   StepInputsResponseSchema,
+  StepTestInputSchema,
   WatchActionDeliveryStateSchema,
   WatchActionKindSchema,
   WatchActionRunListResponseSchema,
@@ -110,6 +111,7 @@ export type {
   SemanticFilterConfig,
   StepInputsResponse,
   StepOutputsOption,
+  StepTestInput,
   WatchActionDeliveryWire,
   WatchActionKind,
   WatchActionRunListResponse,
@@ -135,24 +137,22 @@ export type {
 export type { InputRef } from "./generated";
 
 export {
-  StepTestInputSchema,
   WebhookInputSchema,
   WebhookInUseResponseSchema,
   WebhookListResponseSchema,
   WebhookMutationResponseSchema,
-  WebhookStepsResponseSchema,
+  WebhookUsedByResponseSchema,
   WebhookTestInputSchema,
   WebhookTestResponseSchema,
   WebhookWireSchema,
 } from "./generated";
 export type {
-  StepTestInput,
   WebhookInput,
   WebhookInUseResponse,
   WebhookListResponse,
   WebhookMutationResponse,
-  WebhookStep,
-  WebhookStepsResponse,
+  WebhookUse,
+  WebhookUsedByResponse,
   WebhookTestInput,
   WebhookTestResponse,
   WebhookWire,

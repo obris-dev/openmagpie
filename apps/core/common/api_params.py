@@ -1,12 +1,18 @@
 """Shared DRF query-param parsing for the /v1 CRUD views.
 
 `dry_run` and `?limit=` are parsed identically by every list/mutation
-endpoint, so the logic lives here once instead of being copied per app.
+endpoint, and `?after=` by every list paged by id (a list ordered by time has
+its own keyset cursor, `common/keyset.py`), so the logic lives here once
+instead of being copied per app.
 """
 
 from __future__ import annotations
 
+from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
+
+from common.fields import is_valid_ulid
+from common.keyset import NOT_A_CURSOR
 
 _TRUTHY = {"1", "true", "yes", "on"}
 
@@ -43,3 +49,13 @@ def parse_limit(request: Request, *, default: int = DEFAULT_LIMIT, maximum: int 
         return max(1, min(maximum, int(raw)))
     except ValueError:
         return default
+
+
+def parse_after(request: Request) -> str | None:
+    """Read `?after=`, a list's id cursor (the last row's id, as a page's
+    `next_cursor` gave it); None when absent. Anything that isn't an id is a
+    400 under `after`, never a query (a NUL in it would fail the database)."""
+    after = request.query_params.get("after") or None
+    if after is not None and not is_valid_ulid(after):
+        raise ValidationError({"after": [NOT_A_CURSOR]})
+    return after

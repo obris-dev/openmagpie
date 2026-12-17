@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
-import { EDIT_PARAM, NEW_PARAM, RESULT, webRoutes, webhookActions } from "@magpie/api-utils";
+import { EDIT_PARAM, FAILURE, NEW_PARAM, RESULT, webRoutes, webhookActions } from "@magpie/api-utils";
 import type { WebhookListResponse, WebhookWire } from "@magpie/schema";
 import {
   Button,
@@ -18,6 +18,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  useNotification,
 } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
@@ -42,6 +43,7 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
   const list = useKeysetList<WebhookWire>(initialPage, (after) => webhookActions.list(after));
   const webhooks = list.items ?? [];
   const drawer = useDrawer();
+  const notify = useNotification();
   const [editing, setEditing] = useState<WebhookWire | null>(null);
   const [deleting, setDeleting] = useState<WebhookWire | null>(null);
 
@@ -66,8 +68,10 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
     if (listed) return edit(listed);
     const res = await webhookActions.get(askedEdit);
     if (redirectIfUnauthenticated(res)) return;
+    if (res.status === RESULT.OK) return edit(res.data);
     // Gone (deleted since the link was made): the list is all there is to show.
-    if (res.status === RESULT.OK) edit(res.data);
+    if (res.reason === FAILURE.MISSING) return;
+    notify({ title: "Couldn't open the webhook", body: res.message, isError: true });
   });
   useEffect(() => {
     if ((!askedNew && !askedEdit) || openedAsked.current) return;

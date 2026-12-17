@@ -1,83 +1,102 @@
-"""`WatchWebhookStepsMixin`: the steps that send to a saved webhook, read
-for its Used by and its delete guard, mixed into `WatchService` (which
-provides `account_id`). Only steps still on a watch count: one whose watch
-or path is gone (char pointers, no cascade) can't be named or changed, so it
-never blocks a delete.
+"""`WatchWebhookStepsMixin`: the watches with a step that sends to a saved
+webhook, read for its Used by, its delete guard and `watch list --webhook`,
+mixed into `WatchService` (which provides `account_id`). Only steps on a
+watch that still exists count: one whose watch or path is gone (char
+pointers, no cascade) can't be changed, so it never blocks a delete.
 
-Bounded: the named steps are a `limit`; their places read the chains of at
-most that many paths (each at most `PATH_MAX_ACTIONS` steps)."""
+Bounded: a page is `limit` watches; their steps are counted in one grouped
+query over their paths."""
 
 import builtins
 from typing import NamedTuple
+
+from django.db.models import Count, QuerySet
 
 from openmagpie_schema.watch_enums import SavedResourceKind
 from watches.models import Watch, WatchAction, WatchPath
 
 
-class WebhookStepRow(NamedTuple):
-    """A step that sends to a saved webhook: the step, its place in its chain
-    (0-based, by chain order) and its watch."""
+class WebhookUseRow(NamedTuple):
+    """A watch with a step that sends to a saved webhook, and how many of
+    its steps do."""
 
-    step: WatchAction
-    rank: int
     watch: Watch
+    step_count: int
+
+
+class WebhookUsedByPage(NamedTuple):
+    """A page of the watches using a saved webhook: how many in all, the
+    page's rows (newest first), and the cursor for the next page (None on
+    the last)."""
+
+    watch_count: int
+    rows: builtins.list[WebhookUseRow]
+    next_cursor: str | None
 
 
 class WatchWebhookStepsMixin:
     account_id: str
 
-    def webhook_steps(self, webhook_id: str, /, *, limit: int) -> tuple[int, builtins.list[WebhookStepRow]]:
-        """How many live steps send to `webhook_id`, and the newest `limit`
-        with their place and watch. At most five queries."""
-        live_paths = WatchPath.objects.filter(
-            account_id=self.account_id, watch_id__in=Watch.objects.filter(account_id=self.account_id).values("id")
-        )
-        rows = WatchAction.objects.filter(
-            account_id=self.account_id,
-            resource_kind=SavedResourceKind.WEBHOOK,
-            resource_id=webhook_id,
-            path_id__in=live_paths.values("id"),
-        ).order_by("-id")
-        named = builtins.list(rows[:limit])
-        # A page short of full is all of them; reading it first keeps the two
-        # from disagreeing (as `FeedDeleteOperation._count`).
-        count = len(named) if len(named) < limit else max(rows.count(), len(named))
-        path_ids = {str(row.path_id) for row in named}
-        watch_of = dict(live_paths.filter(id__in=path_ids).values_list("id", "watch_id"))
-        watches = Watch.objects.filter(account_id=self.account_id).in_bulk({str(w) for w in watch_of.values()})
-        place = self._chain_places(path_ids)
-        found = [
-            WebhookStepRow(step=row, rank=place[str(row.id)], watch=watches[str(watch_of[row.path_id])])
-            for row in named
-            if row.path_id in watch_of and str(watch_of[row.path_id]) in watches and str(row.id) in place
-        ]
-        return count, found
+    def webhook_used_by(self, webhook_id: str, /, *, after: str | None = None, limit: int) -> WebhookUsedByPage:
+        """How many watches have a step that sends to `webhook_id`, and a page
+        of them, newest first (`after` a watch id), each with how many of its
+        steps do. At most four queries."""
+        watches = self._watches_using(webhook_id)
+        # One row past the page proves there is a next one.
+        read = builtins.list((watches.filter(id__lt=after) if after else watches)[: limit + 1])
+        page = read[:limit]
+        next_cursor = str(page[-1].id) if len(read) > limit else None
+        counts = self._step_counts(webhook_id, [str(watch.id) for watch in page])
+        # A watch whose step moved off the webhook since the page was read
+        # is left out rather than shown with none.
+        rows = [WebhookUseRow(watch, counts[str(watch.id)]) for watch in page if counts.get(str(watch.id))]
+        # A first page that holds them all counts itself; reading it first
+        # keeps the count from disagreeing with it (as `FeedDeleteOperation._count`).
+        if after is None and next_cursor is None:
+            return WebhookUsedByPage(len(rows), rows, None)
+        return WebhookUsedByPage(max(watches.count(), len(rows)), rows, next_cursor)
 
     def webhook_watches(self, webhook_id: str, /, *, after: str | None = None, limit: int) -> builtins.list[Watch]:
         """This account's watches with a step that sends to `webhook_id`, newest
-        first, a page at a time (`after` a watch id): the steps' paths as a
-        subquery of watch ids (the step index), so one query whatever the
-        page size. A watch counts once, however many of its steps do."""
+        first, a page at a time (`after` a watch id), as `watch list` reads
+        them. A watch counts once, however many of its steps do."""
+        watches = self._watches_using(webhook_id)
+        return builtins.list((watches.filter(id__lt=after) if after else watches)[:limit])
+
+    def _watches_using(self, webhook_id: str) -> QuerySet[Watch]:
+        """The watches with a step that sends to `webhook_id`, newest first:
+        the steps' paths as a subquery of watch ids (the step index), so one
+        query whatever the page size."""
         paths = WatchAction.objects.filter(
             account_id=self.account_id, resource_kind=SavedResourceKind.WEBHOOK, resource_id=webhook_id
         ).values("path_id")
         watch_ids = WatchPath.objects.filter(account_id=self.account_id, id__in=paths).values("watch_id")
-        qs = Watch.objects.filter(account_id=self.account_id, id__in=watch_ids)
-        if after:
-            qs = qs.filter(id__lt=after)
-        return builtins.list(qs.order_by("-id")[:limit])
+        return Watch.objects.filter(account_id=self.account_id, id__in=watch_ids).order_by("-id")
 
-    def _chain_places(self, path_ids: set[str]) -> dict[str, int]:
-        """Each step's place in its path's chain, by chain order (never a
-        stored rank's value), for these paths."""
-        places: dict[str, int] = {}
-        seen: dict[str, int] = {}
-        chain = (
-            WatchAction.objects.filter(account_id=self.account_id, path_id__in=path_ids)
-            .order_by("path_id", "rank")
-            .values_list("id", "path_id")
+    def _step_counts(self, webhook_id: str, watch_ids: builtins.list[str]) -> dict[str, int]:
+        """How many steps of each of these watches send to `webhook_id`: their
+        paths, then the steps counted by path in one grouped query."""
+        if not watch_ids:
+            return {}
+        watch_of = {
+            str(path_id): str(watch_id)
+            for path_id, watch_id in WatchPath.objects.filter(
+                account_id=self.account_id, watch_id__in=watch_ids
+            ).values_list("id", "watch_id")
+        }
+        by_path = (
+            WatchAction.objects.filter(
+                account_id=self.account_id,
+                resource_kind=SavedResourceKind.WEBHOOK,
+                resource_id=webhook_id,
+                path_id__in=builtins.list(watch_of),
+            )
+            .order_by()
+            .values("path_id")
+            .annotate(steps=Count("id"))
         )
-        for step_id, path_id in chain:
-            places[str(step_id)] = seen.get(path_id, 0)
-            seen[path_id] = places[str(step_id)] + 1
-        return places
+        counts: dict[str, int] = {}
+        for row in by_path:
+            watch_id = watch_of[str(row["path_id"])]
+            counts[watch_id] = counts.get(watch_id, 0) + row["steps"]
+        return counts
