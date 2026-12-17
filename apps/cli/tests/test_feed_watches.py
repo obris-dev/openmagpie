@@ -1,5 +1,6 @@
-"""Unit tests for a feed's watches in the CLI: `watch list --feed`, the watch
-count on `feed list` / `feed get`, and the hint on a refused `feed delete`.
+"""Unit tests for the scoped watch lists in the CLI: `watch list --feed` and
+`--webhook`, the watch count on `feed list` / `feed get`, and the hint on a
+refused `feed delete`.
 
 Stdlib unittest. Run with:
   uv run --package openmagpie python -m unittest discover -s apps/cli/tests
@@ -37,10 +38,10 @@ class WatchListByFeedTests(unittest.TestCase):
         WatchApi(http).list()
         http.get.assert_called_once_with(routes.watches.collection, params=None)
 
-    @mock.patch("openmagpie.commands.watch._crud.console")
-    @mock.patch("openmagpie.commands.watch._crud.app_ctx")
+    @mock.patch("openmagpie.commands.watch._list.console")
+    @mock.patch("openmagpie.commands.watch._list.app_ctx")
     def test_an_older_server_says_it_cant_yet(self, app_ctx, console) -> None:
-        from openmagpie.commands.watch._crud import _list_page
+        from openmagpie.commands.watch._list import _list_page
 
         api = app_ctx.return_value.api
         api.watch.list.side_effect = ApiError(404, {"detail": "Not found."})
@@ -49,9 +50,9 @@ class WatchListByFeedTests(unittest.TestCase):
         api.feed.get.assert_called_once_with("FID")
         self.assertIn("Upgrade the server", console.error.call_args.args[0])
 
-    @mock.patch("openmagpie.commands.watch._crud.app_ctx")
+    @mock.patch("openmagpie.commands.watch._list.app_ctx")
     def test_a_missing_feed_keeps_the_servers_answer(self, app_ctx) -> None:
-        from openmagpie.commands.watch._crud import _list_page
+        from openmagpie.commands.watch._list import _list_page
 
         api = app_ctx.return_value.api
         api.watch.list.side_effect = ApiError(404, {"detail": "Not found."})
@@ -59,6 +60,60 @@ class WatchListByFeedTests(unittest.TestCase):
         with self.assertRaises(ApiError) as caught:
             _list_page(after=None, limit=None, feed_id="NOPE")
         self.assertEqual(caught.exception.body, {"detail": "Feed not found."})
+
+
+class WatchListByWebhookTests(unittest.TestCase):
+    def test_reads_the_webhooks_own_route(self) -> None:
+        from openmagpie.api.watch import WatchApi
+
+        http = mock.Mock()
+        http.get.return_value = {"items": [], "next_cursor": None}
+        WatchApi(http).list(webhook_id="WID", limit=5)
+        http.get.assert_called_once_with(routes.webhooks.watches("WID"), params={"limit": 5})
+
+    @mock.patch("openmagpie.commands.watch._list.console")
+    @mock.patch("openmagpie.commands.watch._list.app_ctx")
+    def test_an_older_server_says_it_cant_yet(self, app_ctx, console) -> None:
+        from openmagpie.commands.watch._list import _list_page
+
+        api = app_ctx.return_value.api
+        api.watch.list.side_effect = ApiError(404, {"detail": "Not found."})
+        with self.assertRaises(typer.Exit):
+            _list_page(after=None, limit=None, feed_id=None, webhook_id="WID")
+        api.webhook.get.assert_called_once_with("WID")
+        self.assertEqual(
+            console.error.call_args.args[0],
+            "This server can't list a webhook's watches yet. Upgrade the server to use --webhook.",
+        )
+
+    @mock.patch("openmagpie.commands.watch._list.app_ctx")
+    def test_a_missing_webhook_keeps_the_servers_answer(self, app_ctx) -> None:
+        from openmagpie.commands.watch._list import _list_page
+
+        api = app_ctx.return_value.api
+        api.watch.list.side_effect = ApiError(404, {"detail": "Not found."})
+        api.webhook.get.side_effect = ApiError(404, {"detail": "Webhook not found."})
+        with self.assertRaises(ApiError) as caught:
+            _list_page(after=None, limit=None, feed_id=None, webhook_id="NOPE")
+        self.assertEqual(caught.exception.body, {"detail": "Webhook not found."})
+
+    @mock.patch("openmagpie.commands._shared.errors.console")
+    def test_feed_and_webhook_together_are_refused(self, console) -> None:
+        from openmagpie.commands.watch._list import list_
+
+        with self.assertRaises(typer.Exit):
+            list_.__wrapped__(
+                feed="FID",
+                webhook="WID",
+                after=None,
+                limit=None,
+                columns=None,
+                transpose=False,
+                print_columns=False,
+                jsonl=False,
+                output=None,
+            )
+        console.error.assert_called_once_with("Give --feed or --webhook, not both.")
 
 
 class FeedWatchCountTests(unittest.TestCase):

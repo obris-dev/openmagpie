@@ -26,6 +26,10 @@ ENGINE_UNAVAILABLE = "The configured engine isn't available on this server."
 ENGINE_REJECTED = "The LLM rejected the request as misconfigured (verify ENGINE_BASE_URL, ENGINE_MODEL, and ENGINE_API_KEY on the server)."
 WEBHOOK_BLOCKED = "The webhook destination is not allowed by server policy."
 WEBHOOK_REJECTED = "The webhook endpoint rejected the request (check the URL and credentials)."
+WEBHOOK_SAVED_GONE = "The saved webhook this step sends to is gone; pick another in the step."
+WEBHOOK_SAVED_INVALID = (
+    "The saved webhook this step sends to doesn't pass today's checks; edit it in Settings | Webhooks."
+)
 WEBHOOK_REDIRECT = "The webhook endpoint returned a redirect; point the URL at its final destination."
 BOWER_BLOCKED = "The OpenBower destination is not allowed by server policy."
 BOWER_REDIRECT = "OpenBower answered with a redirect; give the action the signal's webhook URL as OpenBower shows it."

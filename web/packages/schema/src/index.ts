@@ -135,17 +135,24 @@ export type {
 export type { InputRef } from "./generated";
 
 export {
+  StepTestInputSchema,
   WebhookInputSchema,
+  WebhookInUseResponseSchema,
   WebhookListResponseSchema,
   WebhookMutationResponseSchema,
+  WebhookStepsResponseSchema,
   WebhookTestInputSchema,
   WebhookTestResponseSchema,
   WebhookWireSchema,
 } from "./generated";
 export type {
+  StepTestInput,
   WebhookInput,
+  WebhookInUseResponse,
   WebhookListResponse,
   WebhookMutationResponse,
+  WebhookStep,
+  WebhookStepsResponse,
   WebhookTestInput,
   WebhookTestResponse,
   WebhookWire,

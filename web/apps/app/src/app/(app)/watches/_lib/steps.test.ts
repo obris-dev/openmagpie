@@ -22,7 +22,7 @@ import { inputSource, sentKeys } from "./steps/delivery";
 /** A step as the API sends it; any kind fits the wire's plugin member, so no
  * cast is needed. */
 function step(kind: string, config: Record<string, unknown>, detail = ""): StepWire {
-  return { id: "s1", kind, rank: 0, config, created_at: null, summary: { detail } };
+  return { id: "s1", kind, rank: 0, config, created_at: null, summary: { detail }, webhook_name: null };
 }
 
 /** What a step's row shows (the bound step's display). */
@@ -68,6 +68,15 @@ describe("bindStep display", () => {
     );
     expect(shown.facts).toEqual(["2 fields", "Skips linked articles"]);
     expect(shown.body).toEqual({ kind: "chips", items: ["service", "urgency"] });
+  });
+
+  it("names the saved webhook a webhook step sends to, where its own URL would be", () => {
+    const pointer = { webhook_id: "wh1", url: null, method: "POST", delivery: "instant", fields: {} };
+    const named = { ...step("webhook", pointer), webhook_name: "Hiring alerts" };
+    expect(showStep(named)).toMatchObject({ facts: ["To Hiring alerts", "As each post comes", "Sends the whole post"], body: { kind: "none" } });
+    expect(bindStep(named).settings[0]).toEqual({ label: "Target", value: "To Hiring alerts" });
+    // Its name not read (the webhook gone): still said where it goes.
+    expect(showStep(step("webhook", pointer)).facts[0]).toBe("To a saved webhook");
   });
 
   it("shows a webhook's cadence, what it sends and its masked target", () => {

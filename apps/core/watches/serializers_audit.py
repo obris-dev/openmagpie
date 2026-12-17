@@ -31,7 +31,7 @@ from openmagpie_schema.watch_enums import WatchActionRunState
 from watches.models import WatchAction, WatchActionDelivery, WatchActionRun
 
 from .delivered_item import delivered_item_for
-from .serializers import watch_action_wire
+from .serializers_steps import watch_action_wire
 
 logger = logging.getLogger("watches")
 

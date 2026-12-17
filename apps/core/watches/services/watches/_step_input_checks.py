@@ -36,9 +36,10 @@ class ChainStep:
 
 
 class StepInputError(PolicyError):
-    """A step takes an output no step of the watch gives. `index` is the
-    step's place in the chain, `path` the input's key in its config
-    (`fields.company`), so a form can put the message under it."""
+    """One step of a whole-chain save refused: it takes an output no step of
+    the watch gives, or its saved webhook is gone. `index` is the step's
+    place in the chain, `path` the key in its config (`fields.company`,
+    `webhook_id`), so a form can put the message under it."""
 
     def __init__(self, message: str, *, index: int, path: str) -> None:
         super().__init__(message)

@@ -121,6 +121,29 @@ class ActionAuthTests(unittest.TestCase):
             self.console.error.call_args.args[0], "Action act1 is a log step. Only webhook steps have auth."
         )
 
+    def test_a_step_sending_to_a_saved_webhook_points_at_that_webhooks_auth(self) -> None:
+        pointer = build_watch_action_wire(
+            id="act1", kind="webhook", rank=1, config={"webhook_id": "wh1", "delivery": "instant", "fields": {}}
+        )
+        with self.assertRaises(typer.Exit):
+            self._run(AuthChoice.BEARER, current=pointer)
+        self.assertEqual(
+            self.console.error.call_args.args[0],
+            "Action act1 sends to saved webhook wh1, whose auth it uses. To change it for every step that sends "
+            "there: `magpie webhook auth wh1 bearer`. To give this step its own URL and auth instead: "
+            "`magpie watch action edit act1`.",
+        )
+        # The kind's options, as typed, go into the command it suggests.
+        with self.assertRaises(typer.Exit):
+            self._run(AuthChoice.BASIC, current=pointer, username="ops")
+        self.assertIn("`magpie webhook auth wh1 basic --username ops`", self.console.error.call_args.args[0])
+        # Quoted so it pastes as typed.
+        with self.assertRaises(typer.Exit):
+            self._run(AuthChoice.BASIC, current=pointer, username="ops team")
+        self.assertIn("`magpie webhook auth wh1 basic --username 'ops team'`", self.console.error.call_args.args[0])
+        self.reader.assert_not_called()
+        self.api.edit_action.assert_not_called()
+
     def test_an_older_server_that_drops_auth_is_refused_before_anything_is_applied(self) -> None:
         with self.assertRaises(typer.Exit):
             self._run(AuthChoice.BEARER, older_server=True)

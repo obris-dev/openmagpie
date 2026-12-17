@@ -10,6 +10,7 @@ from __future__ import annotations
 from ... import console
 from ...api.watch import WatchActionWire, WatchMutationResponse, WatchView
 from .._shared import col
+from ._newer_steps import say_newer_step
 
 # Default `watch list` columns, as dot-paths into a watch record. ACTIVE maps the
 # bool to the same active/paused label `watch get` shows; FEEDS is a list of feed
@@ -51,3 +52,6 @@ def _print_watch(obj: WatchMutationResponse | WatchView, title: str) -> None:
         console.Column("SUMMARY", lambda a: a.summary.detail or console.EMPTY),
     ]
     console.table(obj.actions, chain_columns)
+    for action in obj.actions:
+        if action.config_unreadable:
+            say_newer_step(action.id)

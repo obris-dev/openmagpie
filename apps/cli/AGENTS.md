@@ -141,6 +141,10 @@ Everything else, command args, helper params, AppContext, gets a real
 type. A new `Any` outside the three cases above needs a one-line comment
 justifying why the shape is genuinely unknowable, or it's wrong.
 
+## Steps newer than this CLI
+
+**A step this CLI can't read never fails the whole read.** Every step parses through the shared wire models, which read a step whose settings don't fit this version's model (a newer server's shape) with `config` None and `config_unreadable` set (`_BuiltinActionWire`, a tolerant reader; `config_unreadable` is never sent or dumped), so the rest of the watch reads. Such a step says so in the version's terms (`commands/watch/_newer_steps.py`: "they're newer than this version", with the hint "Are you on the latest? Run `magpie upgrade`."), never "corrupt" (that's a stored config the server sends as null). Every edit of it is refused before anything is sent, `-f` included (`watch action edit`, `config`, `auth`, and a whole-watch `edit` holding one): this version doesn't know the step's kind of settings, so the way to change it is to upgrade.
+
 ## Structured CLI identity (not User-Agent parsing)
 
 The CLI sends a structured `client_info()` payload on the device-flow `/create` body. The authorize page renders those fields directly. **Do not parse User-Agent strings server-side for product behavior.** UA exists for log visibility only.

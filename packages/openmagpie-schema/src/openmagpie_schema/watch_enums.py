@@ -219,3 +219,12 @@ class WatchActionBackfillState(StrEnum):
 # stale RUNNING. Terminality of a FAILED job (like a run's) is decided by the
 # attempts cap, not set membership, so there's no BACKFILL_TERMINAL_STATES set.
 BACKFILL_CLAIMABLE_STATES = frozenset({WatchActionBackfillState.PENDING, WatchActionBackfillState.FAILED})
+
+
+class SavedResourceKind(StrEnum):
+    """What a step can point at that's saved apart from it, set up once and
+    shared (`WatchActionConfigBase.saved_resource`): a saved webhook today; a
+    saved connection for another kind later. Recorded beside the step so the
+    steps using one are one lookup (its Used by, its delete refused)."""
+
+    WEBHOOK = "webhook"

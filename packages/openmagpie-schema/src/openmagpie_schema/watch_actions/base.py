@@ -13,6 +13,8 @@ from typing import Any, ClassVar
 
 from pydantic import BaseModel
 
+from openmagpie_schema.watch_enums import SavedResourceKind
+
 from ._inputs import InputRef
 
 
@@ -80,6 +82,12 @@ class WatchActionConfigBase(BaseModel):
         masked secret on a new step (no prior to restore it from);
         secret-bearing kinds override it."""
         return False
+
+    def saved_resource(self) -> tuple[SavedResourceKind, str] | None:
+        """The saved resource this step points at (its kind and id), or None.
+        A kind whose config can point at one overrides this; the server
+        records it beside the step."""
+        return None
 
     def input_map(self) -> Mapping[str, InputRef]:
         """What the step takes in for each item, key -> an item field or another

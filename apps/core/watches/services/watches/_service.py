@@ -25,6 +25,7 @@ from ._actions import WatchActionService
 from ._cursors import WatchCursorsMixin
 from ._feeds import WatchFeedsMixin
 from ._global import WatchGlobal
+from ._webhook_steps import WatchWebhookStepsMixin
 
 
 class FeedsGoneError(Exception):
@@ -42,7 +43,7 @@ class TooManyFeedsError(ValueError):
     own check, so a caller that skips the serializer can't exceed it."""
 
 
-class WatchService(WatchCursorsMixin, WatchFeedsMixin):
+class WatchService(WatchCursorsMixin, WatchFeedsMixin, WatchWebhookStepsMixin):
     """Account-scoped service for Watch aggregate reads + writes."""
 
     Global = WatchGlobal
@@ -193,12 +194,11 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin):
         (pointed at by initial_path_id), one WatchFeed per feed, and the
         path's ordered WatchAction chain (dense rank 0..N-1).
 
-        The row + path + feeds save in one transaction ; the chain is then
-        written by `replace_chain`, which owns its own lock + transaction
-        (the lock is chain state, see WatchActionService.replace_chain).
-        The new path has no concurrent traffic yet, so its lock is
-        uncontended here. `actions` are already shape+policy validated
-        (serializer); list order is the dense rank. Raises `FeedsGoneError`
+        The row, path, feeds and chain save in one transaction: the new path
+        has no concurrent traffic yet, so `replace_chain`'s lock is
+        uncontended inside it, and a chain it refuses (an `id` not on the
+        watch) takes the watch with it rather than leave one behind.
+        `actions` are already checked (serializer); list order is the rank. Raises `FeedsGoneError`
         (nothing saved) if a feed was deleted after the request was checked:
         the feeds are locked before they're subscribed (see `_lock_feeds`).
         Each subscription starts from now (see `_cursors.py`)."""
@@ -216,8 +216,7 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin):
             WatchFeed.objects.bulk_create(
                 self._at_head(WatchFeed(account_id=self.account_id, watch_id=watch.id, feed_id=fid) for fid in wanted)
             )
-
-        self.action_svc.replace_chain(path_id=str(path.id), actions=actions)
+            self.action_svc.replace_chain(path_id=str(path.id), actions=actions)
         return watch
 
     def update(

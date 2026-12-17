@@ -19,7 +19,7 @@ from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
 from openmagpie_schema.watch_actions import ExtractConfig, MissingInput, MissingReason
 from openmagpie_schema.watch_enums import DeliveryCadence
-from watches.actions.webhook import _build_payload
+from watches.actions.webhook import build_payload
 from watches.models import WatchAction, WatchActionRun
 from watches.operations.run_args import build_run_args, within_bytes
 from watches.services.step_inputs import RunInputs, StepInputsService
@@ -96,7 +96,7 @@ class StepInputRunTests(TestCase):
             delivery=DeliveryCadence.DIGEST,
             step_inputs=inputs,
         )
-        sent = [entry.item for entry in _build_payload(webhook, items, context).items]
+        sent = [entry.item for entry in build_payload(webhook, items, context).items]
         # In the batch's order; an empty extracted value is a real answer, sent as is.
         self.assertEqual(
             sent, [{"title": "a", "who": "Acme"}, {"title": "b", "who": "Beta"}, {"title": "c", "who": ""}]

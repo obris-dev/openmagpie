@@ -2,6 +2,7 @@ import {
   WebhookInputSchema,
   WebhookListResponseSchema,
   WebhookMutationResponseSchema,
+  WebhookStepsResponseSchema,
   WebhookTestInputSchema,
   WebhookTestResponseSchema,
   WebhookWireSchema,
@@ -32,4 +33,6 @@ export const webhookActions = {
   /** Send a sample delivery; answers what came back (a failed send is still
    * a 200: `ok` false with its status or what went wrong). */
   test: (body: WebhookTest) => http.post(apiRoutes.webhooks.test, WebhookTestResponseSchema, body),
+  /** The steps that send to it, newest first: how many, and the first few. */
+  steps: (id: string) => http.get(apiRoutes.webhooks.steps(id), WebhookStepsResponseSchema),
 };

@@ -13,57 +13,124 @@ from datetime import datetime
 from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
-from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionKind
+from openmagpie_schema.text import StoredStr
+from openmagpie_schema.watch_enums import DeliveryCadence, SavedResourceKind, WatchActionKind, WebhookMethod
 
 from ._delivery import DeliveryConfigBase, DeliveryItemFields
 from ._inputs import MissingInput
-from ._webhook_target import WebhookTarget
+from ._webhook_target import TargetFields, WebhookTarget
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 
+# A saved webhook's id: a ULID (the `WatchAction.resource_id` column's length).
+WEBHOOK_ID_MAX = 26
 
-class WebhookConfig(WebhookTarget, DeliveryItemFields, DeliveryConfigBase):
+
+class WebhookConfig(TargetFields, DeliveryItemFields, DeliveryConfigBase):
     """Config for a WatchAction with kind == 'webhook'.
 
-    Where it sends and how it signs in are its target (`WebhookTarget`:
-    `url`, `method`, `headers`, `auth`). `fields` maps each key it sends to
-    its input (`_inputs`: an item field, or another step's output by
+    Where it sends is one of two: its own target (`url`, `method`,
+    `headers`, `auth`: `own_target`), or a saved webhook (`webhook_id`),
+    whose target the server reads at send time. `fields` maps each key it
+    sends to its input (`_inputs`: an item field, or another step's output by
     `{"step", "field"}`); set, it is exactly what's sent; empty, the item as
     it is (`DeliveryItemFields`, which refuses the older `include_fields`).
     `delivery` / `digest_interval_seconds` (from the base) pick instant vs
     batched delivery.
 
-    Secret-bearing: the target's secrets are masked by `redacted_dump` and
-    carried forward by `merge_preserving` when the operator leaves them
-    masked on an edit (`target_redacted` / `target_restored`)."""
+    Secret-bearing: its own target's secrets are masked by `redacted_dump`
+    and carried forward by `merge_preserving` when the operator leaves them
+    masked on an edit (`target_redacted` / `target_restored`). A saved
+    webhook's secrets are never in a step's config."""
 
     CONFIG_KIND: ClassVar[str] = WatchActionKind.WEBHOOK.value
     KEPT_WHEN_SAVED: ClassVar[Mapping[str, str]] = {
-        **WebhookTarget.KEPT_WHEN_SAVED,
+        **TargetFields.KEPT_WHEN_SAVED,
+        "webhook_id": "`webhook_id: null` with a `url` to send to its own URL",
         **DeliveryItemFields.KEPT_WHEN_SAVED,
     }
 
+    webhook_id: StoredStr | None = Field(
+        default=None,
+        validate_default=True,
+        description="A saved webhook to send to (`magpie webhook list`), in place of `url`, `method`, `headers` "
+        "and `auth`, which it takes from that webhook. A step has exactly one of `url` and `webhook_id`.",
+    )
+
     model_config = {"extra": "ignore", "hide_input_in_errors": True}
 
+    @field_validator("webhook_id", mode="after")
+    @classmethod
+    def _one_target(cls, webhook_id: str | None, info: ValidationInfo) -> str | None:
+        """Exactly one place to send: its own `url`, or a saved webhook, which
+        brings its own method, headers and auth. Checked on `webhook_id`
+        (declared last, so the rest are in `info.data`), so a refusal is under
+        it and names what to remove."""
+        if webhook_id is not None and not 0 < len(webhook_id) <= WEBHOOK_ID_MAX:
+            raise ValueError("`webhook_id` isn't a saved webhook's id: copy one from `magpie webhook list`")
+        data = info.data
+        if "url" not in data:
+            return webhook_id  # its own check refused the URL: said there
+        if webhook_id is None:
+            if data["url"] is None:
+                raise ValueError("set `url`, or `webhook_id` to send to a saved webhook")
+            return webhook_id
+        if data["url"] is not None:
+            raise ValueError("set `url` or `webhook_id`, not both")
+        own = [
+            name
+            for name, is_set in (
+                ("method", data.get("method", WebhookMethod.POST) is not WebhookMethod.POST),
+                ("headers", bool(data.get("headers"))),
+                ("auth", data.get("auth") is not None),
+            )
+            if is_set
+        ]
+        if own:
+            listed = " and ".join(f"`{name}`" for name in own)
+            raise ValueError(f"a step that sends to a saved webhook takes its {listed} from it: remove {listed}")
+        return webhook_id
+
+    def saved_resource(self) -> tuple[SavedResourceKind, str] | None:
+        """The saved webhook it sends to, if it does."""
+        return None if self.webhook_id is None else (SavedResourceKind.WEBHOOK, self.webhook_id)
+
+    def own_target(self) -> WebhookTarget | None:
+        """Its own target, or None when it sends to a saved webhook. Its
+        fields passed the same checks a `WebhookTarget` makes (`TargetFields`),
+        so it's built without checking them twice."""
+        if self.url is None:
+            return None
+        return WebhookTarget.model_construct(url=self.url, method=self.method, headers=self.headers, auth=self.auth)
+
     def redacted_dump(self) -> dict[str, Any]:
-        """The config with its target's secrets masked (`target_redacted`)."""
-        return {**self.model_dump(mode="json"), **self.target_redacted()}
+        """The config with its own target's secrets masked (`target_redacted`)."""
+        dumped = self.model_dump(mode="json")
+        target = self.own_target()
+        return dumped if target is None else {**dumped, **target.target_redacted()}
 
     def summary(self) -> WatchActionConfigSummary:
+        if self.url is None:
+            return WatchActionConfigSummary(detail=f"a saved webhook ({self.delivery_label()})")
         host = urlsplit(self.url).hostname or "?"
         return WatchActionConfigSummary(detail=f"{self.method.value} {host} ({self.delivery_label()})")
 
     def merge_preserving(self, prior: WatchActionConfigBase) -> WebhookConfig:
-        """Restore the target's secrets the operator left masked from `prior`
-        (`target_restored`)."""
-        prior_webhook = prior if isinstance(prior, WebhookConfig) else None
-        return self.model_copy(update=self.target_restored(prior_webhook))
+        """Restore the secrets the operator left masked in its own target
+        from `prior`'s own target (`target_restored`); none to restore when it
+        sends to a saved webhook, or `prior` did (a masked one is refused)."""
+        target = self.own_target()
+        if target is None:
+            return self
+        prior_target = prior.own_target() if isinstance(prior, WebhookConfig) else None
+        return self.model_copy(update=target.target_restored(prior_target))
 
     def has_masked_secret(self) -> bool:
         """Used by the core's write path to refuse a masked secret on a new
         step (nothing to restore it from): `target_has_masked`."""
-        return self.target_has_masked()
+        target = self.own_target()
+        return target is not None and target.target_has_masked()
 
 
 class WebhookResult(BaseModel):

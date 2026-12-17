@@ -429,6 +429,19 @@
         },
         "summary": {
           "$ref": "#/$defs/WatchActionConfigSummary"
+        },
+        "webhook_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "title": "Webhook Name"
         }
       },
       "required": [
@@ -1068,6 +1081,19 @@
         },
         "summary": {
           "$ref": "#/$defs/WatchActionConfigSummary"
+        },
+        "webhook_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "title": "Webhook Name"
         }
       },
       "required": [
@@ -2298,6 +2324,19 @@
         },
         "summary": {
           "$ref": "#/$defs/WatchActionConfigSummary"
+        },
+        "webhook_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "title": "Webhook Name"
         }
       },
       "required": [
@@ -2999,6 +3038,19 @@
         },
         "summary": {
           "$ref": "#/$defs/WatchActionConfigSummary"
+        },
+        "webhook_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "title": "Webhook Name"
         }
       },
       "required": [
@@ -3560,6 +3612,19 @@
         },
         "summary": {
           "$ref": "#/$defs/WatchActionConfigSummary"
+        },
+        "webhook_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "title": "Webhook Name"
         }
       },
       "required": [
@@ -4343,6 +4408,32 @@
         "kind"
       ],
       "title": "StepOutputsOption",
+      "type": "object"
+    },
+    "StepTestInput": {
+      "description": "`POST /v1/watches/{id}/actions/test`: send a test from a webhook step,\nthe step as its form would save it. `id`, a saved step's, keeps its\nmasked secrets; leave it out for a step not added yet.",
+      "properties": {
+        "config": {
+          "additionalProperties": true,
+          "title": "Config",
+          "type": "object"
+        },
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "webhook",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "config"
+      ],
+      "title": "StepTestInput",
       "type": "object"
     },
     "TelemetryState": {
@@ -5741,6 +5832,19 @@
         },
         "summary": {
           "$ref": "#/$defs/WatchActionConfigSummary"
+        },
+        "webhook_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A webhook step that sends to a saved webhook: that webhook's name (its config holds only `webhook_id`). Read only.",
+          "title": "Webhook Name"
         }
       },
       "required": [
@@ -5750,7 +5854,7 @@
       "type": "object"
     },
     "WebhookConfig": {
-      "description": "Config for a WatchAction with kind == 'webhook'.\n\nWhere it sends and how it signs in are its target (`WebhookTarget`:\n`url`, `method`, `headers`, `auth`). `fields` maps each key it sends to\nits input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent; empty, the item as\nit is (`DeliveryItemFields`, which refuses the older `include_fields`).\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: the target's secrets are masked by `redacted_dump` and\ncarried forward by `merge_preserving` when the operator leaves them\nmasked on an edit (`target_redacted` / `target_restored`).",
+      "description": "Config for a WatchAction with kind == 'webhook'.\n\nWhere it sends is one of two: its own target (`url`, `method`,\n`headers`, `auth`: `own_target`), or a saved webhook (`webhook_id`),\nwhose target the server reads at send time. `fields` maps each key it\nsends to its input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent; empty, the item as\nit is (`DeliveryItemFields`, which refuses the older `include_fields`).\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: its own target's secrets are masked by `redacted_dump`\nand carried forward by `merge_preserving` when the operator leaves them\nmasked on an edit (`target_redacted` / `target_restored`). A saved\nwebhook's secrets are never in a step's config.",
       "properties": {
         "auth": {
           "anyOf": [
@@ -5817,14 +5921,64 @@
           "default": "POST"
         },
         "url": {
-          "title": "Url",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "webhook_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A saved webhook to send to (`magpie webhook list`), in place of `url`, `method`, `headers` and `auth`, which it takes from that webhook. A step has exactly one of `url` and `webhook_id`.",
+          "title": "Webhook Id"
+        }
+      },
+      "title": "WebhookConfig",
+      "type": "object"
+    },
+    "WebhookInUseResponse": {
+      "description": "`DELETE /v1/webhooks/{id}` refused (409) while steps send to it: point\nthem at another webhook, or their own URL, first.",
+      "properties": {
+        "detail": {
+          "title": "Detail",
           "type": "string"
+        },
+        "error": {
+          "const": "webhook_in_use",
+          "default": "webhook_in_use",
+          "title": "Error",
+          "type": "string"
+        },
+        "step_count": {
+          "default": 0,
+          "title": "Step Count",
+          "type": "integer"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/WebhookStep"
+          },
+          "title": "Steps",
+          "type": "array"
         }
       },
       "required": [
-        "url"
+        "detail"
       ],
-      "title": "WebhookConfig",
+      "title": "WebhookInUseResponse",
       "type": "object"
     },
     "WebhookInput": {
@@ -6147,6 +6301,54 @@
       "title": "WebhookRunWire",
       "type": "object"
     },
+    "WebhookStep": {
+      "description": "A step that sends to a saved webhook: its id, its place in its watch's\nchain (`rank`, 0-based, as every step's place on the wire) and its\nwatch.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "rank": {
+          "title": "Rank",
+          "type": "integer"
+        },
+        "watch_id": {
+          "title": "Watch Id",
+          "type": "string"
+        },
+        "watch_name": {
+          "title": "Watch Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "rank",
+        "watch_id",
+        "watch_name"
+      ],
+      "title": "WebhookStep",
+      "type": "object"
+    },
+    "WebhookStepsResponse": {
+      "description": "`GET /v1/webhooks/{id}/steps`: the steps that send to it, newest first.\n`step_count` is how many; `steps` names the first few.",
+      "properties": {
+        "step_count": {
+          "default": 0,
+          "title": "Step Count",
+          "type": "integer"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/WebhookStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "title": "WebhookStepsResponse",
+      "type": "object"
+    },
     "WebhookTestInput": {
       "description": "`POST /v1/webhooks/test`: send a sample delivery to a target. With\n`webhook_id`, a value sent back masked is the saved webhook's (an edit\ndrawer testing before it saves); without, the target is sent as typed.",
       "properties": {
@@ -6447,6 +6649,15 @@
     },
     {
       "$ref": "#/$defs/WebhookTestResponse"
+    },
+    {
+      "$ref": "#/$defs/StepTestInput"
+    },
+    {
+      "$ref": "#/$defs/WebhookStepsResponse"
+    },
+    {
+      "$ref": "#/$defs/WebhookInUseResponse"
     },
     {
       "$ref": "#/$defs/SourceKindListResponse"

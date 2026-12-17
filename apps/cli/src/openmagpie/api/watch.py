@@ -67,13 +67,19 @@ class WatchApi:
         return WatchMutationResponse.model_validate(raw)
 
     def list(
-        self, *, after: str | None = None, limit: int | None = None, feed_id: str | None = None
+        self,
+        *,
+        after: str | None = None,
+        limit: int | None = None,
+        feed_id: str | None = None,
+        webhook_id: str | None = None,
     ) -> WatchListResponse:
         """One page of watches (cursor-paginated, newest-first by ULID pk).
         `after` = id of the last watch from the previous page; omit on the
         first call. `next_cursor` is None when there are no more rows.
-        `feed_id` narrows it to the watches that read that feed (the feed's
-        own route, same shape)."""
+        `feed_id` narrows it to the watches that read that feed, and
+        `webhook_id` to the ones with a step that sends to that saved
+        webhook (each its own route, same shape)."""
         params: dict[str, Any] = {}
         if after:
             params["after"] = after
@@ -83,6 +89,8 @@ class WatchApi:
         if feed_id:
             # A feed's watches come from the feed's own route (same shape).
             route = routes.feeds.watches(feed_id)
+        elif webhook_id:
+            route = routes.webhooks.watches(webhook_id)
         raw = self._http.get(route, params=params or None)
         return WatchListResponse.model_validate(raw)
 

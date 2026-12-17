@@ -20,22 +20,27 @@ def _config(**fields) -> WebhookConfig:
     return WebhookConfig.model_validate({"url": URL, "delivery": "instant", **fields})
 
 
+def _sent(config: WebhookConfig) -> dict[str, str]:
+    """The headers a send of `config` carries: through its own target."""
+    target = config.own_target()
+    assert target is not None
+    return target.sent_headers(b"")
+
+
 class AuthConfigTests(SimpleTestCase):
     def test_each_kind_sends_its_header(self) -> None:
-        self.assertEqual(_config(auth=BEARER).sent_headers(b""), {"Authorization": "Bearer tok"})
+        self.assertEqual(_sent(_config(auth=BEARER)), {"Authorization": "Bearer tok"})
         basic = {"kind": "basic", "username": "ops", "password": "pw"}
-        self.assertEqual(_config(auth=basic).sent_headers(b""), {"Authorization": "Basic b3BzOnB3"})
+        self.assertEqual(_sent(_config(auth=basic)), {"Authorization": "Basic b3BzOnB3"})
         key = {"kind": "api_key", "header": "X-API-Key", "key": "k1"}
-        self.assertEqual(
-            _config(auth=key, headers={"X-Team": "h"}).sent_headers(b""), {"X-Team": "h", "X-API-Key": "k1"}
-        )
+        self.assertEqual(_sent(_config(auth=key, headers={"X-Team": "h"})), {"X-Team": "h", "X-API-Key": "k1"})
 
     def test_masked_on_read_and_kept_when_sent_back_masked(self) -> None:
         saved = _config(auth=BEARER)
         self.assertEqual(saved.redacted_dump()["auth"], {"kind": "bearer", "token": REDACTED})
         self.assertIsNone(_config().redacted_dump()["auth"])
         masked = _config(auth={"kind": "bearer", "token": REDACTED})
-        self.assertEqual(masked.merge_preserving(saved).sent_headers(b""), {"Authorization": "Bearer tok"})
+        self.assertEqual(_sent(masked.merge_preserving(saved)), {"Authorization": "Bearer tok"})
         self.assertTrue(masked.has_masked_secret())
         with self.assertRaises(ValueError):
             masked.merge_preserving(_config())
@@ -57,7 +62,7 @@ class AuthConfigTests(SimpleTestCase):
             header.merge_preserving(saved)
         # The same host, another path: kept.
         moved_path = _config(auth=masked).model_copy(update={"url": "https://hooks.example.com/other"})
-        self.assertEqual(moved_path.merge_preserving(saved).sent_headers(b""), {"Authorization": "Bearer tok"})
+        self.assertEqual(_sent(moved_path.merge_preserving(saved)), {"Authorization": "Bearer tok"})
         # Typed again, it goes anywhere.
         retyped = elsewhere.model_copy(update={"auth": _config(auth=BEARER).auth})
         self.assertEqual(retyped.merge_preserving(saved).url, "https://evil.example.net/in")
@@ -73,9 +78,7 @@ class AuthConfigTests(SimpleTestCase):
         explicit = _config(auth={"kind": "bearer", "token": REDACTED}).model_copy(
             update={"url": "https://hooks.example.com:443/in"}
         )
-        self.assertEqual(
-            explicit.merge_preserving(_config(auth=BEARER)).sent_headers(b""), {"Authorization": "Bearer tok"}
-        )
+        self.assertEqual(_sent(explicit.merge_preserving(_config(auth=BEARER))), {"Authorization": "Bearer tok"})
 
     def test_a_header_is_checked_as_it_will_be_sent(self) -> None:
         cases = (
@@ -130,7 +133,7 @@ class AuthConfigTests(SimpleTestCase):
         assert isinstance(basic, BasicAuth)
         self.assertEqual(basic.password, " pw ")
         # Without `auth`, an Authorization header is still the caller's own.
-        self.assertEqual(_config(headers={"Authorization": "x"}).sent_headers(b""), {"Authorization": "x"})
+        self.assertEqual(_sent(_config(headers={"Authorization": "x"})), {"Authorization": "x"})
 
 
 class AuthOutdatedClientTests(TestCase):

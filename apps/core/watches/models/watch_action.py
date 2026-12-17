@@ -1,7 +1,15 @@
+import logging
+
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from common.models import KIND_MAX_LENGTH, BaseModel
+from openmagpie_schema.watch_enums import SavedResourceKind
+
+logger = logging.getLogger("watches")
+
+# A saved resource as a step points at it: its kind and id.
+Resource = tuple[SavedResourceKind, str]
 
 
 class WatchAction(BaseModel):
@@ -33,6 +41,15 @@ class WatchAction(BaseModel):
     )
     config = models.JSONField(_("config"), default=dict, help_text=_("Kind-specific config blob, validated per kind"))
     rank = models.PositiveIntegerField(_("rank"), help_text=_("Dense 0-based position within the path"))
+    # The saved resource the step points at (its config's `saved_resource()`:
+    # a webhook step's saved webhook), copied here on every save
+    # (`WatchActionService`, `StepTargetsMixin`) so the steps using one
+    # are one indexed lookup: its Used by, its delete refused while any do.
+    # Both "" when it points at none (as the other optional char pointers,
+    # `WatchActionRun.prior_run_id`). One per step: a step needing several
+    # would move these to a mapping table.
+    resource_kind = models.CharField(_("saved resource kind"), max_length=KIND_MAX_LENGTH, blank=True, default="")
+    resource_id = models.CharField(_("saved resource id"), max_length=26, blank=True, default="")
 
     class Meta:
         verbose_name = _("watch action")
@@ -46,6 +63,40 @@ class WatchAction(BaseModel):
                 name="uniq_watchaction_account_path_rank",
             ),
         ]
+        indexes = [
+            # A saved resource's steps, newest first (its Used by and its delete
+            # guard): account_id-first, as every scoped read.
+            models.Index(
+                fields=["account_id", "resource_kind", "resource_id", "id"], name="watchaction_acct_resource_idx"
+            ),
+        ]
+
+    # The columns `saved_resource` is stored in (a save's update_fields).
+    RESOURCE_FIELDS = ("resource_kind", "resource_id")
+
+    @property
+    def saved_resource(self) -> Resource | None:
+        """The saved resource this step records, or None. A kind this version
+        doesn't know (written by a newer one, then rolled back) reads as None,
+        logged, so one step can't fail every read of its watch; a write of
+        one raises (`StepTargetsMixin.resource_of`)."""
+        if not self.resource_kind or not self.resource_id:
+            return None
+        try:
+            return SavedResourceKind(self.resource_kind), self.resource_id
+        except ValueError:
+            logger.error("action %s points at a saved resource of unknown kind %r", self.id, self.resource_kind)
+            return None
+
+    @saved_resource.setter
+    def saved_resource(self, resource: Resource | None) -> None:
+        self.resource_kind, self.resource_id = (resource[0].value, resource[1]) if resource else ("", "")
+
+    @property
+    def saved_webhook_id(self) -> str | None:
+        """The saved webhook this step sends to, or None."""
+        resource = self.saved_resource
+        return resource[1] if resource and resource[0] is SavedResourceKind.WEBHOOK else None
 
     def __str__(self) -> str:
         return f"{self.kind}#{self.rank} ({self.id})"

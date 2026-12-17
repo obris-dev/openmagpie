@@ -8,7 +8,7 @@ import ulid
 from django.test import TestCase
 from django.utils import timezone
 
-from openmagpie_schema.watch_actions import WebhookConfig
+from openmagpie_schema.watch_actions import WebhookTarget
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches import run_messages
 from watches.actions.protocol import ActionContext, ActionItem, ActionResult, OutboundActionResult
@@ -28,7 +28,9 @@ class WebhookRunTests(TestCase):
     DB needed: load_config is pure shape validation on the in-memory action)."""
 
     def _run_with_status(self, status: int) -> ActionResult:
-        action = WatchAction(id=ulid.ulid(), kind="webhook", config={"url": "https://h.example.com/hook"})
+        action = WatchAction(
+            id=ulid.ulid(), account_id=ulid.ulid(), kind="webhook", config={"url": "https://h.example.com/hook"}
+        )
         req = httpx.Request("POST", "https://h.example.com/hook")
         resp = httpx.Response(status, headers={"Location": "https://elsewhere.example/x"}, request=req)
         item = ActionItem(data={"source": "x", "external_id": "1"}, key="x:1", source_label="x", source_kind="x")
@@ -89,15 +91,20 @@ class WebhookRunTests(TestCase):
         item = ActionItem(data={"source": "x", "external_id": "1"}, key="x:1", source_label="x", source_kind="x")
         context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)
         auth = {"kind": "basic", "username": "ops", "password": "pw"}
-        action = WatchAction(id=ulid.ulid(), kind="webhook", config={"url": "https://h.example.com/hook", "auth": auth})
+        action = WatchAction(
+            id=ulid.ulid(),
+            account_id=ulid.ulid(),
+            kind="webhook",
+            config={"url": "https://h.example.com/hook", "auth": auth},
+        )
         seen: list[bytes] = []
-        real = WebhookConfig.sent_headers
+        real = WebhookTarget.sent_headers
 
-        def spy(config: WebhookConfig, body: bytes) -> dict[str, str]:
+        def spy(target: WebhookTarget, body: bytes) -> dict[str, str]:
             seen.append(body)
-            return real(config, body)
+            return real(target, body)
 
-        with mock.patch.object(WebhookConfig, "sent_headers", spy):
+        with mock.patch.object(WebhookTarget, "sent_headers", spy):
             sent = self._capture_request(action, item, context)
         self.assertEqual(sent["headers"]["Authorization"], "Basic b3BzOnB3")
         self.assertEqual(sent["headers"]["Content-Type"], "application/json")
@@ -114,7 +121,7 @@ class WebhookRunTests(TestCase):
         ):
             with self.subTest(headers=headers):
                 config = {"url": "https://h.example.com/hook", "headers": headers}
-                action = WatchAction(id=ulid.ulid(), kind="webhook", config=config)
+                action = WatchAction(id=ulid.ulid(), account_id=ulid.ulid(), kind="webhook", config=config)
                 sent = httpx.Headers(self._capture_request(action, item, context)["headers"])
                 self.assertEqual(sent.get_list("content-type"), [expected])
 
@@ -122,6 +129,7 @@ class WebhookRunTests(TestCase):
         # The unified body carries watch ref, cadence, the digest window, and
         # per-item key/source plus the item as its `fields` map names it.
         action = WatchAction(
+            account_id=ulid.ulid(),
             id=ulid.ulid(),
             kind="webhook",
             config={"url": "https://h.example.com/hook", "fields": {"title": "title"}},
@@ -155,7 +163,9 @@ class WebhookRunTests(TestCase):
         # through to the wire body's per-item source so receivers can attribute
         # yield by listening pattern. Absent meta -> pattern_id None, never a
         # missing key (the shape stays self-describing).
-        action = WatchAction(id=ulid.ulid(), kind="webhook", config={"url": "https://h.example.com/hook"})
+        action = WatchAction(
+            id=ulid.ulid(), account_id=ulid.ulid(), kind="webhook", config={"url": "https://h.example.com/hook"}
+        )
         tagged = ActionItem(
             data={"source": "twitter_search", "external_id": "t1"},
             key="twitter_search:t1",
@@ -183,7 +193,10 @@ class WebhookRunTests(TestCase):
     def test_method_is_dispatched(self) -> None:
         # A configured PUT is the verb actually sent (not hard-coded POST).
         action = WatchAction(
-            id=ulid.ulid(), kind="webhook", config={"url": "https://h.example.com/hook", "method": "PUT"}
+            account_id=ulid.ulid(),
+            id=ulid.ulid(),
+            kind="webhook",
+            config={"url": "https://h.example.com/hook", "method": "PUT"},
         )
         item = ActionItem(data={"source": "x", "external_id": "1"}, key="x:1", source_label="x", source_kind="x")
         context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)

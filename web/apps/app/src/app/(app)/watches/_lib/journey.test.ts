@@ -12,6 +12,7 @@ const step = (id: string, kind: string, config: Record<string, unknown>): StepWi
   config,
   created_at: null,
   summary: { detail: "" },
+  webhook_name: null,
 });
 
 const CHAIN = bindChain([

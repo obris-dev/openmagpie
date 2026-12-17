@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { RESULT, fieldErrors, watchActions } from "@magpie/api-utils";
-import type { WatchActionKind } from "@magpie/schema";
+import { WatchActionKindSchema, type WatchActionKind, type WebhookTestResponse } from "@magpie/schema";
 import { Button, Drawer, FormActions, MetaLine } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
+import { TestResult } from "../../_components/webhook-target/test-result";
 import { STEP_KINDS, editRefusal, stepFieldErrors } from "../_lib/step-forms";
 import type { StepWire } from "../_lib/steps";
 import { STEP_EDITORS, type FormState } from "./step-forms";
@@ -48,6 +49,10 @@ export function StepDrawer({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  // Send a test (a webhook step's): what came back, and while it's out.
+  const [tested, setTested] = useState<WebhookTestResponse | null>(null);
+  const [testing, setTesting] = useState(false);
+  const testable = target.kind === WatchActionKindSchema.enum.webhook;
   // Pressed Save with something still to fill in: the empty fields say so.
   const [tried, setTried] = useState(false);
   const { noun, one } = STEP_KINDS[target.kind];
@@ -68,30 +73,39 @@ export function StepDrawer({
   }, [focusFlagged]);
   const refusal = editRefusal(editing, prior, (saved) => editor?.unreadable(saved) ?? []);
 
+  /** The step as it would save, or null after flagging what's still to fill in. */
+  function ready() {
+    if (form?.body) return form.body;
+    setTried(true);
+    flaggedIds.current = new Set(
+      [...(form?.check.required ?? []), ...Object.keys(form?.check.problems ?? {})].map((field) => `${FORM_ID}-${field}`),
+    );
+    // Focused once the form has drawn with its "Required" messages, which
+    // can open a closed Advanced to show one: before then the box isn't
+    // there to take the focus.
+    setFocusFlagged((count) => count + 1);
+    return null;
+  }
+
+  /** A refusal's messages: under their fields, the rest above the buttons. */
+  function refused(body: unknown, message: string) {
+    const found = stepFieldErrors(fieldErrors(body), editor?.fields ?? [], editor?.maps ?? []);
+    setErrors(found.fields);
+    setFormError(found.other ?? (Object.keys(found.fields).length ? "" : message));
+  }
+
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!form?.body) {
-      setTried(true);
-      flaggedIds.current = new Set(
-        [...(form?.check.required ?? []), ...Object.keys(form?.check.problems ?? {})].map((field) => `${FORM_ID}-${field}`),
-      );
-      // Focused once the form has drawn with its "Required" messages, which
-      // can open a closed Advanced to show one: before then the box isn't
-      // there to take the focus.
-      setFocusFlagged((count) => count + 1);
-      return;
-    }
+    const body = ready();
+    if (!body) return;
     setSaving(true);
-    const body = form.body;
     const res = target.step
       ? await watchActions.editStep(target.step.id, body)
       : await watchActions.addStep(watchId, body, target.rank);
     setSaving(false);
     if (redirectIfUnauthenticated(res)) return;
     if (res.status !== RESULT.OK) {
-      const refused = stepFieldErrors(fieldErrors(res.body), editor?.fields ?? [], editor?.maps ?? []);
-      setErrors(refused.fields);
-      setFormError(refused.other ?? (Object.keys(refused.fields).length ? "" : res.message));
+      refused(res.body, res.message);
       return;
     }
     // The step appearing or changing in the list is the confirmation.
@@ -99,18 +113,55 @@ export function StepDrawer({
     router.refresh();
   }
 
-  // The footer says only what no field can: a refusal of the whole step.
-  const note = formError ? (
+  /** Send what the step would send, as typed (a saved one's masked
+   * secrets kept by its id), and say what came back. */
+  async function sendTest() {
+    setFormError("");
+    setTested(null);
+    const body = ready();
+    if (!body) return;
+    // Only a webhook step has Send a test (`testable`); any other is a bug here.
+    if (body.kind !== WatchActionKindSchema.enum.webhook) throw new Error(`a ${body.kind} step has no test`);
+    setTesting(true);
+    const res = await watchActions.testStep(watchId, { kind: body.kind, config: body.config, id: target.step?.id });
+    setTesting(false);
+    if (redirectIfUnauthenticated(res)) return;
+    if (res.status !== RESULT.OK) {
+      refused(res.body, res.message);
+      return;
+    }
+    setTested(res.data);
+  }
+
+  const busy = saving || testing;
+  // The footer says only what no field can: a refusal of the whole step, and
+  // a test's result.
+  const refusalNote = formError ? (
     <p role="alert" className="text-danger">
       {formError}
     </p>
   ) : null;
+  const note =
+    testable && !refusal ? (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button type="button" variant="outline" onClick={() => void sendTest()} loading={testing} disabled={saving}>
+          {testing ? "Sending…" : "Send a test"}
+        </Button>
+        {refusalNote}
+        {/* There from the start, so a screen reader reads the result out when it comes. */}
+        <div role="status" className="text-muted">
+          {tested && !formError && <TestResult result={tested} />}
+        </div>
+      </div>
+    ) : (
+      refusalNote
+    );
   const required = tried ? Object.fromEntries((form?.check.required ?? []).map((field) => [field, REQUIRED])) : {};
 
   return (
     <Drawer
       open={open}
-      onClose={saving ? () => {} : onClose}
+      onClose={busy ? () => {} : onClose}
       afterLeave={afterLeave}
       width="lg"
       above={
@@ -125,11 +176,11 @@ export function StepDrawer({
       title={editing ? `Edit ${noun}` : `Add ${one}`}
       footer={
         <FormActions note={note}>
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           {!refusal && (
-            <Button type="submit" form={FORM_ID} loading={saving}>
+            <Button type="submit" form={FORM_ID} loading={saving} disabled={testing}>
               {editing ? (saving ? "Saving…" : "Save step") : saving ? "Adding…" : "Add step"}
             </Button>
           )}
@@ -138,7 +189,7 @@ export function StepDrawer({
     >
       <form id={FORM_ID} onSubmit={(event) => void save(event)} noValidate>
         {/* Off while saving: what's sent was read when it was pressed. */}
-        <fieldset disabled={saving} className="min-w-0">
+        <fieldset disabled={busy} className="min-w-0">
           {refusal ? (
             <p className="text-sm text-muted">{refusal}</p>
           ) : editor && (
@@ -150,7 +201,13 @@ export function StepDrawer({
               idPrefix={FORM_ID}
               autoFocus={!editing}
               onState={setForm}
-              onEdited={(fields) => setErrors((current) => withoutEdited(current, fields))}
+              onEdited={(fields) => {
+                setErrors((current) => withoutEdited(current, fields));
+                // A test's result and a refusal are for what was sent, as
+                // Settings' drawer clears them.
+                setTested(null);
+                setFormError("");
+              }}
             />
           )}
         </fieldset>

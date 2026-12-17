@@ -149,6 +149,11 @@ def load_config(action: WatchAction) -> WatchActionConfigBase:
     return parse_config(str(action.kind), action.config or {})
 
 
+def masked_secret_refusal(kind: str) -> str:
+    """Why a new step can't carry a masked secret: nothing to restore it from."""
+    return f"{kind!r} action has a masked secret ({REDACTED}) and nothing to restore it from; provide the real value"
+
+
 def merge_config(kind: str, data: dict, prior: WatchActionConfigBase | None) -> WatchActionConfigBase:
     """Write-path validate for a step's config: parse (shape) ->
     merge_preserving(prior) -> policy. `prior` is the at-rest config of the
@@ -168,9 +173,7 @@ def merge_config(kind: str, data: dict, prior: WatchActionConfigBase | None) -> 
         # as sent, it would BE the secret. Checked before policy, so a masked
         # URL is refused as masked, not as an unsafe URL.
         if submitted.has_masked_secret():
-            raise PolicyError(
-                f"{kind!r} action has a masked secret ({REDACTED}) and nothing to restore it from; provide the real value"
-            )
+            raise PolicyError(masked_secret_refusal(kind))
         return enforce_action_policy(submitted)
     try:
         submitted = submitted.merge_preserving(prior)

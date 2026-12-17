@@ -13,8 +13,15 @@ from accounts.api import AccountScopedAPIView
 from common.api_params import parse_limit, wants_dry_run
 from common.fields import is_valid_ulid
 from common.pydantic_errors import pydantic_errors_to_drf
-from openmagpie_schema.webhooks import WebhookInput, WebhookListResponse, WebhookTestInput
-from watches.operations.webhook_test import send_test
+from openmagpie_schema.webhooks import (
+    WebhookInput,
+    WebhookInUseResponse,
+    WebhookListResponse,
+    WebhookStepsResponse,
+    WebhookTestInput,
+)
+from watches.operations.webhook_steps import WebhookDeleteOperation, WebhookInUseError, WebhookSteps
+from watches.operations.webhook_test import WebhookTestOperation
 
 from .api import WebhookScopedAPIView, WebhookSvcMixin
 from .serializers import webhook_mutation, webhook_wire
@@ -65,7 +72,8 @@ class WebhookListCreateView(WebhookSvcMixin, AccountScopedAPIView):
 
 
 class WebhookDetailView(WebhookScopedAPIView):
-    """GET / PUT / DELETE /v1/webhooks/<id>."""
+    """GET / PUT / DELETE /v1/webhooks/<id>; a delete is refused (409) while
+    steps send to it."""
 
     def get(self, request, webhook_id: str):
         return Response(webhook_wire(self.webhook).model_dump(mode="json"))
@@ -85,8 +93,21 @@ class WebhookDetailView(WebhookScopedAPIView):
         return Response(webhook_mutation(webhook, dry_run=dry_run).model_dump(mode="json"))
 
     def delete(self, request, webhook_id: str):
-        self.webhook_svc.delete(self.webhook)
+        try:
+            WebhookDeleteOperation(self.webhook).run()
+        except WebhookInUseError as exc:
+            refusal = WebhookInUseResponse(detail=str(exc), step_count=exc.count, steps=exc.steps)
+            return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class WebhookStepsView(WebhookScopedAPIView):
+    """GET /v1/webhooks/<id>/steps: the steps that send to it, newest first
+    (the Edit drawer's Used by)."""
+
+    def get(self, request, webhook_id: str):
+        count, steps = WebhookSteps(self.request.account_id, str(self.webhook.id)).newest()
+        return Response(WebhookStepsResponse(step_count=count, steps=steps).model_dump(mode="json"))
 
 
 class WebhookTestView(WebhookSvcMixin, AccountScopedAPIView):
@@ -111,4 +132,19 @@ class WebhookTestView(WebhookSvcMixin, AccountScopedAPIView):
             return _refused(exc)
         except PydanticValidationError as exc:
             return _invalid(exc)
-        return Response(send_test(target).model_dump(mode="json"))
+        return Response(WebhookTestOperation(target).run().model_dump(mode="json"))
+
+
+class WebhookWatchesView(WebhookScopedAPIView):
+    """GET /v1/webhooks/<id>/watches: the watches with a step that sends to
+    it, newest first, a page at a time (`?after=<next_cursor>`, `?limit=`);
+    the same `WatchListResponse` the watch list answers (as a feed's
+    watches). Where Used by and a refused delete name the first few, this
+    lists all of them."""
+
+    def get(self, request, webhook_id: str):
+        after = request.query_params.get("after") or None
+        page = WebhookSteps(self.request.account_id, str(self.webhook.id)).watches(
+            after=after, limit=parse_limit(request)
+        )
+        return Response(page.model_dump(mode="json"))

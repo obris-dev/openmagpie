@@ -83,6 +83,14 @@ class WebhookApiTests(TestCase):
         row.refresh_from_db()
         self.assertEqual((row.target["auth"], row.target["headers"]), (None, {}))
 
+    def test_a_masked_url_for_another_host_is_refused_not_saved(self) -> None:
+        created = self._create()
+        moved = {"name": "Hiring alerts", "url": "https://other.example.com/***"}
+        resp = self.client.put(f"/v1/webhooks/{created['id']}", moved, format="json")
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertEqual(resp.json(), {"url": ["the URL can't be ***: enter it"]})
+        self.assertEqual(Webhook.objects.get(id=created["id"]).target["url"], URL)
+
     def test_a_dry_run_saves_nothing(self) -> None:
         resp = self.client.post("/v1/webhooks?dry_run=true", _body(), format="json")
         self.assertEqual(resp.status_code, 200, resp.content)

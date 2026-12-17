@@ -1,8 +1,7 @@
 """WatchActionService: account-scoped CRUD on the action chain of a path.
 
-Owns everything about a path's `WatchAction` rows: the ordered chain
-read, whole-chain replace (used by watch create/update), and the
-per-action sub-router mutations (add at a rank, remove + renumber).
+Owns a path's `WatchAction` rows: the ordered chain read, whole-chain replace
+(watch create/update), and per-action mutations (add at a rank, remove + renumber).
 
 Rank is dense (0..N-1, contiguous) within a path, unique `(account_id,
 path_id, rank)`. Concurrent chain mutations on one path are serialized by
@@ -29,6 +28,7 @@ from watches.registry import known_kinds, load_config, merge_config
 from ._chain_errors import ChainFullError, ConcurrentChainError
 from ._chain_inputs import resolve_prior
 from ._step_input_checks import ChainStep, chain_steps, check_add, check_edit, problem, refuse_removal
+from ._step_targets import StepTargetsMixin
 
 
 class WatchActionGlobal:
@@ -41,7 +41,7 @@ class WatchActionGlobal:
         return {row["kind"]: row["n"] for row in rows}
 
 
-class WatchActionService:
+class WatchActionService(StepTargetsMixin):
     """Account-scoped service for a path's WatchAction chain."""
 
     Global = WatchActionGlobal
@@ -114,19 +114,16 @@ class WatchActionService:
         deleted. Ranks are renumbered densely by submitted order, so a
         reorder just rewrites `rank` ; nothing is destroyed.
 
-        Identity-by-id is what makes a reorder safe: there is no
-        position-pairing to mis-restore a secret across endpoints (the old
-        index heuristic's auth-token-leak edge is gone by construction). The
-        only masked-secret refusal left is the one that's genuinely
-        unrestorable: a masked secret on a brand-new action. A step's kind
+        Identity-by-id makes a reorder safe: no position-pairing can mis-restore a
+        secret. The only masked-secret refusal left is a masked secret on a new action. A step's kind
         is fixed once it exists (`enforce_kind_unchanged`), so its history is of one kind.
 
         Takes `path_chain_lock` (like `add`/`remove`) so concurrent chain
         mutators on the path serialize ; the snapshot of existing rows is
         read INSIDE the lock. Self-locking because the lock is chain state,
         not watch state. Raises `ConcurrentChainError` on contention, or
-        `PolicyError` (-> 400) on an unknown id, a changed kind, or an
-        unrestorable masked secret."""
+        `PolicyError` (-> 400) on an unknown id, a changed kind, an
+        unrestorable masked secret, or a saved webhook gone (`StepInputError`, under its step)."""
         with path_chain_lock(path_id) as acquired:
             if not acquired:
                 raise ConcurrentChainError()
@@ -152,12 +149,11 @@ class WatchActionService:
                     spec.config.model_dump(mode="json"),
                     load_config(prior_row) if prior_row else None,
                 )
-                blob = merged.model_dump(mode="json")
                 steps.append(ChainStep(id=str(prior_row.id) if prior_row else None, kind=spec.kind, config=merged))
                 is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
                 if prior_row is not None:
                     kept_ids.add(str(prior_row.id))
-                    prior_row.config = blob
+                    self.apply_config(prior_row, merged)
                     updated.append(prior_row)
                     ordered.append(prior_row)
                     # An existing row edited away from digest must lose its
@@ -166,9 +162,8 @@ class WatchActionService:
                     if not is_digest:
                         windows_to_clear.append(str(prior_row.id))
                 else:
-                    row = WatchAction(
-                        account_id=self.account_id, path_id=path_id, kind=spec.kind, config=blob, rank=temp_rank
-                    )
+                    row = WatchAction(account_id=self.account_id, path_id=path_id, kind=spec.kind, rank=temp_rank)
+                    self.apply_config(row, merged)
                     temp_rank += 1
                     created.append(row)
                     ordered.append(row)
@@ -188,12 +183,14 @@ class WatchActionService:
                     "resolve them (migrate or remove) before replacing this watch's action chain"
                 )
             with transaction.atomic():
+                self.lock_chain_resources(ordered)
                 if removed_ids:
                     WatchAction.objects.filter(account_id=self.account_id, id__in=removed_ids).delete()
                 # Removed actions + edits leaving digest both shed their windows.
                 self._clear_digest_windows(removed_ids + windows_to_clear)
                 if updated:
-                    WatchAction.objects.bulk_update(updated, ["config"])  # updated_at set by _renumber
+                    # updated_at set by _renumber
+                    WatchAction.objects.bulk_update(updated, ["config", *WatchAction.RESOURCE_FIELDS])
                 if created:
                     WatchAction.objects.bulk_create(created)
                 if ordered:
@@ -201,14 +198,12 @@ class WatchActionService:
         return self.list_for_path(path_id)
 
     def _clear_digest_windows(self, action_ids: builtins.list[str]) -> None:
-        """Delete the digest-window rows for these actions. MUST be called
-        whenever an action is removed or its config moves AWAY from digest:
-        claim_due excludes a run purely by its action HAVING a window row
-        (ignoring close_at), so a lingering row strands the action's
-        now-instant runs PENDING forever (the flush stops surfacing them once
-        a close clears close_at). Idempotent — a no-op when no row exists
-        (instant actions never have one). Mirrors WatchService.delete's
-        window cleanup. Call inside the mutator's transaction."""
+        """Delete these actions' digest-window rows, whenever an action is
+        removed or its config moves AWAY from digest: claim_due skips a run
+        whose action HAS a window row (whatever its close_at), so one left
+        behind strands the now-instant runs PENDING. Idempotent (instant
+        actions have none); mirrors WatchService.delete. Call inside the
+        mutator's transaction."""
         if action_ids:
             WatchActionDigestWindow.objects.filter(account_id=self.account_id, action_id__in=action_ids).delete()
 
@@ -223,26 +218,22 @@ class WatchActionService:
         would-be rank) and return it WITHOUT a lock, save, or renumber -
         nothing is persisted."""
         config = merge_config(action.kind, action.config.model_dump(mode="json"), None)
+        row = WatchAction(account_id=self.account_id, path_id=path_id, kind=action.kind)
+        resource = self.apply_config(row, config)
         if dry_run:
-            # Build the would-be row in the service (no lock/save) so a
-            # single-action preview reuses the watch_action_mutation serializer
-            # for redaction + summary. The whole-watch dry-run reaches the same
-            # serialization via watch_action_input_wire (serializer layer); both
-            # share watch_action_wire, so neither path duplicates the preview.
+            self.assert_resources([resource])
+            # The would-be row, built here (no lock/save) so the preview shares
+            # watch_action_wire with the whole-watch dry run (redaction + summary).
             chain_len = self.assert_room(path_id)
             insert_at = chain_len if rank is None else max(0, min(rank, chain_len))
             check_add(self.list_for_path(path_id), action.kind, config, insert_at)
-            return WatchAction(
-                account_id=self.account_id,
-                path_id=path_id,
-                kind=action.kind,
-                config=config.model_dump(mode="json"),
-                rank=insert_at,
-            )
+            row.rank = insert_at
+            return row
         with path_chain_lock(path_id) as acquired:
             if not acquired:
                 raise ConcurrentChainError()
             with transaction.atomic():
+                self.lock_resources([resource])
                 chain = self.list_for_path(path_id)
                 if len(chain) >= PATH_MAX_ACTIONS:
                     raise ChainFullError()
@@ -251,16 +242,11 @@ class WatchActionService:
                 # Save the new row at a temporary rank past the end so it
                 # can't collide with an existing rank; _renumber then
                 # assigns every row its final dense rank.
-                created = WatchAction.objects.create(
-                    account_id=self.account_id,
-                    path_id=path_id,
-                    kind=action.kind,
-                    config=config.model_dump(mode="json"),
-                    rank=len(chain) + 1,
-                )
-                chain.insert(insert_at, created)
+                row.rank = len(chain) + 1
+                row.save(force_insert=True)
+                chain.insert(insert_at, row)
                 self._renumber(chain)
-        return created
+        return row
 
     def set_config(self, action: WatchAction, /, *, spec: WatchActionInput, dry_run: bool = False) -> WatchAction:
         """Replace one action's config in place (same rank, same row). `action` is
@@ -290,12 +276,14 @@ class WatchActionService:
         enforce_kind_unchanged(str(action.id), str(action.kind), spec.kind)
         merged = merge_config(spec.kind, spec.config.model_dump(mode="json"), load_config(action))
         check_edit(self.list_for_path(str(action.path_id)), action, merged)
-        action.config = merged.model_dump(mode="json")
+        self.apply_config(action, merged)
         if dry_run:  # validated + merged in memory; persist nothing, touch no window
+            self.assert_resources([action.saved_resource])
             return action
         is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
         with transaction.atomic():
-            action.save(update_fields=["config", "updated_at"])
+            self.lock_resources([action.saved_resource])
+            action.save(update_fields=["config", *WatchAction.RESOURCE_FIELDS, "updated_at"])
             if not is_digest:
                 self._clear_digest_windows([str(action.id)])
         return action

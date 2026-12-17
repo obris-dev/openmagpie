@@ -273,12 +273,12 @@ class UnionFallbackTests(SimpleTestCase):
         self.assertEqual(wire.kind, _KIND)
         self.assertEqual(wire.config, {"note": "hi"})  # untyped blob on the generic member
 
-    def test_builtin_with_bad_config_raises_not_absorbed(self) -> None:
-        # A built-in kind whose config can't type must fail the union (its typed
-        # member fails and the fallback rejects built-in kinds) rather than sliding
+    def test_builtin_with_bad_config_reads_as_unreadable_not_absorbed(self) -> None:
+        # A built-in kind whose config can't type reads as its own kind with no
+        # config (`config_unreadable`, the tolerant reader) rather than sliding
         # into the fallback as a raw blob.
-        with self.assertRaises(ValidationError):
-            build_watch_action_wire(kind="log", rank=0, config={"prefix": {"not": "a string"}})
+        wire = build_watch_action_wire(kind="log", rank=0, config={"prefix": {"not": "a string"}})
+        self.assertEqual((wire.kind, wire.config, wire.config_unreadable), ("log", None, True))
 
     def test_plugin_run_renders_via_fallback_member(self) -> None:
         run = build_watch_action_run_wire(
