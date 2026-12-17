@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import unittest
+from typing import Any
 from unittest import mock
 
 import typer
@@ -260,7 +261,8 @@ class PluginKindConfigTests(unittest.TestCase):
         # YAML) fails the open member. Symmetric filtering keeps the plugin member's
         # errors (prefix stripped) and drops the built-in tagged-union branch noise.
         try:
-            build_watch_action_input(kind="custom_plugin", config={1: "x"})
+            bad_key: Any = {1: "x"}
+            build_watch_action_input(kind="custom_plugin", config=bad_key)
             self.fail("expected ValidationError")
         except ValidationError as e:
             paths = [path for path, _ in _union_error_lines(e)]

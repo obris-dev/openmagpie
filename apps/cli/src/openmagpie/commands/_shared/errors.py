@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Callable
-from typing import Any, NoReturn
+from typing import Any, NoReturn, Protocol
 
 import httpx
 import typer
@@ -64,7 +64,16 @@ def _abort_union_validation_error(exc: ValidationError, *, header: str) -> NoRet
     raise typer.Exit(code=1) from None
 
 
-def _handle_api_errors[T](fn: Callable[..., T]) -> Callable[..., T]:
+class _Command[**P, T](Protocol):
+    """A command wrapped by `_handle_api_errors`: called as the command was,
+    and its undecorated body still at `__wrapped__` (what the tests call)."""
+
+    __wrapped__: Callable[P, T]
+
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> T: ...
+
+
+def _handle_api_errors[**P, T](fn: Callable[P, T]) -> _Command[P, T]:
     """Translate the transport failure modes into one clean CLI exit, at
     the command boundary. Command bodies just call `ac.api.*` directly -
     no thunks. `typer.Exit` (confirm-aborts, the persistence sanity
@@ -73,7 +82,7 @@ def _handle_api_errors[T](fn: Callable[..., T]) -> Callable[..., T]:
     4xx/5xx details both read legibly."""
 
     @functools.wraps(fn)
-    def wrapper(*args: Any, **kwargs: Any) -> T:
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
         try:
             return fn(*args, **kwargs)
         except AuthError:

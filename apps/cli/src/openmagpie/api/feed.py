@@ -8,6 +8,7 @@ resource client.
 
 from __future__ import annotations
 
+import builtins
 from typing import Any
 
 from openmagpie_schema.feed import (
@@ -114,7 +115,7 @@ class FeedApi:
 
     # ── Sources sub-resource ───────────────────────────────────────────
 
-    def list_sources(self, feed_id: str) -> list[SourceWire]:
+    def list_sources(self, feed_id: str) -> builtins.list[SourceWire]:
         """Every source on the feed, in configured order, read a page at a
         time. Always the WHOLE list: `feed source export` -> `set` replaces the
         set with what it read, so stopping at one page would drop the rest."""
@@ -139,7 +140,7 @@ class FeedApi:
     def set_sources(
         self,
         feed_id: str,
-        sources: list[dict[str, Any]],
+        sources: builtins.list[dict[str, Any]],
         *,
         dry_run: bool = False,
     ) -> SourceSetResult:

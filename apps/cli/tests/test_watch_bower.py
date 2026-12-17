@@ -6,6 +6,7 @@ connect previews, confirms, then applies. Stdlib `unittest`; run with:
 from __future__ import annotations
 
 import unittest
+from typing import Any
 from unittest import mock
 
 import typer
@@ -126,10 +127,10 @@ class PrintColumnsTests(unittest.TestCase):
 
 
 class ConnectFlowTests(unittest.TestCase):
-    def _run(self, **options: object) -> mock.Mock:
+    def _run(self, **options: Any) -> mock.Mock:
         api = self.api = mock.Mock()
         api.connect_bower.side_effect = lambda watch_id, body, dry_run=False: _preview() if dry_run else _created()
-        args = {
+        args: dict[str, Any] = {
             "webhook_url": False,
             "api_url": "https://api.example.io",
             "label": "",
@@ -208,7 +209,7 @@ class ConnectFlowTests(unittest.TestCase):
         with self.assertRaises(typer.Exit):
             self._run(webhook_url=True, api_url="", label="Renamed")
 
-    def _piped(self, **options: object) -> mock.Mock:
+    def _piped(self, **options: Any) -> mock.Mock:
         stdin = mock.Mock()
         stdin.isatty.return_value = False
         # FAILS (rather than hanging) if a piped run reaches the confirm prompt.

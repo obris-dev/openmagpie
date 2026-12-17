@@ -65,8 +65,10 @@ jobs:
         run: |
           uv run ruff check .
           uv run ruff format --check .
+      # --no-sync: the sync above installed every member; `--package` would
+      # re-scope the env to one member and drop the CLI's deps.
       - name: ty
-        run: uv run --package openmagpie-core ty check apps/core packages/openmagpie-schema tools/schema_sync
+        run: uv run --no-sync ty check apps/core apps/cli packages/openmagpie-schema tools/schema_sync
       - name: whitespace + file length
         run: |
           ./scripts/check-whitespace.sh
@@ -131,7 +133,10 @@ jobs:
       # importable as top-level there); no hardcoded app list to drift out of date.
       - name: Tests
         working-directory: apps/core
-        run: uv run --package openmagpie-core python manage.py test --noinput
+        run: uv run --no-sync python manage.py test --noinput
+      # The CLI's own suite (stdlib unittest, no server or DB).
+      - name: CLI tests
+        run: uv run --no-sync python -m unittest discover -s apps/cli/tests
 
   # The web workspace's checks: the schema contract's hop 2, typecheck, and lint.
   # Backstop for hop 2 of the schema contract (schema.json -> web zod). The `lint`

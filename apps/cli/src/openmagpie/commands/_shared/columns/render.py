@@ -87,6 +87,15 @@ def _validate_column_flags(columns: str | None, transpose: bool, print_columns: 
         )
 
 
+def _columns_for(default_columns: list[_Col] | Callable[[Any], list[_Col]], data: Any) -> list[_Col]:
+    """A view's default columns: the fixed list, or the function's answer for
+    `data`. The list is read column by column (each a `_Col`), which is also
+    what lets the type checker rule out a list that's somehow callable."""
+    if isinstance(default_columns, list):
+        return [column for column in default_columns if isinstance(column, _Col)]
+    return default_columns(data)
+
+
 def _resolve_columns(
     columns: str | None,
     default_columns: list[_Col] | Callable[[list[dict]], list[_Col]],
@@ -96,7 +105,7 @@ def _resolve_columns(
     or a callable resolved from `records` when the columns depend on the data, e.g.
     expanding `result.extracted.*`) with any `--columns` override applied, then
     deduped so a CSV header can't silently collapse two same-named columns."""
-    base = default_columns(records) if callable(default_columns) else default_columns
+    base = _columns_for(default_columns, records)
     return _dedupe_headers(_parse_columns(columns, base))
 
 
@@ -242,7 +251,7 @@ def _emit_columns_paginated(
     _validate_column_flags(columns, transpose, print_columns, jsonl)
 
     def _cols(resp: Any) -> list[_Col]:
-        return default_columns(resp) if callable(default_columns) else default_columns
+        return _columns_for(default_columns, resp)
 
     if print_columns:
         # Sample the first row of the CURRENT view (honoring --after + the view's

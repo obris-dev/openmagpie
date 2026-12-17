@@ -169,7 +169,7 @@ def _default_columns_for_action(action: WatchActionWire) -> Callable[[list[dict]
                 "This extract action declares no readable fields (its config may be unreadable); exporting fixed columns only."
             )
         result_cols = [*declared, *_EXTRACT_RESULT_COLUMNS]
-    elif (model := _RESULT_MODELS.get(kind)) is not None:
+    elif kind is not None and (model := _RESULT_MODELS.get(kind)) is not None:
         result_cols = [col(f"{field.upper()}:run.result.{field}") for field in model.model_fields]
     else:
         return _page_union_columns  # unknown shape: the resolver inspects page 1

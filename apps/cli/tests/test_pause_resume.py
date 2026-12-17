@@ -62,9 +62,9 @@ class ActiveFlipNoteTests(unittest.TestCase):
         from openmagpie.commands._shared import _active_flip_note
 
         resumed = _active_flip_note(current=False, submitted=True, noun="feed", resource_id="FID")
-        self.assertIn("magpie feed resume FID", resumed)
+        self.assertIn("magpie feed resume FID", resumed or "")
         paused = _active_flip_note(current=True, submitted=False, noun="watch", resource_id="WID")
-        self.assertIn("magpie watch pause WID", paused)
+        self.assertIn("magpie watch pause WID", paused or "")
 
 
 if __name__ == "__main__":

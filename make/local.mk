@@ -1,4 +1,4 @@
-.PHONY: install-local-cli upgrade up build down restart reload-core-env restart-web logs logs-core logs-web local-exec local-manage local-test local-makemigrations local-dbshell local-migrate local-tick up-jobs down-jobs _job-up _jobs-running local-lint local-lint-fix local-types local-check local-web local-web-reinstall local-web-shell local-cli-sync local-cli hooks
+.PHONY: install-local-cli upgrade up build down restart reload-core-env restart-web logs logs-core logs-web local-exec local-manage local-test local-makemigrations local-dbshell local-migrate local-tick up-jobs down-jobs _job-up _jobs-running local-lint local-lint-fix local-types local-cli-check local-check local-web local-web-reinstall local-web-shell local-cli-sync local-cli hooks
 
 # Getting started is the curl|sh installer (scripts/quickstart/bootstrap.sh) or,
 # in a clone, ./scripts/quickstart/run.sh. That orchestration lives in POSIX sh,
@@ -202,8 +202,13 @@ local-lint-fix: ## Auto-fix lint issues
 	$(MAKE) local-exec SVC=core CMD="uv run ruff format ."
 	./scripts/check-whitespace.sh --fix
 
-local-types: ## Run ty static type checker (core + shared schema pkg + schema_sync tool)
+local-types: ## Run ty static type checker (core + shared schema pkg + schema_sync tool; the CLI is local-cli-check's)
 	$(MAKE) local-exec SVC=core CMD="uv run --package openmagpie-core ty check apps/core packages/openmagpie-schema tools/schema_sync"
+
+local-cli-check: ## Type-check and test the CLI on the host (its deps aren't in the core image)
+	uv sync --all-packages
+	uv run --no-sync ty check apps/cli
+	uv run --no-sync python -m unittest discover -s apps/cli/tests
 
 local-schema: ## Regenerate the shared JSON Schema (packages/openmagpie-schema/schema.json) from the models
 	$(MAKE) local-exec SVC=core CMD="uv run --package openmagpie-core python -m tools.schema_sync.generate"
@@ -211,6 +216,7 @@ local-schema: ## Regenerate the shared JSON Schema (packages/openmagpie-schema/s
 local-check: ## Run lint + types + tests (pre-commit habit)
 	$(MAKE) local-lint
 	$(MAKE) local-types
+	$(MAKE) local-cli-check
 	$(MAKE) local-test
 
 # Hidden (no ## so it stays out of `make help`): the quickstart installs hooks,
