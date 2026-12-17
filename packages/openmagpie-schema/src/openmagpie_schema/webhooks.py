@@ -8,6 +8,7 @@ masked value back keeps the saved one (`target_restored`).
 """
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -91,3 +92,30 @@ class WebhookTestResponse(BaseModel):
     http_status: int | None = None
     error: str | None = None
     duration_ms: int = 0
+
+
+class WebhookStep(BaseModel):
+    """A step that sends to a saved webhook: its id, its place in its watch's
+    chain (`rank`, 0-based, as every step's place on the wire) and its
+    watch."""
+
+    id: str
+    rank: int
+    watch_id: str
+    watch_name: str
+
+
+class WebhookStepsResponse(BaseModel):
+    """`GET /v1/webhooks/{id}/steps`: the steps that send to it, newest first.
+    `step_count` is how many; `steps` names the first few."""
+
+    step_count: int = 0
+    steps: list[WebhookStep] = Field(default_factory=list)
+
+
+class WebhookInUseResponse(WebhookStepsResponse):
+    """`DELETE /v1/webhooks/{id}` refused (409) while steps send to it: point
+    them at another webhook, or their own URL, first."""
+
+    error: Literal["webhook_in_use"] = "webhook_in_use"
+    detail: str

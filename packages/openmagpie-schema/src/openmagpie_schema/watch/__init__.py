@@ -87,6 +87,7 @@ from ._step_inputs import (
     StepInUseStep,
     StepOutputsOption,
 )
+from ._step_test import StepTestInput
 from ._summary import WatchRunSummary, WatchStepRunCounts
 
 # The most feeds one watch subscribes to. Bounds every step that walks a
@@ -137,6 +138,7 @@ __all__ = [
     "StepInUseStep",
     "StepInputsResponse",
     "StepOutputsOption",
+    "StepTestInput",
     "WatchActionDeliveryListResponse",
     "WatchActionDeliveryView",
     "WatchActionDeliveryWire",

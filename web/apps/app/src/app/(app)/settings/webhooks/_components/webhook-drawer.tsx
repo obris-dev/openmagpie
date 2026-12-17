@@ -11,13 +11,12 @@ import {
   FormField,
   Input,
   MetaLine,
-  STATUS_TONE,
-  StatusDot,
   fieldMessageId,
-  formatCount,
 } from "@magpie/ui";
 
+import { ListGroup } from "@/app/(app)/_components/row-list";
 import { TargetAdvancedFields, TargetFields } from "@/app/(app)/_components/webhook-target/target-fields";
+import { announceWebhookSaved } from "@/app/_lib/webhook-channel";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited, type FormCheck } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
@@ -35,7 +34,9 @@ import {
   webhookWriteOf,
   type WebhookFormValues,
 } from "../_lib/webhook-form";
+import { TestResult } from "../../../_components/webhook-target/test-result";
 import { SETTINGS_TITLE, WEBHOOKS_AREA } from "../../_lib/settings-areas";
+import { WebhookStepList, useWebhookSteps } from "./webhook-steps";
 
 const FORM_ID = "webhook-form";
 const NAME_ID = `${FORM_ID}-${NAME_FIELD}`;
@@ -58,6 +59,8 @@ export function WebhookDrawer({
   webhook?: WebhookWire;
   onSaved: () => void;
 }) {
+  // The steps that send to it (an edit's Used by).
+  const used = useWebhookSteps(webhook?.id ?? null, open);
   const [values, setValues] = useState<WebhookFormValues>(() => (webhook ? webhookFormOf(webhook) : emptyWebhookForm()));
   // The server's refusals, by field; each clears as the field it's about changes.
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -121,7 +124,9 @@ export function WebhookDrawer({
       refused(res.body, res.message);
       return;
     }
-    // The list showing it is the confirmation.
+    // The list showing it (and a step's Send to in another tab picking it)
+    // is the confirmation.
+    if (res.data.id) announceWebhookSaved({ id: res.data.id, created: !webhook });
     onSaved();
     onClose();
   }
@@ -208,6 +213,11 @@ export function WebhookDrawer({
             idPrefix={FORM_ID}
             autoFocus={false}
           />
+          {used && (used.step_count ?? 0) > 0 && (
+            <ListGroup id="webhook-used-by" heading="Used by">
+              <WebhookStepList used={used} />
+            </ListGroup>
+          )}
           <AdvancedSettings changed={targetChanged(values)} open={targetAdvancedError(errors)}>
             <TargetAdvancedFields
               values={values}
@@ -219,28 +229,5 @@ export function WebhookDrawer({
         </fieldset>
       </form>
     </Drawer>
-  );
-}
-
-/** What a test got back, one line: "Test sent | HTTP 200 | 140 ms", or
- * "Test failed" with the status or what went wrong. */
-function TestResult({ result }: { result: WebhookTestResponse }) {
-  return (
-    <MetaLine
-      items={[
-        {
-          key: "outcome",
-          content: (
-            <StatusDot
-              label={result.ok ? "Test sent" : "Test failed"}
-              tone={result.ok ? STATUS_TONE.POSITIVE : STATUS_TONE.DANGER}
-            />
-          ),
-        },
-        ...(result.http_status != null ? [{ key: "status", content: `HTTP ${result.http_status}` }] : []),
-        ...(result.error ? [{ key: "error", content: result.error }] : []),
-        { key: "duration", content: `${formatCount(result.duration_ms)} ms` },
-      ]}
-    />
   );
 }

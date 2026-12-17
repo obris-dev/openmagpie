@@ -45,6 +45,10 @@ the same rules.
   short title doesn't leave the app. A title cut at two lines clamps on the
   link itself as an inline box (`OutboundLink`'s `clamp`), never on a line
   around it: that line's clip would cut the link's focus ring.
+- **Opening a new tab inside the app.** Anything that opens a new tab
+  carries the same outbound icon, before its words: a link ("Edit in
+  Settings", `OutboundLink`) and a menu choice alike (a `Select` option's
+  `icon`, with a line under it saying so: "Opens Settings in a new tab").
 - **Separators.** Space first, then a hairline. Between values in a meta
   line, a pipe (`|`) in muted text, the convention Magpie and OpenBower
   share (OpenBower's `LAYOUT.md`). A meta line that can wrap uses `MetaLine`,
@@ -325,6 +329,16 @@ with a Name above it, and "Send a test" beside the buttons: its result is one
 line in the footer, the outcome as a dot and a word, then the status or what
 went wrong, then how long it took ("Test sent | HTTP 200 | 140 ms", "Test
 failed | HTTP 401 | 9 ms"), never a toast; it clears as the form changes.
+A Webhook step starts with **Send to**: the account's saved webhooks (each
+with its host), then "New webhook" and "A URL for this step only", each with
+a line under it. A saved one shows its host and "Edit in Settings" under the
+choice, and the step's URL and Authentication go away. Making a saved thing
+from inside a step never stacks a drawer over the step's: "New webhook"
+opens Settings | Webhooks in a new tab with its New drawer open, the step
+staying as typed; saving there picks it in the step (the tabs tell each
+other), and coming back to the step's tab reads the list again. A Webhook
+step's drawer has "Send a test" too, adding or editing: it sends what the
+step would send, its result in the same one footer line.
 A Webhook step's URL comes first, then Authentication: a select (No auth,
 Bearer token, Basic auth, API key, the words Postman and the webhook
 gateways use) and, indented under it, only the picked kind's boxes: Token;

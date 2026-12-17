@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
-import { webhookActions } from "@magpie/api-utils";
+import { EDIT_PARAM, NEW_PARAM, RESULT, webRoutes, webhookActions } from "@magpie/api-utils";
 import type { WebhookListResponse, WebhookWire } from "@magpie/schema";
 import {
   Button,
@@ -19,6 +20,7 @@ import {
   TableRow,
 } from "@magpie/ui";
 
+import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
@@ -47,6 +49,31 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
     setEditing(null);
     drawer.show();
   }
+
+  // Opened to add one or edit one (a step's New webhook or Edit in Settings,
+  // in a new tab): that drawer opens at once, and the address drops the ask
+  // so a reload doesn't repeat it. One to edit past the first page is read.
+  const router = useRouter();
+  const params = useSearchParams();
+  const askedNew = params.get(NEW_PARAM) !== null;
+  const askedEdit = params.get(EDIT_PARAM);
+  const openedAsked = useRef(false);
+  const openAsked = useEffectEvent(async () => {
+    router.replace(webRoutes.settingsWebhooks);
+    if (askedNew) return create();
+    if (!askedEdit) return;
+    const listed = webhooks.find((webhook) => webhook.id === askedEdit);
+    if (listed) return edit(listed);
+    const res = await webhookActions.get(askedEdit);
+    if (redirectIfUnauthenticated(res)) return;
+    // Gone (deleted since the link was made): the list is all there is to show.
+    if (res.status === RESULT.OK) edit(res.data);
+  });
+  useEffect(() => {
+    if ((!askedNew && !askedEdit) || openedAsked.current) return;
+    openedAsked.current = true;
+    void openAsked();
+  }, [askedNew, askedEdit]);
 
   function edit(webhook: WebhookWire) {
     setEditing(webhook);

@@ -210,3 +210,9 @@ class webhooks:
     @staticmethod
     def detail(webhook_id: str) -> str:
         return f"{_WEBHOOKS}/{webhook_id}"
+
+    @staticmethod
+    def watches(webhook_id: str) -> str:
+        # The watches with a step that sends to it: the watch list's shape, so
+        # `watch list --webhook` reads it (as `feeds.watches`).
+        return f"{_WEBHOOKS}/{webhook_id}/watches"

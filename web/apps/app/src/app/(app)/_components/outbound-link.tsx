@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import { ArrowTopRightOnSquareIcon } from "@heroicons/react/20/solid";
 import { cn } from "@magpie/ui";
 
-/** A link that leaves the app (a post on its own site), opened in a new tab.
- * The text starts with the outbound icon: the first thing the eye meets, so
- * it reads as leaving before the click, and it can't be left alone on a
+/** A link opened in a new tab: one that leaves the app (a post on its own
+ * site), or another of its pages kept beside this one (Settings, from a
+ * step). The text starts with the outbound icon: the first thing the eye
+ * meets, so it reads as a new tab before the click, and it can't be left alone on a
  * wrapped line or cut off by a clamp at the end. A screen reader hears
  * "opens in a new tab".
  *

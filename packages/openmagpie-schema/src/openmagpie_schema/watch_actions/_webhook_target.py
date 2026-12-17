@@ -1,8 +1,11 @@
 """Where a webhook sends and how it signs in: `url`, `method`, `headers` and
 `auth`, with their checks, the send rule (`sent_headers`) and the masking of
 every secret among them (the URL path/query, each header value, the auth's
-secret). A model of its own: a webhook step's config builds on it (inherits
-it), and a saved webhook's target is one, so both send and mask the same way.
+secret). A model of its own: a saved webhook's target is one, and a webhook
+step that sends to its own URL has one (`WebhookConfig.own_target`), so both
+send and mask the same way. `TargetFields` is the fields and their checks
+alone, for the step's config, whose `url` is optional (it may point at a
+saved webhook instead).
 """
 
 from __future__ import annotations
@@ -27,12 +30,13 @@ from ._webhook_auth import HEADER_NAME_PATTERN, WebhookAuth, _header_safe
 HeaderValue = Annotated[str, AfterValidator(lambda value: _header_safe(value, "the value"))]
 
 
-class WebhookTarget(BaseModel):
-    """A webhook's target. Sends to `url` via `method` (POST | PUT | PATCH)
-    with `headers` (sent verbatim) and `auth`'s header (`_webhook_auth`:
-    Bearer, Basic or an API key; that header can't also be in `headers`)."""
+class TargetFields(BaseModel):
+    """A target's fields and their checks: `url` (optional here; a
+    `WebhookTarget` requires it), `method` (POST | PUT | PATCH), `headers`
+    (sent verbatim) and `auth` (`_webhook_auth`: Bearer, Basic or an API key,
+    whose header can't also be in `headers`)."""
 
-    url: StoredStr
+    url: StoredStr | None = None
     method: WebhookMethod = WebhookMethod.POST
     headers: dict[str, HeaderValue] = Field(default_factory=dict)
     auth: WebhookAuth | None = Field(
@@ -53,8 +57,8 @@ class WebhookTarget(BaseModel):
 
     @field_validator("url")
     @classmethod
-    def _validate_url(cls, v: str) -> str:
-        return check_delivery_url(v)
+    def _validate_url(cls, v: str | None) -> str | None:
+        return None if v is None else check_delivery_url(v)
 
     @field_validator("headers")
     @classmethod
@@ -77,6 +81,13 @@ class WebhookTarget(BaseModel):
             if any(header.strip().lower() == name.lower() for header in headers):
                 raise ValueError(f"`headers` has an {name} header, which `auth` sets: remove one")
         return auth
+
+
+class WebhookTarget(TargetFields):
+    """A webhook's target: where it sends (`url`, required) and how, with the
+    send rule and the masking and restoring of its secrets."""
+
+    url: StoredStr
 
     def sent_headers(self, body: bytes) -> dict[str, str]:
         """The headers a send of `body` (the exact bytes sent) carries:
@@ -108,8 +119,14 @@ class WebhookTarget(BaseModel):
         secret is restored only to the host it was saved for: one left masked
         while the URL moves to another scheme, host or port raises (re-enter it), so
         a saved token can't be sent somewhere new, or over plain http, by
-        someone who never saw it."""
+        someone who never saw it. A URL still masked after that (none saved
+        to restore it from) is refused."""
         url = restore_masked_url(self.url, prior.url if prior is not None else None)
+        if looks_redacted_url(url) and (prior is None or url != prior.url):
+            # Left masked with nothing it was shown for (none saved, a saved
+            # webhook before, or another saved URL): it would be saved, and
+            # sent to, as typed.
+            raise SecretNotKeptError(f"the URL can't be {REDACTED}: enter it", "url")
         moved = prior is not None and _origin(url) != _origin(prior.url)
         headers: dict[str, str] = {}
         for name, value in self.headers.items():

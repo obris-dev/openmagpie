@@ -42,7 +42,6 @@ from .api import (
     WatchSvcMixin,
 )
 from .models import WatchActionDelivery
-from .serializers import watch_action_wire
 from .serializers_audit import (
     run_feed_item_wire,
     run_feed_wire,
@@ -50,6 +49,7 @@ from .serializers_audit import (
     watch_action_delivery_wire,
     watch_action_run_wire,
 )
+from .serializers_steps import watch_action_wire
 
 
 def _window_bounds(window: WatchActivityWindow, now: datetime) -> tuple[datetime, datetime | None]:

@@ -36,15 +36,8 @@ from .api import (
 )
 from .models import Watch
 from .policy import PolicyError
-from .registry import known_kinds
-from .serializers import (
-    WatchCreateSerializer,
-    validate_feed_ids,
-    watch_action_input_wire,
-    watch_list_page,
-    watch_mutation,
-    watch_view,
-)
+from .serializers import WatchCreateSerializer, validate_feed_ids, watch_list_page, watch_mutation, watch_view
+from .serializers_steps import preview_actions
 from .services import WatchService
 from .services.watches._actions import ConcurrentChainError
 from .services.watches._service import FeedsGoneError
@@ -85,10 +78,7 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
                 dry_run=True,
             ).model_dump(mode="json")
             # Preview the chain from the validated inputs (no rows persisted).
-            known = known_kinds()  # read once for the whole chain
-            body["actions"] = [
-                watch_action_input_wire(a, rank, known=known).model_dump(mode="json") for rank, a in enumerate(actions)
-            ]
+            body["actions"] = preview_actions(actions, account_id=request.account_id)
             body.pop("id", None)
             return Response(body, status=status.HTTP_200_OK)
 
@@ -173,11 +163,7 @@ class WatchDetailView(WatchScopedAPIView):
                     feeds=self.watch_svc.feeds_with_source_counts(d["feed_ids"]),
                     dry_run=True,
                 ).model_dump(mode="json")
-                known = known_kinds()  # read once for the whole chain
-                body["actions"] = [
-                    watch_action_input_wire(a, rank, known=known).model_dump(mode="json")
-                    for rank, a in enumerate(d["actions"])
-                ]
+                body["actions"] = preview_actions(d["actions"], account_id=request.account_id)
                 return Response(body, status=status.HTTP_200_OK)
             updated = self.watch_svc.update(self.watch, **edit)
             return Response(

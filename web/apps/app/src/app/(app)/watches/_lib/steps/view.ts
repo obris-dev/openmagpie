@@ -119,15 +119,19 @@ type Schema<T> = {
   safeParse: (value: unknown) => { success: true; data: T } | { success: false; error: unknown };
 };
 
+/** What a step's view gets beside its config: what the server read for it
+ * that its config only names (a saved webhook's name, for its id). */
+export type StepContext = { webhookName: string | null };
+
 /** How one kind of step is shown, given its typed config (`C`) and a run's
  * typed result (`R`). */
 export type StepView<C, R> = {
   label: string;
   outcomes: Outcome[];
   config: Schema<C>;
-  facts: (config: C) => string[];
-  body: (config: C) => StepBody;
-  settings: (config: C) => StepSetting[];
+  facts: (config: C, context: StepContext) => string[];
+  body: (config: C, context: StepContext) => StepBody;
+  settings: (config: C, context: StepContext) => StepSetting[];
   result: Schema<R>;
   /** The note under a run that did its job or was stopped (its result). */
   note: (result: R, config: C) => RunNote;
@@ -161,14 +165,14 @@ export type BoundConfig = {
 export type SealedStepView = {
   label: string;
   outcomes: Outcome[];
-  bind: (config: unknown) => BoundConfig | Mismatch;
+  bind: (config: unknown, context?: StepContext) => BoundConfig | Mismatch;
 };
 
 export function sealed<C, R>(view: StepView<C, R>): SealedStepView {
   return {
     label: view.label,
     outcomes: view.outcomes,
-    bind: (raw) => {
+    bind: (raw, context = { webhookName: null }) => {
       const parsed = view.config.safeParse(raw);
       if (!parsed.success) return { part: PART.CONFIG, mismatch: parsed.error };
       const config = parsed.data;
@@ -177,8 +181,8 @@ export function sealed<C, R>(view: StepView<C, R>): SealedStepView {
         return typed.success ? reader(typed.data) : { part: PART.RESULT, mismatch: typed.error };
       }
       return {
-        display: { facts: view.facts(config), body: view.body(config) },
-        settings: view.settings(config),
+        display: { facts: view.facts(config, context), body: view.body(config, context) },
+        settings: view.settings(config, context),
         digest: view.digest?.(config) ?? false,
         note: (result) => read(result, (typed) => view.note(typed, config)),
         decision: (result) => read(result, (typed) => view.decision(typed, config)),

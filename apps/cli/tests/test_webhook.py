@@ -17,7 +17,10 @@ from pydantic import ValidationError
 
 from openmagpie.commands._shared import errors
 from openmagpie.commands._shared.webhook_auth import AuthChoice, apply_auth, auth_option_problem
+from openmagpie.commands.watch import _actions
 from openmagpie.commands.webhook import _auth, _crud, _render, _send_test
+from openmagpie.http import ApiError
+from openmagpie_schema.watch import build_watch_action_wire
 from openmagpie_schema.webhooks import WebhookInput, WebhookMutationResponse, WebhookTestResponse, WebhookWire
 
 URL = "https://hooks.example.com/***"
@@ -143,6 +146,12 @@ class TemplateTests(unittest.TestCase):
                 self.assertIn(f"magpie {noun} create -f - --yes < {noun}.yaml", text)
 
 
+class ActionTemplateTests(unittest.TestCase):
+    def test_says_a_webhook_step_can_send_to_a_saved_webhook(self) -> None:
+        text = resources.files("openmagpie").joinpath("action_template.yaml").read_text(encoding="utf-8")
+        self.assertIn("#   webhook_id: <webhook id>", text)
+
+
 class WebhookEditTests(unittest.TestCase):
     def test_a_file_without_auth_sends_no_auth_so_the_saved_one_stays(self) -> None:
         api = mock.Mock()
@@ -207,9 +216,50 @@ class WebhookReadEditDeleteTests(unittest.TestCase):
             _crud.delete.__wrapped__("wh1", yes=yes)
         return api
 
+    def test_a_delete_refused_while_in_use_says_why_and_where_to_list_them(self) -> None:
+        api = mock.Mock()
+        api.webhook.get.return_value = _wire()
+        detail = "Used by 12 steps (Hiring watch, step 2; … and 2 more). Point them at another webhook first."
+        api.webhook.delete.side_effect = ApiError(
+            409,
+            {
+                "error": "webhook_in_use",
+                "detail": detail,
+                "step_count": 12,
+                "steps": [{"id": "act1", "rank": 1, "watch_id": "w1", "watch_name": "Hiring watch"}],
+            },
+        )
+        with (
+            mock.patch.object(_crud, "app_ctx", return_value=mock.Mock(api=api)),
+            mock.patch.object(_crud, "console") as console,
+            self.assertRaises(typer.Exit),
+        ):
+            _crud.delete.__wrapped__("wh1", yes=True)
+        console.error.assert_called_once_with(detail)
+        console.hint.assert_called_once_with("List them: magpie watch list --webhook wh1")
+
     def test_delete_asks_first_and_never_deletes_piped_without_yes(self) -> None:
         self._delete(yes=True, tty=False).webhook.delete.assert_called_once_with("wh1")
         self._delete(yes=False, tty=False).webhook.delete.assert_not_called()
+
+
+class ActionGetNamesItsSavedWebhookTests(unittest.TestCase):
+    def test_a_step_sending_to_a_saved_webhook_shows_its_name(self) -> None:
+        api = mock.Mock()
+        api.watch.get_action.return_value = build_watch_action_wire(
+            id="act1",
+            kind="webhook",
+            rank=1,
+            config={"webhook_id": "wh1", "delivery": "instant", "fields": {}},
+            webhook_name="Hiring alerts",
+        )
+        with (
+            mock.patch.object(_actions, "app_ctx", return_value=mock.Mock(api=api)),
+            mock.patch.object(_actions, "_print_detail") as detail,
+            mock.patch.object(_actions, "console"),
+        ):
+            _actions.action_get.__wrapped__("act1", jsonl=False, output=None)
+        self.assertIn(("sends to", "Hiring alerts (wh1)"), detail.call_args.args[1])
 
 
 class WebhookTestTests(unittest.TestCase):

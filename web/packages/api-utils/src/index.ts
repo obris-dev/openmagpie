@@ -1,6 +1,6 @@
 export { apiFetch, apiFetchParsed, ApiError } from "./fetch-wrapper";
 export type { ApiFetchOptions } from "./fetch-wrapper";
-export { apiRoutes, webRoutes, withNext, safeNext } from "./routes";
+export { EDIT_PARAM, NEW_PARAM, apiRoutes, webRoutes, withNext, safeNext } from "./routes";
 export { authActions, engineActions, feedActions, waitlistActions, watchActions, webhookActions, WAITLIST_SOURCE } from "./actions";
 export type {
   FeedWrite,

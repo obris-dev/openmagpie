@@ -34,4 +34,14 @@ describe("webhookActions", () => {
     expect(fetchMock.mock.calls[1]![0]).toBe("http://api.test/v1/webhooks/test");
     expect(tested).toMatchObject({ data: { ok: true, http_status: 200 } });
   });
+
+  it("reads the steps that send to one", async () => {
+    const fetchMock = vi.fn<(url: string) => Promise<Response>>(
+      async () => new Response(JSON.stringify({ step_count: 0, steps: [] }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { webhookActions } = await import("./webhooks");
+    await webhookActions.steps("w1");
+    expect(fetchMock.mock.calls[0]![0]).toBe("http://api.test/v1/webhooks/w1/steps");
+  });
 });

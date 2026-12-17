@@ -9,9 +9,18 @@ narrows `config` to its exact type.
 
 from datetime import datetime
 from enum import Enum
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, Literal, Self, get_args
 
-from pydantic import BaseModel, Field, TypeAdapter, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    ModelWrapValidatorHandler,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+from pydantic.json_schema import SkipJsonSchema
 
 from .._unions import _PLUGIN_MEMBER_LOC_NAMES, KIND_MAX_LENGTH, builtin_union_kinds, reject_builtin_kind
 from ..watch_actions import (
@@ -46,34 +55,72 @@ class WatchActionWireFields(BaseModel):
     rank: int
     summary: WatchActionConfigSummary = Field(default_factory=WatchActionConfigSummary)
     created_at: datetime | None = None
+    webhook_name: str | None = Field(
+        default=None,
+        description="A webhook step that sends to a saved webhook: that webhook's name (its config holds only "
+        "`webhook_id`). Read only.",
+    )
+    # Set by the reader, never sent: the config came but didn't fit this
+    # reader's model of its kind (a newer server's shape, read by an older
+    # client), so it reads as None; the rest of the step, and the response
+    # around it, still read. A client says "update" rather than "corrupt".
+    config_unreadable: SkipJsonSchema[bool] = Field(default=False, exclude=True)
 
 
-# The WIRE config is Optional ONLY as a corrupt-at-rest degrade: the server
-# validates config on write, so a real read always has one, but a config that no
-# longer types (a manual DB edit, a tightened schema) degrades to None rather than
-# 500 the list, mirroring the run wire's `result: <Typed> | None`. The INPUT
+# The WIRE config is Optional for two degrades, never for a config that reads:
+# the server sends None for one that no longer types (a manual DB edit, a
+# tightened schema) rather than 500 the list, mirroring the run wire's
+# `result: <Typed> | None`; and a reader older than the server reads a config
+# that doesn't fit its model as None (`config_unreadable`, below). The INPUT
 # members below keep config REQUIRED (you can't author an action without one).
-class SemanticFilterActionWire(WatchActionWireFields):
+class _BuiltinActionWire(WatchActionWireFields):
+    """A built-in kind's wire member: its config is typed, so a reader older
+    than the server may not fit it (a plugin kind's is a plain dict, which
+    always reads, so its member has no need of this)."""
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _read_what_fits(cls, data: Any, handler: ModelWrapValidatorHandler[Self]) -> Self:
+        """A tolerant reader: a step whose config alone doesn't validate reads
+        with `config` None and `config_unreadable` set, so one step newer
+        than this reader can't fail a whole watch. Anything else wrong (its
+        `id`, `rank`, `kind`) still fails."""
+        try:
+            return handler(data)
+        except ValidationError as exc:
+            config_only = (
+                isinstance(data, dict)
+                and data.get("config") is not None
+                and all(error["loc"][:1] == ("config",) for error in exc.errors())
+            )
+            if not config_only:
+                raise
+        read = handler({**data, "config": None})
+        read.config_unreadable = True
+        return read
+
+
+class SemanticFilterActionWire(_BuiltinActionWire):
     kind: Literal[WatchActionKind.SEMANTIC_FILTER] = WatchActionKind.SEMANTIC_FILTER
     config: SemanticFilterConfig | None = None
 
 
-class ExtractActionWire(WatchActionWireFields):
+class ExtractActionWire(_BuiltinActionWire):
     kind: Literal[WatchActionKind.EXTRACT] = WatchActionKind.EXTRACT
     config: ExtractConfig | None = None
 
 
-class LogActionWire(WatchActionWireFields):
+class LogActionWire(_BuiltinActionWire):
     kind: Literal[WatchActionKind.LOG] = WatchActionKind.LOG
     config: LogConfig | None = None
 
 
-class BowerActionWire(WatchActionWireFields):
+class BowerActionWire(_BuiltinActionWire):
     kind: Literal[WatchActionKind.BOWER] = WatchActionKind.BOWER
     config: BowerConfig | None = None
 
 
-class WebhookActionWire(WatchActionWireFields):
+class WebhookActionWire(_BuiltinActionWire):
     kind: Literal[WatchActionKind.WEBHOOK] = WatchActionKind.WEBHOOK
     config: WebhookConfig | None = None
 
@@ -96,9 +143,9 @@ class PluginActionWire(WatchActionWireFields):
 # One action node on the wire, keyed by `kind`: the built-ins as a
 # discriminated union, then a left-to-right fallthrough to the plugin member for
 # any other kind. A built-in tag always takes its typed branch; a built-in whose
-# config is malformed fails BOTH branches (the plugin member rejects built-in
-# kinds), so the server's per-row catch still degrades it to config=None rather
-# than the fallback silently absorbing a corrupt built-in config as a raw dict.
+# config doesn't fit reads there with config=None and `config_unreadable` set
+# (`_BuiltinActionWire`; the server logs it), and the plugin member rejects
+# built-in kinds, so a bad built-in config is never absorbed as a raw dict.
 _BuiltinWatchActionWire = Annotated[
     SemanticFilterActionWire | ExtractActionWire | LogActionWire | WebhookActionWire | BowerActionWire,
     Field(discriminator="kind"),
@@ -119,18 +166,21 @@ def build_watch_action_wire(
     id: str = "",
     summary: WatchActionConfigSummary | None = None,
     created_at: datetime | None = None,
+    webhook_name: str | None = None,
 ) -> WatchActionWire:
     """Build a WatchActionWire union member from its parts. `config` is the PURE
     kind-specific config dict (NO `kind` nested inside); `kind` is the sibling
     discriminator the union keys on. Validates through the adapter so the right
-    member is selected and `config` typed to it. `config=None` is the
-    corrupt-at-rest degrade (the server passes None when the stored config no
-    longer types), which the wire member's Optional config accepts."""
+    member is selected and `config` typed to it. `config=None` is a degrade
+    (a stored config that no longer types, or one an older CLI can't read),
+    which the wire member's Optional config accepts."""
     payload: dict[str, Any] = {"id": id, "kind": kind, "rank": rank, "config": config}
     if summary is not None:
         payload["summary"] = summary
     if created_at is not None:
         payload["created_at"] = created_at
+    if webhook_name is not None:
+        payload["webhook_name"] = webhook_name
     return watch_action_wire_adapter.validate_python(payload)
 
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import builtins
 import logging
+from collections.abc import Iterable
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -77,14 +78,75 @@ class WebhookService:
         """The account's webhook `webhook_id`; raises `Webhook.DoesNotExist`."""
         return Webhook.objects.get(id=webhook_id, account_id=self.account_id)
 
+    def find_by_id(self, webhook_id: str) -> Webhook | None:
+        """The account's webhook `webhook_id`, or None."""
+        return Webhook.objects.filter(id=webhook_id, account_id=self.account_id).first()
+
+    def existing_ids(self, webhook_ids: Iterable[str], /) -> set[str]:
+        """Of `webhook_ids`, the ones that are webhooks in this account. One
+        query (as `FeedService.existing_ids`)."""
+        return {
+            str(i)
+            for i in Webhook.objects.filter(account_id=self.account_id, id__in=set(webhook_ids)).values_list(
+                "id", flat=True
+            )
+        }
+
+    def names(self, webhook_ids: Iterable[str]) -> dict[str, str]:
+        """Each of these webhooks' name, by id, in one query (one another
+        account's, or gone, has no key). Unpaged: callers pass a chain's
+        pointers, at most `PATH_MAX_ACTIONS`."""
+        wanted = {webhook_id for webhook_id in webhook_ids if webhook_id}
+        if not wanted:
+            return {}
+        rows = Webhook.objects.filter(account_id=self.account_id, id__in=wanted).values_list("id", "name")
+        return {str(webhook_id): name for webhook_id, name in rows}
+
+    @staticmethod
+    def sendable_target(webhook: Webhook) -> WebhookTarget:
+        """The saved target checked in full, as a send needs it (unlike
+        `target_of`, which reads any row): raises pydantic's
+        `ValidationError` for one today's checks refuse."""
+        return WebhookTarget.model_validate(webhook.target)
+
+    # ── locks (in the caller's transaction) ────────────────────────────
+
+    def lock_for_delete(self, webhook_id: str) -> Webhook | None:
+        """The webhook, locked for its delete (`FOR UPDATE`), or None when
+        it's gone (a delete that got here first)."""
+        return Webhook.objects.select_for_update().filter(id=webhook_id, account_id=self.account_id).first()
+
+    def lock_existing(self, webhook_ids: Iterable[str]) -> set[str]:
+        """Lock these webhooks while a step pointing at them is written (`FOR
+        NO KEY UPDATE`, which waits on a delete's `FOR UPDATE`) and return
+        the ids still there, in a fixed order so two writers can't deadlock.
+
+        Stronger than the guard needs, on purpose: `FOR NO KEY UPDATE` also
+        conflicts with itself and with an edit of the webhook, so step saves
+        pointing at one webhook, and its edit in Settings, take turns for the
+        length of each save's transaction (short: a chain write). `FOR KEY
+        SHARE`, what Postgres's own foreign keys take, would block only the
+        delete, but Django can't ask for it without raw SQL; worth it only if
+        saves on one webhook ever queue noticeably."""
+        wanted = sorted({webhook_id for webhook_id in webhook_ids if webhook_id})
+        if not wanted:
+            return set()
+        rows = (
+            Webhook.objects.select_for_update(no_key=True)
+            .filter(account_id=self.account_id, id__in=wanted)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+        return {str(webhook_id) for webhook_id in rows}
+
     @staticmethod
     def target_of(webhook: Webhook) -> WebhookTarget:
         """The saved target, typed. Never raises: a row today's checks refuse
         (saved before a check got stricter) still reads, as stored, so one
         such row can't fail the list or its own edit; each part that doesn't
         parse at all reads as its default (an auth that doesn't is none, and
-        is entered again). Sending goes through `resolve_target`, which
-        checks it in full."""
+        is entered again). A send reads it through `sendable_target`
+        instead, which checks it in full."""
         try:
             return WebhookTarget.model_validate(webhook.target)
         except ValidationError:
@@ -151,6 +213,11 @@ class WebhookService:
         return webhook
 
     def delete(self, webhook: Webhook) -> None:
+        """Delete the row, with no check. Deleting a webhook goes through
+        `watches.operations.webhook_steps.WebhookDeleteOperation`, which locks
+        it and refuses while a step sends to it (as a feed's delete goes
+        through `FeedDeleteOperation`); called directly, a step still pointing
+        at it would fail every send."""
         self._assert_scope(webhook)
         webhook.delete()
 

@@ -6,6 +6,7 @@ import { MASKED } from "@/app/_lib/masked";
 import { AUTH_KIND, AUTH_PATH, HEADER_PART, headerPath, headerRow, targetAdvancedError } from "@/app/_lib/webhook-target";
 
 import {
+  OWN_URL,
   WEBHOOK_FIELD,
   WEBHOOK_FORM,
   editedFields,
@@ -49,6 +50,7 @@ describe("a new webhook step", () => {
       fields: { title: "title", url: "url" },
       delivery: "digest",
       digest_interval_seconds: 900,
+      webhook_id: null,
     });
   });
 
@@ -59,6 +61,25 @@ describe("a new webhook step", () => {
     expect(sent(AUTH_KIND.BEARER)).toEqual({ kind: "bearer", token: "tok" });
     expect(sent(AUTH_KIND.BASIC)).toEqual({ kind: "basic", username: "ops", password: "pw" });
     expect(sent(AUTH_KIND.API_KEY)).toEqual({ kind: "api_key", header: "X-API-Key", key: "k1" });
+  });
+});
+
+describe("where a webhook step sends", () => {
+  it("sends to a saved webhook with none of its own target, and asks nothing of one", () => {
+    const values = { ...WEBHOOK_FORM.empty(), sendTo: "wh1" };
+    expect(WEBHOOK_FORM.check(values)).toEqual({ required: [], problems: {} });
+    expect(WEBHOOK_FORM.toConfig(values)).toMatchObject({ webhook_id: "wh1", url: null, method: "POST", headers: {}, auth: null });
+    expect(WEBHOOK_FORM.changed(values)).toEqual([]);
+  });
+
+  it("reads a saved pointer back, and clears it when switched to the step's own URL", () => {
+    const pointer = { webhook_id: "wh1", url: null, method: "POST", headers: {}, auth: null, fields: {}, delivery: "instant" };
+    const read = WEBHOOK_FORM.fromConfig(pointer);
+    expect(read.sendTo).toBe("wh1");
+    expect(WEBHOOK_FORM.unreadable!(pointer)).toEqual([]);
+    const own = { ...read, sendTo: OWN_URL, url: "https://own.example.com/hook" };
+    expect(WEBHOOK_FORM.toConfig(own, pointer)).toMatchObject({ webhook_id: null, url: "https://own.example.com/hook" });
+    expect(WEBHOOK_FORM.fromConfig(SAVED).sendTo).toBe(OWN_URL);
   });
 });
 
@@ -95,7 +116,7 @@ describe("a saved webhook step", () => {
     expect(values.auth).toMatchObject({ kind: AUTH_KIND.BEARER, token: MASKED });
     expect(values.headers.map((row) => row.name)).toEqual(["X-Team"]);
     expect(WEBHOOK_FORM.check(values)).toEqual({ required: [], problems: {} });
-    expect(WEBHOOK_FORM.toConfig(values, SAVED)).toEqual(SAVED);
+    expect(WEBHOOK_FORM.toConfig(values, SAVED)).toEqual({ ...SAVED, webhook_id: null });
   });
 
   it("clears the auth when No auth is picked", () => {

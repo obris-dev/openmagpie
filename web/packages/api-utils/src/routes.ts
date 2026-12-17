@@ -56,6 +56,8 @@ export const apiRoutes = {
     index: `/${VERSION}/webhooks`,
     detail: (id: string) => `/${VERSION}/webhooks/${encodeURIComponent(id)}`,
     test: `/${VERSION}/webhooks/test`,
+    /** The steps that send to a saved webhook (its Used by). */
+    steps: (id: string) => `/${VERSION}/webhooks/${encodeURIComponent(id)}/steps`,
   },
   feeds: {
     index: `/${VERSION}/feeds`,
@@ -78,6 +80,8 @@ export const apiRoutes = {
       }),
     /** The watch's steps: add one (at a rank, or at the end). */
     steps: (id: string) => `/${VERSION}/watches/${encodeURIComponent(id)}/actions`,
+    /** Send a test from a webhook step of the watch, added or not. */
+    stepTest: (id: string) => `/${VERSION}/watches/${encodeURIComponent(id)}/actions/test`,
     /** What a step of `kind` added to the watch could take: the item's fields
      * and every step's outputs. */
     inputs: (id: string, kind: string) =>
@@ -157,6 +161,12 @@ export function buildApiFetchUrl(path: string): string {
   return path.startsWith("http") ? path : `${resolveApiInternalBase()}${path}`;
 }
 
+/** The query that opens a list page's New drawer. */
+export const NEW_PARAM = "new";
+
+/** The query that opens a list page's Edit drawer for one record, by id. */
+export const EDIT_PARAM = "edit";
+
 export const webRoutes = {
   home: "/",
   signup: "/signup",
@@ -179,6 +189,12 @@ export const webRoutes = {
   settings: "/settings",
   /** Settings | Webhooks: the account's saved webhooks. */
   settingsWebhooks: "/settings/webhooks",
+  /** Settings | Webhooks with its New webhook drawer open (a step's Send to
+   * opens it in a new tab). */
+  settingsWebhooksNew: `/settings/webhooks?${NEW_PARAM}=1`,
+  /** Settings | Webhooks with one webhook's Edit drawer open (a step's "Edit
+   * in Settings", in a new tab). */
+  settingsWebhookEdit: (id: string) => `/settings/webhooks?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
   // A hosted deployment's only page (the middleware rewrites every route to it).
   selfHost: "/self-host",
 } as const;

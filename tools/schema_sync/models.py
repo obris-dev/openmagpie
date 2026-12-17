@@ -59,6 +59,7 @@ from openmagpie_schema.watch import (
     SemanticFilterActionInput,
     StepInputsResponse,
     StepInUseResponse,
+    StepTestInput,
     WatchActionDeliveryListResponse,
     WatchActionDeliveryView,
     WatchActionMutationResponse,
@@ -86,8 +87,10 @@ from openmagpie_schema.watch_actions import (
 )
 from openmagpie_schema.webhooks import (
     WebhookInput,
+    WebhookInUseResponse,
     WebhookListResponse,
     WebhookMutationResponse,
+    WebhookStepsResponse,
     WebhookTestInput,
     WebhookTestResponse,
     WebhookWire,
@@ -125,6 +128,9 @@ CONTRACT_MODELS = [
     WebhookInput,
     WebhookTestInput,
     WebhookTestResponse,
+    StepTestInput,
+    WebhookStepsResponse,
+    WebhookInUseResponse,
     # Which source kinds this server can poll, and which need setup
     SourceKindListResponse,
     # Watch read + write
@@ -196,11 +202,13 @@ EXCLUDED_MODELS = frozenset(
         "_BowerConnectCommon",
         "_AuthBase",
         "WebhookTarget",
+        "TargetFields",
         "SourceFields",
         "_HackerNewsSpec",
         # Kind-independent field bases for the action-node + run unions; their
         # fields inline into the per-kind members (which ARE in the contract).
         "WatchActionWireFields",
+        "_BuiltinActionWire",
         "WatchActionInputFields",
         "WatchActionRunFields",
         # Outbound webhook body: what magpie POSTs to a third-party webhook.

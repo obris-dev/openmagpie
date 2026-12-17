@@ -3,6 +3,8 @@
 import { Field, Label, Listbox, ListboxButton, ListboxOption, ListboxOptions } from "@headlessui/react";
 import { CheckIcon, ChevronDownIcon, ChevronUpDownIcon } from "@heroicons/react/20/solid";
 
+import type { ComponentType } from "react";
+
 import { cn } from "./cn";
 import { fieldClasses } from "./input";
 
@@ -10,6 +12,15 @@ export interface SelectOption<T extends string | number> {
   value: T;
   label: string;
   disabled?: boolean;
+  /** Shown at the end of its row, quieter (a saved webhook's host). */
+  aside?: string;
+  /** A line under the label, for a choice that needs telling apart. */
+  description?: string;
+  /** Starts a new group: a line above it. */
+  divided?: boolean;
+  /** Before the label, quieter (an outbound arrow for a choice that opens a
+   * new tab). */
+  icon?: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 }
 
 export interface SelectProps<T extends string | number> {
@@ -26,6 +37,9 @@ export interface SelectProps<T extends string | number> {
    * plus its value ("Unit minutes"), so a screen reader hears both. Pass it
    * even inside a `FormField`, which shows its own label. */
   label: string;
+  /** Focused when a drawer or dialog opens (its `data-autofocus`), as the
+   * first field of a new form. */
+  autoFocus?: boolean;
   /** `field` (default) is the boxed form control; `inline` is quiet text
    * with a chevron, for a choice inside a row or a heading, where a box
    * would outweigh what it's about. */
@@ -49,6 +63,7 @@ export function Select<T extends string | number>({
   disabled,
   className,
   label,
+  autoFocus,
   variant = "field",
 }: SelectProps<T>) {
   const selected = options.find((option) => option.value === value);
@@ -61,6 +76,7 @@ export function Select<T extends string | number>({
       <Listbox value={value as T} onChange={onChange} disabled={disabled}>
         <ListboxButton
           id={id}
+          data-autofocus={autoFocus || undefined}
           aria-invalid={invalid || undefined}
           className={
             inline
@@ -98,9 +114,19 @@ export function Select<T extends string | number>({
               key={String(option.value)}
               value={option.value}
               disabled={option.disabled}
-              className="group relative cursor-default py-2 pr-9 pl-3 text-foreground select-none data-disabled:opacity-40 data-focus:bg-wash"
+              className={cn(
+                "group relative cursor-default py-2 pr-9 pl-3 text-foreground select-none data-disabled:opacity-40 data-focus:bg-wash",
+                option.divided && "mt-1 border-t border-hairline pt-3",
+              )}
             >
-              <span className="block truncate group-data-selected:font-medium">{option.label}</span>
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {option.icon && <option.icon aria-hidden className="size-3.5 shrink-0 text-muted" />}
+                  <span className="block truncate group-data-selected:font-medium">{option.label}</span>
+                </span>
+                {option.aside && <span className="shrink-0 font-mono text-[13px] text-muted">{option.aside}</span>}
+              </span>
+              {option.description && <span className="block text-xs text-muted">{option.description}</span>}
               <CheckIcon
                 aria-hidden
                 className="invisible absolute inset-y-0 right-3 my-auto size-4 text-signal group-data-selected:visible"

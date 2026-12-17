@@ -6,14 +6,16 @@ import { AdvancedSettings } from "@magpie/ui";
 import { TargetAdvancedFields, TargetFields } from "@/app/(app)/_components/webhook-target/target-fields";
 import { targetAdvancedError } from "@/app/_lib/webhook-target";
 
-import { WEBHOOK_FIELD, WEBHOOK_FORM, WEBHOOK_LIST_HEADING, type WebhookValues } from "../../_lib/step-forms";
+import { WEBHOOK_FIELD, WEBHOOK_FORM, WEBHOOK_LIST_HEADING, sendsToSaved, type WebhookValues } from "../../_lib/step-forms";
 import { CadenceFields } from "./cadence-fields";
 import { InputMapField } from "./input-map-field";
+import { SendToField } from "./send-to-field";
 import type { FieldsProps } from "./view";
 
-/** A webhook step's fields: where it sends and how it signs in (URL, Authentication), what
- * (`InputMapField`), when (`CadenceFields`), and the method and other
- * headers under Advanced. */
+/** A webhook step's fields: where it sends (`SendToField`: a saved webhook,
+ * or this step's own URL and Authentication, with the method and other
+ * headers under Advanced), what (`InputMapField`) and when
+ * (`CadenceFields`). */
 export function WebhookFields({
   values,
   onChange,
@@ -24,15 +26,25 @@ export function WebhookFields({
   place,
 }: FieldsProps<WebhookValues>) {
   const advancedError = targetAdvancedError(errors);
+  const own = !sendsToSaved(values);
   return (
     <div className="space-y-6">
-      <TargetFields
-        values={values}
-        onChange={(target) => onChange({ ...values, ...target })}
-        errors={errors}
-        idPrefix={idPrefix}
+      <SendToField
+        id={`${idPrefix}-${WEBHOOK_FIELD.WEBHOOK_ID}`}
+        value={values.sendTo}
+        onChange={(sendTo) => onChange({ ...values, sendTo })}
+        error={errors[WEBHOOK_FIELD.WEBHOOK_ID]}
         autoFocus={autoFocus}
       />
+      {own && (
+        <TargetFields
+          values={values}
+          onChange={(target) => onChange({ ...values, ...target })}
+          errors={errors}
+          idPrefix={idPrefix}
+          autoFocus={false}
+        />
+      )}
       <InputMapField
         field={WEBHOOK_FIELD.FIELDS}
         heading={WEBHOOK_LIST_HEADING}
@@ -52,14 +64,16 @@ export function WebhookFields({
         errors={errors}
         idPrefix={idPrefix}
       />
-      <AdvancedSettings changed={WEBHOOK_FORM.changed(values)} open={advancedError}>
-        <TargetAdvancedFields
-          values={values}
-          onChange={(target) => onChange({ ...values, ...target })}
-          errors={errors}
-          idPrefix={idPrefix}
-        />
-      </AdvancedSettings>
+      {own && (
+        <AdvancedSettings changed={WEBHOOK_FORM.changed(values)} open={advancedError}>
+          <TargetAdvancedFields
+            values={values}
+            onChange={(target) => onChange({ ...values, ...target })}
+            errors={errors}
+            idPrefix={idPrefix}
+          />
+        </AdvancedSettings>
+      )}
     </div>
   );
 }

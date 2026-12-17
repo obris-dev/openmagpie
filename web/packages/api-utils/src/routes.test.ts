@@ -74,3 +74,10 @@ describe("a step's runs and tabs", () => {
     );
   });
 });
+
+describe("Settings' links from a step", () => {
+  it("opens Settings | Webhooks on a new webhook, or on one webhook's Edit drawer", () => {
+    expect(webRoutes.settingsWebhooksNew).toBe("/settings/webhooks?new=1");
+    expect(webRoutes.settingsWebhookEdit("01MA0N93RJQ75YWR940K79F7QG")).toBe("/settings/webhooks?edit=01MA0N93RJQ75YWR940K79F7QG");
+  });
+});

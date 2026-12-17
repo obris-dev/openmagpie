@@ -52,6 +52,7 @@ from .._shared import (
 )
 from ._apps import WATCH_ACTION_TEMPLATE_YAML, action_app
 from ._config import _config_json, _edit_seed_config
+from ._newer_steps import refuse_newer_step, say_newer_step, step_json
 
 # Default `watch action list` columns, as `HEADER:dot-path` into an action record.
 _ACTION_COLUMNS = [col("ID:id"), col("RANK:rank"), col("KIND:kind"), col("SUMMARY:summary.detail")]
@@ -90,17 +91,25 @@ def action_get(
 ) -> None:
     """Show one action's definition (kind + config) by its own id."""
     action = app_ctx().api.watch.get_action(action_id)
+    webhook_id = getattr(action.config, "webhook_id", None)
+    # A step sending to a saved webhook names it (its own config holds only the id).
+    sends_to = f"{action.webhook_name or 'a saved webhook'} ({webhook_id})" if webhook_id else None
     _emit_detail(
-        render=lambda: _print_action_detail(action), json_obj=action.model_dump_json, jsonl=jsonl, output=output
+        render=lambda: _print_action_detail(action, sends_to=sends_to),
+        json_obj=lambda: step_json(action),
+        jsonl=jsonl,
+        output=output,
     )
 
 
-def _print_action_detail(a: WatchActionWire, *, title: str | None = None) -> None:
+def _print_action_detail(a: WatchActionWire, *, title: str | None = None, sends_to: str | None = None) -> None:
     fields: list[tuple[str, str]] = [
         ("kind", a.kind),
         ("rank", str(a.rank)),
         ("summary", a.summary.detail or console.EMPTY),
     ]
+    if sends_to is not None:
+        fields.append(("sends to", sends_to))
     _print_detail(title or f"action {a.id}", fields)
     console.log("\nconfig:")  # the server-redacted config blob, in full
     # `config` is a typed per-kind model (built-in) or a plain dict (plugin kind);
@@ -109,7 +118,10 @@ def _print_action_detail(a: WatchActionWire, *, title: str | None = None) -> Non
     # as `null` rather than crashing on the missing model.
     config_json = _config_json(a.config)
     console.log(json.dumps(config_json, indent=2, sort_keys=True))
-    if a.config is None:
+    if a.config_unreadable:
+        # This version can't read it: a newer server's shape, not damage.
+        say_newer_step(a.id)
+    elif a.config is None:
         # Consistent with the edit paths, which flag a corrupt config rather than
         # show a bare null: say why it's null so a reader doesn't read it as "unset".
         console.warn("This action's stored config is unreadable (corrupt at rest); shown as null above.")
@@ -182,8 +194,10 @@ def action_edit(
     current config in $EDITOR (a masked secret left in place is preserved
     server-side)."""
     api = app_ctx().api.watch
+    current = api.get_action(action_id)
+    if current.config_unreadable:
+        refuse_newer_step(action_id)
     if file is None:
-        current = api.get_action(action_id)
         # Shared corrupt-degrade rule (see _edit_seed_config): a corrupt at-rest config
         # comes back null, so seed an empty placeholder and flag why in the seed.
         config, corrupt = _edit_seed_config(current)

@@ -11,9 +11,12 @@ import sys
 import typer
 import yaml
 
+from openmagpie_schema.webhooks import WebhookInUseResponse
+
 from ... import console
 from ...api.webhook import WebhookInput, WebhookMutationResponse, WebhookWire
 from ...context import AppContext, app_ctx
+from ...http import ApiError
 from .._shared import (
     _abort_unexpected,
     _check_format,
@@ -32,6 +35,9 @@ from .._shared import (
 )
 from ._apps import WEBHOOK_TEMPLATE_YAML, webhook_app
 from ._render import _WEBHOOK_COLUMNS, _print_webhook
+
+# The refused delete's code, from the contract (as `feed delete`'s).
+WEBHOOK_IN_USE = WebhookInUseResponse.model_fields["error"].default
 
 # ── Template ───────────────────────────────────────────────────────────
 
@@ -128,7 +134,15 @@ def delete(
         if not typer.confirm("Delete?"):
             console.warn("Aborted.")
             raise typer.Exit(code=1)
-    ac.api.webhook.delete(webhook_id)
+    try:
+        ac.api.webhook.delete(webhook_id)
+    except ApiError as e:
+        if e.status != 409 or not isinstance(e.body, dict) or e.body.get("error") != WEBHOOK_IN_USE:
+            raise
+        # The server's message names the newest few; point at the full list.
+        console.error(str(e.body.get("detail") or "The webhook is in use."))
+        console.hint(f"List them: magpie watch list --webhook {webhook_id}")
+        raise typer.Exit(code=1) from e
     console.success(f"Deleted webhook {webhook.name} ({webhook.id})")
 
 

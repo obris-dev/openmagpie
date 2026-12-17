@@ -1,4 +1,5 @@
-"""Send a test: one sample delivery to a webhook's target, through the same
+"""Send a test from Settings | Webhooks (`WebhookTestOperation`; a step's own
+test, in its drawer, is `step_test`): one sample delivery to a target, through the same
 sender a step uses (`watches.actions._http_delivery.deliver`: the send-time
 URL check, the call, the status), and in the shape a step sends
 (`sample_payload`). Not recorded as a delivery: nothing ran.
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime
+from typing import Any
 
 import ulid
 
@@ -91,8 +93,21 @@ def sample_payload() -> WebhookPayload:
     )
 
 
-def send_test(target: WebhookTarget) -> WebhookTestResponse:
-    """Send the sample to `target` and say what came back."""
+class WebhookTestOperation:
+    """`WebhookTestOperation(target).run()`: send the sample to `target` and
+    say what came back."""
+
+    def __init__(self, target: WebhookTarget) -> None:
+        self.target = target
+
+    def run(self) -> WebhookTestResponse:
+        return send_to(self.target, sample_payload().model_dump(mode="json"), item_count=1)
+
+
+def send_to(target: WebhookTarget, body: dict[str, Any], *, item_count: int) -> WebhookTestResponse:
+    """Send `body` to `target` as a test (marked `TEST_HEADER`, a short wait,
+    the status only) and say what came back. Shared with a step's test
+    (`StepTestOperation`)."""
     started = time.monotonic()
     result = deliver(
         HttpDelivery(
@@ -101,8 +116,8 @@ def send_test(target: WebhookTarget) -> WebhookTestResponse:
             url=target.url,
             method=target.method.value,
             headers_for=lambda content: {**target.sent_headers(content), TEST_HEADER: "1"},
-            body=sample_payload().model_dump(mode="json"),
-            item_count=1,
+            body=body,
+            item_count=item_count,
             messages=_MESSAGES,
             timeout_seconds=TEST_TIMEOUT_SECONDS,
             read_response=False,

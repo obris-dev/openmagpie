@@ -1,6 +1,6 @@
 from common.urls import api_path
 
-from . import views, views_actions, views_bower, views_summary
+from . import views, views_actions, views_bower, views_step_test, views_summary
 
 urlpatterns = [
     api_path(
@@ -17,6 +17,11 @@ urlpatterns = [
         "<str:watch_id>/actions",
         views_actions.WatchActionsView.as_view(),
         name="watch_actions",
+    ),
+    api_path(
+        "<str:watch_id>/actions/test",
+        views_step_test.StepTestView.as_view(),
+        name="watch_step_test",
     ),
     api_path(
         "<str:watch_id>/inputs",
