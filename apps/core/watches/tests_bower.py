@@ -6,16 +6,16 @@ import httpx
 import ulid
 from django.test import SimpleTestCase
 
+from integrations.openbower import push as openbower_push
+from integrations.openbower.push import build_push
 from openmagpie_schema.masking import REDACTED
 from openmagpie_schema.watch_actions import (
-    BOWER_MAX_PUSH_BYTES,
-    BOWER_MAX_ROWS_PER_PUSH,
     BOWER_REFUSAL_MAX_LENGTH,
     BowerConfig,
 )
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches import run_messages
-from watches.actions.bower import BowerAction, build_push
+from watches.actions.bower import BowerAction
 from watches.actions.protocol import ActionContext, ActionItem, ActionResult, OutboundActionResult
 from watches.models import WatchAction
 from watches.policy import PolicyError, enforce_action_policy
@@ -79,15 +79,15 @@ class BowerPushTests(SimpleTestCase):
         self.assertRegex(first, r"^magpie-[0-9a-f]{32}$")
 
     def test_a_batch_past_the_push_cap_is_refused(self) -> None:
-        items = [_item(str(n)) for n in range(BOWER_MAX_ROWS_PER_PUSH + 1)]
+        items = [_item(str(n)) for n in range(openbower_push.MAX_ROWS + 1)]
         with self.assertRaises(ValueError):
             build_push("act_1", items)
 
     def test_a_digest_slice_is_never_larger_than_one_push(self) -> None:
         # FAILS if the flush could gather a slice build_push refuses.
-        self.assertEqual(BowerAction.max_batch_items, BOWER_MAX_ROWS_PER_PUSH)
+        self.assertEqual(BowerAction.max_batch_items, openbower_push.MAX_ROWS)
         # FAILS if a slice could outgrow the push size OpenBower takes.
-        self.assertEqual(BowerAction.max_batch_bytes, BOWER_MAX_PUSH_BYTES)
+        self.assertEqual(BowerAction.max_batch_bytes, openbower_push.MAX_BYTES)
 
 
 class BowerRunTests(SimpleTestCase):

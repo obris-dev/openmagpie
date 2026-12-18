@@ -28,6 +28,7 @@ from typing import Any, NamedTuple
 from pydantic import ValidationError
 
 from feeds.models import FeedItem
+from integrations.openbower.columns import cell_columns
 from openmagpie_schema.watch import ItemFieldOption, StepInputsResponse, StepOutputsOption
 from openmagpie_schema.watch_actions import (
     InputRef,
@@ -39,7 +40,6 @@ from openmagpie_schema.watch_enums import FAILED_STATES, WatchActionKind, WatchA
 from watches.models import Watch, WatchAction, WatchActionRun
 from watches.registry import get_config_class, known_kinds
 
-from ._bower_fields import cell_columns
 from .item_fields import WatchItemFieldsService
 from .runs import WatchActionRunService
 from .watches import WatchActionService, WatchService

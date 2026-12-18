@@ -16,8 +16,8 @@ SETTINGS = OpenBowerSettings(server_url="https://openbower.example.com", api_key
 class OpenBowerCheckTests(SimpleTestCase):
     def _check(self, answer: httpx.Response | Exception) -> tuple[ConnectionCheckResponse, mock.MagicMock]:
         with (
-            mock.patch("integrations.openbower.client.outbound_block_reason", return_value=None),
-            mock.patch("integrations.openbower.client.guarded_request", side_effect=[answer]) as get,
+            mock.patch("integrations.openbower.services.client.outbound_block_reason", return_value=None),
+            mock.patch("integrations.openbower.services.client.guarded_request", side_effect=[answer]) as get,
         ):
             return OpenBowerCheckOperation(SETTINGS).run(), get
 
@@ -72,8 +72,10 @@ class OpenBowerCheckTests(SimpleTestCase):
 
     def test_a_blocked_address_is_refused_before_any_call(self) -> None:
         with (
-            mock.patch("integrations.openbower.client.outbound_block_reason", return_value="a private address"),
-            mock.patch("integrations.openbower.client.guarded_request") as get,
+            mock.patch(
+                "integrations.openbower.services.client.outbound_block_reason", return_value="a private address"
+            ),
+            mock.patch("integrations.openbower.services.client.guarded_request") as get,
         ):
             result = OpenBowerCheckOperation(SETTINGS).run()
         self.assertEqual((result.ok, result.field), (False, "server_url"))

@@ -19,11 +19,11 @@ from rest_framework.test import APIClient
 from accounts.services import UserProfileService
 from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
+from integrations.openbower.push import build_push
 from openmagpie_schema.watch import RUN_DELIVERED_ITEM_VALUE_LENGTH
 from openmagpie_schema.watch_actions import BowerConfig, InputRef, WebhookConfig
 from openmagpie_schema.watch_enums import DeliveryCadence
 from watches.actions import registry as actions_registry
-from watches.actions.bower import build_push
 from watches.actions.protocol import ActionContext, ActionItem
 from watches.actions.webhook import build_payload
 from watches.delivered_item import delivered_item_values

@@ -19,6 +19,7 @@ import httpx
 from django.test import SimpleTestCase, override_settings
 from pydantic import ValidationError
 
+from integrations.openbower.columns import cell_columns
 from openmagpie_schema.configs import ProductHuntLaunchesSourceSpec
 from sources.connectors.base import ConnectorParseError
 from sources.connectors.producthunt import client as ph_client
@@ -27,7 +28,6 @@ from sources.connectors.producthunt.client import ProductHuntClient
 from sources.connectors.producthunt.connector import ProductHuntLaunchesConnector, utc_days
 from sources.connectors.producthunt.payloads import NewProductHuntLaunchPayload
 from sources.payloads import SourcePayload
-from watches.services._bower_fields import cell_columns
 from watches.services.item_fields import declared_fields
 
 DAY1 = datetime(2026, 11, 16, tzinfo=UTC)

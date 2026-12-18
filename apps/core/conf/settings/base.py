@@ -79,7 +79,6 @@ LOCAL_APPS = [
     "engine",
     "watches",
     "vault",
-    "connections",
     "integrations",
     "webhooks",
     "waitlist",

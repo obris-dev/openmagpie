@@ -3,10 +3,12 @@ custom signal, either a new one created with columns for the watch's item
 fields, or an existing one whose webhook URL is given (its columns read from
 the URL and matched to the item fields by label).
 
-A new signal is created with the account's OpenBower connection (its server
-and API key, saved once and sealed: `connections`); the key is never logged
-or answered with, and the action keeps only the signal's webhook URL, which
-OpenBower can rotate on its own.
+Everything OpenBower-specific (creating a signal with the account's
+connection, reading and matching an existing one, a field's column type)
+is the integration's (`integrations.openbower`); this is the watch's side:
+which item fields, the cadence and room checks, and adding the action. The
+action keeps only the signal's webhook URL, which OpenBower can rotate on
+its own.
 """
 
 from __future__ import annotations
@@ -17,10 +19,9 @@ from functools import cached_property
 
 from pydantic import ValidationError
 
-from connections.services import ConnectionNeeded, ConnectionService
-from integrations.openbower import client
-from integrations.openbower.client import OpenBowerClient
-from openmagpie_schema.connections import ConnectionKind, OpenBowerSettings
+from integrations.openbower.columns import DerivedColumn, cell_columns
+from integrations.openbower.exceptions import SignalCreatedOddly
+from integrations.openbower.services.signals import OpenBowerSignalService
 from openmagpie_schema.watch import (
     BowerConnectColumn,
     BowerConnectInput,
@@ -32,23 +33,13 @@ from openmagpie_schema.watch_enums import WatchActionKind
 from watches.models import Watch, WatchAction
 from watches.policy import PolicyError, enforce_digest_interval
 
-from ._bower_errors import (
-    ActionNotAdded,
-    BowerAnsweredOddly,
-    BowerConnectError,
-    BowerRefused,
-    BowerUnreachable,
-    NoItemFields,
-)
-from ._bower_fields import ChosenColumns, DerivedColumn, cell_columns, choose
-from ._bower_resolve import ResolvedSignal, existing, planned
-from .item_fields import WatchItemFieldsService
-from .watches import WatchService
-from .watches._actions import ConcurrentChainError
+from ..item_fields import WatchItemFieldsService
+from ..watches import WatchService
+from ..watches._actions import ConcurrentChainError
+from ._errors import ActionNotAdded, BowerConnectError, CreatedNotAdded, NoItemFields
+from ._resolve import ChosenColumns, ResolvedSignal, choose, connect_columns, existing, planned
 
 logger = logging.getLogger("watches")
-
-_OPENBOWER = ConnectionKind.OPENBOWER
 
 
 @dataclass(frozen=True)
@@ -87,8 +78,8 @@ class BowerConnectService:
         return WatchItemFieldsService(account_id=self.account_id)
 
     @cached_property
-    def connections(self) -> ConnectionService:
-        return ConnectionService(account_id=self.account_id)
+    def signals(self) -> OpenBowerSignalService:
+        return OpenBowerSignalService(account_id=self.account_id)
 
     def columns_for(self, watch: Watch) -> list[DerivedColumn]:
         """One column per field the watch's items have that a cell can hold
@@ -122,7 +113,7 @@ class BowerConnectService:
         if isinstance(request, BowerConnectNew):
             signal = planned(request.label or watch.name, chosen)
         else:
-            signal = existing(request, chosen)
+            signal = existing(request, chosen, self.signals)
         return BowerPlan(
             signal_id=signal.signal_id,
             signal_label=signal.label,
@@ -136,7 +127,7 @@ class BowerConnectService:
         if isinstance(request, BowerConnectNew):
             signal = self._created(request, label=request.label or watch.name, chosen=chosen)
         else:
-            signal = existing(request, chosen)
+            signal = existing(request, chosen, self.signals)
         action = self._add(watch, request, signal)
         return BowerConnection(
             signal_id=signal.signal_id or "",
@@ -149,21 +140,16 @@ class BowerConnectService:
 
     def _created(self, request: BowerConnectNew, *, label: str, chosen: ChosenColumns) -> ResolvedSignal:
         """A new signal with a column per chosen field, its keys read back."""
-        created = self._create_signal(label=label, columns=chosen.columns)
-        signal = ResolvedSignal(
-            signal_id=created.sheet.id,
-            label=created.sheet.label,
-            url=created.webhook_url,
-            columns=[],
-            column_map={},
-            unmatched_fields=[],
-            created=True,
-        )
         try:
-            columns, column_map = _created_columns(created, chosen.columns)
-        except BowerAnsweredOddly as exc:
-            raise BowerAnsweredOddly(signal.not_added(str(exc))) from exc
-        return replace(signal, columns=columns, column_map=column_map)
+            new = self.signals.create(label=label, columns=chosen.columns)
+        except SignalCreatedOddly as exc:
+            made = ResolvedSignal.made(signal_id=exc.signal_id, label=exc.label)
+            raise CreatedNotAdded(made.not_added(exc.reason)) from exc
+        return replace(
+            ResolvedSignal.made(signal_id=new.signal_id, label=new.label, url=new.webhook_url),
+            columns=connect_columns(new.columns),
+            column_map=new.column_map,
+        )
 
     def _add(self, watch: Watch, request: BowerConnectInput, signal: ResolvedSignal) -> WatchAction:
         """The one step both routes share: the bower action, delivering to it."""
@@ -194,67 +180,6 @@ class BowerConnectService:
 
     def assert_connected(self) -> None:
         """Preflight for a new signal: the account's OpenBower connection is
-        usable (`ConnectionService.usable`, refused with the coded 409
-        `ConnectionNeeded` as a connect would be), without calling
-        OpenBower. A key OpenBower has revoked is only known by calling it
-        (the connect's create says so)."""
-        self.openbower()
-
-    def openbower(self) -> tuple[str, OpenBowerSettings]:
-        """The account's OpenBower connection: its id, and its settings with
-        the key opened from the vault for the create. Opened once per
-        request (a preview's check and the create share it)."""
-        return self._usable_openbower
-
-    @cached_property
-    def _usable_openbower(self) -> tuple[str, OpenBowerSettings]:
-        connection_id, settings = self.connections.usable(_OPENBOWER)
-        if not isinstance(settings, OpenBowerSettings):
-            raise TypeError(f"connection {connection_id} is {settings.KIND}, not an OpenBower one")
-        return connection_id, settings
-
-    def _create_signal(self, *, label: str, columns: list[DerivedColumn]) -> client.CreatedSignal:
-        connection_id, openbower = self.openbower()  # its address checked there
-        server = openbower.server_url
-        try:
-            return OpenBowerClient(server_url=server, api_key=openbower.api_key).create_signal(
-                label=label, columns=[(column.label, column.type) for column in columns]
-            )
-        except client.InvalidAddress as exc:
-            # A saved address the HTTP client won't call: the row needs entering again.
-            raise ConnectionNeeded.row_stale(_OPENBOWER, connection_id) from exc
-        except client.AddressBlocked as exc:
-            # The saved address resolves somewhere blocked now: the same
-            # refusal as the preflight's, for the address saved.
-            raise ConnectionNeeded.address_blocked(_OPENBOWER, connection_id, str(exc)) from exc
-        except client.KeyRefused as exc:
-            # The saved key, not this request: revoked, expired, or not allowed
-            # to create signals.
-            raise ConnectionNeeded.key_not_accepted(_OPENBOWER, connection_id, doing="create signals") from exc
-        except client.Unreachable as exc:
-            if exc.status is None:
-                raise BowerUnreachable(f"OpenBower did not answer at {server} ({exc.reason})") from exc
-            raise BowerUnreachable(
-                f"OpenBower could not create the signal now ({exc.status}); try again later"
-            ) from exc
-        except client.Refused as exc:
-            raise BowerRefused(f"OpenBower refused the signal ({exc.status}): {exc.detail}") from exc
-        except client.AnsweredOddly as exc:
-            raise BowerAnsweredOddly("OpenBower's answer to the create was not a signal") from exc
-
-
-def _created_columns(
-    created: client.CreatedSignal, derived: list[DerivedColumn]
-) -> tuple[list[BowerConnectColumn], dict[str, str]]:
-    """The created signal's columns, keyed back to the item fields they were
-    made for (by label), and the action's column key -> field map."""
-    by_label = {column.label: column for column in created.sheet.columns}
-    column_map: dict[str, str] = {}
-    answered: list[BowerConnectColumn] = []
-    for column in derived:
-        made = by_label.get(column.label)
-        if made is None:
-            raise BowerAnsweredOddly(f"OpenBower created the signal without a {column.label!r} column")
-        column_map[made.key] = column.field
-        answered.append(BowerConnectColumn(key=made.key, label=made.label, type=made.type, field=column.field))
-    return answered, column_map
+        usable (refused with the coded 409 `ConnectionNeeded`, as a connect
+        would be), without calling OpenBower."""
+        self.signals.usable()

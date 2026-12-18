@@ -151,7 +151,7 @@ class RotateSecretsTests(TestCase):
 @override_settings(SECRETS_ENCRYPTION_KEY=OLD)
 class DiscardOrphansTests(TestCase):
     def test_sweeps_only_old_secrets_nothing_points_at(self) -> None:
-        from connections.testing import stored_connection
+        from integrations.testing import stored_connection
 
         held = stored_connection(account_id=ACCOUNT, settings={"server_url": "https://o.example.com"}, secrets={})
         orphan = SecretService(account_id=ACCOUNT).create(

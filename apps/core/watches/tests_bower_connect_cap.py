@@ -19,7 +19,7 @@ class BowerConnectCapTests(_WatchWithSources):
             for rank in range(PATH_MAX_ACTIONS)
         )
         with (
-            mock.patch("integrations.openbower.client._post") as post,
+            mock.patch("integrations.openbower.services.client._post") as post,
         ):
             for query in ("", "?dry_run=true"):
                 with self.subTest(query=query):
