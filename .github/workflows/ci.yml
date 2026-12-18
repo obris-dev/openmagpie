@@ -6,10 +6,11 @@ on:
     branches: [main]
 
 # A new push to a PR cancels the run in flight for the previous commit,
-# so only the newest commit is checked.
+# so only the newest commit is checked. On main every merge runs to the end
+# (a second merge queues behind the first), so each merge is checked.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Shared by every job. POSTGRES_PASSWORD is required at settings import
 # (no default), so even the non-DB jobs need the block to load Django.
@@ -29,6 +30,48 @@ env:
   POSTGRES_PORT: "5432"
 
 jobs:
+  # Which areas a PR touches, so each area's job runs only when it changed.
+  # Branch protection requires changes, lint, branch-name, core, cli and
+  # web-schema: a job skipped by its `if:` counts as passed, and `changes`
+  # itself is required because a failed `changes` would skip core / cli /
+  # web-schema (skipped counts as passed) and let untested code through.
+  # Areas:
+  # core (apps/core, tools), cli (apps/cli), web (web). A change to what they
+  # share (the schema package, the workspace lock or manifest, this workflow)
+  # runs them all, and so does every push to main. lint and branch-name always
+  # run (ty is whole-program: a schema change can break the CLI's types).
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      core: ${{ steps.areas.outputs.core }}
+      cli: ${{ steps.areas.outputs.cli }}
+      web: ${{ steps.areas.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Areas changed
+        id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            printf 'core=true\ncli=true\nweb=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
+          printf 'Changed:\n%s\n' "$files"
+          touched() { if printf '%s\n' "$files" | grep -Eq "$1"; then echo true; else echo false; fi; }
+          shared="$(touched '^(packages/openmagpie-schema/|uv\.lock$|pyproject\.toml$|\.github/workflows/ci\.yml$)')"
+          any() { if [ "$shared" = true ]; then echo true; else touched "$1"; fi; }
+          {
+            echo "core=$(any '^(apps/core/|tools/)')"
+            echo "cli=$(any '^apps/cli/')"
+            echo "web=$(any '^web/')"
+          } | tee -a "$GITHUB_OUTPUT"
+
   # PR-only: validate the source branch name. On push to main there's no
   # feature branch to check (main is exempt), so this job skips.
   branch-name:
@@ -100,8 +143,10 @@ jobs:
       - name: CLI wheel builds
         run: uv build --package openmagpie --wheel
 
-  test:
-    name: test
+  core:
+    name: core
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     # The app is a multi-writer pipeline on Postgres (not SQLite), so the
     # test DB needs a real Postgres ; mirror the compose dev creds.
@@ -134,8 +179,23 @@ jobs:
       - name: Tests
         working-directory: apps/core
         run: uv run --no-sync python manage.py test --noinput
-      # The CLI's own suite (stdlib unittest, no server or DB).
-      - name: CLI tests
+
+  # The CLI's own suite (stdlib unittest, no server or DB), beside core's.
+  cli:
+    name: cli
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.x"
+          enable-cache: true
+      - name: Sync workspace
+        run: uv sync --all-packages --frozen
+      - name: Tests
         run: uv run --no-sync python -m unittest discover -s apps/cli/tests
 
   # The web workspace's checks: the schema contract's hop 2, typecheck, and lint.
@@ -146,6 +206,10 @@ jobs:
   # `web-schema` pre-commit hook, unconditionally, for anyone without pnpm.
   web-schema:
     name: web-schema
+    needs: changes
+    # Skipped when nothing under web/ (or shared) changed; a skipped job
+    # counts as passed for the required check.
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
