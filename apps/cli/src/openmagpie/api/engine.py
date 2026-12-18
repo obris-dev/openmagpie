@@ -10,6 +10,8 @@ starts); no `magpie` command consumes it yet.
 
 from __future__ import annotations
 
+import builtins
+
 from openmagpie_schema.engine import EngineListResponse, EngineStatus
 
 from .. import routes
@@ -24,7 +26,7 @@ class EngineApi:
     def __init__(self, http: MagpieClient) -> None:
         self._http = http
 
-    def list(self) -> list[EngineStatus]:
+    def list(self) -> builtins.list[EngineStatus]:
         """GET /v1/engines — registered engines + reachability snapshot.
 
         Returns the unwrapped items list; the envelope is internal and

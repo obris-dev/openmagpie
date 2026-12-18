@@ -37,11 +37,11 @@ class SourcesIgnoredNoteTests(unittest.TestCase):
         self.assertIsNone(_sources_ignored_note(FeedInput(name="t", sources=[]), [_src(_PY)], "feed.yaml", "FID"))
 
     def test_in_sync_no_note(self) -> None:
-        body = FeedInput(name="t", sources=[{"spec": _PY}])
+        body = FeedInput.model_validate({"name": "t", "sources": [{"spec": _PY}]})
         self.assertIsNone(_sources_ignored_note(body, [_src(_PY)], "feed.yaml", "FID"))
 
     def test_diverging_spec_warns(self) -> None:
-        body = FeedInput(name="t", sources=[{"spec": _PY}])
+        body = FeedInput.model_validate({"name": "t", "sources": [{"spec": _PY}]})
         note = _sources_ignored_note(body, [_src(_GO)], "config/founders/feed.yaml", "01FEED")
         assert note is not None  # narrows for the asserts below
         self.assertIn("feed source set", note)
@@ -51,22 +51,24 @@ class SourcesIgnoredNoteTests(unittest.TestCase):
     def test_meta_only_change_warns(self) -> None:
         # Same spec, different meta: set_sources refreshes meta on the matched
         # row, so feed edit silently dropping it must warn (spec-only would miss).
-        body = FeedInput(name="t", sources=[{"spec": _PY, "meta": {"tag": "new"}}])
+        body = FeedInput.model_validate({"name": "t", "sources": [{"spec": _PY, "meta": {"tag": "new"}}]})
         self.assertIsNotNone(_sources_ignored_note(body, [_src(_PY)], "feed.yaml", "FID"))
 
     def test_field_map_only_change_warns(self) -> None:
-        body = FeedInput(name="t", sources=[{"spec": _PY, "field_map": {"body": "selftext"}}])
+        body = FeedInput.model_validate({"name": "t", "sources": [{"spec": _PY, "field_map": {"body": "selftext"}}]})
         self.assertIsNotNone(_sources_ignored_note(body, [_src(_PY)], "feed.yaml", "FID"))
 
     def test_rss_same_name_different_url_warns(self) -> None:
         # display() collides on the shared name ("Blog"); the spec comparison
         # catches the URL change so it isn't silently dropped.
-        body = FeedInput(name="t", sources=[{"spec": {"kind": "rss", "url": "https://a.test/feed", "name": "Blog"}}])
+        body = FeedInput.model_validate(
+            {"name": "t", "sources": [{"spec": {"kind": "rss", "url": "https://a.test/feed", "name": "Blog"}}]}
+        )
         current = [_src({"kind": "rss", "url": "https://b.test/feed", "name": "Blog"})]
         self.assertIsNotNone(_sources_ignored_note(body, current, "feed.yaml", "FID"))
 
     def test_stdin_and_editor_get_a_placeholder(self) -> None:
-        body = FeedInput(name="t", sources=[{"spec": _PY}])
+        body = FeedInput.model_validate({"name": "t", "sources": [{"spec": _PY}]})
         for source in ("-", None):  # stdin / $EDITOR have no file path to echo
             note = _sources_ignored_note(body, [], source, "01FEED")  # empty current -> diverges
             assert note is not None
@@ -130,7 +132,7 @@ class EditBodyTests(unittest.TestCase):
         from openmagpie.commands.feed._crud import _mutate
 
         ac = mock.MagicMock()
-        envelope = FeedInput(name="t", sources=[{"spec": _PY}])
+        envelope = FeedInput.model_validate({"name": "t", "sources": [{"spec": _PY}]})
 
         _mutate(ac, envelope, dry_run=False, feed_id="FID")
         _mutate(ac, envelope, dry_run=False, feed_id=None)

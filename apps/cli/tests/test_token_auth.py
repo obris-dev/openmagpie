@@ -14,6 +14,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from datetime import UTC, datetime
 from unittest import mock
 
 import httpx
@@ -77,7 +78,9 @@ class SignInWithTokenTests(unittest.TestCase):
     def test_persists_pat_with_no_refresh(self) -> None:
         ac = AppContext(server_url="http://localhost:8000")
         self.addCleanup(ac.close)
-        fake = AuthUser(id="01ABC", email="x@example.com", account_id="01ACC", created_at="2026-01-01T00:00:00Z")
+        fake = AuthUser(
+            id="01ABC", email="x@example.com", account_id="01ACC", created_at=datetime(2026, 1, 1, tzinfo=UTC)
+        )
         with mock.patch.object(ac.api.auth, "me", return_value=fake):
             me = ac.sign_in_with_token(PERSONAL_ACCESS_TOKEN_PREFIX + "token123")
 
@@ -110,8 +113,9 @@ class SignInWithTokenTests(unittest.TestCase):
         self.assertEqual(ac.config.access_token, "session-tok")
         self.assertEqual(ac.config.refresh_token, "refresh-tok")
         self.assertEqual(ac.config.token_expires_at, prior_expiry)
-        self.assertIsNotNone(ac.config.user)
-        self.assertEqual(ac.config.user.email, "old@example.com")
+        user = ac.config.user
+        assert user is not None
+        self.assertEqual(user.email, "old@example.com")
 
 
 class AmbientTokenTests(unittest.TestCase):
@@ -139,10 +143,12 @@ class AmbientTokenTests(unittest.TestCase):
 
     def test_ambient_token_is_not_refreshed(self) -> None:
         http = self._client()
-        http._refresh = mock.MagicMock()  # type: ignore[method-assign]
-        with mock.patch.dict(os.environ, {TOKEN_ENV_VAR: "mgp_envtoken"}):
+        with (
+            mock.patch.object(http, "_refresh") as refresh,
+            mock.patch.dict(os.environ, {TOKEN_ENV_VAR: "mgp_envtoken"}),
+        ):
             http._ensure_fresh_token()
-        http._refresh.assert_not_called()
+        refresh.assert_not_called()
 
 
 class DevicePollNoAuthTests(unittest.TestCase):

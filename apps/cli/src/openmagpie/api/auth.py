@@ -13,6 +13,7 @@ Update both sides together when the contract changes.
 
 from __future__ import annotations
 
+import builtins
 from datetime import datetime
 from typing import Literal
 
@@ -109,7 +110,7 @@ class CliTokensApi:
         raw = self._http.post(routes.auth.cli_tokens, json_body=body)
         return CliTokenCreated.model_validate(raw)
 
-    def list(self) -> list[CliToken]:
+    def list(self) -> builtins.list[CliToken]:
         raw = self._http.get(routes.auth.cli_tokens)
         return [CliToken.model_validate(t) for t in raw]
 

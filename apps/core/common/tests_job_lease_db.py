@@ -37,23 +37,25 @@ def _terminate_other_sessions() -> int:
         return int(cur.fetchone()[0])
 
 
-@override_settings(JOB_LOCK_LEASE_SECONDS=3, JOB_LOCK_MAX_HOLD_SECONDS=86400)
+# A 6s lease ticks every 2s: the reconnected renewal has 2s of slack before the
+# key lapses (a 3s lease left 1s, which a slow CI runner overran).
+@override_settings(JOB_LOCK_LEASE_SECONDS=6, JOB_LOCK_MAX_HOLD_SECONDS=86400)
 class JobLeaseDatabaseCacheTests(TransactionTestCase):
     def setUp(self) -> None:
         cache.clear()
 
     def test_a_terminated_renewer_connection_reconnects_and_keeps_the_lock(self) -> None:
-        """Tick 1 (~1s) renews and opens the thread's connection; the main thread
-        then terminates that backend; tick 2 (~2s) raises, drops the dead
-        connection and is retried; tick 3 (~3s) renews on a fresh one, inside the
-        3s window, so the key is still held (same token) at the end of a 5s pass."""
+        """Tick 1 (~2s) renews and opens the thread's connection; the main thread
+        then terminates that backend; tick 2 (~4s) raises, drops the dead
+        connection and is retried; tick 3 (~6s) renews on a fresh one, inside the
+        6s window, so the key is still held (same token) at the end of a 9s pass."""
         seen: dict[str, object] = {}
 
         def body(*_args: object, **_kwargs: object) -> None:
             token = cache.get(_KEY)
-            time.sleep(1.5)
+            time.sleep(2.5)
             seen["terminated"] = _terminate_other_sessions()
-            time.sleep(3.5)
+            time.sleep(6.5)
             seen["held_at_end"] = cache.get(_KEY)
             seen["same_token"] = cache.get(_KEY) == token
 

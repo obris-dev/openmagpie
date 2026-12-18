@@ -10,6 +10,7 @@ preview -> confirm -> apply flow. The source set lives under `feed source`
 from __future__ import annotations
 
 import sys
+from collections.abc import Sequence
 
 import typer
 import yaml
@@ -106,7 +107,7 @@ def get(
     )
 
 
-def _source_keys(sources: list[SourceFields]) -> list[SourceIdentity]:
+def _source_keys(sources: Sequence[SourceFields]) -> list[SourceIdentity]:
     """Order-independent set of source identities for diffing - one shared
     `source_identity` (spec via `canonical_spec` + meta + field_map; last_event_at
     excluded) per source. Accepts either envelope via their `SourceFields` base
@@ -120,7 +121,7 @@ _FILE_PLACEHOLDER = "<file>"
 
 
 def _sources_ignored_note(
-    body: FeedInput, current_sources: list[SourceFields], file: str | None, feed_id: str
+    body: FeedInput, current_sources: Sequence[SourceFields], file: str | None, feed_id: str
 ) -> str | None:
     """`feed edit` doesn't send `sources` (see `_mutate`), so warn ONLY when the file's
     sources would actually change something `feed source set` applies - a source

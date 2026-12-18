@@ -7,6 +7,7 @@ replaces. Stdlib `unittest`; run with:
 from __future__ import annotations
 
 import unittest
+from typing import Any
 from unittest import mock
 
 import typer
@@ -72,7 +73,7 @@ class ActionConfigTests(unittest.TestCase):
         self.assertEqual((action_id, kind), ("act1", "bower"))
         return config
 
-    def _refused(self, *args: object, **kwargs: object) -> None:
+    def _refused(self, *args: Any, **kwargs: Any) -> None:
         with self.assertRaises(typer.Exit):
             self._run(*args, **kwargs)
         self.api.edit_action.assert_not_called()

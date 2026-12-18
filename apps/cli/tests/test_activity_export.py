@@ -16,6 +16,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest import mock
 
 import typer
@@ -41,6 +42,11 @@ def _record(extracted: dict[str, str], *, title: str = "T") -> dict:
         "feed": None,
         "action": None,
     }
+
+
+def _action(kind: str) -> Any:
+    """A stand-in action: only `kind` and `config` are read."""
+    return SimpleNamespace(kind=kind, config={})
 
 
 class ColumnsForActionTests(unittest.TestCase):
@@ -71,7 +77,7 @@ class ColumnsForActionTests(unittest.TestCase):
             "log": LogResult,
             "webhook": WebhookResult,
         }.items():
-            cols = _default_columns_for_action(SimpleNamespace(kind=kind, config={}))([])
+            cols = _default_columns_for_action(_action(kind))([])
             paths = {c.path for c in cols}
             for field in model.model_fields:
                 self.assertIn(f"run.result.{field}", paths, f"{kind}.{field}")
@@ -80,9 +86,9 @@ class ColumnsForActionTests(unittest.TestCase):
         # The resolver is uniform now: a known kind ignores the page (deterministic
         # header), an unknown kind reflects whatever result keys the page carries.
         page = [{"run": {"result": {"widget": 1}}, "feed_item": None, "feed": None, "action": None}]
-        known = _default_columns_for_action(SimpleNamespace(kind="semantic_filter", config={}))
+        known = _default_columns_for_action(_action("semantic_filter"))
         self.assertEqual([c.path for c in known(page)], [c.path for c in known([])])  # ignores the page
-        unknown = _default_columns_for_action(SimpleNamespace(kind="future_kind", config={}))
+        unknown = _default_columns_for_action(_action("future_kind"))
         self.assertIn("run.result.widget", {c.path for c in unknown(page)})  # reflects the page
 
     def test_extract_is_the_only_user_declared_columns_kind(self) -> None:
