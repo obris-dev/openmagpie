@@ -13,11 +13,11 @@ article fetch). The block here is unconditional (a submitter's link is never
 trusted), unlike the operator-gated `validate_request_url` used for RSS feeds.
 
 `outbound_block_reason` is the WEBHOOK_* policy check every call to an
-operator-given address asks first: deliveries (`watches.actions._http_delivery`),
-the bower connect and the connection check. `guarded_request` is how the
-bower connect and the connection check then call: the pinned transport when
-private addresses are blocked, never following a redirect. (Deliveries call
-through their own sender, re-checking the policy but not pinning.)
+operator-given address asks first: deliveries (`watches.actions._http_delivery`)
+and every call to OpenBower's API (`integrations.openbower.client`). `guarded_request` is
+how `integrations.openbower.client` then calls: the pinned transport when private
+addresses are blocked, never following a redirect. (Deliveries call through
+their own sender, re-checking the policy but not pinning.)
 
 Wiring note: httpx.HTTPTransport exposes no `network_backend`, so we subclass
 httpcore's SyncBackend and swap it onto the transport's connection pool. Both
@@ -37,6 +37,12 @@ from httpcore import ConnectError, ConnectionPool, NetworkStream
 from httpcore._backends.sync import SyncBackend
 
 from common.ssrf import destination_block_reason, ip_is_blocked
+
+# The 4xx statuses that say the other end can't answer now (request timeout,
+# too many requests), so trying again later may work: a delivery retries
+# them, an OpenBower API call reads them as unreachable. Every other 4xx is
+# a refusal the same request will get again.
+RETRY_LATER_4XX = frozenset({httpx.codes.REQUEST_TIMEOUT, httpx.codes.TOO_MANY_REQUESTS})
 
 
 class SsrfBlocked(Exception):

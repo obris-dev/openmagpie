@@ -80,6 +80,7 @@ LOCAL_APPS = [
     "watches",
     "vault",
     "connections",
+    "integrations",
     "webhooks",
     "waitlist",
     "mailer",

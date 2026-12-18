@@ -156,10 +156,32 @@ pages the sidebar holds Settings' own areas instead of the app's, grouped
 under small headings ("Sending: Webhooks"), with "Back to app" first
 (Linear's pattern; the same `Sidebar`, given other sections). `/settings`
 opens its first area, so the menu's link always lands on a real page. Each
-area is a list page titled by its name ("Webhooks"). A record that is
+area is titled by its name ("Webhooks"): a list page for what the account
+keeps several of, a status page for a connection (see A connection's page
+below). A record that is
 mostly its form (a saved webhook) has no page of its own: its name opens its
 Edit drawer, and the one thing it has beside the form (a webhook's Used by)
 is a tab of that drawer (see Forms and drawers).
+
+**A connection's page** (Settings | OpenBower) says whether the account is
+connected in a status line under its title, a `StatusDot` and `MetaLine`
+("● Not connected | Connect", "● Connected | openbower.example.com |
+Manage"), whose last item is the one action it needs: Connect or Manage,
+each opening the connection's drawer. The drawer checks the key with the
+service before it saves (a refusal under the box it's about); Manage shows
+the saved key as "Saved" with Replace, offers "Check key" in the footer
+note beside its result line (as "Send a test"; a failed check's words go
+under the box it names, as a refused save's do), and Disconnect at the end of
+the form as red outline text, which asks in a `ConfirmDialog` first, naming
+what's deleted and that the key still works in the service ("The API key
+saved here for OpenBower is deleted. It still works in OpenBower."): not
+"can't be undone", since entering the key again reconnects. The
+status line changing is the confirmation: no toast. The drawer keeps the
+connection it opened on. The page reads the connection again when another
+tab changes it (a `BroadcastChannel`) and when its tab is shown again (the
+CLI, another browser); a save or check that finds it changed meanwhile
+(disconnected, or connected, elsewhere) closes the drawer and says so in a
+toast, since that change wasn't made here.
 
 **Acting on rows.** A record's own actions (Edit, Delete) sit in a "⋯" menu
 at the end of its row (`Dropdown`), so a list never needs a detail page to
@@ -535,7 +557,9 @@ chart or number.
   what went wrong), Cancel then the one primary action on the right, named
   for what it does ("Create feed", "Save changes"). Its label stays put while
   the form changes (no live counts in it). On a phone the note sits on its
-  own line and the buttons stack full width, the main action on top.
+  own line and the buttons stack full width, the main action on top; a
+  button in the note ("Send a test", "Check key") is full width there too
+  (`max-sm:w-full`), so it stacks with them.
 - **A new record's drawer opens with the focus in its first box**, so typing
   starts there; an edit's opens on the drawer, as nothing needs filling in.
   The step drawers do; the feed and watch drawers move to it when they're
@@ -674,6 +698,10 @@ chart or number.
   polling position"; "collected items", not "the item log". When a term is
   hard to name, borrow the one people know from tools like this (Make's
   "Choose where to start", Fivetran's "Re-sync", Kibana's "hours ago").
+- **A hint is a sentence.** The line under a box starts with a capital and
+  ends with a period ("The address this server uses to reach your
+  OpenBower."), never a fragment or a label ("Your OpenBower's address, as
+  this server reaches it").
 - **Short and plain.** A problem is two words where two words do ("Invalid
   name", "Invalid address"), with its fix on the row when there is one. A
   note says why, not what to do next ("2 sources need your attention"). A

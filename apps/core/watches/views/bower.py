@@ -11,7 +11,8 @@ from rest_framework.response import Response
 
 from common.api_params import wants_dry_run
 from common.pydantic_errors import ROOT_KEY, pydantic_errors_to_drf
-from openmagpie_schema.connections import ConnectionKind, ConnectionNeededResponse
+from connections.api import connection_needed
+from connections.services import ConnectionNeeded
 from openmagpie_schema.watch import BOWER_CONNECT_ROUTES, BowerConnectResponse, bower_connect_input_adapter
 
 from ..api import WatchScopedAPIView
@@ -22,13 +23,11 @@ from ..services.bower_connect import (
     BowerConnectError,
     BowerConnectService,
     BowerUnreachable,
-    NotConnected,
 )
 
 # The status each refusal answers with: the request's fault (400) unless it's
 # one of these (none of which comes from another, so the order doesn't matter).
 _STATUS: dict[type[BowerConnectError], int] = {
-    NotConnected: status.HTTP_409_CONFLICT,
     ActionNotAdded: status.HTTP_409_CONFLICT,
     BowerUnreachable: status.HTTP_502_BAD_GATEWAY,
     BowerAnsweredOddly: status.HTTP_502_BAD_GATEWAY,
@@ -55,8 +54,8 @@ class WatchBowerConnectView(WatchScopedAPIView):
                 )
                 return Response(preview.model_dump(mode="json"), status=status.HTTP_200_OK)
             connection = service.connect(self.watch, body)
-        except NotConnected as exc:
-            return Response(_connection_needed(exc).model_dump(mode="json"), status=_status_of(exc))
+        except ConnectionNeeded as exc:
+            return connection_needed(exc)
         except BowerConnectError as exc:
             return Response({"detail": str(exc)}, status=_status_of(exc))
         wire = watch_action_wire(connection.action)
@@ -92,15 +91,3 @@ def _status_of(exc: BowerConnectError) -> int:
         if isinstance(exc, cls):
             return code
     return status.HTTP_400_BAD_REQUEST
-
-
-def _connection_needed(exc: NotConnected) -> ConnectionNeededResponse:
-    """The 409 a client reads to say how to fix it (the CLI's command, the
-    web's connection page)."""
-    return ConnectionNeededResponse(
-        error=exc.problem,
-        kind=ConnectionKind.OPENBOWER,
-        connection_id=exc.connection_id,
-        fields=list(exc.fields),
-        detail=str(exc),
-    )

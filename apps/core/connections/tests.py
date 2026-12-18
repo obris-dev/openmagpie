@@ -166,7 +166,9 @@ class ConnectionApiTests(TestCase):
             with self.subTest(server=server), self._with_check(OK):
                 resp = self.client.put(f"/v1/connections/{made['id']}", _body(server=server, key="***"), format="json")
                 self.assertEqual(resp.status_code, 400, resp.content)
-                self.assertIn("send the api_key again", resp.json()["api_key"][0])
+                self.assertEqual(
+                    resp.json()["api_key"][0], "The address changed to a different server. Enter the API key again."
+                )
 
     def test_a_masked_key_stays_with_the_same_server_written_another_way(self) -> None:
         made = self._create()
@@ -218,7 +220,7 @@ class ConnectionApiTests(TestCase):
             with self._with_check(OK) as check:
                 resp = self.client.put(f"/v1/connections/{made['id']}", _body(key="***"), format="json")
             self.assertEqual(resp.status_code, 400, resp.content)
-            self.assertIn("can't be read anymore", resp.json()["api_key"][0])
+            self.assertEqual(resp.json()["api_key"][0], "The saved API key can't be used anymore. Enter it again.")
             check.assert_not_called()
             # A new key reconnects it.
             with self._with_check(OK):
@@ -234,7 +236,9 @@ class ConnectionApiTests(TestCase):
             resp = self.client.put(f"/v1/connections/{made['id']}", _body(key="***"), format="json")
         # FAILS (a 500, or the stored row's error filed as the request's) if the row is read strictly.
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertIn("doesn't pass today's checks", resp.json()["api_key"][0])
+        self.assertEqual(
+            resp.json()["api_key"][0], "The saved connection isn't valid anymore. Enter its address and API key again."
+        )
         check.assert_not_called()
         with self._with_check(OK):
             resp = self.client.put(f"/v1/connections/{made['id']}", _body(key="obw_again"), format="json")

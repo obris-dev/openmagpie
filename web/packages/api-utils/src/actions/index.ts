@@ -1,4 +1,6 @@
 export { authActions } from "./auth";
+export { connectionActions } from "./connections";
+export type { ConnectionCheck, ConnectionWrite } from "./connections";
 export { engineActions } from "./engines";
 export { feedActions } from "./feeds";
 export { watchActions } from "./watches";

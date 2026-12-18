@@ -5,6 +5,7 @@
 import "server-only";
 
 import {
+  ConnectionListResponseSchema,
   FeedItemListResponseSchema,
   FeedListResponseSchema,
   FeedViewSchema,
@@ -14,6 +15,8 @@ import {
   WatchRunSummarySchema,
   WatchViewSchema,
   WebhookListResponseSchema,
+  type ConnectionKind,
+  type ConnectionListResponse,
   type FeedItemListResponse,
   type FeedListResponse,
   type FeedView,
@@ -29,7 +32,7 @@ import type { ZodType } from "zod";
 import { FEED_LEAN } from "./actions/feeds";
 import { GENERIC_FAILURE, UNREACHABLE_FAILURE, fetchJson, refusalOf } from "./request";
 import { RESULT } from "./result";
-import { LIST_PAGE, apiRoutes, pageAfter, stepRunsParams, type RangeView } from "./routes";
+import { LIST_PAGE, ONE_PER_KIND, apiRoutes, pageAfter, stepRunsParams, type RangeView } from "./routes";
 import { classifyMe, type MeResult } from "./session";
 import { SESSION_LAPSED_DIGEST } from "./session-lapse";
 import type { StepRunsFilter } from "./types";
@@ -109,6 +112,19 @@ export async function fetchFeedsPageWithCookie(cookieHeader: string): Promise<Se
     pageAfter(apiRoutes.feeds.index, null, LIST_PAGE),
     cookieHeader,
     FeedListResponseSchema,
+  );
+}
+
+/** The account's connection of `kind`, in a list of at most one (an account
+ * has one of each kind): Settings | OpenBower's read. */
+export async function fetchConnectionWithCookie(
+  cookieHeader: string,
+  kind: ConnectionKind,
+): Promise<ServerFetchResult<ConnectionListResponse>> {
+  return fetchParsedWithCookie(
+    pageAfter(apiRoutes.connections.index, null, { ...ONE_PER_KIND, kind }),
+    cookieHeader,
+    ConnectionListResponseSchema,
   );
 }
 
