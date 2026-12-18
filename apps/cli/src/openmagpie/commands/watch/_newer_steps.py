@@ -14,8 +14,7 @@ import typer
 
 from ... import console
 from ...api.watch import WatchActionWire, WatchApi, WatchView
-
-UPGRADE_HINT = "Are you on the latest? Run `magpie upgrade`."
+from .._shared.upgrade import UPGRADE_HINT
 
 
 def newer_step(action_id: str) -> str:

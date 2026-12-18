@@ -116,7 +116,7 @@ class StepInputRunPathTests(TestCase):
 
     # A blocked destination ends ERRORED with no result; a result holding only
     # `missing` would fail the webhook's result model (http_status required).
-    _BLOCKED = "watches.actions._http_delivery.destination_block_reason"
+    _BLOCKED = "watches.actions._http_delivery.outbound_block_reason"
 
     def test_a_blocked_send_records_no_missing_its_result_couldnt_read(self) -> None:
         hook = self._webhook()

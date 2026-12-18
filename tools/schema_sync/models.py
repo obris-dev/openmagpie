@@ -21,6 +21,16 @@ from openmagpie_schema.configs import (
     RssSourceSpec,
     TwitterSearchSourceSpec,
 )
+from openmagpie_schema.connections import (
+    ConnectionCheckInput,
+    ConnectionCheckResponse,
+    ConnectionInput,
+    ConnectionListResponse,
+    ConnectionMutationResponse,
+    ConnectionNeededResponse,
+    ConnectionWire,
+    OpenBowerSettings,
+)
 from openmagpie_schema.engine import EngineListResponse, EngineStatus
 from openmagpie_schema.feed import (
     CuratedFeedConfig,
@@ -130,6 +140,17 @@ CONTRACT_MODELS = [
     WebhookTestResponse,
     WebhookUsedByResponse,
     WebhookInUseResponse,
+    # Connections (`/v1/connections`, `magpie connection`): read, write,
+    # a check, a request refused for want of one; each kind's settings
+    # (secrets masked on read)
+    ConnectionWire,
+    ConnectionListResponse,
+    ConnectionMutationResponse,
+    ConnectionInput,
+    ConnectionCheckInput,
+    ConnectionCheckResponse,
+    ConnectionNeededResponse,
+    OpenBowerSettings,
     # Which source kinds this server can poll, and which need setup
     SourceKindListResponse,
     # Watch read + write
@@ -201,6 +222,7 @@ EXCLUDED_MODELS = frozenset(
         "DeliveryCadenceFields",
         "DeliveryItemFields",
         "_BowerConnectCommon",
+        "ConnectionSettingsBase",
         "_AuthBase",
         "WebhookTarget",
         "TargetFields",
@@ -239,6 +261,9 @@ INPUT_MODELS = [
     FeedInput,
     WebhookInput,
     WebhookTestInput,
+    ConnectionInput,
+    ConnectionCheckInput,
+    OpenBowerSettings,
     WatchInput,
     WatchChangeInput,
     SemanticFilterActionInput,

@@ -38,9 +38,19 @@ if [ "${OPENMAGPIE_PREFLIGHTED:-}" != "$$" ]; then
 fi
 
 if [ ! -f apps/core/.env ]; then
-    cp apps/core/.env.example apps/core/.env
-    echo "Created apps/core/.env from .env.example"
+    # Built aside and moved into place whole: a failed write never leaves a
+    # .env holding .env.example's public keys (a re-run would keep them).
+    if ! cp apps/core/.env.example apps/core/.env.new \
+        || ! fresh_local_secrets apps/core/.env.new \
+        || ! mv apps/core/.env.new apps/core/.env; then
+        rm -f apps/core/.env.new
+        echo "Couldn't create apps/core/.env: fix the above and run this again." >&2
+        exit 1
+    fi
+    echo "Created apps/core/.env from .env.example, with its own secret keys"
 fi
+refuse_while_rotating || exit 1
+ensure_env
 
 # Resolve the LLM endpoint/model/key into apps/core/.env BEFORE `up` so the
 # container reads the final config (configure_engine lives in _engine.sh).

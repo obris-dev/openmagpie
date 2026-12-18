@@ -1,4 +1,4 @@
-.PHONY: install-local-cli upgrade up build down restart reload-core-env restart-web logs logs-core logs-web local-exec local-manage local-test local-makemigrations local-dbshell local-migrate local-tick up-jobs down-jobs _job-up _jobs-running local-lint local-lint-fix local-types local-cli-check local-check local-web local-web-reinstall local-web-shell local-cli-sync local-cli hooks
+.PHONY: install-local-cli upgrade up build down restart reload-core-env restart-web logs logs-core logs-web local-exec local-manage local-test local-makemigrations local-dbshell local-migrate local-tick up-jobs down-jobs _job-up _jobs-running local-lint local-lint-fix local-types local-cli-check local-check rotate-secrets-key local-web local-web-reinstall local-web-shell local-cli-sync local-cli hooks
 
 # Getting started is the curl|sh installer (scripts/quickstart/bootstrap.sh) or,
 # in a clone, ./scripts/quickstart/run.sh. That orchestration lives in POSIX sh,
@@ -19,19 +19,39 @@ upgrade: ## Upgrade this install to the latest release (stop in-flight job passe
 	@sh ./scripts/upgrade.sh
 
 up: ## Start local Docker dev environment
+	@sh -c '. ./scripts/quickstart/_lib.sh && refuse_while_rotating && ensure_env'
 	docker compose up -d
 
 build: ## Rebuild Docker images and start
+	@sh -c '. ./scripts/quickstart/_lib.sh && refuse_while_rotating'
 	@./scripts/check-docker.sh
+	@sh -c '. ./scripts/quickstart/_lib.sh && ensure_env'
 	docker compose up --build -d
 
 down: ## Stop local Docker dev environment
 	docker compose down
 
 restart: ## Restart all services in place, keeping the old environment (after editing apps/core/.env, use `make reload-core-env`)
+	@sh -c '. ./scripts/quickstart/_lib.sh && refuse_while_rotating'
 	docker compose restart
 
+rotate-secrets-key: ## Change the key that encrypts stored secrets (generates it, re-encrypts, updates apps/core/.env; core restarts)
+	@# The job tickers run passes inside core; stop them around core's stop, as
+	@# reload-core-env does (the script itself asks any other pass to stop), and
+	@# start them again only if core came back up.
+	@tickers=0; \
+	if $(MAKE) --no-print-directory -s _jobs-running 2>/dev/null; then \
+		$(MAKE) --no-print-directory down-jobs; tickers=1; \
+	fi; \
+	status=0; sh ./scripts/rotate-secrets-key.sh || status=$$?; \
+	if [ $$tickers = 1 ]; then \
+		if [ $$status = 0 ]; then $(MAKE) --no-print-directory up-jobs; \
+		else echo "job tickers left stopped: run make up-jobs once core is up again"; fi; \
+	fi; \
+	exit $$status
+
 reload-core-env: ## Load apps/core/.env changes into the backend (recreates core; stops and restarts the job tickers around it)
+	@sh -c '. ./scripts/quickstart/_lib.sh && refuse_while_rotating'
 	@# Stopping the tickers first means no pass is cut off mid-run holding its lock.
 	@# With them down, down-jobs' lock clear is safe: nothing can start a new pass,
 	@# and the recreate removes any that is still finishing. Without them (passes
@@ -106,7 +126,7 @@ local-tick: ## Run one pipeline pass: poll feeds -> trigger watches -> run backf
 # (Prod scheduling = plain cron per command on these cadences; no flock /
 # singleton infra needed, since the command self-skips overlaps.)
 JOBS_DIR := .jobs
-JOB_NAMES := poll trigger backfill drain digest email heartbeat tokens cleanup
+JOB_NAMES := poll trigger backfill drain digest email heartbeat tokens cleanup secrets
 POLL_INTERVAL ?= 300
 TRIGGER_INTERVAL ?= 300
 BACKFILL_INTERVAL ?= 60
@@ -121,8 +141,11 @@ HEARTBEAT_INTERVAL ?= 3600
 TOKENS_INTERVAL ?= 86400
 # Deletes deleted feeds' items in batches (a feed delete queues them).
 CLEANUP_INTERVAL ?= 60
+# Deletes secrets nothing points at any more (left by a save or delete that
+# failed partway; only ones over an hour old). Rare, so daily is plenty.
+SECRETS_INTERVAL ?= 86400
 
-up-jobs: ## Start poll/trigger/backfill/drain/digest/email/heartbeat/tokens/cleanup as independent background tickers
+up-jobs: ## Start poll/trigger/backfill/drain/digest/email/heartbeat/tokens/cleanup/secrets as independent background tickers
 	@mkdir -p $(JOBS_DIR)
 	@# Pre-flight: a lock held BEFORE we start anything is suspicious (a prior
 	@# run's orphan or another machine), and the new tickers would skip every
@@ -139,6 +162,7 @@ up-jobs: ## Start poll/trigger/backfill/drain/digest/email/heartbeat/tokens/clea
 	@$(MAKE) --no-print-directory _job-up NAME=heartbeat CMD=emit_telemetry_heartbeat INTERVAL=$(HEARTBEAT_INTERVAL)
 	@$(MAKE) --no-print-directory _job-up NAME=tokens  CMD=clear_expired_tokens INTERVAL=$(TOKENS_INTERVAL)
 	@$(MAKE) --no-print-directory _job-up NAME=cleanup CMD=clean_deleted_feeds INTERVAL=$(CLEANUP_INTERVAL)
+	@$(MAKE) --no-print-directory _job-up NAME=secrets CMD=clean_orphaned_secrets INTERVAL=$(SECRETS_INTERVAL)
 
 _job-up:
 	@# Print the command name (CMD) alongside the ticker name so the start

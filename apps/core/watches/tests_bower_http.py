@@ -7,21 +7,26 @@ from unittest import mock
 import httpx
 from django.test import SimpleTestCase, override_settings
 
+from common import safe_http
 from common.safe_http import SsrfBlocked
 from watches.services import _bower_http
-from watches.services._bower_errors import BowerConnectError
+from watches.services._bower_errors import AddressBlocked, BowerConnectError
 from watches.services.bower_connect import RELAYED_DETAIL_MAX_LENGTH, _detail
+from watches.views.bower import _STATUS
 
 URL = "https://api.example.io/v1/signals"
 
 
 class BowerHttpTests(SimpleTestCase):
     def _transport_used(self) -> object:
+        """The transport the call went through (`common.safe_http`'s guarded
+        request, which the connection check shares); never a redirect."""
         with (
-            mock.patch.object(_bower_http, "pinned_transport", return_value="pinned"),
-            mock.patch.object(_bower_http.httpx, "Client") as client,
+            mock.patch.object(safe_http, "pinned_transport", return_value="pinned"),
+            mock.patch.object(safe_http.httpx, "Client") as client,
         ):
             _bower_http.get(URL, field="webhook_url")
+        self.assertIs(client.call_args.kwargs["follow_redirects"], False)
         return client.call_args.kwargs["transport"]
 
     @override_settings(WEBHOOK_BLOCK_PRIVATE_IPS=True)
@@ -37,12 +42,15 @@ class BowerHttpTests(SimpleTestCase):
     @override_settings(WEBHOOK_BLOCK_PRIVATE_IPS=True)
     def test_a_pinned_lookup_landing_on_a_blocked_address_is_refused(self) -> None:
         with (
-            mock.patch.object(_bower_http.httpx.Client, "request", side_effect=SsrfBlocked("10.0.0.1")),
+            mock.patch.object(safe_http.httpx.Client, "stream", side_effect=SsrfBlocked("10.0.0.1")),
             self.assertRaises(BowerConnectError) as raised,
         ):
             _bower_http.post(URL, field="api_url", json={})
         self.assertIn("api_url rejected", str(raised.exception))
-        self.assertEqual(raised.exception.status, 400)
+        # A request's 400 where it's read (an existing signal's URL); a new
+        # signal's create maps it to the reconnect 409 itself.
+        self.assertIs(type(raised.exception), AddressBlocked)
+        self.assertNotIn(AddressBlocked, _STATUS)
 
 
 class RelayedDetailTests(SimpleTestCase):

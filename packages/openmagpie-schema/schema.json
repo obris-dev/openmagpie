@@ -562,17 +562,8 @@
       "type": "object"
     },
     "BowerConnectNew": {
-      "description": "Create a new signal through OpenBower's API at `api_url`, with an API\nkey used for the one create and never stored, named `label` (empty =\nthe watch's name).",
+      "description": "Create a new signal in the account's OpenBower, with its saved\nconnection (the server and API key, set up once), named `label` (empty =\nthe watch's name). With no usable connection: 409\n`ConnectionNeededResponse`.",
       "properties": {
-        "api_key": {
-          "minLength": 1,
-          "title": "Api Key",
-          "type": "string"
-        },
-        "api_url": {
-          "title": "Api Url",
-          "type": "string"
-        },
         "delivery": {
           "$ref": "#/$defs/DeliveryCadence",
           "default": "instant"
@@ -595,6 +586,11 @@
           "title": "Label",
           "type": "string"
         },
+        "new_signal": {
+          "const": true,
+          "title": "New Signal",
+          "type": "boolean"
+        },
         "rank": {
           "anyOf": [
             {
@@ -610,8 +606,7 @@
         }
       },
       "required": [
-        "api_url",
-        "api_key"
+        "new_signal"
       ],
       "title": "BowerConnectNew",
       "type": "object"
@@ -858,6 +853,333 @@
         "state"
       ],
       "title": "BowerRunWire",
+      "type": "object"
+    },
+    "ConnectionCheckInput": {
+      "description": "`POST /v1/connections/check`: check settings with the service without\nsaving them. With `connection_id`, a secret sent back masked is that\nconnection's (checking a change before it's saved).",
+      "properties": {
+        "connection_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Connection Id"
+        },
+        "kind": {
+          "$ref": "#/$defs/ConnectionKind"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "title": "Settings",
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "ConnectionCheckInput",
+      "type": "object"
+    },
+    "ConnectionCheckResponse": {
+      "description": "What the service said: `ok`, else `error` in a few words (which field\nit's about in `field`), and how long the call took.",
+      "properties": {
+        "duration_ms": {
+          "default": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "title": "ConnectionCheckResponse",
+      "type": "object"
+    },
+    "ConnectionInput": {
+      "description": "The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`): its kind and that kind's settings, checked against\nits model. An account has one connection of each kind. On an edit a\nsecret sent back masked keeps the saved one. Read-only fields an edit seed\ncarries (`id`, `created_at`) are ignored.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ConnectionKind"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "title": "Settings",
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "ConnectionInput",
+      "type": "object"
+    },
+    "ConnectionKind": {
+      "description": "The services an account can connect.",
+      "enum": [
+        "openbower"
+      ],
+      "title": "ConnectionKind",
+      "type": "string"
+    },
+    "ConnectionListResponse": {
+      "description": "`GET /v1/connections[?kind=]` -> `{\"items\": [...], \"next_cursor\": ...}`,\nnewest first. `next_cursor` is opaque: send it back verbatim as `?after=`;\nnull exactly when no more rows exist.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ConnectionWire"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        }
+      },
+      "title": "ConnectionListResponse",
+      "type": "object"
+    },
+    "ConnectionMutationResponse": {
+      "description": "Create / edit response (real and `?dry_run=true`, the check made\neither way). `id` is null on a create's dry run.",
+      "properties": {
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectionKind"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Kind"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "title": "Settings",
+          "type": "object"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "user_id",
+        "dry_run"
+      ],
+      "title": "ConnectionMutationResponse",
+      "type": "object"
+    },
+    "ConnectionNeededResponse": {
+      "description": "409 from a request that needs the account's `kind` connection and\ncan't use it. `detail` says what's wrong; each client says how to fix\nit (the CLI prints the `magpie connection` command), so the server's\nwords name no command or page. `fields` are the settings to\nenter again (all of the kind's when it's missing); `connection_id` is\nnull when there's none.",
+      "properties": {
+        "connection_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Connection Id"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectionProblem"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Error"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectionKind"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Kind"
+        }
+      },
+      "required": [
+        "error",
+        "kind",
+        "detail"
+      ],
+      "title": "ConnectionNeededResponse",
+      "type": "object"
+    },
+    "ConnectionProblem": {
+      "description": "Why a request that needs the account's connection of a kind can't use\nit: there's none (`connection_missing`), or its saved settings have to be\nentered again (`connection_reconnect`: a key OpenBower stopped accepting,\none this server can't read, a row today's checks refuse).",
+      "enum": [
+        "connection_missing",
+        "connection_reconnect"
+      ],
+      "title": "ConnectionProblem",
+      "type": "string"
+    },
+    "ConnectionWire": {
+      "description": "A connection on every read, its secrets masked as `***`. `kind` is a\nknown kind or, from a newer server, its plain name: a client reads every\nrow, says it can't handle one it doesn't know, and refuses to edit it.",
+      "properties": {
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectionKind"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Kind"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "title": "Settings",
+          "type": "object"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "user_id"
+      ],
+      "title": "ConnectionWire",
       "type": "object"
     },
     "CuratedFeedConfig": {
@@ -2953,6 +3275,29 @@
         "kind"
       ],
       "title": "NewVideoPayload",
+      "type": "object"
+    },
+    "OpenBowerSettings": {
+      "additionalProperties": false,
+      "description": "An OpenBower server and an API key made in it (Settings | API keys),\nused to create signals.",
+      "properties": {
+        "api_key": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Api Key",
+          "type": "string"
+        },
+        "server_url": {
+          "maxLength": 2048,
+          "title": "Server Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "server_url",
+        "api_key"
+      ],
+      "title": "OpenBowerSettings",
       "type": "object"
     },
     "PluginActionInput": {
@@ -6675,6 +7020,30 @@
     },
     {
       "$ref": "#/$defs/WebhookInUseResponse"
+    },
+    {
+      "$ref": "#/$defs/ConnectionWire"
+    },
+    {
+      "$ref": "#/$defs/ConnectionListResponse"
+    },
+    {
+      "$ref": "#/$defs/ConnectionMutationResponse"
+    },
+    {
+      "$ref": "#/$defs/ConnectionInput"
+    },
+    {
+      "$ref": "#/$defs/ConnectionCheckInput"
+    },
+    {
+      "$ref": "#/$defs/ConnectionCheckResponse"
+    },
+    {
+      "$ref": "#/$defs/ConnectionNeededResponse"
+    },
+    {
+      "$ref": "#/$defs/OpenBowerSettings"
     },
     {
       "$ref": "#/$defs/SourceKindListResponse"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import getpass
+import os
 import sys
 
 import typer
@@ -22,3 +23,27 @@ def _read_secret(prompt: str, *, hint: str | None = None) -> str:
     except (EOFError, KeyboardInterrupt):
         console.warn("\nCancelled.")
         raise typer.Exit(code=130) from None
+
+
+def _read_secret_from(env_var: str | None, prompt: str) -> str:
+    """A secret from the first line of piped stdin (given for this one
+    command, so it beats the env var), else `$env_var` when set (said, so a
+    stale one is never used unseen), else a hidden prompt; never argv. Exits
+    1 when none came."""
+    if not sys.stdin.isatty():
+        piped = sys.stdin.readline().strip()
+        if piped:
+            return piped
+    from_env = os.environ.get(env_var, "").strip() if env_var else ""
+    if from_env:
+        console.hint(f"Using the {prompt} from ${env_var}.")
+        return from_env
+    if sys.stdin.isatty():
+        secret = _read_secret(prompt)
+        if not secret:
+            console.error(f"No {prompt} entered.")
+            raise typer.Exit(code=1)
+        return secret
+    where = f"Set {env_var}, pipe" if env_var else "Pipe"
+    console.error(f"No {prompt}. {where} it on stdin, or run interactively.")
+    raise typer.Exit(code=1)

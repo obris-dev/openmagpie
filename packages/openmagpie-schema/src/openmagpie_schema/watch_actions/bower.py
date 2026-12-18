@@ -16,10 +16,11 @@ from pydantic import BaseModel, Field, field_validator
 
 from openmagpie_schema.watch_enums import WatchActionKind
 
+from ..masking import looks_redacted_url, redact_url
+from ..urls import check_delivery_url
 from ._delivery import DeliveryConfigBase
 from ._inputs import INPUT_MAP_MAX_ENTRIES, InputKey, InputRef, MissingInput
-from ._secrets import looks_redacted_url, redact_url
-from ._url import check_delivery_url, restore_masked_url
+from ._url import restore_masked_url
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 
 # OpenBower takes at most this many rows in one push; a delivery never sends

@@ -6,7 +6,7 @@ from unittest import mock
 
 from openmagpie_schema.watch import PATH_MAX_ACTIONS
 from watches.models import Watch, WatchAction
-from watches.tests_bower_connect import API_URL, KEY, _WatchWithSources
+from watches.tests_bower_connect import NEW, _WatchWithSources
 
 
 class BowerConnectCapTests(_WatchWithSources):
@@ -19,14 +19,14 @@ class BowerConnectCapTests(_WatchWithSources):
             for rank in range(PATH_MAX_ACTIONS)
         )
         with (
-            mock.patch("watches.services._bower_http.destination_block_reason", return_value=None),
+            mock.patch("watches.services._bower_http.outbound_block_reason", return_value=None),
             mock.patch("watches.services._bower_http.post") as post,
         ):
             for query in ("", "?dry_run=true"):
                 with self.subTest(query=query):
                     resp = self.client.post(
                         f"/v1/watches/{self.watch_id}/connect-bower{query}",
-                        {"api_url": API_URL, "api_key": KEY},
+                        NEW,
                         format="json",
                     )
                     self.assertEqual(resp.status_code, 400, resp.content)

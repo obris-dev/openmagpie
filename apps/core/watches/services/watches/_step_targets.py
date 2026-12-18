@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from common.fields import is_valid_ulid
 from openmagpie_schema.watch_actions import SavedResource, WatchActionConfigBase, WebhookConfig, WebhookTarget
 from openmagpie_schema.watch_enums import SavedResourceKind, WatchActionKind
+from vault.box import SecretsUnreadable
 from watches import run_messages
 from watches.models.watch_action import WatchAction
 from watches.policy import PolicyError
@@ -43,8 +44,9 @@ class StepTargetsMixin:
 
     def step_target(self, config: WebhookConfig) -> WebhookTarget:
         """The target a send of a step with `config` goes to. Raises
-        `TargetUnavailableError` when its saved webhook is gone or its stored
-        target no longer passes today's checks."""
+        `TargetUnavailableError` when its saved webhook is gone, its stored
+        target can't be read with this server's key, or no longer passes
+        today's checks."""
         own = config.own_target()
         if own is not None:
             return own
@@ -54,8 +56,13 @@ class StepTargetsMixin:
             raise TargetUnavailableError(run_messages.WEBHOOK_SAVED_GONE)
         try:
             return self.webhook_svc.sendable_target(webhook)
+        except SecretsUnreadable as exc:
+            logger.warning("webhook %s: its saved target can't be read with this server's key", webhook.id)
+            raise TargetUnavailableError(run_messages.WEBHOOK_SAVED_UNREADABLE) from exc
         except ValidationError as exc:
-            logger.warning("webhook %s: its saved target doesn't pass today's checks: %s", webhook.id, exc)
+            # Where it fails, never what's there: the target's values are secrets.
+            failing = ", ".join(".".join(str(part) for part in error["loc"]) for error in exc.errors())
+            logger.warning("webhook %s: its saved target doesn't pass today's checks (%s)", webhook.id, failing)
             raise TargetUnavailableError(run_messages.WEBHOOK_SAVED_INVALID) from exc
 
     def resource_of(self, config: WatchActionConfigBase) -> SavedResource | None:

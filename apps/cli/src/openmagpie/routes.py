@@ -25,6 +25,7 @@ _BACKFILLS = f"/{API_VERSION}/action-backfills"
 _ENGINES = f"/{API_VERSION}/engines"
 _TELEMETRY = f"/{API_VERSION}/telemetry"
 _WEBHOOKS = f"/{API_VERSION}/webhooks"
+_CONNECTIONS = f"/{API_VERSION}/connections"
 
 
 class auth:
@@ -216,3 +217,14 @@ class webhooks:
         # The watches with a step that sends to it: the watch list's shape, so
         # `watch list --webhook` reads it (as `feeds.watches`).
         return f"{_WEBHOOKS}/{webhook_id}/watches"
+
+
+class connections:
+    """`/v1/connections/*` routes the CLI consumes."""
+
+    collection = _CONNECTIONS
+    check = f"{_CONNECTIONS}/check"
+
+    @staticmethod
+    def detail(connection_id: str) -> str:
+        return f"{_CONNECTIONS}/{connection_id}"

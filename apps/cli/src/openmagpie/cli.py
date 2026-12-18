@@ -12,6 +12,7 @@ from .commands import activity_export as _activity_export  # noqa: F401
 from .commands.activity import activity_app
 from .commands.auth import auth_app
 from .commands.backfill import backfill_app
+from .commands.connection import connection_app
 from .commands.delivery import delivery_app
 from .commands.feed import feed_app
 from .commands.telemetry import telemetry_app
@@ -67,6 +68,11 @@ app.add_typer(
     webhook_app,
     name="webhook",
     help="Saved webhooks: set up once, named, and tested.",
+)
+app.add_typer(
+    connection_app,
+    name="connection",
+    help="Connections: a service the server works with for you (OpenBower), its key saved once.",
 )
 app.add_typer(
     activity_app,

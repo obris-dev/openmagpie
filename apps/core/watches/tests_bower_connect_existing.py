@@ -9,7 +9,7 @@ from unittest import mock
 import httpx
 
 from watches.models import WatchAction
-from watches.tests_bower_connect import API_URL, KEY, _WatchWithSources
+from watches.tests_bower_connect import KEY, _WatchWithSources
 
 SIGNAL_URL = "https://api.example.io/v1/signals/01EXISTING/ingest/tok_existing"
 
@@ -32,7 +32,7 @@ class BowerConnectExistingTests(_WatchWithSources):
         query = "?dry_run=true" if dry_run else ""
         try:
             with (
-                mock.patch("watches.services._bower_http.destination_block_reason", return_value=None),
+                mock.patch("watches.services._bower_http.outbound_block_reason", return_value=None),
                 mock.patch("watches.services._bower_http.get", return_value=answer) as get,
                 mock.patch("watches.services._bower_http.post") as post,
             ):
@@ -119,9 +119,15 @@ class BowerConnectExistingTests(_WatchWithSources):
         self.assertEqual(resp.status_code, 400, resp.content)
         self.assertNotIn("current URL", resp.json()["detail"])
 
+    def test_a_malformed_webhook_url_is_said_under_its_own_name(self) -> None:
+        resp = self.client.post(f"/v1/watches/{self.watch_id}/connect-bower", {"webhook_url": "nope"}, format="json")
+        # FAILS (`existing.webhook_url`, the route pydantic took) if the route is left in the path.
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertEqual(list(resp.json()), ["webhook_url"])
+
     def test_a_blocked_webhook_url_is_refused_before_any_call(self) -> None:
         with (
-            mock.patch("watches.services._bower_http.destination_block_reason", return_value="a private address"),
+            mock.patch("watches.services._bower_http.outbound_block_reason", return_value="a private address"),
             mock.patch("watches.services._bower_http.get") as get,
         ):
             resp = self.client.post(
@@ -147,9 +153,9 @@ class BowerConnectExistingTests(_WatchWithSources):
     def test_both_connects_at_once_is_a_400(self) -> None:
         resp = self.client.post(
             f"/v1/watches/{self.watch_id}/connect-bower",
-            {"webhook_url": SIGNAL_URL, "api_url": API_URL, "api_key": KEY},
+            {"webhook_url": SIGNAL_URL, "new_signal": True, "label": "x"},
             format="json",
         )
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertIn("leave out api_url, api_key and label", resp.content.decode())
+        self.assertIn("leave out new_signal and label", resp.content.decode())
         self.assertNotIn(KEY, resp.content.decode())

@@ -1,0 +1,10 @@
+from common.urls import api_path
+
+from . import views
+
+urlpatterns = [
+    api_path("", views.ConnectionListCreateView.as_view(), name="connection_list_create"),
+    # Before `<connection_id>`, so "check" isn't read as an id.
+    api_path("check", views.ConnectionCheckView.as_view(), name="connection_check"),
+    api_path("<str:connection_id>", views.ConnectionDetailView.as_view(), name="connection_detail"),
+]

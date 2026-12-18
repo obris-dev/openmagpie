@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import (
     BaseModel,
+    ConfigDict,
     Field,
     ModelWrapValidatorHandler,
     PrivateAttr,
@@ -309,7 +310,10 @@ for _member in (PluginActionWire, PluginActionInput):
 
 # Companion adapter for the write-side union (see watch_action_wire_adapter):
 # the single validation entry for a `{kind, config, ...}` action request dict.
-watch_action_input_adapter: TypeAdapter[WatchActionInput] = TypeAdapter(WatchActionInput)
+# Hides what was sent in its errors: a step's config can hold secrets.
+watch_action_input_adapter: TypeAdapter[WatchActionInput] = TypeAdapter(
+    WatchActionInput, config=ConfigDict(hide_input_in_errors=True)
+)
 
 
 def build_watch_action_input(

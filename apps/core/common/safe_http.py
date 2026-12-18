@@ -12,6 +12,13 @@ Used for fetches of UNTRUSTED URLs (the relevance engine's lazy external-link
 article fetch). The block here is unconditional (a submitter's link is never
 trusted), unlike the operator-gated `validate_request_url` used for RSS feeds.
 
+`outbound_block_reason` is the WEBHOOK_* policy check every call to an
+operator-given address asks first: deliveries (`watches.actions._http_delivery`),
+the bower connect and the connection check. `guarded_request` is how the
+bower connect and the connection check then call: the pinned transport when
+private addresses are blocked, never following a redirect. (Deliveries call
+through their own sender, re-checking the policy but not pinning.)
+
 Wiring note: httpx.HTTPTransport exposes no `network_backend`, so we subclass
 httpcore's SyncBackend and swap it onto the transport's connection pool. Both
 touch httpcore internals, so apps/core bounds httpcore to 1.x (a 2.x can't be
@@ -21,17 +28,31 @@ verified against a real HTTPS host.
 
 import ipaddress
 import socket
+import time
 from typing import Any
 
 import httpx
+from django.conf import settings
 from httpcore import ConnectError, ConnectionPool, NetworkStream
 from httpcore._backends.sync import SyncBackend
 
-from common.ssrf import ip_is_blocked
+from common.ssrf import destination_block_reason, ip_is_blocked
 
 
 class SsrfBlocked(Exception):
     """The pinned-IP guard refused to connect to a blocked address."""
+
+
+# An answer `guarded_request` reads: a service's small JSON (a key check, a
+# created signal, a signal's columns), never more.
+GUARDED_MAX_BYTES = 1 << 20
+# Headers that describe the body as sent, dropped once it's read (decoded).
+_AS_SENT = frozenset({"content-encoding", "content-length", "transfer-encoding"})
+
+
+class ResponseOutOfBounds(httpx.TransportError):
+    """An answer over `GUARDED_MAX_BYTES`, or still arriving past the call's
+    time budget (an `httpx.HTTPError`, as an unreachable service is)."""
 
 
 class _PinnedBackend(SyncBackend):
@@ -87,3 +108,43 @@ def pinned_transport(**kwargs: Any) -> httpx.HTTPTransport:
         raise RuntimeError(f"cannot pin IP: expected ConnectionPool, got {type(pool).__name__}")
     pool._network_backend = _PinnedBackend()
     return transport
+
+
+def outbound_block_reason(url: str, *, resolve_dns: bool = True) -> str | None:
+    """Why the WEBHOOK_* policy refuses a call to `url`, or None when it may
+    go: its host resolved (`resolve_dns`), or only its scheme and an IP
+    literal (no lookup, so a resolver's hiccup isn't read as a refusal)."""
+    return destination_block_reason(
+        url,
+        require_https=settings.WEBHOOK_REQUIRE_HTTPS,
+        block_private_ips=settings.WEBHOOK_BLOCK_PRIVATE_IPS,
+        resolve_dns=resolve_dns,
+    )
+
+
+def guarded_request(method: str, url: str, *, timeout: float, **kwargs: Any) -> httpx.Response:
+    """One call to an address `outbound_block_reason` let through: pinned to
+    the address checked when private addresses are blocked (nothing to pin
+    when they're allowed, a local service), redirects never followed, and
+    bounded: `timeout` for each step, twice it for the whole call, and the
+    answer read up to `GUARDED_MAX_BYTES` (the address is a user's, so a
+    service that drips or floods can't hold a worker). Raises `SsrfBlocked`
+    when the host resolves to a blocked address at connect time,
+    `ResponseOutOfBounds` past a bound, and httpx's errors as they come."""
+    transport = pinned_transport() if settings.WEBHOOK_BLOCK_PRIVATE_IPS else None
+    deadline = time.monotonic() + 2 * timeout
+    with (
+        httpx.Client(transport=transport, timeout=timeout, follow_redirects=False) as client,
+        client.stream(method, url, **kwargs) as response,
+    ):
+        body = bytearray()
+        for chunk in response.iter_bytes():
+            body.extend(chunk)
+            if len(body) > GUARDED_MAX_BYTES:
+                raise ResponseOutOfBounds(f"{url}: answer over {GUARDED_MAX_BYTES} bytes", request=response.request)
+            if time.monotonic() > deadline:
+                raise ResponseOutOfBounds(
+                    f"{url}: answer still arriving after {2 * timeout:g}s", request=response.request
+                )
+        headers = [(name, value) for name, value in response.headers.multi_items() if name.lower() not in _AS_SENT]
+        return httpx.Response(response.status_code, headers=headers, content=bytes(body), request=response.request)

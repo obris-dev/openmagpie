@@ -8,8 +8,8 @@ from pydantic import ValidationError
 from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
+from openmagpie_schema.masking import REDACTED
 from openmagpie_schema.watch_actions import BasicAuth, WebhookConfig, WebhookTarget
-from openmagpie_schema.watch_actions._secrets import REDACTED
 from watches.models import WatchAction
 
 URL = "https://hooks.example.com/in"

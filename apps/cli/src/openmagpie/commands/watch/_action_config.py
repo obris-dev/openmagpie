@@ -23,9 +23,9 @@ import typer
 import yaml
 from pydantic import ValidationError
 
+from openmagpie_schema.masking import looks_redacted_url
 from openmagpie_schema.watch import WatchActionWire, build_watch_action_input
 from openmagpie_schema.watch_actions import WatchActionConfigBase
-from openmagpie_schema.watch_actions._secrets import looks_redacted_url
 
 from ... import console
 from ...context import app_ctx

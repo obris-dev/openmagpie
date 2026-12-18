@@ -24,11 +24,13 @@ from ..text import StoredStr
 # under the line cap); re-exported here so
 # `from openmagpie_schema.watch import X` keeps working for every consumer.
 from ._bower_connect import (
+    BOWER_CONNECT_ROUTES,
     BowerConnectColumn,
     BowerConnectExisting,
     BowerConnectInput,
     BowerConnectNew,
     BowerConnectResponse,
+    bower_connect_input_adapter,
 )
 from ._nodes import (
     BowerActionInput,
@@ -104,6 +106,7 @@ PATH_MAX_ACTIONS = 128
 # unions re-exported from `_nodes`). Listed so the re-exports aren't seen as
 # unused and `from openmagpie_schema.watch import *` stays well-defined.
 __all__ = [
+    "BOWER_CONNECT_ROUTES",
     "PATH_MAX_ACTIONS",
     "RUN_DELIVERED_ITEM_VALUE_LENGTH",
     "RUN_EXCERPT_LENGTH",
@@ -165,6 +168,7 @@ __all__ = [
     "WebhookActionInput",
     "WebhookActionWire",
     "WebhookRunWire",
+    "bower_connect_input_adapter",
     "build_watch_action_input",
     "build_watch_action_run_wire",
     "build_watch_action_wire",
@@ -268,7 +272,10 @@ class WatchInput(BaseModel):
     feed_ids: list[str] = Field(default_factory=list, max_length=WATCH_MAX_FEEDS)
     actions: list[WatchActionInput] = Field(default_factory=list, max_length=PATH_MAX_ACTIONS)
 
-    model_config = {"extra": "ignore"}
+    # A refusal never carries what was sent (a step's URL, header values and
+    # sign-in): pydantic reads this from the model validation starts at, so
+    # the steps' own flag doesn't reach through this envelope.
+    model_config = {"extra": "ignore", "hide_input_in_errors": True}
 
 
 class WatchChangeInput(BaseModel):

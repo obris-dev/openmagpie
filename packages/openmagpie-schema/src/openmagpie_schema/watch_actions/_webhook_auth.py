@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from openmagpie_schema.watch_enums import WebhookAuthKind
 
-from ._secrets import REDACTED, SecretNotKeptError
+from ..masking import REDACTED, SecretNotKeptError
 
 AUTHORIZATION = "Authorization"
 
@@ -87,7 +87,9 @@ class _AuthBase(BaseModel):
     # every CLI released before it fail to read the whole watch (the models
     # are vendored into the CLI), as for `StepOutput`. A new KIND still does:
     # release the CLI before a server that writes one (apps/core/AGENTS.md).
-    model_config = {"extra": "ignore"}
+    # A refusal never carries what was sent (`hide_input_in_errors`): it's a
+    # token, password or key, and an error's text can reach a log.
+    model_config = {"extra": "ignore", "hide_input_in_errors": True}
 
     def header_name(self) -> str:
         return AUTHORIZATION

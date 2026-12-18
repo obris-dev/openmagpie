@@ -2,20 +2,20 @@
 
 Adds a `bower` action delivering to a custom signal: an existing one, by its
 webhook URL (`--webhook-url`, read from piped stdin or a hidden prompt), or a
-new one created with a column per item field (`--api-url`, with an OpenBower
-API key from `$OPENBOWER_API_KEY`, piped stdin, or a hidden prompt). Neither
-secret is ever read from argv, and the key is never stored.
+new one created with a column per item field (`--new`, through the account's
+OpenBower connection: `magpie connection create --kind openbower --url
+<address>`). The webhook URL is never read from argv.
 """
 
 from __future__ import annotations
 
-import os
 import sys
 from dataclasses import dataclass
 
 import typer
 from pydantic import ValidationError
 
+from openmagpie_schema.connections import ConnectionKind
 from openmagpie_schema.watch import (
     BowerConnectColumn,
     BowerConnectExisting,
@@ -28,10 +28,17 @@ from openmagpie_schema.watch_enums import DeliveryCadence
 from ... import console
 from ...context import app_ctx
 from .._shared import _abort_unexpected, _abort_union_validation_error, _handle_api_errors, _read_secret
+from .._shared.connections import create_command
 from ._actions import _print_action_detail
 from ._apps import watch_app
 
-API_KEY_ENV_VAR = "OPENBOWER_API_KEY"
+# How to connect OpenBower, as `magpie connection create` takes it.
+_CONNECT_OPENBOWER = create_command(ConnectionKind.OPENBOWER)
+# The flag before the key was saved once; kept hidden so it says what to do.
+_API_URL_GONE = (
+    f"--api-url is gone: save the OpenBower server and key once with `{_CONNECT_OPENBOWER}`, "
+    "then create the signal with --new."
+)
 
 
 @watch_app.command("connect-bower")
@@ -41,9 +48,8 @@ def connect_bower(
     webhook_url: bool = typer.Option(
         False, "--webhook-url", help="Connect an existing signal by its webhook URL, piped or typed when asked."
     ),
-    api_url: str = typer.Option(
-        "", "--api-url", help="Create a new signal through your OpenBower API, e.g. https://api.example.io."
-    ),
+    new: bool = typer.Option(False, "--new", help="Create a new signal through the account's OpenBower connection."),
+    api_url: str = typer.Option("", "--api-url", hidden=True),
     label: str = typer.Option("", "--label", help="A new signal's name in OpenBower. Defaults to the watch's name."),
     fields: str = typer.Option(
         "", "--fields", help="Item fields to send, comma-separated, e.g. title,url. Sends every field when omitted."
@@ -63,22 +69,30 @@ def connect_bower(
     """Send a watch's items to an OpenBower signal, as rows.
 
     With --webhook-url, connects an existing signal: its columns are matched
-    to the item fields by name. With --api-url, creates a signal with a
-    column per item field the watch's sources produce, using an API key that
-    is not kept. --fields sends only the item fields it names (for a new
-    signal, in that column order); --dry-run lists every field to pick from.
-    Either way the watch gets a `bower` action, and Magpie keeps only the
-    signal's webhook URL."""
-    if webhook_url == bool(api_url):
-        console.error("Give --webhook-url to connect an existing signal, or --api-url to create one.")
+    to the item fields by name. With --new, creates a signal with a column
+    per item field the watch's sources produce, through the account's
+    OpenBower connection (`magpie connection create`). --fields
+    sends only the item fields it names (for a new signal, in that column
+    order); --dry-run lists every field to pick from. Either way the watch
+    gets a `bower` action, which keeps the signal's webhook URL."""
+    if api_url:
+        # The address given, so the hint runs as typed.
+        console.error(_API_URL_GONE.replace("<address>", api_url))
+        raise typer.Exit(code=1)
+    if webhook_url == new:
+        console.error(
+            "Give --webhook-url to connect an existing signal, or --new to create one "
+            f"(with the OpenBower connection: `{_CONNECT_OPENBOWER}`)."
+        )
         raise typer.Exit(code=1)
     if webhook_url and label:
         console.error("--label names a new signal; an existing one keeps its name.")
         raise typer.Exit(code=1)
     if not yes and not dry_run and not sys.stdin.isatty():
+        # Only --webhook-url reads anything (the URL), so only it has a prompt to offer.
+        prompt = ", or run without the pipe to paste the URL at a hidden prompt" if webhook_url else ""
         console.error(
-            "Input is piped, so there is no prompt to confirm. Check it with --dry-run, then re-run with --yes, "
-            "or run without the pipe to paste at a hidden prompt."
+            f"Input is piped, so there is no prompt to confirm. Check it with --dry-run, then re-run with --yes{prompt}."
         )
         raise typer.Exit(code=1)
     common = {
@@ -91,7 +105,7 @@ def connect_bower(
         if webhook_url:
             body: BowerConnectInput = BowerConnectExisting(webhook_url=_read_webhook_url(), **common)
         else:
-            body = BowerConnectNew(api_url=api_url, api_key=_read_api_key(), label=label, **common)
+            body = BowerConnectNew(new_signal=True, label=label, **common)
     except ValidationError as exc:
         _abort_union_validation_error(exc, header="Connect error:")
     words = _WORDS[type(body)]
@@ -172,19 +186,6 @@ def _named(column: BowerConnectColumn) -> str:
     """A column's label, with its key when it has one (an existing signal's,
     or a created one's): the key is what a hand-written `fields` map uses."""
     return f"{column.label} [{column.key}]" if column.key else column.label
-
-
-def _read_api_key() -> str:
-    """The OpenBower API key, never from argv: `$OPENBOWER_API_KEY`, else the
-    first line of piped stdin, else a hidden prompt."""
-    from_env = os.environ.get(API_KEY_ENV_VAR, "").strip()
-    if from_env:
-        return from_env
-    key = _read_secret("OpenBower API key")
-    if not key:
-        console.error(f"No API key. Set {API_KEY_ENV_VAR}, pipe the key on stdin, or run interactively.")
-        raise typer.Exit(code=1)
-    return key
 
 
 def _read_webhook_url() -> str:

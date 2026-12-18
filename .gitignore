@@ -32,6 +32,12 @@ venv/
 .env
 .env.local
 .env.bak
+# A key change in progress (scripts/rotate-secrets-key.sh): the new key, until
+# .env holds it, and its temp file while it's written.
+.rotating-secrets-key*
+# apps/core/.env's temp files (a write in progress, a quickstart's new one).
+apps/core/.env.*
+!apps/core/.env.example
 *.bak
 
 # Connector credential material (cookie exports, session files); only the

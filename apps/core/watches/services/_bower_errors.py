@@ -1,9 +1,12 @@
-"""What a bower connect answers when it does not complete."""
+"""Why a bower connect did not complete: what went wrong, in the service's
+terms. The HTTP status and body each answers with are the view's
+(`watches/views/bower.py`)."""
 
 from __future__ import annotations
 
 import httpx
-from rest_framework import status as http_status
+
+from openmagpie_schema.connections import ConnectionProblem, OpenBowerSettings
 
 # Statuses that say OpenBower could not answer now (the ones a delivery
 # retries), so trying again later may work and the request is not at fault.
@@ -15,21 +18,47 @@ def is_outage(status: int) -> bool:
 
 
 class BowerConnectError(Exception):
-    """A connect that did not complete. `status` is the HTTP status the
-    endpoint answers with; the message is operator-facing and never carries
-    the key or a webhook URL."""
+    """A connect that did not complete. The message is operator-facing and
+    never carries the key or a webhook URL; the status each kind answers is
+    the view's (`watches/views/bower.py` `_STATUS`, a 400 when unlisted)."""
 
-    status = http_status.HTTP_400_BAD_REQUEST
+
+class AddressBlocked(BowerConnectError):
+    """An address that resolved, at connect time, to one the outbound policy
+    blocks (the pinned transport's `SsrfBlocked`)."""
 
 
 class NoItemFields(BowerConnectError):
     pass
 
 
+class NotConnected(BowerConnectError):
+    """A new signal asked for with no usable OpenBower connection: why
+    (`problem`), which connection (`connection_id`, None when there's none)
+    and the settings to enter again (`fields`). The message says what's
+    wrong; the client says how to fix it, so it names no command and no page."""
+
+    def __init__(
+        self,
+        detail: str,
+        *,
+        problem: ConnectionProblem,
+        connection_id: str | None = None,
+        fields: tuple[str, ...] = (),
+    ) -> None:
+        super().__init__(detail)
+        self.problem = problem
+        self.connection_id = connection_id
+        self.fields = fields or OPENBOWER_FIELDS
+
+
+# Every OpenBower setting: what a missing connection, or one to enter again
+# whole, asks for.
+OPENBOWER_FIELDS = (OpenBowerSettings.ADDRESS_FIELD, *OpenBowerSettings.SECRET_FIELDS)
+
+
 class BowerUnreachable(BowerConnectError):
     """OpenBower did not answer, or answered that it could not now."""
-
-    status = http_status.HTTP_502_BAD_GATEWAY
 
 
 class BowerRefused(BowerConnectError):
@@ -38,10 +67,8 @@ class BowerRefused(BowerConnectError):
 
 
 class BowerAnsweredOddly(BowerConnectError):
-    status = http_status.HTTP_502_BAD_GATEWAY
+    """OpenBower answered with something it shouldn't have."""
 
 
 class ActionNotAdded(BowerConnectError):
     """The signal exists in OpenBower but the action could not be added."""
-
-    status = http_status.HTTP_409_CONFLICT

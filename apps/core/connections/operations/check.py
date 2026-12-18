@@ -1,0 +1,21 @@
+"""`ConnectionCheckOperation(settings).run()`: ask the connection's service
+whether its settings work, with the kind's own check. Answers what the
+service said (`ConnectionCheckResponse`), never raising for a service that
+says no; a kind with no check raises, so a new kind can't be saved
+unchecked."""
+
+from __future__ import annotations
+
+from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionSettingsBase, OpenBowerSettings
+
+from .check_openbower import OpenBowerCheckOperation
+
+
+class ConnectionCheckOperation:
+    def __init__(self, settings: ConnectionSettingsBase) -> None:
+        self.settings = settings
+
+    def run(self) -> ConnectionCheckResponse:
+        if isinstance(self.settings, OpenBowerSettings):
+            return OpenBowerCheckOperation(self.settings).run()
+        raise ValueError(f"no check for connection kind {self.settings.KIND}")

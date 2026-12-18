@@ -1,32 +1,44 @@
 """An account's saved webhooks: list, read, create, edit, delete. The one
-place `Webhook` rows are read or written. A write is checked as a step's
-target is (`WebhookTarget`): its shape on input, a masked secret kept only
-from the saved one (`target_restored`), and the URL's write-time check
-(`delivery_url_refusal`)."""
+place `Webhook` rows are read or written, and the one place a webhook's
+target is opened (through the vault, `vault.SecretService`: its URL, header
+values and sign-in are all secrets). A read shows `shown`, written with it.
+A write is checked as a step's target is (`WebhookTarget`): its shape on
+input, a masked secret kept only from the saved one (`target_restored`), and
+the URL's write-time check (`delivery_url_refusal`).
+
+The row and its target are written as `vault.SecretOwnerWrites` writes any
+owner's (the vault its own store; an edit writes only what changed, and is
+refused when another edit wrote the row since it was read), so a webhook
+never shows another target than the one it sends to."""
 
 from __future__ import annotations
 
 import builtins
+import json
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from functools import cached_property
 from typing import Any
 
-from django.db import IntegrityError, transaction
-from pydantic import TypeAdapter, ValidationError
-
 from common.delivery_policy import delivery_url_refusal
-from openmagpie_schema.watch_actions import WebhookAuth, WebhookTarget
-from openmagpie_schema.watch_actions._secrets import REDACTED, SecretNotKeptError, looks_redacted_url
-from openmagpie_schema.watch_enums import WebhookMethod
+from openmagpie_schema.masking import REDACTED, SecretNotKeptError, looks_redacted_url
+from openmagpie_schema.watch_actions import WebhookTarget
 from openmagpie_schema.webhooks import WebhookInput
+from vault.box import SecretsUnreadable
+from vault.models import Secret
+from vault.owners import SecretOwnerKind
+from vault.services import SecretOwner, SecretOwnerWrites, SecretService
 
 from ..models import Webhook
+from ._errors import WebhookChanged, WebhookGone, WebhookRefused
+from ._targets import shown_of, target_fields, typed_target
 
 logger = logging.getLogger("webhooks")
 
 _URL = "url"
 _NAME = "name"
-_AUTH = TypeAdapter(WebhookAuth)
+# What holds a webhook's secret, as the vault records it.
+SECRET_OWNER_KIND = SecretOwnerKind.WEBHOOK
 
 # A saved webhook's optional fields (method, headers, auth; any added later
 # too): an edit that leaves one out keeps the saved value, so a file without
@@ -34,36 +46,39 @@ _AUTH = TypeAdapter(WebhookAuth)
 KEPT_WHEN_OMITTED = tuple(name for name, field in WebhookTarget.model_fields.items() if not field.is_required())
 
 
-class WebhookRefused(ValueError):
-    """A saved webhook write that can't be taken, naming the `field` it's
-    about (`name`, `url`, `auth.bearer.token`, `headers.X-Team`), so the 400
-    puts it under that field."""
-
-    def __init__(self, message: str, field: str) -> None:
-        super().__init__(message)
-        self.field = field
-
-
-def target_fields(target: WebhookTarget) -> dict[str, Any]:
-    """`target`'s own fields as stored (secrets as typed): what a row keeps."""
-    return target.model_dump(mode="json", include=set(WebhookTarget.model_fields))
-
-
-def _or_default(read: Any, default: Any) -> Any:
-    """`read()`, or `default` when the stored value doesn't parse."""
-    try:
-        return read()
-    except (ValueError, ValidationError):
-        return default
-
-
 class WebhookService:
     """Saved webhooks of one account."""
+
+    class Global:
+        """Across accounts: what the vault's sweep asks."""
+
+        @staticmethod
+        def secret_id_by_webhook_id(webhook_ids: Sequence[str]) -> dict[str, str]:
+            """A map of each of these webhooks' ids to the id of the secret it
+            points at now; a webhook that's gone is missing from it. The
+            vault's sweep asks a batch at a time (`vault.owners`)."""
+            rows = Webhook.objects.filter(id__in=webhook_ids).values_list("id", "secret_id")
+            return {str(webhook_id): str(secret_id) for webhook_id, secret_id in rows}
 
     def __init__(self, *, account_id: str) -> None:
         if not account_id:
             raise ValueError("WebhookService needs an account_id")
         self.account_id = account_id
+
+    @cached_property
+    def vault(self) -> SecretService:
+        return SecretService(account_id=self.account_id)
+
+    @cached_property
+    def writes(self) -> SecretOwnerWrites:
+        owner = SecretOwner(
+            objects=Webhook.objects,
+            kind=SECRET_OWNER_KIND,
+            gone=WebhookGone,
+            changed=WebhookChanged,
+            taken=lambda webhook: self._name_taken(webhook.name),
+        )
+        return SecretOwnerWrites(owner, self.vault)
 
     # ── reads ──────────────────────────────────────────────────────────
 
@@ -102,12 +117,12 @@ class WebhookService:
         rows = Webhook.objects.filter(account_id=self.account_id, id__in=wanted).values_list("id", "name")
         return {str(webhook_id): name for webhook_id, name in rows}
 
-    @staticmethod
-    def sendable_target(webhook: Webhook) -> WebhookTarget:
+    def sendable_target(self, webhook: Webhook) -> WebhookTarget:
         """The saved target checked in full, as a send needs it (unlike
-        `target_of`, which reads any row): raises pydantic's
-        `ValidationError` for one today's checks refuse."""
-        return WebhookTarget.model_validate(webhook.target)
+        `target_of`, which reads any row): raises `SecretsUnreadable` when the
+        key doesn't open it, and pydantic's `ValidationError` for one today's
+        checks refuse."""
+        return WebhookTarget.model_validate(self._stored(webhook))
 
     # ── locks (in the caller's transaction) ────────────────────────────
 
@@ -139,26 +154,32 @@ class WebhookService:
         )
         return {str(webhook_id) for webhook_id in rows}
 
-    @staticmethod
-    def target_of(webhook: Webhook) -> WebhookTarget:
-        """The saved target, typed. Never raises: a row today's checks refuse
-        (saved before a check got stricter) still reads, as stored, so one
-        such row can't fail the list or its own edit; each part that doesn't
-        parse at all reads as its default (an auth that doesn't is none, and
-        is entered again). A send reads it through `sendable_target`
-        instead, which checks it in full."""
+    def target_of(self, webhook: Webhook) -> WebhookTarget | None:
+        """The saved target, typed, for an edit or a test to keep its masked
+        secrets from; None when the key doesn't open it (they're entered
+        again). Otherwise never raises: a target today's checks refuse (saved
+        before a check got stricter) still reads, as stored, so it can't fail
+        its own edit; each part that doesn't parse at all reads as its default
+        (an auth that doesn't is none, and is entered again). A send reads it
+        through `sendable_target` instead, which checks it in full."""
         try:
-            return WebhookTarget.model_validate(webhook.target)
-        except ValidationError:
-            logger.warning("webhook %s: its saved target doesn't pass today's checks", webhook.id)
-        raw = webhook.target if isinstance(webhook.target, dict) else {}
-        headers = raw.get("headers")
-        return WebhookTarget.model_construct(
-            url=str(raw.get("url") or ""),
-            method=_or_default(lambda: WebhookMethod(raw.get("method")), WebhookMethod.POST),
-            headers={str(name): str(value) for name, value in headers.items()} if isinstance(headers, dict) else {},
-            auth=_or_default(lambda: _AUTH.validate_python(raw["auth"]), None) if raw.get("auth") else None,
-        )
+            raw = self._stored(webhook)
+        except SecretsUnreadable:
+            logger.warning("webhook %s: its saved target can't be read with this server's key", webhook.id)
+            return None
+        return typed_target(raw, webhook_id=str(webhook.id))
+
+    def _stored(self, webhook: Webhook) -> dict[str, Any]:
+        """The saved target as stored in the vault. Raises `SecretsUnreadable`
+        when the key doesn't open it, it's gone, or it isn't an object."""
+        self._assert_scope(webhook)
+        try:
+            raw = json.loads(self.vault.open(webhook.secret_id, owner_kind=SECRET_OWNER_KIND, owner_id=str(webhook.id)))
+        except Secret.DoesNotExist as exc:
+            raise SecretsUnreadable() from exc
+        if not isinstance(raw, dict):
+            raise SecretsUnreadable()
+        return raw
 
     # ── writes ─────────────────────────────────────────────────────────
 
@@ -186,58 +207,85 @@ class WebhookService:
         return target
 
     def build(self, *, user_id: str, data: WebhookInput) -> Webhook:
-        """A new webhook from `data`, unsaved (a dry run shows it as is)."""
-        target = self.resolve_target(data, None)
-        self._refuse_taken_name(data.name, keep=None)
-        return Webhook(user_id=user_id, account_id=self.account_id, name=data.name, target=target_fields(target))
-
-    def create(self, *, user_id: str, data: WebhookInput) -> Webhook:
-        webhook = self.build(user_id=user_id, data=data)
-        self._save(webhook)
+        """A new webhook from `data`, unsaved (a dry run shows it as is;
+        nothing goes in the vault)."""
+        webhook, _target = self._build(user_id=user_id, data=data)
         return webhook
 
-    def build_update(self, webhook: Webhook, data: WebhookInput) -> Webhook:
-        """`webhook` with `data` applied, unsaved: a secret sent back masked
-        keeps the saved one."""
-        self._assert_scope(webhook)
-        target = self.resolve_target(data, self.target_of(webhook))
-        self._refuse_taken_name(data.name, keep=str(webhook.id))
-        webhook.name = data.name
-        webhook.target = target_fields(target)
+    def create(self, *, user_id: str, data: WebhookInput) -> Webhook:
+        """Its target first, then the row pointing at it. A name taken
+        between the check and here (the unique constraint) is the same
+        refusal, and its secret is dropped."""
+        webhook, target = self._build(user_id=user_id, data=data)
+        self.writes.create(webhook, self._target_json(target))
         return webhook
 
     def update(self, webhook: Webhook, data: WebhookInput, *, dry_run: bool) -> Webhook:
-        webhook = self.build_update(webhook, data)
-        if not dry_run:
-            self._save(webhook)
+        """Writes only what changed: a target change `shown` doesn't show (a
+        token, a header value, the masked part of the URL) replaces the
+        secret in place; a name alone updates the row; a target change it
+        does show (with or without a new name) takes a new secret, the row
+        switched to it (`SecretOwnerWrites.update`); a saved target that
+        can't be read is written anew. Raises `WebhookChanged` when another
+        edit wrote it since it was read, `WebhookGone` when it was deleted."""
+        stored = (webhook.name, dict(webhook.shown))
+        webhook, target, prior = self._build_update(webhook, data)
+        if dry_run:
+            return webhook
+        target_changed = prior is None or target_fields(target) != target_fields(prior)
+        row_changed = (webhook.name, webhook.shown) != stored
+        self.writes.update(
+            webhook,
+            value=self._target_json(target) if target_changed else None,
+            fields={"name": webhook.name, "shown": webhook.shown} if row_changed else {},
+        )
         return webhook
 
     def delete(self, webhook: Webhook) -> None:
-        """Delete the row, with no check. Deleting a webhook goes through
-        `watches.operations.webhook_steps.WebhookDeleteOperation`, which locks
-        it and refuses while a step sends to it (as a feed's delete goes
-        through `FeedDeleteOperation`); called directly, a step still pointing
-        at it would fail every send."""
+        """Delete the row and its secret, with no check. Deleting a webhook
+        goes through `watches.operations.webhook_steps.WebhookDeleteOperation`,
+        which locks it and refuses while a step sends to it (as a feed's
+        delete goes through `FeedDeleteOperation`); called directly, a step
+        still pointing at it would fail every send."""
         self._assert_scope(webhook)
-        webhook.delete()
+        # Its secret goes once the delete commits (the operation's lock and
+        # in-use check share its transaction).
+        self.writes.delete(webhook)
 
     # ── helpers ────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _target_json(target: WebhookTarget) -> str:
+        """What the vault holds for a webhook: its whole target."""
+        return json.dumps(target_fields(target), sort_keys=True)
+
+    def _build(self, *, user_id: str, data: WebhookInput) -> tuple[Webhook, WebhookTarget]:
+        target = self.resolve_target(data, None)
+        self._refuse_taken_name(data.name, keep=None)
+        webhook = Webhook(user_id=user_id, account_id=self.account_id, name=data.name, shown=shown_of(target))
+        return webhook, target
+
+    def _build_update(
+        self, webhook: Webhook, data: WebhookInput
+    ) -> tuple[Webhook, WebhookTarget, WebhookTarget | None]:
+        self._assert_scope(webhook)
+        prior = self.target_of(webhook)
+        target = self.resolve_target(data, prior)
+        self._refuse_taken_name(data.name, keep=str(webhook.id))
+        webhook.name = data.name
+        webhook.shown = shown_of(target)
+        return webhook, target, prior
+
+    @staticmethod
+    def _name_taken(name: str) -> WebhookRefused:
+        return WebhookRefused(f"another webhook is named {name}", _NAME)
 
     def _refuse_taken_name(self, name: str, *, keep: str | None) -> None:
         taken = Webhook.objects.filter(account_id=self.account_id, name=name)
         if keep is not None:
             taken = taken.exclude(id=keep)
         if taken.exists():
-            raise WebhookRefused(f"another webhook is named {name}", _NAME)
-
-    def _save(self, webhook: Webhook) -> None:
-        """Saved; a name taken between the check and the save (the unique
-        constraint) is the same refusal."""
-        try:
-            with transaction.atomic():
-                webhook.save()
-        except IntegrityError as exc:
-            raise WebhookRefused(f"another webhook is named {webhook.name}", _NAME) from exc
+            raise self._name_taken(name)
 
     def _assert_scope(self, webhook: Webhook) -> None:
         if webhook.account_id != self.account_id:

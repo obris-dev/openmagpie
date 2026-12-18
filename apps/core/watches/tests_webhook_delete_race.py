@@ -17,6 +17,7 @@ from watches.operations.webhook_steps import WebhookDeleteOperation, WebhookInUs
 from watches.policy import PolicyError
 from watches.services import WatchActionService, WatchService
 from webhooks.models import Webhook
+from webhooks.testing import stored_webhook
 
 URL = "https://hooks.example.com/in"
 
@@ -24,9 +25,7 @@ URL = "https://hooks.example.com/in"
 class DeleteRaceTests(TransactionTestCase):
     def setUp(self) -> None:
         self.account_id = str(ulid.ulid())
-        self.webhook = Webhook.objects.create(
-            user_id="u", account_id=self.account_id, name="Hiring alerts", target={"url": URL}
-        )
+        self.webhook = stored_webhook(account_id=self.account_id, name="Hiring alerts", target={"url": URL})
         own = build_watch_action_input(kind="webhook", config={"url": URL, "delivery": "instant", "fields": {}})
         watch = WatchService(account_id=self.account_id).create(
             user_id="u", name="w", feed_ids=[], actions=[own], is_active=False

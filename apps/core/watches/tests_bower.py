@@ -6,13 +6,13 @@ import httpx
 import ulid
 from django.test import SimpleTestCase
 
+from openmagpie_schema.masking import REDACTED
 from openmagpie_schema.watch_actions import (
     BOWER_MAX_PUSH_BYTES,
     BOWER_MAX_ROWS_PER_PUSH,
     BOWER_REFUSAL_MAX_LENGTH,
     BowerConfig,
 )
-from openmagpie_schema.watch_actions._secrets import REDACTED
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches import run_messages
 from watches.actions.bower import BowerAction, build_push
@@ -104,7 +104,7 @@ class BowerRunTests(SimpleTestCase):
             return httpx.Response(status, json=body, request=httpx.Request(method, url))
 
         with (
-            mock.patch("watches.actions._http_delivery.destination_block_reason", return_value=None),
+            mock.patch("watches.actions._http_delivery.outbound_block_reason", return_value=None),
             mock.patch("watches.actions._http_delivery.httpx.request", side_effect=fake_request),
         ):
             result = BowerAction().run(action, items=[_for(_config(), _item("abc", title="T"))], context=context)
@@ -145,7 +145,7 @@ class BowerRunTests(SimpleTestCase):
     def test_a_blocked_destination_uses_the_bower_message(self) -> None:
         action = WatchAction(id=ulid.ulid(), kind="bower", config={"url": URL, "columns": COLUMNS})
         context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)
-        with mock.patch("watches.actions._http_delivery.destination_block_reason", return_value="private address"):
+        with mock.patch("watches.actions._http_delivery.outbound_block_reason", return_value="private address"):
             result = BowerAction().run(action, items=[_for(_config(), _item("abc", title="T"))], context=context)
         self.assertEqual(result.error, run_messages.BOWER_BLOCKED)
 

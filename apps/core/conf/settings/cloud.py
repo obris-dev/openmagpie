@@ -9,6 +9,15 @@ default (here or in base.py). (S) = secret, store in the secret manager.
 
     DJANGO_ENV=cloud           selects this settings module
     DJANGO_SECRET_KEY     (S)  long random string
+    SECRETS_ENCRYPTION_KEY (S) Fernet key sealing account secrets at rest. To
+                               change it: put the new one in SECRETS_NEW_ENCRYPTION_KEY;
+                               stop core and every job runner (a save meanwhile would seal
+                               under the old key); run `manage.py rotate_secrets`
+                               (re-encrypts every stored secret a batch at a time; if it
+                               stops, run it again with the same NEW key to finish:
+                               `rotate_secrets --state` says which key they use); then
+                               make it SECRETS_ENCRYPTION_KEY, drop the NEW variable and
+                               start core and the job runners
     POSTGRES_HOST              managed db host (DB/USER/PORT default to openmagpie/openmagpie/5432)
     POSTGRES_PASSWORD     (S)  db password
     ENGINE_BASE_URL            OpenAI-compatible LLM `/v1` base URL

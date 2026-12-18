@@ -15,12 +15,15 @@ from rest_framework.test import APIClient
 
 from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
+from connections.models import Connection
+from connections.testing import stored_connection
 from feeds.models import Feed, Source
 from watches.models import WatchAction, WatchFeed
 from watches.policy import PolicyError
 
 API_URL = "https://api.example.io"
 KEY = "ob_live_secretkey"
+NEW = {"new_signal": True}
 WEBHOOK_URL = "https://api.example.io/v1/signals/01SIG/ingest/tok_secret"
 
 type Answer = httpx.Response | Exception | Callable[[dict], httpx.Response]
@@ -62,10 +65,17 @@ class _WatchWithSources(TestCase):
         resp = self.client.post("/v1/watches", {"name": "Mentions", "feed_ids": [str(feed.id)]}, format="json")
         self.assertEqual(resp.status_code, 201, resp.content)
         self.watch_id = resp.json()["id"]
+        # The account's OpenBower connection, which a new signal is created with.
+        self.openbower = stored_connection(
+            account_id=str(self.account_id),
+            user_id=str(self.user.id),
+            settings={"server_url": API_URL},
+            secrets={"api_key": KEY},
+        )
 
 
 class BowerConnectTests(_WatchWithSources):
-    def _connect(self, answer: Answer, api_url: str = API_URL, **extra: Any) -> tuple[Any, dict]:
+    def _connect(self, answer: Answer, **extra: Any) -> tuple[Any, dict]:
         """POST a connect with OpenBower's side faked by `answer`: a response,
         an exception to raise, or a function of what was sent. Returns the
         endpoint's response and what was sent, with the logs written."""
@@ -85,12 +95,12 @@ class BowerConnectTests(_WatchWithSources):
         logger.addHandler(handler)
         try:
             with (
-                mock.patch("watches.services._bower_http.destination_block_reason", return_value=None),
+                mock.patch("watches.services._bower_http.outbound_block_reason", return_value=None),
                 mock.patch("watches.services._bower_http.post", side_effect=fake_post),
             ):
                 resp = self.client.post(
                     f"/v1/watches/{self.watch_id}/connect-bower",
-                    {"api_url": api_url, "api_key": KEY, **extra},
+                    {**NEW, **extra},
                     format="json",
                 )
         finally:
@@ -102,7 +112,9 @@ class BowerConnectTests(_WatchWithSources):
         def created(sent: dict) -> httpx.Response:
             return httpx.Response(201, json=_created(sent["json"]["columns"]), request=httpx.Request("POST", "x"))
 
-        resp, sent = self._connect(created, api_url=API_URL + "/")
+        # A trailing slash on the saved address isn't doubled.
+        Connection.objects.filter(id=self.openbower.id).update(settings={"server_url": API_URL + "/"})
+        resp, sent = self._connect(created)
         self.assertEqual(resp.status_code, 201, resp.content)
 
         self.assertEqual(sent["url"], "https://api.example.io/v1/signals")
@@ -159,10 +171,10 @@ class BowerConnectTests(_WatchWithSources):
         self.assertEqual(chain, ["bower", "log"])
 
     def test_an_openbower_refusal_is_relayed_and_nothing_is_added(self) -> None:
-        refusal = httpx.Response(401, json={"detail": "Invalid API key."}, request=httpx.Request("POST", "x"))
+        refusal = httpx.Response(422, json={"detail": "Label taken."}, request=httpx.Request("POST", "x"))
         resp, sent = self._connect(refusal)
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertIn("Invalid API key.", resp.json()["detail"])
+        self.assertIn("Label taken.", resp.json()["detail"])
         self.assertNotIn(KEY, resp.content.decode())
         self.assertNotIn(KEY, sent["logs"])
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())
@@ -177,19 +189,6 @@ class BowerConnectTests(_WatchWithSources):
                 self.assertIn("try again later", resp.json()["detail"])
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())
 
-    def test_a_blocked_api_url_is_refused_before_any_call(self) -> None:
-        with (
-            mock.patch("watches.services._bower_http.destination_block_reason", return_value="a private address"),
-            mock.patch("watches.services._bower_http.post") as post,
-        ):
-            resp = self.client.post(
-                f"/v1/watches/{self.watch_id}/connect-bower", {"api_url": API_URL, "api_key": KEY}, format="json"
-            )
-        # FAILS if the SSRF check is skipped before the create.
-        self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertIn("api_url rejected: a private address", resp.json()["detail"])
-        post.assert_not_called()
-
     def test_openbower_down_is_a_502(self) -> None:
         resp, sent = self._connect(httpx.ConnectError("refused"))
         self.assertEqual(resp.status_code, 502, resp.content)
@@ -200,9 +199,7 @@ class BowerConnectTests(_WatchWithSources):
         resp = self.client.post("/v1/watches", {"name": "Empty", "feed_ids": []}, format="json")
         empty_id = resp.json()["id"]
         with mock.patch("watches.services._bower_http.post") as post:
-            resp = self.client.post(
-                f"/v1/watches/{empty_id}/connect-bower", {"api_url": API_URL, "api_key": KEY}, format="json"
-            )
+            resp = self.client.post(f"/v1/watches/{empty_id}/connect-bower", NEW, format="json")
         self.assertEqual(resp.status_code, 400, resp.content)
         post.assert_not_called()
 
@@ -212,7 +209,7 @@ class BowerConnectTests(_WatchWithSources):
         # FAILS (a 500) if a subscription to a deleted feed is looked up as a feed.
         resp = self.client.post(
             f"/v1/watches/{self.watch_id}/connect-bower?dry_run=true",
-            {"api_url": API_URL, "api_key": KEY},
+            NEW,
             format="json",
         )
         self.assertEqual(resp.status_code, 200, resp.content)
@@ -223,7 +220,7 @@ class BowerConnectTests(_WatchWithSources):
         with mock.patch("watches.services._bower_http.post") as post:
             resp = self.client.post(
                 f"/v1/watches/{self.watch_id}/connect-bower?dry_run=true",
-                {"api_url": API_URL, "api_key": KEY, "label": "Forum mentions"},
+                {**NEW, "label": "Forum mentions"},
                 format="json",
             )
         self.assertEqual(resp.status_code, 200, resp.content)
@@ -254,7 +251,7 @@ class BowerConnectTests(_WatchWithSources):
         with mock.patch("watches.services._bower_http.post") as post:
             resp = self.client.post(
                 f"/v1/watches/{self.watch_id}/connect-bower?dry_run=true",
-                {"api_url": API_URL, "api_key": KEY, "fields": ["title", "likes"]},
+                {**NEW, "fields": ["title", "likes"]},
                 format="json",
             )
         self.assertEqual(resp.status_code, 400, resp.content)
@@ -266,7 +263,7 @@ class BowerConnectTests(_WatchWithSources):
     def test_a_repeated_field_is_a_400(self) -> None:
         resp = self.client.post(
             f"/v1/watches/{self.watch_id}/connect-bower",
-            {"api_url": API_URL, "api_key": KEY, "fields": ["title", "title"]},
+            {**NEW, "fields": ["title", "title"]},
             format="json",
         )
         self.assertEqual(resp.status_code, 400, resp.content)
@@ -275,7 +272,7 @@ class BowerConnectTests(_WatchWithSources):
     def test_a_dry_run_lists_what_fields_left_out(self) -> None:
         resp = self.client.post(
             f"/v1/watches/{self.watch_id}/connect-bower?dry_run=true",
-            {"api_url": API_URL, "api_key": KEY, "fields": ["title"]},
+            {**NEW, "fields": ["title"]},
             format="json",
         )
         self.assertEqual(resp.status_code, 200, resp.content)
@@ -297,7 +294,7 @@ class BowerConnectTests(_WatchWithSources):
                 ):
                     resp = self.client.post(
                         f"/v1/watches/{self.watch_id}/connect-bower{query}",
-                        {"api_url": API_URL, "api_key": KEY, **cadence},
+                        {**NEW, **cadence},
                         format="json",
                     )
                     self.assertEqual(resp.status_code, 400, resp.content)
@@ -327,8 +324,3 @@ class BowerConnectTests(_WatchWithSources):
         self.assertEqual(resp.status_code, 502, resp.content)
         self.assertIn("01SIG", resp.json()["detail"])
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())
-
-    def test_a_missing_key_is_a_400(self) -> None:
-        resp = self.client.post(f"/v1/watches/{self.watch_id}/connect-bower", {"api_url": API_URL}, format="json")
-        self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertIn("api_key", resp.content.decode())

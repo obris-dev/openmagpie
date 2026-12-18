@@ -49,6 +49,11 @@ class WatchActionConfigBase(BaseModel):
     write envelope, and the registry maps it to the right subclass. The
     concrete config is the pure kind-specific shape."""
 
+    # A refusal never carries what was sent (`hide_input_in_errors`, merged
+    # into every kind's own config): a step's config can hold secrets (a
+    # webhook's URL, headers and sign-in), and an error's text can reach a log.
+    model_config = {"hide_input_in_errors": True}
+
     # The action-kind string this config registers under (used by
     # watches.registry.register). A ClassVar constant, NOT a model field; every
     # concrete kind overrides it. Empty on the base so a subclass that forgets

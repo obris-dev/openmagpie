@@ -1,0 +1,244 @@
+"""`magpie connection` verbs: create, list, get, edit, delete (as `webhook`'s).
+A secret never comes from argv or a file: it's read from piped stdin, the
+kind's env var (`$OPENBOWER_API_KEY`, said when used), or a hidden prompt,
+and reads back as `***`. A create, and an edit with a new key or address, is
+checked with the service before it's saved; `create` and `edit` check the
+settings here, preview (a dry run, the service's check made), confirm, then
+apply. Piped input can't confirm, so without --yes (or --dry-run) it's
+refused before the key is read or anything is sent. Its words and output
+match `webhook`'s."""
+
+from __future__ import annotations
+
+import sys
+from typing import Annotated, Any
+
+import typer
+from pydantic import ValidationError
+
+from openmagpie_schema.connections import ConnectionInput, ConnectionKind, ConnectionSettingsBase
+from openmagpie_schema.masking import REDACTED
+from openmagpie_schema.urls import url_origin
+
+from ... import console
+from ...api.connection import ConnectionMutationResponse, ConnectionWire
+from ...context import AppContext, app_ctx
+from .._shared import (
+    _abort,
+    _abort_unexpected,
+    _abort_union_validation_error,
+    _columns_option,
+    _emit_columns_paginated,
+    _emit_detail,
+    _handle_api_errors,
+    _jsonl_rows_option,
+    _list_output_option,
+    _print_columns_option,
+    _read_secret_from,
+    _transpose_option,
+)
+from .._shared.connections import ADDRESS_FLAG, KIND_FLAG, SECRET_FLAG, create_command
+from ._apps import connection_app
+from ._kinds import (
+    SECRET_ENV_VARS,
+    label,
+    say_newer_kinds,
+    settings_class_or_refuse,
+    settings_class_or_refuse_kind,
+)
+from ._render import _CONNECTION_COLUMNS, _print_connection
+
+
+@connection_app.command("create")
+@_handle_api_errors
+def create(
+    kind: Annotated[ConnectionKind, typer.Option(..., KIND_FLAG, help="What to connect: openbower.")],
+    url: str = typer.Option(..., ADDRESS_FLAG, help="Its address as this server reaches it, e.g. http://host:8000."),
+    dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Check it with the service and show it, then stop."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
+) -> None:
+    """Connect a service. Its key comes from piped stdin, its env var
+    (OpenBower: $OPENBOWER_API_KEY), or a hidden prompt, never an argument;
+    the service checks it before it's saved."""
+    _refuse_piped_unconfirmed("create", yes=yes, dry_run=dry_run)
+    cls = settings_class_or_refuse_kind(kind)
+    secret_field = cls.SECRET_FIELDS[0]
+    # The address checked, and the one connection of the kind looked for,
+    # before the key is asked for (a masked key passes).
+    _body(cls, {cls.ADDRESS_FIELD: url, secret_field: REDACTED})
+    ac = app_ctx()
+    if taken := ac.api.connection.list(kind=kind, limit=1).items:
+        _abort(
+            f"{cls.LABEL} is already connected ({taken[0].id}). Change it: "
+            f"`magpie connection edit {taken[0].id} {ADDRESS_FLAG} <address> {SECRET_FLAG}`."
+        )
+    key = _read_secret_from(SECRET_ENV_VARS.get(cls.KIND), f"{cls.LABEL} API key")
+    body = _body(cls, {cls.ADDRESS_FIELD: url, secret_field: key})
+    _run_mutation(ac, body, connection_id=None, dry_run=dry_run, yes=yes)
+
+
+@connection_app.command("get")
+@_handle_api_errors
+def get(
+    connection_id: str = typer.Argument(..., help="Connection id."),
+    jsonl: bool = typer.Option(
+        False, "--jsonl", help="Emit the connection as one JSON object instead of a field table."
+    ),
+    output: str | None = typer.Option(None, "--output", "-o", help="Write to a file instead of stdout."),
+) -> None:
+    """Show one connection, its secrets masked."""
+    connection = app_ctx().api.connection.get(connection_id)
+    _emit_detail(
+        render=lambda: _print_connection(connection, f"Connection {connection.id}"),
+        json_obj=lambda: connection.model_dump_json(),
+        jsonl=jsonl,
+        output=output,
+    )
+    say_newer_kinds([connection])
+
+
+@connection_app.command("edit")
+@_handle_api_errors
+def edit(
+    connection_id: str = typer.Argument(..., help="Connection id."),
+    url: str | None = typer.Option(
+        None, ADDRESS_FLAG, help="A new address. Another server (scheme, host or port) needs the key again."
+    ),
+    key: bool = typer.Option(
+        False, SECRET_FLAG, help="Replace the key: read from piped stdin, its env var, or a hidden prompt."
+    ),
+    dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Check the edit and show it, then stop."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
+) -> None:
+    """Change a connection's address or key. What isn't given stays."""
+    if url is None and not key:
+        _abort(f"Nothing to change: give {ADDRESS_FLAG} or {SECRET_FLAG}.")
+    _refuse_piped_unconfirmed("update", yes=yes, dry_run=dry_run)
+    ac = app_ctx()
+    current = ac.api.connection.get(connection_id)
+    cls = settings_class_or_refuse(current, "edit")
+    settings: dict[str, Any] = dict(current.settings)
+    if url is not None:
+        # The new address checked first (the saved key masked), so a bad one
+        # is said as such, not as a key to add.
+        url = str(_body(cls, {**settings, cls.ADDRESS_FIELD: url})["settings"][cls.ADDRESS_FIELD])
+        if not key and url_origin(url) != url_origin(str(settings.get(cls.ADDRESS_FIELD, ""))):
+            # The saved key isn't sent to another server: refused here, before any call.
+            _abort(f"A key isn't kept for another server. Add {SECRET_FLAG} to enter it for {url}.")
+        settings[cls.ADDRESS_FIELD] = url
+    if key:
+        settings[cls.SECRET_FIELDS[0]] = _read_secret_from(SECRET_ENV_VARS.get(cls.KIND), f"{cls.LABEL} API key")
+    _run_mutation(ac, _body(cls, settings), connection_id=connection_id, dry_run=dry_run, yes=yes)
+
+
+@connection_app.command("delete")
+@_handle_api_errors
+def delete(
+    connection_id: str = typer.Argument(..., help="Connection id."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
+) -> None:
+    """Disconnect: the connection and its saved key are deleted. Destructive and not reversible."""
+    ac = app_ctx()
+    connection = ac.api.connection.get(connection_id)
+    if not yes:
+        if not sys.stdin.isatty():
+            console.warn(
+                f"Piped input: can't prompt. Re-run with --yes to disconnect {label(connection)} ({connection.id})."
+            )
+            raise typer.Exit(code=1)
+        console.warn(f"Disconnect {label(connection)} ({connection.id})? Its saved key is deleted.")
+        if not typer.confirm("Disconnect?"):
+            console.warn("Aborted.")
+            raise typer.Exit(code=1)
+    ac.api.connection.delete(connection_id)
+    console.success(f"Disconnected {label(connection)} ({connection.id})")
+
+
+@connection_app.command("list")
+@_handle_api_errors
+def list_(
+    kind: Annotated[ConnectionKind | None, typer.Option(KIND_FLAG, help="Only this kind.")] = None,
+    after: str | None = typer.Option(None, "--after", help="Cursor (connection id) to page after."),
+    limit: int | None = typer.Option(None, "--limit", "-l", help="Rows per page."),
+    columns: str | None = _columns_option(),
+    transpose: bool = _transpose_option("connection"),
+    print_columns: bool = _print_columns_option("connection"),
+    jsonl: bool = _jsonl_rows_option("connection"),
+    output: str | None = _list_output_option(paginated=True),
+) -> None:
+    """List the account's connections, newest first.
+
+    Cursor-paginated: on a terminal it prompt-pages (Fetch next page? [Y/n]);
+    piped/`-o` it emits one page plus the next cursor for a scripted loop."""
+    shown: list[ConnectionWire] = []
+
+    def record_of(connection: ConnectionWire, _response: object) -> dict[str, Any]:
+        shown.append(connection)
+        return connection.model_dump(mode="json")
+
+    _emit_columns_paginated(
+        fetch=lambda cursor, lim: app_ctx().api.connection.list(after=cursor, limit=lim, kind=kind),
+        after=after,
+        limit=limit,
+        record_of=record_of,
+        default_columns=_CONNECTION_COLUMNS,
+        columns=columns,
+        transpose=transpose,
+        print_columns=print_columns,
+        jsonl=jsonl,
+        output=output,
+        empty_msg=f"No connections yet. Try `{create_command(ConnectionKind.OPENBOWER)}`.",
+    )
+    say_newer_kinds(shown)
+
+
+def _refuse_piped_unconfirmed(noun: str, *, yes: bool, dry_run: bool) -> None:
+    """Piped input has no prompt to confirm: refused up front, before the
+    key is read or the service's check is spent, in `webhook`'s words."""
+    if not yes and not dry_run and not sys.stdin.isatty():
+        console.warn(
+            f"Piped input: can't prompt for confirmation. Re-run with --yes to {noun}, or --dry-run to check only."
+        )
+        raise typer.Exit(code=1)
+
+
+def _body(cls: type[ConnectionSettingsBase], settings: dict[str, Any]) -> dict[str, Any]:
+    """The request body, its settings checked here first (an address the
+    server would refuse is said before any call); a masked key passes."""
+    try:
+        checked = cls.model_validate(settings)
+    except ValidationError as exc:
+        _abort_union_validation_error(exc, header=f"Can't save this {cls.LABEL} connection:")
+    return ConnectionInput(kind=cls.KIND, settings=checked.model_dump(mode="json")).model_dump(mode="json")
+
+
+def _run_mutation(ac: AppContext, body: dict[str, Any], *, connection_id: str | None, dry_run: bool, yes: bool) -> None:
+    """Preview (the check made) -> confirm -> apply, as `webhook create`."""
+    is_edit = connection_id is not None
+    noun = "update" if is_edit else "create"
+    preview = _mutate(ac, body, connection_id=connection_id, dry_run=True)
+    if not preview.dry_run or (preview.id and not is_edit):
+        raise _abort_unexpected(
+            "asked for a dry run but the server reported a saved connection", preview.id, noun="connection"
+        )
+    _print_connection(preview, f"Would {noun} this connection (checked with the service):")
+    if dry_run:
+        console.warn("Dry run only. Nothing was changed.")
+        return
+    # Piped input without --yes was refused before anything was read or sent
+    # (`_refuse_piped_unconfirmed`), so a prompt here always has a terminal.
+    if not yes and not typer.confirm(f"{noun.capitalize()} this connection?"):
+        console.warn("Aborted.")
+        raise typer.Exit(code=1)
+    result = _mutate(ac, body, connection_id=connection_id, dry_run=False)
+    if result.dry_run or not result.id:
+        raise _abort_unexpected(f"{noun} did not confirm it saved", result.id, noun="connection")
+    console.success(f"{'Updated' if is_edit else 'Connected'} {label(result)} ({result.id})")
+
+
+def _mutate(
+    ac: AppContext, body: dict[str, Any], *, connection_id: str | None, dry_run: bool
+) -> ConnectionMutationResponse:
+    if connection_id is None:
+        return ac.api.connection.create(body, dry_run=dry_run)
+    return ac.api.connection.update(connection_id, body, dry_run=dry_run)
