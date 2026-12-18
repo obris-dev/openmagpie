@@ -7,7 +7,7 @@ import httpx
 from django.test import SimpleTestCase
 
 from common.safe_http import SsrfBlocked
-from connections.operations.check_openbower import KEY_REFUSED, OpenBowerCheckOperation
+from integrations.openbower.check import KEY_REFUSED, OpenBowerCheckOperation
 from openmagpie_schema.connections import ConnectionCheckResponse, OpenBowerSettings
 
 SETTINGS = OpenBowerSettings(server_url="https://openbower.example.com", api_key="obw_secret")
@@ -16,8 +16,8 @@ SETTINGS = OpenBowerSettings(server_url="https://openbower.example.com", api_key
 class OpenBowerCheckTests(SimpleTestCase):
     def _check(self, answer: httpx.Response | Exception) -> tuple[ConnectionCheckResponse, mock.MagicMock]:
         with (
-            mock.patch("openbower.client.outbound_block_reason", return_value=None),
-            mock.patch("openbower.client.guarded_request", side_effect=[answer]) as get,
+            mock.patch("integrations.openbower.client.outbound_block_reason", return_value=None),
+            mock.patch("integrations.openbower.client.guarded_request", side_effect=[answer]) as get,
         ):
             return OpenBowerCheckOperation(SETTINGS).run(), get
 
@@ -72,8 +72,8 @@ class OpenBowerCheckTests(SimpleTestCase):
 
     def test_a_blocked_address_is_refused_before_any_call(self) -> None:
         with (
-            mock.patch("openbower.client.outbound_block_reason", return_value="a private address"),
-            mock.patch("openbower.client.guarded_request") as get,
+            mock.patch("integrations.openbower.client.outbound_block_reason", return_value="a private address"),
+            mock.patch("integrations.openbower.client.guarded_request") as get,
         ):
             result = OpenBowerCheckOperation(SETTINGS).run()
         self.assertEqual((result.ok, result.field), (False, "server_url"))

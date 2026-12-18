@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from openbower.client import OpenBowerClient
+from integrations.openbower.client import OpenBowerClient
 from openmagpie_schema.watch import BowerConnectColumn, BowerConnectExisting
 
 from ._bower_errors import BowerConnectError

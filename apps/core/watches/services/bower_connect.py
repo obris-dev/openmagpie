@@ -18,8 +18,8 @@ from functools import cached_property
 from pydantic import ValidationError
 
 from connections.services import ConnectionNeeded, ConnectionService
-from openbower import client
-from openbower.client import OpenBowerClient
+from integrations.openbower import client
+from integrations.openbower.client import OpenBowerClient
 from openmagpie_schema.connections import ConnectionKind, OpenBowerSettings
 from openmagpie_schema.watch import (
     BowerConnectColumn,

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import time
 
-from openbower import client
-from openbower.client import KeyAnswer, OpenBowerClient
+from integrations.openbower import client
+from integrations.openbower.client import KeyAnswer, OpenBowerClient
 from openmagpie_schema.connections import ConnectionCheckResponse, OpenBowerSettings
 
 # The settings a refusal is filed under (as a save's 400 names them).

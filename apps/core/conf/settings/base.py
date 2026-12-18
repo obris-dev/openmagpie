@@ -80,7 +80,7 @@ LOCAL_APPS = [
     "watches",
     "vault",
     "connections",
-    "openbower",
+    "integrations",
     "webhooks",
     "waitlist",
     "mailer",

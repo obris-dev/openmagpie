@@ -28,7 +28,7 @@ from pydantic import BaseModel, ValidationError
 from common.safe_http import RETRY_LATER_4XX, SsrfBlocked, guarded_request, outbound_block_reason
 from openmagpie_schema.watch_actions import BOWER_URL_GONE_STATUSES
 
-logger = logging.getLogger("openbower")
+logger = logging.getLogger("integrations.openbower")
 
 SIGNALS_PATH = "/v1/signals"
 # The cheapest keyed read (an API key has no "who am I"): one row of the

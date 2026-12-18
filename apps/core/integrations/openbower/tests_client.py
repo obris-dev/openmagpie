@@ -1,4 +1,4 @@
-"""`openbower.client`: every call checked against the outbound policy (no DNS
+"""`integrations.openbower.client`: every call checked against the outbound policy (no DNS
 lookup) and pinned to the checked address when private addresses are
 blocked, refused (named) when the pinned lookup lands on one or the HTTP
 client won't call the address, never following a redirect; what each
@@ -11,8 +11,8 @@ from django.test import SimpleTestCase, override_settings
 
 from common import safe_http
 from common.safe_http import SsrfBlocked
-from openbower import client
-from openbower.client import RELAYED_DETAIL_MAX_LENGTH, KeyAnswer, OpenBowerClient, _detail
+from integrations.openbower import client
+from integrations.openbower.client import RELAYED_DETAIL_MAX_LENGTH, KeyAnswer, OpenBowerClient, _detail
 
 URL = "https://api.example.io/v1/signals"
 SERVER = "https://api.example.io"

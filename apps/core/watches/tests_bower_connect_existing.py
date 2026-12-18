@@ -34,8 +34,8 @@ class BowerConnectExistingTests(_WatchWithSources):
         query = "?dry_run=true" if dry_run else ""
         try:
             with (
-                mock.patch("openbower.client._get", return_value=answer) as get,
-                mock.patch("openbower.client._post") as post,
+                mock.patch("integrations.openbower.client._get", return_value=answer) as get,
+                mock.patch("integrations.openbower.client._post") as post,
             ):
                 resp = self.client.post(
                     f"/v1/watches/{self.watch_id}/connect-bower{query}", {"webhook_url": url, **extra}, format="json"
@@ -129,8 +129,8 @@ class BowerConnectExistingTests(_WatchWithSources):
 
     def test_a_blocked_webhook_url_is_refused_before_any_call(self) -> None:
         with (
-            mock.patch("openbower.client.outbound_block_reason", return_value="a private address"),
-            mock.patch("openbower.client.guarded_request") as get,
+            mock.patch("integrations.openbower.client.outbound_block_reason", return_value="a private address"),
+            mock.patch("integrations.openbower.client.guarded_request") as get,
         ):
             resp = self.client.post(
                 f"/v1/watches/{self.watch_id}/connect-bower", {"webhook_url": SIGNAL_URL}, format="json"
@@ -143,8 +143,8 @@ class BowerConnectExistingTests(_WatchWithSources):
 
     def test_a_webhook_url_resolving_somewhere_blocked_at_the_read_is_the_requests_400(self) -> None:
         with (
-            mock.patch("openbower.client.outbound_block_reason", return_value=None),
-            mock.patch("openbower.client.guarded_request", side_effect=SsrfBlocked("10.0.0.1")),
+            mock.patch("integrations.openbower.client.outbound_block_reason", return_value=None),
+            mock.patch("integrations.openbower.client.guarded_request", side_effect=SsrfBlocked("10.0.0.1")),
         ):
             resp = self.client.post(
                 f"/v1/watches/{self.watch_id}/connect-bower", {"webhook_url": SIGNAL_URL}, format="json"

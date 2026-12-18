@@ -1,5 +1,5 @@
 """An existing OpenBower signal, read from its webhook URL (through
-`openbower.client`: the signal's id in the URL's path, its columns from a
+`integrations.openbower.client`: the signal's id in the URL's path, its columns from a
 GET on the URL) and matched to a watch's item fields by label.
 """
 
@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from openbower import client
-from openbower.client import OpenBowerClient, SignalColumn
+from integrations.openbower import client
+from integrations.openbower.client import OpenBowerClient, SignalColumn
 from openmagpie_schema.watch import BowerConnectColumn
 from openmagpie_schema.watch_enums import BowerColumnType
 

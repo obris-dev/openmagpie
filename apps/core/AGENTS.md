@@ -15,8 +15,8 @@ core/
   watches/         Watch + WatchFeed + WatchPath + WatchAction + WatchActionRun + WatchActionDigestWindow + WatchActionDelivery
   webhooks/        Webhook (an account's saved webhook: name + target, the target in the vault, `shown` its masked copy for reads) + WebhookService + the test send
   vault/           Secret (one secret value an account keeps, sealed at rest; what holds it points at it by id) + SecretService (the only place one is created, replaced, opened or discarded) + box.py (SecretBox: the Fernet seal and the boot-time key read) + owners.py (which secret each owner app's rows point at, for the sweep) + rotate_secrets + clean_orphaned_secrets
-  connections/     Connection (what an account keeps to work with another service: OpenBower's server + API key; settings in the clear, secrets in the vault) + ConnectionService (`usable(kind)`: the account's connection ready to call its service, or `ConnectionNeeded`) + each kind's check (operations/) + `api.connection_needed` (the coded 409 any view answers `ConnectionNeeded` with)
-  openbower/       client.py `OpenBowerClient`: every call to OpenBower's API (`check_key`, `create_signal`; `Global.read_columns` / `signal_id_of`, which need no key), each checked against the outbound policy and sent through `common.safe_http.guarded_request`: its routes, request and answer shapes, what each status means, as named errors each caller turns into its own refusal
+  connections/     Connection (what an account keeps to work with another service: OpenBower's server + API key; settings in the clear, secrets in the vault) + ConnectionService (`usable(kind)`: the account's connection ready to call its service, or `ConnectionNeeded`) + the check, picking each kind's from `integrations/<kind>/check.py` (operations/check.py) + `api.connection_needed` (the coded 409 any view answers `ConnectionNeeded` with)
+  integrations/    a package per service OpenMagpie works with (no models yet). openbower/: check.py (an OpenBower connection's check, which connections/operations/check.py picks by kind) + client.py `OpenBowerClient`: every call to OpenBower's API (`check_key`, `create_signal`; `Global.read_columns` / `signal_id_of`, which need no key), each checked against the outbound policy and sent through `common.safe_http.guarded_request`: its routes, request and answer shapes, what each status means, as named errors each caller turns into its own refusal
   plugins/         extension system: Registry[T] + startup hook loader + multi-DB routing (see plugins/README.md)
   links/           URL shortener served on SHORTLINK_HOST only (host-swap middleware -> links.urls); ClickEvent stats
   conf/            settings (base + local override), urls, wsgi
@@ -63,7 +63,7 @@ watches/
     bower_connect.py      BowerConnectService: add the bower action delivering to an OpenBower custom signal, an
                           existing one (its webhook URL; columns matched by label) or a new one created from the
                           watch's item fields (with the account's OpenBower connection, `ConnectionService.usable`; its calls
-                          through `openbower.client`). Helpers: _bower_fields.py (a field's column type and the --fields
+                          through `integrations.openbower.client`). Helpers: _bower_fields.py (a field's column type and the --fields
                           choice; the item fields are item_fields.py), _bower_signal.py (an existing signal's columns,
                           matched to item fields), _bower_errors.py (what a connect answers when it does not complete)
   actions/                EXECUTION registry: protocol.py (ONE Action interface: run(items, context) -> ActionResult
