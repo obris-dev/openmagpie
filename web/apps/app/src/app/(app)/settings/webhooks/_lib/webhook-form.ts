@@ -1,7 +1,7 @@
 import type { WebhookTest, WebhookWrite } from "@magpie/api-utils";
 import { WebhookInputSchema, type WebhookWire } from "@magpie/schema";
 
-import { newCheck, type CheckInto, type FormCheck } from "@/app/_lib/form-check";
+import { type CheckInto, type FormCheck, newCheck, splitRefusalBy } from "@/app/_lib/form-check";
 import {
   AUTH_PATH,
   TARGET_FIELD,
@@ -86,9 +86,5 @@ export function isFieldKey(key: string): boolean {
  * the footer's line (the first message no field shows; the response's own
  * message when it named no field; none when each one has a field). */
 export function splitRefusal(fields: Record<string, string>, message: string): { fields: Record<string, string>; footer: string } {
-  const entries = Object.entries(fields);
-  return {
-    fields: Object.fromEntries(entries.filter(([key]) => isFieldKey(key))),
-    footer: entries.find(([key]) => !isFieldKey(key))?.[1] ?? (entries.length ? "" : message),
-  };
+  return splitRefusalBy(fields, message, isFieldKey);
 }

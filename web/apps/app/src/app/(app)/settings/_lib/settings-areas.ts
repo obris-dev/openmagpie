@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { TableCellsIcon } from "@heroicons/react/24/outline";
 import { webRoutes } from "@magpie/api-utils";
 import { WebhookIcon } from "@magpie/ui";
 
@@ -23,9 +24,16 @@ export const WEBHOOKS_AREA: SettingsArea = {
   group: "Sending",
 };
 
+export const OPENBOWER_AREA: SettingsArea = {
+  name: "OpenBower",
+  href: webRoutes.settingsOpenBower,
+  icon: TableCellsIcon,
+  group: "Sending",
+};
+
 /** Every area of Settings, in sidebar order, grouped. Adding one is a line
  * here and its page under `settings/`. `/settings` opens the first. */
-export const SETTINGS_AREAS: readonly SettingsArea[] = [WEBHOOKS_AREA];
+export const SETTINGS_AREAS: readonly SettingsArea[] = [WEBHOOKS_AREA, OPENBOWER_AREA];
 
 /** Whether `pathname` is `route` or a page under it: `/settings/webhooks`
  * is within `/settings`, `/settingsx` isn't. */

@@ -18,10 +18,12 @@ import builtins
 import json
 from collections.abc import Sequence
 from functools import cached_property
+from typing import NamedTuple
 
 from pydantic import ValidationError
 
 from common.delivery_policy import delivery_url_refusal
+from common.safe_http import outbound_block_reason
 from openmagpie_schema.connections import (
     ConnectionCheckResponse,
     ConnectionInput,
@@ -38,39 +40,26 @@ from vault.services import SecretOwner, SecretOwnerWrites, SecretService
 
 from ..models import Connection
 from ..operations.check import ConnectionCheckOperation
+from ._errors import (
+    RECONNECT_KEY,
+    RECONNECT_ROW,
+    ConnectionChanged,
+    ConnectionGone,
+    ConnectionNeeded,
+    ConnectionRefused,
+)
 
 _KIND = "kind"
 # What holds a connection's secret, as the vault records it.
 SECRET_OWNER_KIND = SecretOwnerKind.CONNECTION
 
 
-# A saved secret this server's key no longer opens (sealed under another one).
-# Why a saved connection can't be kept as it is, and what to enter again.
-RECONNECT_KEY = "the saved {label} API key can't be read anymore (this server's encryption key changed); enter it again"
-RECONNECT_ROW = "the saved {label} connection doesn't pass today's checks; enter its address and API key again"
+class UsableConnection(NamedTuple):
+    """The account's connection of a kind, with its secrets opened: what a
+    call to its service needs."""
 
-
-class ConnectionRefused(ValueError):
-    """A connection write that can't be taken, naming the `field` it's about
-    (`kind`, or a setting by its own name, `api_key`), so the 400 puts it
-    under it."""
-
-    def __init__(self, message: str, field: str) -> None:
-        super().__init__(message)
-        self.field = field
-
-
-class ConnectionGone(LookupError):
-    """The connection an edit was writing to was deleted meanwhile (the
-    view's 404); it isn't brought back."""
-
-
-class ConnectionChanged(RuntimeError):
-    """Another edit wrote the connection after this one read it (the view's
-    409): refused, never merged over it."""
-
-    def __init__(self, connection_id: str) -> None:
-        super().__init__(f"connection {connection_id} changed while this edit was made: reload it and try again")
+    connection_id: str
+    settings: ConnectionSettingsBase
 
 
 class ConnectionService:
@@ -143,6 +132,29 @@ class ConnectionService:
         cls = settings_class(ConnectionKind(connection.kind))
         return cls.model_validate({**connection.settings, **self._open_secrets(connection)})
 
+    def usable(self, kind: ConnectionKind) -> UsableConnection:
+        """The account's `kind` connection with its secrets, ready to call
+        the service with; or `ConnectionNeeded` saying why not: there's
+        none, its secrets can't be read (the key changed), the row fails
+        today's checks, or this server's policy now refuses its address
+        (scheme and an IP literal only: no DNS lookup, so a resolver's
+        hiccup isn't read as a refusal; where a name resolves is checked at
+        connect time)."""
+        cls = settings_class(kind)
+        connection = self.find_by_kind(kind)
+        if connection is None:
+            raise ConnectionNeeded.missing(kind)
+        connection_id = str(connection.id)
+        try:
+            settings = self.settings_of(connection)
+        except SecretsUnreadable as exc:
+            raise ConnectionNeeded.key_unreadable(kind, connection_id) from exc
+        except ValidationError as exc:
+            raise ConnectionNeeded.row_stale(kind, connection_id) from exc
+        if blocked := outbound_block_reason(str(getattr(settings, cls.ADDRESS_FIELD)), resolve_dns=False):
+            raise ConnectionNeeded.address_blocked(kind, connection_id, blocked)
+        return UsableConnection(connection_id, settings)
+
     def _open_secrets(self, connection: Connection) -> dict[str, str]:
         """The connection's secrets (one JSON object of the kind's secret
         fields, in the vault). Raises `SecretsUnreadable` when the key doesn't
@@ -180,7 +192,7 @@ class ConnectionService:
         submitted = cls.model_validate(data.settings)
         saved, unusable = self._saved(prior)
         if unusable is not None and (masked := submitted.masked_secrets()):
-            raise ConnectionRefused(unusable.format(label=cls.LABEL), masked[0])
+            raise ConnectionRefused(unusable, masked[0])
         try:
             resolved = submitted.restored(saved)
         except SecretNotKeptError as exc:

@@ -52,6 +52,11 @@ export const apiRoutes = {
     deviceSessionDeny: (sessionId: string) =>
       `/${VERSION}/auth/device-sessions/${sessionId}/deny`,
   },
+  connections: {
+    index: `/${VERSION}/connections`,
+    detail: (id: string) => `/${VERSION}/connections/${encodeURIComponent(id)}`,
+    check: `/${VERSION}/connections/check`,
+  },
   webhooks: {
     index: `/${VERSION}/webhooks`,
     detail: (id: string) => `/${VERSION}/webhooks/${encodeURIComponent(id)}`,
@@ -195,6 +200,8 @@ export const webRoutes = {
   /** Settings | Webhooks with one webhook's Edit drawer open (a step's "Edit
    * in Settings", in a new tab). */
   settingsWebhookEdit: (id: string) => `/settings/webhooks?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
+  /** Settings | OpenBower: the account's OpenBower connection. */
+  settingsOpenBower: "/settings/openbower",
   // A hosted deployment's only page (the middleware rewrites every route to it).
   selfHost: "/self-host",
 } as const;
@@ -250,6 +257,10 @@ export const LIST_PAGE_SIZE = 50;
  * next ones alike. (Without a limit the sources endpoint answers every
  * source, which export / set rely on, so the web always asks for a page.) */
 export const LIST_PAGE = { limit: String(LIST_PAGE_SIZE) };
+
+/** The query that reads an account's connection of a kind: it has at most
+ * one, so a page of one. */
+export const ONE_PER_KIND = { limit: "1" };
 
 /** A keyset page of `path`: the first page with no cursor, the next with
  * `?after=<cursor>` (the API's `next_cursor`, opaque). `params` adds the

@@ -1,5 +1,7 @@
-"""Connection-scope DRF pieces: the 404, the per-request service, and the
-view base for `/v1/connections/<connection_id>` (as `webhooks/api.py`)."""
+"""Connection-scope DRF pieces: the 404, the per-request service, the view
+base for `/v1/connections/<connection_id>` (as `webhooks/api.py`), and the
+coded 409 any view answers for a request that needs a connection it can't
+use (`connection_needed`)."""
 
 from __future__ import annotations
 
@@ -7,12 +9,28 @@ from functools import cached_property
 
 from rest_framework import status
 from rest_framework.exceptions import APIException
+from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView, AccountScopedRequest
 from common.fields import is_valid_ulid
+from openmagpie_schema.connections import ConnectionNeededResponse
 
 from .models import Connection
-from .services import ConnectionService
+from .services import ConnectionNeeded, ConnectionService
+
+
+def connection_needed(exc: ConnectionNeeded) -> Response:
+    """409 `ConnectionNeededResponse`: what's wrong (`detail`), the kind,
+    which connection and the settings to enter again; each client says how
+    to fix it."""
+    body = ConnectionNeededResponse(
+        error=exc.problem,
+        kind=exc.kind,
+        connection_id=exc.connection_id,
+        fields=list(exc.fields),
+        detail=str(exc),
+    )
+    return Response(body.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
 
 
 class ConnectionNotFound(APIException):

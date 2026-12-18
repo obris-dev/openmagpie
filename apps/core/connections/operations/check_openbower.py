@@ -1,26 +1,17 @@
-"""`OpenBowerCheckOperation(settings).run()`: check an OpenBower connection by reading one row of the account's signal list
-with the key (`GET /v1/sheets?kind=log&limit=1`), the cheapest call an
-OpenBower API key can make (it has no "who am I"), through
-`common.safe_http`'s guarded request, as the bower connect's calls: the
-WEBHOOK_* policy first, the pinned transport, redirects never followed (one
-is said, `_redirect_said`). Its timeout is short: it runs on every save."""
+"""`OpenBowerCheckOperation(settings).run()`: check an OpenBower connection
+with one keyed read of the account's signal list
+(`OpenBowerClient.check_key`, the cheapest call an API key can make; the
+client applies the outbound policy), and say what it answered under the
+setting it's about."""
 
 from __future__ import annotations
 
-import logging
 import time
-from urllib.parse import urljoin, urlsplit, urlunsplit
 
-import httpx
-
-from common.safe_http import SsrfBlocked, guarded_request, outbound_block_reason
+from openbower import client
+from openbower.client import KeyAnswer, OpenBowerClient
 from openmagpie_schema.connections import ConnectionCheckResponse, OpenBowerSettings
 
-logger = logging.getLogger("connections")
-
-CHECK_ROUTE = "/v1/sheets"
-CHECK_PATH = f"{CHECK_ROUTE}?kind=log&limit=1"
-CHECK_TIMEOUT_SECONDS = 5
 # The settings a refusal is filed under (as a save's 400 names them).
 SERVER = OpenBowerSettings.ADDRESS_FIELD
 (KEY,) = OpenBowerSettings.SECRET_FIELDS
@@ -29,6 +20,10 @@ NOT_THE_API = "{server} answered, but not as OpenBower's API. Check it's the API
 MOVED = "{server} redirects to {address}. Use that address instead."
 REDIRECTS = "{server} redirects to {location}, not to OpenBower's API. Check the address."
 REDIRECTS_NOWHERE = "{server} answered with a redirect but didn't say where. Check the address."
+NO_API = "{server} has no OpenBower API. Check the address."
+NOT_CALLABLE = "{server} isn't an address this server can call. Check it."
+BLOCKED = "This server can't connect to {server}: {reason}."
+OTHER = "OpenBower at {server} answered {status}. Try again in a moment."
 UNREACHABLE = (
     "Can't reach OpenBower at {server}. Check the address is how this server reaches it "
     "(in Docker, an OpenBower on this machine is host.docker.internal)."
@@ -49,63 +44,41 @@ class OpenBowerCheckOperation:
 
     def _check(self) -> ConnectionCheckResponse:
         server = self.openbower.server_url
-        url = server + CHECK_PATH
-        if blocked := outbound_block_reason(url):
-            return _refused(f"This server can't connect to {server}: {blocked}.", SERVER)
         try:
-            response = guarded_request(
-                "GET", url, timeout=CHECK_TIMEOUT_SECONDS, headers={"Authorization": f"Bearer {self.openbower.api_key}"}
-            )
-        except httpx.InvalidURL:
+            answer = OpenBowerClient(server_url=server, api_key=self.openbower.api_key).check_key()
+        except client.InvalidAddress:
             # One the address checks let through but the HTTP client won't
             # call (a row saved before a check got stricter): said, not a 500.
-            return _refused(f"{server} isn't an address this server can call. Check it.", SERVER)
-        except SsrfBlocked:
-            return _refused(f"This server can't connect to {server}: it resolves to a blocked address.", SERVER)
-        except httpx.HTTPError as exc:
-            logger.info("openbower check: %s at %s", type(exc).__name__, server)
+            return _refused(NOT_CALLABLE.format(server=server), SERVER)
+        except client.AddressBlocked as exc:
+            return _refused(BLOCKED.format(server=server, reason=exc), SERVER)
+        except client.Unreachable:
             return _refused(UNREACHABLE.format(server=server), SERVER)
-        return self._answer(response)
+        return _said(server, answer)
 
-    def _answer(self, response: httpx.Response) -> ConnectionCheckResponse:
-        """What OpenBower said, in words, under its field. A 2xx counts only
-        as OpenBower's own answer (a list of `items`): anything else that
-        answers, a web app or a home page, never tried the key."""
-        server = self.openbower.server_url
-        status = response.status_code
-        if httpx.codes.is_success(status):
-            if _is_signal_list(response):
-                return ConnectionCheckResponse(ok=True)
+
+def _said(server: str, check: client.KeyCheck) -> ConnectionCheckResponse:
+    """What OpenBower answered, in words, under its field. A 2xx counts only
+    as OpenBower's own answer (a list of `items`): anything else that
+    answers, a web app or a home page, never tried the key."""
+    match check.answer:
+        case KeyAnswer.WORKS:
+            return ConnectionCheckResponse(ok=True)
+        case KeyAnswer.NOT_THE_API:
             return _refused(NOT_THE_API.format(server=server), SERVER)
-        if httpx.codes.is_redirect(status):
-            return _refused(_redirect_said(server, response.headers.get("location", "")), SERVER)
-        if status in (httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN):
+        case KeyAnswer.MOVED:
+            return _refused(MOVED.format(server=server, address=check.address), SERVER)
+        case KeyAnswer.REDIRECTS:
+            return _refused(REDIRECTS.format(server=server, location=check.location), SERVER)
+        case KeyAnswer.REDIRECTS_NOWHERE:
+            return _refused(REDIRECTS_NOWHERE.format(server=server), SERVER)
+        case KeyAnswer.KEY_REFUSED:
             return _refused(KEY_REFUSED, KEY)
-        if status == httpx.codes.NOT_FOUND:
-            return _refused(f"{server} has no OpenBower API. Check the address.", SERVER)
-        return _refused(f"OpenBower at {server} answered {status}. Try again in a moment.", SERVER)
-
-
-def _redirect_said(server: str, location: str) -> str:
-    """Where a redirect points, never followed: the key stays with the
-    address that was checked. One that keeps the API's route (http to https,
-    a www host) names the address to use instead; one that doesn't (a web
-    app's login page) says it isn't the API."""
-    if not location:
-        return REDIRECTS_NOWHERE.format(server=server)
-    target = urlsplit(urljoin(server + CHECK_PATH, location))
-    if target.path.endswith(CHECK_ROUTE):
-        address = urlunsplit((target.scheme, target.netloc, target.path.removesuffix(CHECK_ROUTE), "", ""))
-        return MOVED.format(server=server, address=address)
-    return REDIRECTS.format(server=server, location=urlunsplit(target))
-
-
-def _is_signal_list(response: httpx.Response) -> bool:
-    try:
-        body = response.json()
-    except ValueError:
-        return False
-    return isinstance(body, dict) and isinstance(body.get("items"), list)
+        case KeyAnswer.NO_API:
+            return _refused(NO_API.format(server=server), SERVER)
+        case KeyAnswer.OTHER:
+            return _refused(OTHER.format(server=server, status=check.status), SERVER)
+    raise ValueError(f"no words for the key check's answer {check.answer!r}: add them here")
 
 
 def _refused(error: str, field: str) -> ConnectionCheckResponse:

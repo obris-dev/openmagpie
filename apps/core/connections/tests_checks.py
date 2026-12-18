@@ -6,6 +6,7 @@ from unittest import mock
 import httpx
 from django.test import SimpleTestCase
 
+from common.safe_http import SsrfBlocked
 from connections.operations.check_openbower import KEY_REFUSED, OpenBowerCheckOperation
 from openmagpie_schema.connections import ConnectionCheckResponse, OpenBowerSettings
 
@@ -15,8 +16,8 @@ SETTINGS = OpenBowerSettings(server_url="https://openbower.example.com", api_key
 class OpenBowerCheckTests(SimpleTestCase):
     def _check(self, answer: httpx.Response | Exception) -> tuple[ConnectionCheckResponse, mock.MagicMock]:
         with (
-            mock.patch("connections.operations.check_openbower.outbound_block_reason", return_value=None),
-            mock.patch("connections.operations.check_openbower.guarded_request", side_effect=[answer]) as get,
+            mock.patch("openbower.client.outbound_block_reason", return_value=None),
+            mock.patch("openbower.client.guarded_request", side_effect=[answer]) as get,
         ):
             return OpenBowerCheckOperation(SETTINGS).run(), get
 
@@ -36,6 +37,10 @@ class OpenBowerCheckTests(SimpleTestCase):
             (httpx.Response(404), "server_url", "has no OpenBower API"),
             (httpx.Response(503), "server_url", "answered 503"),
             (httpx.ConnectError("refused"), "server_url", "host.docker.internal"),
+            # Where the name resolved at connect time is blocked (the pinned transport).
+            (SsrfBlocked("10.0.0.1"), "server_url", "resolves to a blocked address"),
+            # One the HTTP client won't call: said, not a 500.
+            (httpx.InvalidURL("bad host"), "server_url", "isn't an address this server can call"),
             # An address the HTTP client won't call (a row saved before the rule): said, not a 500.
             (httpx.InvalidURL("Invalid non-printable ASCII character in URL"), "server_url", "isn't an address"),
         ]
@@ -67,10 +72,8 @@ class OpenBowerCheckTests(SimpleTestCase):
 
     def test_a_blocked_address_is_refused_before_any_call(self) -> None:
         with (
-            mock.patch(
-                "connections.operations.check_openbower.outbound_block_reason", return_value="a private address"
-            ),
-            mock.patch("connections.operations.check_openbower.guarded_request") as get,
+            mock.patch("openbower.client.outbound_block_reason", return_value="a private address"),
+            mock.patch("openbower.client.guarded_request") as get,
         ):
             result = OpenBowerCheckOperation(SETTINGS).run()
         self.assertEqual((result.ok, result.field), (False, "server_url"))

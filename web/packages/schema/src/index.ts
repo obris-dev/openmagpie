@@ -157,3 +157,29 @@ export type {
   WebhookTestResponse,
   WebhookWire,
 } from "./generated";
+
+// An account's connections (Settings | OpenBower): read masked, written by
+// kind and settings, checked with the service; the coded 409 a request
+// needing one it can't use answers with.
+export {
+  ConnectionCheckInputSchema,
+  ConnectionCheckResponseSchema,
+  ConnectionInputSchema,
+  ConnectionKindSchema,
+  ConnectionListResponseSchema,
+  ConnectionMutationResponseSchema,
+  ConnectionNeededResponseSchema,
+  ConnectionProblemSchema,
+  ConnectionWireSchema,
+} from "./generated";
+export type {
+  ConnectionCheckInput,
+  ConnectionCheckResponse,
+  ConnectionInput,
+  ConnectionKind,
+  ConnectionListResponse,
+  ConnectionMutationResponse,
+  ConnectionNeededResponse,
+  ConnectionProblem,
+  ConnectionWire,
+} from "./generated";

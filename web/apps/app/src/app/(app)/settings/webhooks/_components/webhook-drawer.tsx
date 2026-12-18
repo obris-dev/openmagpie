@@ -160,7 +160,12 @@ export function WebhookDrawer({
   const busy = saving || testing;
   const note = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Button type="button" variant="outline" onClick={() => void sendTest()} loading={testing} disabled={saving}>
+      <Button
+        type="button"
+        variant="outline"
+        // Full width on a phone, stacked with the form's buttons.
+        className="max-sm:w-full"
+        onClick={() => void sendTest()} loading={testing} disabled={saving}>
         {testing ? "Sending…" : "Send a test"}
       </Button>
       {formError && (

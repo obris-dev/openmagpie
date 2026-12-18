@@ -24,6 +24,8 @@ from watches.policy import PolicyError
 API_URL = "https://api.example.io"
 KEY = "ob_live_secretkey"
 NEW = {"new_signal": True}
+# The loggers a connect writes through: its own, and its calls to OpenBower's.
+LOGGED_BY = ("watches", "openbower")
 WEBHOOK_URL = "https://api.example.io/v1/signals/01SIG/ingest/tok_secret"
 
 type Answer = httpx.Response | Exception | Callable[[dict], httpx.Response]
@@ -91,12 +93,13 @@ class BowerConnectTests(_WatchWithSources):
 
         stream = io.StringIO()
         handler = logging.StreamHandler(stream)
-        logger = logging.getLogger("watches")
-        logger.addHandler(handler)
+        # Both apps a connect logs through (its calls to OpenBower are openbower's).
+        loggers = [logging.getLogger(name) for name in LOGGED_BY]
+        for logger in loggers:
+            logger.addHandler(handler)
         try:
             with (
-                mock.patch("watches.services._bower_http.outbound_block_reason", return_value=None),
-                mock.patch("watches.services._bower_http.post", side_effect=fake_post),
+                mock.patch("openbower.client._post", side_effect=fake_post),
             ):
                 resp = self.client.post(
                     f"/v1/watches/{self.watch_id}/connect-bower",
@@ -104,7 +107,8 @@ class BowerConnectTests(_WatchWithSources):
                     format="json",
                 )
         finally:
-            logger.removeHandler(handler)
+            for logger in loggers:
+                logger.removeHandler(handler)
         sent["logs"] = stream.getvalue()
         return resp, sent
 
@@ -192,13 +196,15 @@ class BowerConnectTests(_WatchWithSources):
     def test_openbower_down_is_a_502(self) -> None:
         resp, sent = self._connect(httpx.ConnectError("refused"))
         self.assertEqual(resp.status_code, 502, resp.content)
+        # The capture hears the failure's log line (FAILS if it listens to the wrong logger), and no key in it.
+        self.assertIn("create failed ConnectError", sent["logs"])
         self.assertNotIn(KEY, sent["logs"])
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())
 
     def test_a_watch_whose_feeds_have_no_sources_is_refused_before_any_call(self) -> None:
         resp = self.client.post("/v1/watches", {"name": "Empty", "feed_ids": []}, format="json")
         empty_id = resp.json()["id"]
-        with mock.patch("watches.services._bower_http.post") as post:
+        with mock.patch("openbower.client._post") as post:
             resp = self.client.post(f"/v1/watches/{empty_id}/connect-bower", NEW, format="json")
         self.assertEqual(resp.status_code, 400, resp.content)
         post.assert_not_called()
@@ -217,7 +223,7 @@ class BowerConnectTests(_WatchWithSources):
 
     def test_a_dry_run_names_the_columns_and_calls_openbower_not_at_all(self) -> None:
         # FAILS if the preview reaches OpenBower or adds the action.
-        with mock.patch("watches.services._bower_http.post") as post:
+        with mock.patch("openbower.client._post") as post:
             resp = self.client.post(
                 f"/v1/watches/{self.watch_id}/connect-bower?dry_run=true",
                 {**NEW, "label": "Forum mentions"},
@@ -248,7 +254,7 @@ class BowerConnectTests(_WatchWithSources):
         self.assertNotIn("title", left_out)
 
     def test_a_field_the_watch_does_not_produce_is_refused_before_any_call(self) -> None:
-        with mock.patch("watches.services._bower_http.post") as post:
+        with mock.patch("openbower.client._post") as post:
             resp = self.client.post(
                 f"/v1/watches/{self.watch_id}/connect-bower?dry_run=true",
                 {**NEW, "fields": ["title", "likes"]},
@@ -290,7 +296,7 @@ class BowerConnectTests(_WatchWithSources):
             for query in ("", "?dry_run=true"):
                 with (
                     self.subTest(cadence=cadence, query=query),
-                    mock.patch("watches.services._bower_http.post") as post,
+                    mock.patch("openbower.client._post") as post,
                 ):
                     resp = self.client.post(
                         f"/v1/watches/{self.watch_id}/connect-bower{query}",

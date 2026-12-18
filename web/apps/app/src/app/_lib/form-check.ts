@@ -26,3 +26,19 @@ export function withoutEdited(errors: Record<string, string>, edited: readonly s
   const inside = (key: string, field: string) => key === field || key.startsWith(`${field}[`) || key.startsWith(`${field}.`);
   return Object.fromEntries(Object.entries(errors).filter(([key]) => !edited.some((field) => inside(key, field))));
 }
+
+/** A refusal split for a form: the messages a field shows (`shows`), under
+ * it, and the footer's line (the first message no field shows; the
+ * response's own message when it named no field; none when each one has a
+ * field). */
+export function splitRefusalBy(
+  fields: Record<string, string>,
+  message: string,
+  shows: (key: string) => boolean,
+): { fields: Record<string, string>; footer: string } {
+  const entries = Object.entries(fields);
+  return {
+    fields: Object.fromEntries(entries.filter(([key]) => shows(key))),
+    footer: entries.find(([key]) => !shows(key))?.[1] ?? (entries.length ? "" : message),
+  };
+}

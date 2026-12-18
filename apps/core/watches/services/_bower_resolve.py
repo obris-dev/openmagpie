@@ -7,11 +7,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from openbower.client import OpenBowerClient
 from openmagpie_schema.watch import BowerConnectColumn, BowerConnectExisting
 
 from ._bower_errors import BowerConnectError
 from ._bower_fields import ChosenColumns, DerivedColumn
-from ._bower_signal import SignalMatch, match, read_columns, signal_id_of
+from ._bower_signal import SignalMatch, match, read_columns
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,7 @@ def _match_existing(request: BowerConnectExisting, columns: list[DerivedColumn])
 
 
 def _signal_id(webhook_url: str) -> str:
-    signal_id = signal_id_of(webhook_url)
+    signal_id = OpenBowerClient.Global.signal_id_of(webhook_url)
     if signal_id is None:
         raise BowerConnectError(
             "webhook_url is not a signal's webhook URL; copy it from the signal's page in OpenBower"

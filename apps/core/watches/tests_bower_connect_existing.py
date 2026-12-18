@@ -8,8 +8,9 @@ from unittest import mock
 
 import httpx
 
+from common.safe_http import SsrfBlocked
 from watches.models import WatchAction
-from watches.tests_bower_connect import KEY, _WatchWithSources
+from watches.tests_bower_connect import KEY, LOGGED_BY, _WatchWithSources
 
 SIGNAL_URL = "https://api.example.io/v1/signals/01EXISTING/ingest/tok_existing"
 
@@ -27,20 +28,21 @@ class BowerConnectExistingTests(_WatchWithSources):
     ) -> tuple[Any, Any]:
         stream = io.StringIO()
         handler = logging.StreamHandler(stream)
-        logger = logging.getLogger("watches")
-        logger.addHandler(handler)
+        loggers = [logging.getLogger(name) for name in LOGGED_BY]
+        for logger in loggers:
+            logger.addHandler(handler)
         query = "?dry_run=true" if dry_run else ""
         try:
             with (
-                mock.patch("watches.services._bower_http.outbound_block_reason", return_value=None),
-                mock.patch("watches.services._bower_http.get", return_value=answer) as get,
-                mock.patch("watches.services._bower_http.post") as post,
+                mock.patch("openbower.client._get", return_value=answer) as get,
+                mock.patch("openbower.client._post") as post,
             ):
                 resp = self.client.post(
                     f"/v1/watches/{self.watch_id}/connect-bower{query}", {"webhook_url": url, **extra}, format="json"
                 )
         finally:
-            logger.removeHandler(handler)
+            for logger in loggers:
+                logger.removeHandler(handler)
         post.assert_not_called()
         self.assertNotIn("tok_existing", stream.getvalue())
         self.assertNotIn("tok_existing", resp.content.decode())
@@ -127,8 +129,8 @@ class BowerConnectExistingTests(_WatchWithSources):
 
     def test_a_blocked_webhook_url_is_refused_before_any_call(self) -> None:
         with (
-            mock.patch("watches.services._bower_http.outbound_block_reason", return_value="a private address"),
-            mock.patch("watches.services._bower_http.get") as get,
+            mock.patch("openbower.client.outbound_block_reason", return_value="a private address"),
+            mock.patch("openbower.client.guarded_request") as get,
         ):
             resp = self.client.post(
                 f"/v1/watches/{self.watch_id}/connect-bower", {"webhook_url": SIGNAL_URL}, format="json"
@@ -138,6 +140,19 @@ class BowerConnectExistingTests(_WatchWithSources):
         self.assertIn("webhook_url rejected: a private address", resp.json()["detail"])
         self.assertNotIn("tok_existing", resp.content.decode())
         get.assert_not_called()
+
+    def test_a_webhook_url_resolving_somewhere_blocked_at_the_read_is_the_requests_400(self) -> None:
+        with (
+            mock.patch("openbower.client.outbound_block_reason", return_value=None),
+            mock.patch("openbower.client.guarded_request", side_effect=SsrfBlocked("10.0.0.1")),
+        ):
+            resp = self.client.post(
+                f"/v1/watches/{self.watch_id}/connect-bower", {"webhook_url": SIGNAL_URL}, format="json"
+            )
+        # FAILS (a 409 reconnect or a 500) if the pinned refusal isn't the request's own 400.
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertIn("webhook_url rejected: it resolves to a blocked address", resp.json()["detail"])
+        self.assertNotIn("tok_existing", resp.content.decode())
 
     def test_a_url_that_is_not_a_signal_webhook_is_refused_before_any_call(self) -> None:
         resp, get = self._attach(_schema(("c_title", "Title", "text")), url="https://api.example.io/v1/other/thing")

@@ -1,29 +1,20 @@
-"""An existing OpenBower signal, read from its webhook URL: the signal's id
-(in the URL's path) and its columns (a GET on the URL answers them, the token
-in the path the only credential), matched to a watch's item fields by label.
+"""An existing OpenBower signal, read from its webhook URL (through
+`openbower.client`: the signal's id in the URL's path, its columns from a
+GET on the URL) and matched to a watch's item fields by label.
 """
 
 from __future__ import annotations
 
-import logging
-import re
 from dataclasses import dataclass
-from urllib.parse import urlsplit
 
-import httpx
-from pydantic import BaseModel, ValidationError
-
+from openbower import client
+from openbower.client import OpenBowerClient, SignalColumn
 from openmagpie_schema.watch import BowerConnectColumn
-from openmagpie_schema.watch_actions import BOWER_URL_GONE_STATUSES
 from openmagpie_schema.watch_enums import BowerColumnType
 
-from . import _bower_http
-from ._bower_errors import BowerAnsweredOddly, BowerRefused, BowerUnreachable, is_outage
+from ._bower_errors import BowerAddressBlocked, BowerAnsweredOddly, BowerConnectError, BowerRefused, BowerUnreachable
 
-logger = logging.getLogger("watches")
-
-# A signal's webhook URL path: /v1/signals/<id>/ingest/<token>.
-_WEBHOOK_PATH = re.compile(r"/v1/signals/(?P<signal_id>[^/]+)/ingest/[^/]+/?$")
+_FIELD = "webhook_url"
 
 # A field's derived type -> the column types that take its values. A text
 # column takes anything; a date column keeps a timestamp's day.
@@ -33,18 +24,6 @@ _TAKES: dict[str, set[str]] = {
     BowerColumnType.URL: {BowerColumnType.URL, BowerColumnType.TEXT},
     BowerColumnType.DATETIME: {BowerColumnType.DATETIME, BowerColumnType.DATE, BowerColumnType.TEXT},
 }
-
-
-class _SignalColumn(BaseModel):
-    key: str
-    label: str
-    type: str
-
-
-class _SignalSchema(BaseModel):
-    """The part of OpenBower's push schema a connect reads."""
-
-    columns: list[_SignalColumn]
 
 
 @dataclass(frozen=True)
@@ -59,38 +38,33 @@ class SignalMatch:
     unmatched_fields: list[str]
 
 
-def signal_id_of(webhook_url: str) -> str | None:
-    """The signal id in a webhook URL's path, or None when the path is not
-    a signal's webhook URL."""
-    found = _WEBHOOK_PATH.search(urlsplit(webhook_url).path)
-    return found.group("signal_id") if found else None
-
-
-def read_columns(webhook_url: str) -> list[_SignalColumn]:
-    """The signal's pushable columns, from a GET on its webhook URL."""
-    _bower_http.check(webhook_url, field="webhook_url")
+def read_columns(webhook_url: str) -> list[SignalColumn]:
+    """The signal's pushable columns, from its webhook URL (the client
+    applies the outbound policy)."""
     try:
-        response = _bower_http.get(webhook_url, field="webhook_url")
-    except httpx.HTTPError as exc:
-        logger.warning("bower connect: schema read failed %s", type(exc).__name__)
-        raise BowerUnreachable(f"OpenBower did not answer at the webhook URL ({type(exc).__name__})") from exc
-    status = response.status_code
-    if is_outage(status):
-        raise BowerUnreachable(f"OpenBower could not answer at the webhook URL ({status}); try again later")
-    if status in BOWER_URL_GONE_STATUSES:
-        raise BowerRefused(
-            f"OpenBower refused the webhook URL ({status}); "
-            "copy the signal's current URL from OpenBower (a rotated one stops working)"
-        )
-    if status != httpx.codes.OK:
-        raise BowerRefused(f"OpenBower refused the webhook URL ({status})")
-    try:
-        return _SignalSchema.model_validate(response.json()).columns
-    except (ValueError, ValidationError) as exc:
+        return OpenBowerClient.Global.read_columns(webhook_url)
+    except client.AddressBlocked as exc:
+        raise BowerAddressBlocked(f"{_FIELD} rejected: {exc}") from exc
+    except client.InvalidAddress as exc:
+        raise BowerConnectError(f"{_FIELD} isn't an address this server can call") from exc
+    except client.Unreachable as exc:
+        if exc.status is None:
+            raise BowerUnreachable(f"OpenBower did not answer at the webhook URL ({exc.reason})") from exc
+        raise BowerUnreachable(
+            f"OpenBower could not answer at the webhook URL ({exc.status}); try again later"
+        ) from exc
+    except client.Refused as exc:
+        if exc.gone:
+            raise BowerRefused(
+                f"OpenBower refused the webhook URL ({exc.status}); "
+                "copy the signal's current URL from OpenBower (a rotated one stops working)"
+            ) from exc
+        raise BowerRefused(f"OpenBower refused the webhook URL ({exc.status})") from exc
+    except client.AnsweredOddly as exc:
         raise BowerAnsweredOddly("OpenBower's answer at the webhook URL was not a signal's columns") from exc
 
 
-def match(columns: list[_SignalColumn], item_fields: list[tuple[str, str, str]]) -> SignalMatch:
+def match(columns: list[SignalColumn], item_fields: list[tuple[str, str, str]]) -> SignalMatch:
     """Each signal column filled by the item field whose label matches its
     own (case aside) and whose values its type takes. `item_fields` is
     (field, label, type) per field the watch's sources produce."""

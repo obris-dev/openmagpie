@@ -42,6 +42,9 @@ class ConnectionSettingsBase(BaseModel):
     LABEL: ClassVar[str]
     SECRET_FIELDS: ClassVar[tuple[str, ...]]
     ADDRESS_FIELD: ClassVar[str]
+    # Each setting as a refusal names it to a person ("API key", never `api_key`);
+    # every setting has one (connections/tests_kinds.py).
+    FIELD_WORDS: ClassVar[dict[str, str]]
 
     model_config = {"extra": "forbid", "hide_input_in_errors": True}
 
@@ -66,12 +69,12 @@ class ConnectionSettingsBase(BaseModel):
         if not masked:
             return self
         field = masked[0]
+        words = self.FIELD_WORDS.get(field, field)
         if prior is None:
-            raise SecretNotKeptError(f"{field} is masked; send the {self.LABEL} {field} itself", field)
+            raise SecretNotKeptError(f"Enter the {words}, not {REDACTED}.", field)
         if url_origin(getattr(self, self.ADDRESS_FIELD)) != url_origin(getattr(prior, self.ADDRESS_FIELD)):
-            raise SecretNotKeptError(
-                f"the {self.ADDRESS_FIELD} changed, so send the {field} again for the new one", field
-            )
+            address = self.FIELD_WORDS.get(self.ADDRESS_FIELD, self.ADDRESS_FIELD)
+            raise SecretNotKeptError(f"The {address} changed to a different server. Enter the {words} again.", field)
         return self.model_copy(update={name: getattr(prior, name) for name in masked})
 
 
@@ -83,6 +86,7 @@ class OpenBowerSettings(ConnectionSettingsBase):
     LABEL: ClassVar[str] = "OpenBower"
     SECRET_FIELDS: ClassVar[tuple[str, ...]] = ("api_key",)
     ADDRESS_FIELD: ClassVar[str] = "server_url"
+    FIELD_WORDS: ClassVar[dict[str, str]] = {"server_url": "address", "api_key": "API key"}
 
     server_url: str = Field(max_length=CONNECTION_ADDRESS_MAX)
     api_key: str = Field(min_length=1, max_length=CONNECTION_SECRET_MAX, repr=False)

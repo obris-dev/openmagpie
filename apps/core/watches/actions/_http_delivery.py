@@ -27,18 +27,13 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 
-from common.safe_http import outbound_block_reason
+from common.safe_http import RETRY_LATER_4XX, outbound_block_reason
 from openmagpie_schema.watch_enums import WatchActionRunState
 from watches import run_messages
 
 from .protocol import OutboundActionResult, OutboundCall
 
 logger = logging.getLogger("watches")
-
-# 4xx statuses that ARE retryable despite being client errors: request
-# timeout and rate-limit. Every other 4xx is a permanent misconfiguration
-# (bad URL / auth / payload) the receiver won't accept on retry.
-_RETRYABLE_4XX = frozenset({408, 429})
 
 # A run result from the HTTP status and the response (None when none came back).
 ResultFor = Callable[[int, httpx.Response | None], dict[str, Any]]
@@ -170,7 +165,7 @@ def _classify_status(
             error=delivery.messages.redirect,
             outbound=make_call(status),
         )
-    if 400 <= status < 500 and status not in _RETRYABLE_4XX:
+    if 400 <= status < 500 and status not in RETRY_LATER_4XX:
         # Permanent client error (bad url / auth / payload): no retry.
         logger.warning("%s: action=%s permanent %s", delivery.log_label, delivery.action_id, status)
         return OutboundActionResult(
