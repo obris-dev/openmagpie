@@ -13,6 +13,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from common.models import reject_bad_plugin_kind
+from openmagpie_schema.masking import REDACTED
 from openmagpie_schema.watch_actions import (
     BowerConfig,
     ExtractConfig,
@@ -21,7 +22,6 @@ from openmagpie_schema.watch_actions import (
     WatchActionConfigBase,
     WebhookConfig,
 )
-from openmagpie_schema.watch_actions._secrets import REDACTED
 from watches.models import WatchAction
 from watches.policy import PolicyError, enforce_action_policy
 

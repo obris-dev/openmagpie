@@ -741,6 +741,7 @@ name = "openmagpie-core"
 version = "0.1.0"
 source = { virtual = "apps/core" }
 dependencies = [
+    { name = "cryptography" },
     { name = "django" },
     { name = "django-cors-headers" },
     { name = "django-oauth-toolkit" },
@@ -776,6 +777,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=44" },
     { name = "django", specifier = ">=6.0.5" },
     { name = "django-cors-headers", specifier = ">=4.6" },
     { name = "django-oauth-toolkit", specifier = ">=3.0" },

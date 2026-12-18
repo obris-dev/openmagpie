@@ -115,7 +115,7 @@ Full command list: the [magpie CLI reference](apps/cli/README.md). The dev loop 
 
 ### Running it continuously
 
-`make local-tick` runs one pass by hand. For ongoing operation, start the background scheduler. The four pipeline stages each tick on their own cadence (poll feeds, trigger watches, drain runs, flush digests), a job every minute deletes the items of deleted feeds (`clean_deleted_feeds`), and a daily sweep deletes expired sign-in tokens:
+`make local-tick` runs one pass by hand. For ongoing operation, start the background scheduler. The four pipeline stages each tick on their own cadence (poll feeds, trigger watches, drain runs, flush digests), a job every minute deletes the items of deleted feeds (`clean_deleted_feeds`), and daily sweeps delete expired sign-in tokens and stored secrets nothing uses any more (`clean_orphaned_secrets`):
 
 ```bash
 make up-jobs                  # start the tickers (a pid + log per stage under .jobs/)
@@ -135,7 +135,17 @@ The quickstart pins your checkout to the latest release. When a newer one ships,
 make upgrade                  # or: ./scripts/upgrade.sh
 ```
 
-It stops any in-flight job pass, advances the checkout to the latest release tag, rebuilds the stack, applies migrations, and refreshes the `magpie` CLI. If you run the background tickers (`make up-jobs`), run `make down-jobs` first and `make up-jobs` after: a ticker can otherwise start a pass into the old container mid-rebuild, and that pass is killed with it. **Your data is preserved** (the database volume persists, migrations are additive, and it never re-seeds). For the bleeding edge instead of a release, `OPENMAGPIE_BRANCH=main make upgrade`.
+It stops any in-flight job pass, advances the checkout to the latest release tag, rebuilds the stack, applies migrations, and refreshes the `magpie` CLI. If an upgrade stops partway (for example a release that needs a new setting in `apps/core/.env`), run `make upgrade` again: it adds what's missing and finishes the job. If you run the background tickers (`make up-jobs`), run `make down-jobs` first and `make up-jobs` after: a ticker can otherwise start a pass into the old container mid-rebuild, and that pass is killed with it. **Your data is preserved** (the database volume persists, migrations are additive, and it never re-seeds). For the bleeding edge instead of a release, `OPENMAGPIE_BRANCH=main make upgrade`.
+
+### If your encryption key leaks
+
+Connections and saved webhooks are stored encrypted under `SECRETS_ENCRYPTION_KEY` in `apps/core/.env`, which the quickstart creates. If that file was exposed, change the key:
+
+```bash
+make rotate-secrets-key       # makes a new key, re-encrypts what's stored, updates apps/core/.env
+```
+
+Core is stopped while it runs; if it's interrupted, run it again to finish (core won't start until you do). A new key doesn't undo a leak of your database along with the old key: in that case, also replace the credentials themselves where they were issued.
 
 ## How it works
 
@@ -195,9 +205,13 @@ magpie watch connect-bower <watch_id> --webhook-url
 pbpaste | magpie watch connect-bower <watch_id> --webhook-url --dry-run
 pbpaste | magpie watch connect-bower <watch_id> --webhook-url --yes
 
-# A new signal, with a column per item field the watch's sources produce
-export OPENBOWER_API_KEY=...     # an OpenBower API key; used once to create the signal, never stored
-magpie watch connect-bower <watch_id> --api-url https://api.example.io
+# A new signal, with a column per item field the watch's sources produce. First
+# connect OpenBower once: its address and an API key (from OpenBower's Settings |
+# API keys), checked with OpenBower and saved encrypted. The key comes from the
+# piped stdin, its env var, or a hidden prompt, never an argument.
+export OPENBOWER_API_KEY=...
+magpie connection create --kind openbower --url https://openbower.example.com
+magpie watch connect-bower <watch_id> --new
 ```
 
 `--dry-run` shows the columns first, and every item field you can send. `--fields title,url,occurred_at` sends only those (a new signal gets those columns, in that order), and `--rank` places the action in the watch's chain (it appends otherwise).

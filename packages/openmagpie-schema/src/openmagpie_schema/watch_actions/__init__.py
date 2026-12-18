@@ -22,6 +22,7 @@ pure-Python change (no `choices=` on the column, no migration) ; import the publ
 names from here, not the submodules.
 """
 
+from ..masking import SecretNotKeptError
 from ._delivery import DeliveryCadenceFields, DeliveryConfigBase, DeliveryItemFields
 from ._engine import ENRICHMENT_STATUS_KEY, EngineActionConfigBase, EngineSpec, ExternalContentStatus
 from ._inputs import (
@@ -37,7 +38,6 @@ from ._inputs import (
     result_with_missing,
     step_outputs,
 )
-from ._secrets import SecretNotKeptError
 from ._webhook_auth import ApiKeyAuth, BasicAuth, BearerAuth, WebhookAuth
 from ._webhook_target import WebhookTarget
 from .base import SavedResource, WatchActionConfigBase, WatchActionConfigSummary

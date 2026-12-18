@@ -7,7 +7,7 @@ import { MASKED, isMaskedUrl } from "./masked";
 /** The server's masking, read off disk: the masked stand-in isn't in the
  * contract. */
 const SECRETS = new URL(
-  "../../../../../../packages/openmagpie-schema/src/openmagpie_schema/watch_actions/_secrets.py",
+  "../../../../../../packages/openmagpie-schema/src/openmagpie_schema/masking.py",
   import.meta.url,
 );
 

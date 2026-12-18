@@ -8,10 +8,12 @@ from typing import Any
 from unittest import mock
 
 import httpx
+from django.forms.models import model_to_dict
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
+from vault.models import Secret
 from watches.operations.webhook_test import (
     TEST_HEADER,
     TEST_TIMEOUT_SECONDS,
@@ -20,6 +22,7 @@ from watches.operations.webhook_test import (
     sample_payload,
 )
 from webhooks.models import Webhook
+from webhooks.testing import store_target, stored_target
 
 URL = "https://hooks.example.com/in/T0K3N"
 # The test send is throttled; the test DB has no cache table (as waitlist's tests).
@@ -51,8 +54,13 @@ class WebhookApiTests(TestCase):
         listed = self.client.get("/v1/webhooks").json()
         self.assertEqual([row["name"] for row in listed["items"]], ["Hiring alerts"])
         self.assertNotIn("s3cret", json.dumps(listed))
-        # Stored as typed.
-        self.assertEqual(Webhook.objects.get(id=created["id"]).target["auth"], BEARER)
+        # Stored as typed in the vault, and nothing of it in the clear on the row.
+        row = Webhook.objects.get(id=created["id"])
+        self.assertEqual(stored_target(row)["auth"], BEARER)
+        self.assertNotIn("s3cret", json.dumps(model_to_dict(row)))
+        secret = Secret.objects.get(id=row.secret_id)
+        self.assertEqual((secret.owner_kind, secret.owner_id), ("webhook", row.id))
+        self.assertNotIn("s3cret", secret.sealed)
 
     def test_an_edit_keeps_what_it_sends_back_masked(self) -> None:
         created = self._create()
@@ -60,8 +68,8 @@ class WebhookApiTests(TestCase):
         resp = self.client.put(f"/v1/webhooks/{created['id']}", edited, format="json")
         self.assertEqual(resp.status_code, 200, resp.content)
         row = Webhook.objects.get(id=created["id"])
-        self.assertEqual((row.name, row.target["url"], row.target["method"]), ("Hiring", URL, "PUT"))
-        self.assertEqual((row.target["auth"], row.target["headers"]), (BEARER, {"X-Team": "hiring"}))
+        self.assertEqual((row.name, stored_target(row)["url"], stored_target(row)["method"]), ("Hiring", URL, "PUT"))
+        self.assertEqual((stored_target(row)["auth"], stored_target(row)["headers"]), (BEARER, {"X-Team": "hiring"}))
 
     def test_an_edit_keeps_what_it_leaves_out_and_clears_what_it_sends_empty(self) -> None:
         created = self._create(method="PUT")
@@ -72,7 +80,7 @@ class WebhookApiTests(TestCase):
         self.assertEqual(partial.status_code, 200, partial.content)
         row = Webhook.objects.get(id=created["id"])
         self.assertEqual(
-            (row.name, row.target["method"], row.target["headers"], row.target["auth"]),
+            (row.name, stored_target(row)["method"], stored_target(row)["headers"], stored_target(row)["auth"]),
             ("Hiring", "PUT", {"X-Team": "hiring"}, BEARER),
         )
         # Sent, `null` and `{}` clear them.
@@ -81,7 +89,7 @@ class WebhookApiTests(TestCase):
         )
         self.assertEqual(cleared.status_code, 200, cleared.content)
         row.refresh_from_db()
-        self.assertEqual((row.target["auth"], row.target["headers"]), (None, {}))
+        self.assertEqual((stored_target(row)["auth"], stored_target(row)["headers"]), (None, {}))
 
     def test_a_masked_url_for_another_host_is_refused_not_saved(self) -> None:
         created = self._create()
@@ -89,7 +97,7 @@ class WebhookApiTests(TestCase):
         resp = self.client.put(f"/v1/webhooks/{created['id']}", moved, format="json")
         self.assertEqual(resp.status_code, 400, resp.content)
         self.assertEqual(resp.json(), {"url": ["the URL can't be ***: enter it"]})
-        self.assertEqual(Webhook.objects.get(id=created["id"]).target["url"], URL)
+        self.assertEqual(stored_target(Webhook.objects.get(id=created["id"]))["url"], URL)
 
     def test_a_dry_run_saves_nothing(self) -> None:
         resp = self.client.post("/v1/webhooks?dry_run=true", _body(), format="json")
@@ -97,6 +105,7 @@ class WebhookApiTests(TestCase):
         self.assertTrue(resp.json()["dry_run"])
         self.assertIsNone(resp.json()["id"])
         self.assertFalse(Webhook.objects.exists())
+        self.assertFalse(Secret.objects.exists())
 
     def test_a_refusal_names_its_field(self) -> None:
         self._create()
@@ -113,6 +122,9 @@ class WebhookApiTests(TestCase):
         self.assertEqual(
             self.client.post("/v1/webhooks", _body(name=" "), format="json").json(), {"name": ["the name is empty"]}
         )
+        control = self.client.post("/v1/webhooks", _body(name="New", url="https://h.example.com/\x01"), format="json")
+        self.assertEqual(control.status_code, 400, control.content)
+        self.assertIn("control character", control.json()["url"][0])
 
     @override_settings(WEBHOOK_BLOCK_PRIVATE_IPS=True)
     def test_a_blocked_url_is_refused_under_url(self) -> None:
@@ -132,8 +144,9 @@ class WebhookApiTests(TestCase):
     def test_a_row_todays_checks_refuse_still_reads_and_its_edit_says_why(self) -> None:
         created = self._create()
         # Saved before a check got stricter: a header value it now refuses.
-        Webhook.objects.filter(id=created["id"]).update(
-            target={"url": URL, "method": "POST", "headers": {"X-Team": "caf\u00e9"}, "auth": BEARER}
+        store_target(
+            Webhook.objects.get(id=created["id"]),
+            {"url": URL, "method": "POST", "headers": {"X-Team": "caf\u00e9"}, "auth": BEARER},
         )
         listed = self.client.get("/v1/webhooks")
         self.assertEqual(listed.status_code, 200)
@@ -156,8 +169,13 @@ class WebhookApiTests(TestCase):
 
     def test_delete(self) -> None:
         created = self._create()
-        self.assertEqual(self.client.delete(f"/v1/webhooks/{created['id']}").status_code, 204)
+        with self.captureOnCommitCallbacks(execute=True) as after_commit:
+            self.assertEqual(self.client.delete(f"/v1/webhooks/{created['id']}").status_code, 204)
         self.assertFalse(Webhook.objects.exists())
+        # Its secret goes once the delete commits, not before.
+        self.assertEqual(len(after_commit), 1)
+        # FAILS if its secret outlives it.
+        self.assertFalse(Secret.objects.exists())
 
     def test_the_list_pages(self) -> None:
         for name in ("A", "B", "C"):
@@ -186,7 +204,7 @@ class WebhookTestSendTests(TestCase):
 
         # Status only (a stream, closed unread) and a short wait.
         with (
-            mock.patch("watches.actions._http_delivery.destination_block_reason", return_value=None),
+            mock.patch("watches.actions._http_delivery.outbound_block_reason", return_value=None),
             mock.patch("watches.actions._http_delivery.httpx.stream", side_effect=fake_stream),
         ):
             resp = self.client.post("/v1/webhooks/test", body, format="json")

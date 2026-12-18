@@ -29,7 +29,7 @@ apps/cli/                   magpie CLI (see apps/cli/AGENTS.md)
 packages/openmagpie-schema/ pure Pydantic models shared by core + cli
 web/                        pnpm workspace, Next.js (see web/AGENTS.md)
 make/                       Per-concern Makefile targets
-scripts/                    quickstart installer (quickstart/{bootstrap,preflight,run,seed,tick}.sh) + dev tooling (check-docker, hooks, lint/whitespace/branch checks, make-help)
+scripts/                    quickstart installer (quickstart/{bootstrap,preflight,run,seed,tick}.sh), upgrade.sh, rotate-secrets-key.sh + dev tooling (check-docker, hooks, lint/whitespace/branch checks, make-help)
 tools/                      Python dev tooling (schema_sync/: generate + guard packages/openmagpie-schema/schema.json)
 pyproject.toml + uv.lock    uv workspace root (one lock for all members)
 ```

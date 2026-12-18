@@ -27,9 +27,9 @@ from watches.operations.webhook_steps import (
 )
 from watches.operations.webhook_test import WebhookTestOperation
 
-from .api import WebhookScopedAPIView, WebhookSvcMixin
+from .api import WebhookNotFound, WebhookScopedAPIView, WebhookSvcMixin
 from .serializers import webhook_mutation, webhook_wire
-from .services import WebhookRefused
+from .services import WebhookChanged, WebhookGone, WebhookRefused
 
 
 def _refused(exc: WebhookRefused) -> Response:
@@ -85,6 +85,10 @@ class WebhookDetailView(WebhookScopedAPIView):
         dry_run = wants_dry_run(request)
         try:
             webhook = self.webhook_svc.update(self.webhook, data, dry_run=dry_run)
+        except WebhookGone:
+            raise WebhookNotFound(webhook_id) from None
+        except WebhookChanged as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         except WebhookRefused as exc:
             return _refused(exc)
         except PydanticValidationError as exc:

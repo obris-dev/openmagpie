@@ -30,6 +30,10 @@ WEBHOOK_SAVED_GONE = "The saved webhook this step sends to is gone; pick another
 WEBHOOK_SAVED_INVALID = (
     "The saved webhook this step sends to doesn't pass today's checks; edit it in Settings | Webhooks."
 )
+WEBHOOK_SAVED_UNREADABLE = (
+    "The saved webhook this step sends to can't be read anymore (this server's encryption key changed); "
+    "enter its URL and sign-in again in Settings | Webhooks."
+)
 WEBHOOK_REDIRECT = "The webhook endpoint returned a redirect; point the URL at its final destination."
 BOWER_BLOCKED = "The OpenBower destination is not allowed by server policy."
 BOWER_REDIRECT = "OpenBower answered with a redirect; give the action the signal's webhook URL as OpenBower shows it."

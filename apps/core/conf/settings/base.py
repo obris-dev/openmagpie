@@ -9,6 +9,7 @@ from common.env import env_bool, env_enum, env_list
 from openmagpie_schema.instance import DeploymentMode
 from plugins.db.config import load_db_config
 from plugins.guards import resolve_entrypoint_allow, resolve_extra_apps, resolve_plugin_api_urls
+from vault.box import EXAMPLE_FERNET_KEY, GENERATE_FERNET_KEY, env_fernet_key
 
 # Log timestamps in UTC regardless of the host clock. Python's logging
 # `asctime` uses `time.localtime` by default ; the app is TIME_ZONE="UTC",
@@ -21,6 +22,13 @@ REPO_ROOT = BASE_DIR.parents[1]  # repo root (apps/core -> apps -> root); the de
 
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 
+# The key that seals account secrets at rest (vault.box.SecretBox):
+# one Fernet key. Required, never derived from SECRET_KEY (rotating that is
+# routine; this one can't change without re-encrypting what it sealed, which
+# `make rotate-secrets-key` does: it stops core, re-encrypts every stored
+# secret (the vault) with a new key, writes it here and starts core again).
+SECRETS_ENCRYPTION_KEY = env_fernet_key("SECRETS_ENCRYPTION_KEY")
+
 # Two environments: "cloud" (hosted -> conf.settings.cloud) and "local" (dev ->
 # conf.settings.local). Unset defaults to "cloud" so a deploy that forgets
 # DJANGO_ENV fails SAFE into locked-down settings; dev opts into "local" via
@@ -28,6 +36,14 @@ SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 # settings module with the same "cloud" default.
 DJANGO_ENV = os.environ.get("DJANGO_ENV", "cloud")
 IS_CLOUD = DJANGO_ENV == "cloud"
+
+# `.env.example`'s key is public, so secrets sealed with it aren't secret: a
+# cloud deploy (DJANGO_ENV=cloud) refuses it (local dev may run on it; the quickstart writes a
+# fresh one).
+if IS_CLOUD and SECRETS_ENCRYPTION_KEY == EXAMPLE_FERNET_KEY:
+    raise ImproperlyConfigured(
+        f"SECRETS_ENCRYPTION_KEY holds .env.example's key, which everyone has. Generate your own: {GENERATE_FERNET_KEY}"
+    )
 
 # Who runs this instance, served to clients by `/v1/instance`. Separate from
 # DJANGO_ENV: a self-hoster's production server is `cloud` too, so only the
@@ -62,6 +78,8 @@ LOCAL_APPS = [
     "feeds",
     "engine",
     "watches",
+    "vault",
+    "connections",
     "webhooks",
     "waitlist",
     "mailer",
@@ -327,6 +345,9 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "waitlist": os.environ.get("WAITLIST_THROTTLE_RATE", "30/hour"),
         "webhook_test": os.environ.get("WEBHOOK_TEST_THROTTLE_RATE", "10/minute"),
+        # Every connection create, edit and check (one may call the service
+        # with the key); reads aren't throttled.
+        "connection_check": os.environ.get("CONNECTION_CHECK_THROTTLE_RATE", "10/minute"),
     },
 }
 

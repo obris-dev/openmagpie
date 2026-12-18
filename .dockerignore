@@ -19,3 +19,10 @@ docs
 
 # The core (uv/Python) image doesn't need the web pnpm workspace at all.
 web
+
+# Keys never go into an image: core reads apps/core/.env at run time (compose
+# env_file and the bind mount), and a key change's pending key is short-lived.
+apps/core/.env
+apps/core/.env.*
+!apps/core/.env.example
+apps/core/.rotating-secrets-key*

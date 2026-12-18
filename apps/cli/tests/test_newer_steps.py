@@ -16,9 +16,9 @@ from unittest import mock
 
 import typer
 
+from openmagpie.commands._shared.upgrade import UPGRADE_HINT
 from openmagpie.commands._shared.webhook_auth import AuthChoice
 from openmagpie.commands.watch import _action_auth, _action_config, _actions, _crud, _newer_steps, _render
-from openmagpie.commands.watch._newer_steps import UPGRADE_HINT
 from openmagpie_schema.watch import WatchView, watch_action_wire_adapter
 
 NEWER = "This magpie can't read step act-new's settings: they're newer than this version."

@@ -9,6 +9,7 @@ from unittest import mock
 
 import httpx
 import ulid
+from cryptography.fernet import Fernet
 from django.test import SimpleTestCase, TestCase
 from pydantic import ValidationError
 from rest_framework.test import APIClient
@@ -16,6 +17,8 @@ from rest_framework.test import APIClient
 from auth_api.operations.signup import SignupOperation
 from openmagpie_schema.watch_actions import SavedResource, WebhookConfig
 from openmagpie_schema.watch_enums import DeliveryCadence, SavedResourceKind, WatchActionRunState
+from vault.box import SecretBox
+from vault.testing import reseal_as_is
 from watches import run_messages
 from watches.actions.protocol import ActionContext, ActionItem
 from watches.actions.webhook import WebhookAction
@@ -23,6 +26,7 @@ from watches.models import Watch, WatchAction
 from watches.services import WatchActionService
 from webhooks.models import Webhook
 from webhooks.services import WebhookService
+from webhooks.testing import store_target, stored_target, stored_webhook
 
 SAVED_URL = "https://hooks.example.com/in/T0K3N"
 OWN_URL = "https://own.example.com/hook"
@@ -174,9 +178,7 @@ class PointerSaveTests(TestCase):
         self.assertEqual((preview["webhook_name"], preview["config"]["webhook_id"]), ("Hiring alerts", self.webhook_id))
 
     def test_a_webhook_that_isnt_the_accounts_is_refused_before_anything_is_written(self) -> None:
-        other = Webhook.objects.create(
-            user_id="u", account_id=str(ulid.ulid()), name="Theirs", target={"url": SAVED_URL}
-        )
+        other = stored_webhook(account_id=str(ulid.ulid()), name="Theirs", target={"url": SAVED_URL})
         watch = self._watch({"url": OWN_URL}).json()
         watches_before = Watch.objects.count()
         for webhook_id in (str(other.id), str(ulid.ulid())):
@@ -237,8 +239,7 @@ class PointerSaveTests(TestCase):
 class PointerSendTests(TestCase):
     def setUp(self) -> None:
         self.account_id = str(ulid.ulid())
-        self.webhook = Webhook.objects.create(
-            user_id="u",
+        self.webhook = stored_webhook(
             account_id=self.account_id,
             name="Hiring alerts",
             target={"url": SAVED_URL, "method": "PUT", "headers": {"X-Team": "hiring"}, "auth": BEARER},
@@ -260,7 +261,7 @@ class PointerSendTests(TestCase):
             return httpx.Response(200, request=httpx.Request(method, url))
 
         with (
-            mock.patch("watches.actions._http_delivery.destination_block_reason", return_value=None),
+            mock.patch("watches.actions._http_delivery.outbound_block_reason", return_value=None),
             mock.patch("watches.actions._http_delivery.httpx.request", side_effect=fake_request),
         ):
             result = WebhookAction().run(action, items=[item], context=context)
@@ -278,17 +279,23 @@ class PointerSendTests(TestCase):
         self.assertEqual(
             (result.state, result.error, sent), (WatchActionRunState.ERRORED, run_messages.WEBHOOK_SAVED_GONE, {})
         )
-        self.webhook.target = {**self.webhook.target, "headers": {"X-Team": "café"}}
-        self.webhook.save()
+        store_target(self.webhook, {**stored_target(self.webhook), "headers": {"X-Team": "café"}})
         result, sent = self._run(str(self.webhook.id))
         self.assertEqual(
             (result.state, result.error, sent), (WatchActionRunState.ERRORED, run_messages.WEBHOOK_SAVED_INVALID, {})
         )
+        # Sealed under a key this server no longer has.
+        reseal_as_is(
+            self.webhook.secret_id, SecretBox(Fernet.generate_key().decode()).seal(json.dumps({"url": SAVED_URL}))
+        )
+        result, sent = self._run(str(self.webhook.id))
+        self.assertEqual(
+            (result.state, result.error, sent),
+            (WatchActionRunState.ERRORED, run_messages.WEBHOOK_SAVED_UNREADABLE, {}),
+        )
 
     def test_another_accounts_webhook_is_never_sent_to(self) -> None:
-        theirs = Webhook.objects.create(
-            user_id="u", account_id=str(ulid.ulid()), name="Theirs", target={"url": SAVED_URL}
-        )
+        theirs = stored_webhook(account_id=str(ulid.ulid()), name="Theirs", target={"url": SAVED_URL})
         result, sent = self._run(str(theirs.id))
         self.assertEqual((result.error, sent), (run_messages.WEBHOOK_SAVED_GONE, {}))
 

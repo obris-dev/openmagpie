@@ -43,5 +43,7 @@ actions:
   # Optional delivery, bower: send each passing item as a row to an
   # OpenBower custom signal. Add it after creating the watch, so its columns
   # are matched to the item fields for you:
-  #   magpie watch connect-bower <watch_id> --webhook-url
+  #   magpie watch connect-bower <watch_id> --webhook-url   # an existing signal
+  #   magpie watch connect-bower <watch_id> --new           # a new one, with the account's OpenBower connection
+  #     (connect it once: magpie connection create --kind openbower --url <address>)
   # (`magpie watch action template` shows the hand-written form.)

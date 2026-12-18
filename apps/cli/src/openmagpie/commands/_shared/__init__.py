@@ -57,7 +57,7 @@ from .output import (
     _print_detail,
     _print_next_page,
 )
-from .secrets import _read_secret
+from .secrets import _read_secret, _read_secret_from
 from .timeflags import (
     _DEFAULT_WINDOW,
     WINDOW_DAY_HINT,
@@ -105,6 +105,7 @@ __all__ = [
     "_print_next_page",
     "_read_file_or_abort",
     "_read_secret",
+    "_read_secret_from",
     "_transpose_option",
     "_ts",
     "_union_error_lines",

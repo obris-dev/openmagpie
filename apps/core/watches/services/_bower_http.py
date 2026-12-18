@@ -1,13 +1,9 @@
 """The outbound calls a bower connect makes to OpenBower (the schema read on a
-webhook URL, the create on an API URL), both to an operator-given URL and
-both synchronous on the request.
-
-`check` refuses a URL the WEBHOOK_* policy blocks. `get` and `post` then make
-the call; when private addresses are blocked they go through the pinned-IP
-transport (`common.safe_http`), so the host is resolved once and connected
-to as checked, closing the window where a second lookup answers otherwise.
-With private addresses allowed (a local OpenBower) there is nothing to pin.
-Redirects are not followed.
+webhook URL, the create on the connection's API address), both to an
+operator-given URL and both synchronous on the request, through
+`common.safe_http`'s guarded request (the WEBHOOK_* policy, the pinned
+transport, no redirects), as the connection check's (`connections.operations`).
+A refused address is a `BowerConnectError` naming the field.
 """
 
 from __future__ import annotations
@@ -17,20 +13,21 @@ from typing import Any
 import httpx
 from django.conf import settings
 
-from common.safe_http import SsrfBlocked, pinned_transport
-from common.ssrf import destination_block_reason
+from common.safe_http import SsrfBlocked, guarded_request, outbound_block_reason
 
-from ._bower_errors import BowerConnectError
+from ._bower_errors import AddressBlocked, BowerConnectError
+
+
+def address_block_reason(url: str) -> str | None:
+    """Why the WEBHOOK_* policy refuses a saved address now (its scheme, an
+    IP literal), or None. No DNS lookup: a host that doesn't resolve this
+    moment is unreachable, not refused, and where a name resolves is checked
+    at connect time (the pinned transport, `SsrfBlocked`)."""
+    return outbound_block_reason(url, resolve_dns=False)
 
 
 def check(url: str, *, field: str) -> None:
-    reason = destination_block_reason(
-        url,
-        require_https=settings.WEBHOOK_REQUIRE_HTTPS,
-        block_private_ips=settings.WEBHOOK_BLOCK_PRIVATE_IPS,
-        resolve_dns=True,
-    )
-    if reason:
+    if reason := outbound_block_reason(url):
         raise BowerConnectError(f"{field} rejected: {reason}")
 
 
@@ -43,9 +40,7 @@ def post(url: str, *, field: str, **kwargs: Any) -> httpx.Response:
 
 
 def _send(method: str, url: str, *, field: str, **kwargs: Any) -> httpx.Response:
-    transport = pinned_transport() if settings.WEBHOOK_BLOCK_PRIVATE_IPS else None
     try:
-        with httpx.Client(transport=transport, timeout=settings.WEBHOOK_TIMEOUT_SECONDS) as client:
-            return client.request(method, url, **kwargs)
+        return guarded_request(method, url, timeout=settings.WEBHOOK_TIMEOUT_SECONDS, **kwargs)
     except SsrfBlocked as exc:
-        raise BowerConnectError(f"{field} rejected: it resolves to a blocked address") from exc
+        raise AddressBlocked(f"{field} rejected: it resolves to a blocked address") from exc

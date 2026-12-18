@@ -1,11 +1,9 @@
-"""Secret-redaction helpers shared by secret-bearing action configs.
-
-The secret-bearing kinds: `webhook` (its URL path/query, header values and
-`auth` secret)
-and `bower` (its webhook URL, whose path carries the token).
-The redaction sentinel + URL masking live here so the read path and the
-edit round-trip (`redacted_dump` / `merge_preserving`) agree on one
-representation.
+"""How a secret reads back masked, shared by everything that holds one: a
+step's config (`webhook`: its URL path/query, header values and `auth`
+secret; `bower`: its webhook URL, whose path carries the token), a saved
+webhook and a connection. The redaction sentinel + URL masking live here so
+the read path and the edit round-trip (`redacted_dump` /
+`merge_preserving`) agree on one representation.
 """
 
 from urllib.parse import urlsplit

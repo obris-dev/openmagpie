@@ -23,5 +23,5 @@ actions:
   # To send each match as a row to a new OpenBower signal, with a column per item
   # field (product, tagline, Product Hunt page, makers, topics, launch time, ...),
   # add a bower action once the watch exists. Add --dry-run first to see the columns.
-  #   export OPENBOWER_API_KEY=...   # used once to create the signal, never stored
-  #   magpie watch connect-bower <watch_id> --api-url <your OpenBower API URL>
+  #   magpie connection create --kind openbower --url <your OpenBower's address>   # once: saves its API key
+  #   magpie watch connect-bower <watch_id> --new

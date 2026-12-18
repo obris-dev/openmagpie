@@ -18,6 +18,7 @@ from functools import cached_property
 from ..http import MagpieClient
 from .activity import ActivityApi
 from .auth import AuthApi
+from .connection import ConnectionApi
 from .delivery import DeliveryApi
 from .engine import EngineApi
 from .feed import FeedApi
@@ -62,11 +63,16 @@ class Api:
     def webhook(self) -> WebhookApi:
         return WebhookApi(self._http)
 
+    @cached_property
+    def connection(self) -> ConnectionApi:
+        return ConnectionApi(self._http)
+
 
 __all__ = [
     "ActivityApi",
     "Api",
     "AuthApi",
+    "ConnectionApi",
     "DeliveryApi",
     "EngineApi",
     "FeedApi",

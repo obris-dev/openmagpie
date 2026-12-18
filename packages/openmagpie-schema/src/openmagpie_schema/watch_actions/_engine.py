@@ -3,8 +3,8 @@ the engine + model selection, the config base both kinds extend, and the
 linked-article enrichment status their results carry.
 
 Its own sibling module (not a concrete kind's), so neither kind imports its shared
-base from the other -- the module-per-capability rule, mirroring `_delivery.py` /
-`_secrets.py`. Import these via the package `__init__`, not this module.
+base from the other -- the module-per-capability rule, mirroring `_delivery.py`.
+Import these via the package `__init__`, not this module.
 """
 
 from __future__ import annotations

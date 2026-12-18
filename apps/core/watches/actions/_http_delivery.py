@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 
-from common.ssrf import destination_block_reason
+from common.safe_http import outbound_block_reason
 from openmagpie_schema.watch_enums import WatchActionRunState
 from watches import run_messages
 
@@ -97,15 +97,11 @@ def deliver(delivery: HttpDelivery, result_for: ResultFor) -> OutboundActionResu
             request_payload=delivery.body,
         )
 
-    # Send-time SSRF re-check (resolve_dns=True): the write-time policy
-    # only caught IP literals ; a hostname resolving to an internal
-    # address is caught here. A blocked destination is permanent -> ERRORED.
-    reason = destination_block_reason(
-        delivery.url,
-        require_https=settings.WEBHOOK_REQUIRE_HTTPS,
-        block_private_ips=settings.WEBHOOK_BLOCK_PRIVATE_IPS,
-        resolve_dns=True,
-    )
+    # Send-time SSRF re-check (the shared WEBHOOK_* policy, DNS resolved):
+    # the write-time policy only caught IP literals ; a hostname resolving to
+    # an internal address is caught here. A blocked destination is permanent
+    # -> ERRORED.
+    reason = outbound_block_reason(delivery.url)
     if reason:
         logger.warning("%s: blocked destination for action=%s: %s", delivery.log_label, delivery.action_id, reason)
         return OutboundActionResult(

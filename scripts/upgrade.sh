@@ -28,6 +28,15 @@ if [ -t 1 ]; then RED="$(printf '\033[0;31m')"; NC="$(printf '\033[0m')"; else R
 info() { printf '%s\n' "  $1"; }
 fail() { printf '\n%s\n\n' "  ${RED}x $1${NC}" >&2; exit 1; }
 
+# Settings a release requires that this .env lacks, added before anything else:
+# the upgrade INTO such a release ran the older script, which couldn't add
+# them, so core stopped at boot; this run repairs that, even with the code
+# already current (below).
+refuse_while_rotating || exit 1
+env_was_missing=0
+if env_missing; then env_was_missing=1; fi
+ensure_env
+
 command -v git >/dev/null 2>&1 || fail "git is required to upgrade."
 command -v docker >/dev/null 2>&1 || fail "Docker is required to upgrade."
 [ -d .git ] || fail "Not a git checkout. Upgrade advances the repo the quickstart cloned; run this from that directory."
@@ -65,9 +74,18 @@ if git show-ref --verify --quiet "refs/remotes/origin/${target}"; then
 else
     target_sha="$(git rev-parse "refs/tags/${target}^{commit}" 2>/dev/null || echo '')"
 fi
+# Already at the target: done, unless an upgrade stopped partway, then finish
+# it (rebuild, migrate, CLI): a setting was just added, core isn't up, or a
+# migration hasn't run (core can be up on the new code without them: `make up`
+# adds a missing setting too, and nothing but this migrates).
+finishing=0
 if [ -n "$target_sha" ] && [ "$(git rev-parse HEAD)" = "$target_sha" ]; then
-    info "Already up to date (v${current_version}). Nothing to upgrade."
-    exit 0
+    if [ "$env_was_missing" = 0 ] && core_running && manage migrate --check >/dev/null 2>&1; then
+        info "Already up to date (v${current_version}). Nothing to upgrade."
+        exit 0
+    fi
+    info "Already at v${current_version}; finishing the upgrade (rebuild, migrations, CLI)..."
+    finishing=1
 fi
 
 # A scheduled-job pass may be running INSIDE the core container right now
@@ -89,18 +107,20 @@ fi
 info "Stopping in-flight job passes..."
 manage stop_due_jobs || info "stop_due_jobs did not run (core not running, or this version lacks it); any pass still in flight is killed by the rebuild and its lock lapses within one lease window. Continuing."
 
-info "Upgrading v${current_version} -> ${target} ..."
-git checkout --quiet "$target" || fail "git checkout ${target} failed."
-# A tag is an exact commit (nothing to fast-forward); a branch (e.g. main) needs
-# advancing to the fetched remote tip.
-if git show-ref --verify --quiet "refs/remotes/origin/${target}"; then
-    git merge --ff-only --quiet "origin/${target}" || fail "Could not fast-forward ${target}; resolve manually."
+if [ "$finishing" = 0 ]; then
+    info "Upgrading v${current_version} -> ${target} ..."
+    git checkout --quiet "$target" || fail "git checkout ${target} failed."
+    # A tag is an exact commit (nothing to fast-forward); a branch (e.g. main)
+    # needs advancing to the fetched remote tip.
+    if git show-ref --verify --quiet "refs/remotes/origin/${target}"; then
+        git merge --ff-only --quiet "origin/${target}" || fail "Could not fast-forward ${target}; resolve manually."
+    fi
 fi
 
 # Rebuild from the new source. The named Postgres volume persists across the
 # rebuild, so your data survives. --wait blocks until /healthz is green.
 info "Rebuilding the stack..."
-docker compose up --build -d --wait
+docker compose up --build -d --wait || fail "The stack didn't come up (see: docker compose logs core-setup core). Fix what it says, then run make upgrade again."
 
 # New migrations + the idempotent OAuth app (mirrors run.sh; --noinput: no stdin).
 info "Applying migrations..."

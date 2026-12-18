@@ -20,6 +20,21 @@ export type BearerAuth = z.infer<typeof BearerAuthSchema>;
 export const BowerConnectColumnSchema = z.object({ "field": z.string(), "key": z.string().default(""), "label": z.string(), "type": z.string() }).describe("One column of the signal: its label, type, the item field that fills\nit (empty for an existing signal's column no field matches, left blank),\nand its OpenBower key (empty on a dry run that creates).");
 export type BowerConnectColumn = z.infer<typeof BowerConnectColumnSchema>;
 
+export const ConnectionCheckResponseSchema = z.object({ "duration_ms": z.number().int().default(0), "error": z.union([z.string(), z.null()]).default(null), "field": z.union([z.string(), z.null()]).default(null), "ok": z.boolean() }).describe("What the service said: `ok`, else `error` in a few words (which field\nit's about in `field`), and how long the call took.");
+export type ConnectionCheckResponse = z.infer<typeof ConnectionCheckResponseSchema>;
+
+export const ConnectionKindSchema = z.literal("openbower").describe("The services an account can connect.");
+export type ConnectionKind = z.infer<typeof ConnectionKindSchema>;
+
+export const ConnectionMutationResponseSchema = z.object({ "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "dry_run": z.boolean(), "id": z.union([z.string(), z.null()]).default(null), "kind": z.union([ConnectionKindSchema, z.string()]), "settings": z.record(z.string(), z.any()).optional(), "updated_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "user_id": z.string() }).describe("Create / edit response (real and `?dry_run=true`, the check made\neither way). `id` is null on a create's dry run.");
+export type ConnectionMutationResponse = z.infer<typeof ConnectionMutationResponseSchema>;
+
+export const ConnectionProblemSchema = z.enum(["connection_missing","connection_reconnect"]).describe("Why a request that needs the account's connection of a kind can't use\nit: there's none (`connection_missing`), or its saved settings have to be\nentered again (`connection_reconnect`: a key OpenBower stopped accepting,\none this server can't read, a row today's checks refuse).");
+export type ConnectionProblem = z.infer<typeof ConnectionProblemSchema>;
+
+export const ConnectionWireSchema = z.object({ "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "id": z.string(), "kind": z.union([ConnectionKindSchema, z.string()]), "settings": z.record(z.string(), z.any()).optional(), "updated_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "user_id": z.string() }).describe("A connection on every read, its secrets masked as `***`. `kind` is a\nknown kind or, from a newer server, its plain name: a client reads every\nrow, says it can't handle one it doesn't know, and refuses to edit it.");
+export type ConnectionWire = z.infer<typeof ConnectionWireSchema>;
+
 export const CuratedFeedConfigSchema = z.object({ "default_field_map": z.record(z.string(), z.string()).optional(), "retention_days": z.number().int().default(30) }).describe("Schema for Feed.data when Feed.kind == 'curated'.\n\nSources are user-maintained ; one Source row per place data comes\nfrom, regardless of whether they were typed in by hand or generated\nby an external script. Watermarks + per-source metadata live on the\nSource rows; this config only carries feed-level knobs.\n\n`default_field_map` is a connector-readable hint dictionary that\napplies to every source in the feed; per-source overrides on a\nSource row's `field_map` take precedence. Keys a connector doesn't\nrecognise are ignored.");
 export type CuratedFeedConfig = z.infer<typeof CuratedFeedConfigSchema>;
 
@@ -94,6 +109,9 @@ export type NewTweetPayload = z.infer<typeof NewTweetPayloadSchema>;
 
 export const NewVideoPayloadSchema = z.object({ "author": z.string().default(""), "content": z.string().default(""), "duration": z.number().int().default(0), "external_id": z.string().default(""), "external_url": z.string().default(""), "handle": z.string().default(""), "kind": z.literal("new_video"), "media": z.array(z.record(z.string(), z.any())).default([]), "metrics": z.record(z.string(), z.union([z.number().int(), z.null()])).default({}), "occurred_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "parent_external_id": z.string().default(""), "refs": z.record(z.string(), z.union([z.string(), z.null()])).default({}), "source": z.string().default(""), "title": z.string().default(""), "url": z.string().default("") }).catchall(z.any()).describe("`new_video`: one YouTube video (YouTubeSearchConnector, yt-dlp search).\n`content` is the video description (the engine's judgeable body); `title`\nis the video title. `handle` is the channel ID (the within-kind source\nslug), `author` the channel display name, `duration` seconds, `metrics`\n(views/likes/comments), `refs` (related video IDs), `media` (thumbnails).");
 export type NewVideoPayload = z.infer<typeof NewVideoPayloadSchema>;
+
+export const OpenBowerSettingsSchema = z.object({ "api_key": z.string().min(1).max(4096), "server_url": z.string().max(2048) }).strict().describe("An OpenBower server and an API key made in it (Settings | API keys),\nused to create signals.");
+export type OpenBowerSettings = z.infer<typeof OpenBowerSettingsSchema>;
 
 export const PluginConfigBlobSchema = z.object({}).catchall(z.any()).describe("The write-side config for a plugin action kind: an open blob. The server\nre-validates it against the kind's registered Pydantic config (watches.registry),\nso the wire type stays permissive; `extra=\"allow\"` keeps every submitted key\nthrough `model_dump(mode=\"json\")`.");
 export type PluginConfigBlob = z.infer<typeof PluginConfigBlobSchema>;
@@ -232,8 +250,20 @@ export type BackfillListResponse = z.infer<typeof BackfillListResponseSchema>;
 export const BowerConnectExistingSchema = z.object({ "delivery": DeliveryCadenceSchema, "digest_interval_seconds": z.number().int().gte(0).default(0), "fields": z.array(z.string()).optional(), "rank": z.union([z.number().int().gte(0), z.null()]).default(null), "webhook_url": z.string() }).describe("Connect an existing signal by its webhook URL as OpenBower shows it:\nits columns are read from the URL and matched to the item fields.");
 export type BowerConnectExisting = z.infer<typeof BowerConnectExistingSchema>;
 
-export const BowerConnectNewSchema = z.object({ "api_key": z.string().min(1), "api_url": z.string(), "delivery": DeliveryCadenceSchema, "digest_interval_seconds": z.number().int().gte(0).default(0), "fields": z.array(z.string()).optional(), "label": z.string().default(""), "rank": z.union([z.number().int().gte(0), z.null()]).default(null) }).describe("Create a new signal through OpenBower's API at `api_url`, with an API\nkey used for the one create and never stored, named `label` (empty =\nthe watch's name).");
+export const BowerConnectNewSchema = z.object({ "delivery": DeliveryCadenceSchema, "digest_interval_seconds": z.number().int().gte(0).default(0), "fields": z.array(z.string()).optional(), "label": z.string().default(""), "new_signal": z.literal(true), "rank": z.union([z.number().int().gte(0), z.null()]).default(null) }).describe("Create a new signal in the account's OpenBower, with its saved\nconnection (the server and API key, set up once), named `label` (empty =\nthe watch's name). With no usable connection: 409\n`ConnectionNeededResponse`.");
 export type BowerConnectNew = z.infer<typeof BowerConnectNewSchema>;
+
+export const ConnectionCheckInputSchema = z.object({ "connection_id": z.union([z.string(), z.null()]).default(null), "kind": ConnectionKindSchema, "settings": z.record(z.string(), z.any()).optional() }).describe("`POST /v1/connections/check`: check settings with the service without\nsaving them. With `connection_id`, a secret sent back masked is that\nconnection's (checking a change before it's saved).");
+export type ConnectionCheckInput = z.infer<typeof ConnectionCheckInputSchema>;
+
+export const ConnectionInputSchema = z.object({ "kind": ConnectionKindSchema, "settings": z.record(z.string(), z.any()).optional() }).describe("The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`): its kind and that kind's settings, checked against\nits model. An account has one connection of each kind. On an edit a\nsecret sent back masked keeps the saved one. Read-only fields an edit seed\ncarries (`id`, `created_at`) are ignored.");
+export type ConnectionInput = z.infer<typeof ConnectionInputSchema>;
+
+export const ConnectionListResponseSchema = z.object({ "items": z.array(ConnectionWireSchema).optional(), "next_cursor": z.union([z.string(), z.null()]).default(null) }).describe("`GET /v1/connections[?kind=]` -> `{\"items\": [...], \"next_cursor\": ...}`,\nnewest first. `next_cursor` is opaque: send it back verbatim as `?after=`;\nnull exactly when no more rows exist.");
+export type ConnectionListResponse = z.infer<typeof ConnectionListResponseSchema>;
+
+export const ConnectionNeededResponseSchema = z.object({ "connection_id": z.union([z.string(), z.null()]).default(null), "detail": z.string(), "error": z.union([ConnectionProblemSchema, z.string()]), "fields": z.array(z.string()).optional(), "kind": z.union([ConnectionKindSchema, z.string()]) }).describe("409 from a request that needs the account's `kind` connection and\ncan't use it. `detail` says what's wrong; each client says how to fix\nit (the CLI prints the `magpie connection` command), so the server's\nwords name no command or page. `fields` are the settings to\nenter again (all of the kind's when it's missing); `connection_id` is\nnull when there's none.");
+export type ConnectionNeededResponse = z.infer<typeof ConnectionNeededResponseSchema>;
 
 export const EngineListResponseSchema = z.object({ "default_kind": z.string().default(""), "items": z.array(EngineStatusSchema).default([]) }).describe("`GET /v1/engines` envelope. One entry per registered engine kind, and\n`default_kind`: the engine an action's empty `engine.kind` resolves to, so\na client can tell which engine a step that names none uses (there may be\nseveral engines later).");
 export type EngineListResponse = z.infer<typeof EngineListResponseSchema>;

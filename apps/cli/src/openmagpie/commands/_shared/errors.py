@@ -14,6 +14,7 @@ from openmagpie_schema.errors import clean_union_errors
 
 from ... import console
 from ...http import ApiError, AuthError
+from .connections import connection_fix
 
 CONTRACT_MISMATCH_MESSAGE = (
     "The server's response didn't match what this CLI expects, so the server and CLI "
@@ -150,6 +151,12 @@ def _print_api_error(e: ApiError) -> None:
         console.error("Validation error:")
         for line in _flatten_errors(e.body):
             console.error(f"  {line}")
+        return
+    if e.status == 409 and (fix := connection_fix(e.body)):
+        # Refused for want of a connection: the server says what's wrong, the
+        # CLI the command that fixes it.
+        console.error(e.body["detail"])
+        console.hint(fix)
         return
     if e.status == 404 and not isinstance(e.body, dict):
         # Every 404 the API sends is JSON; a page instead means the route

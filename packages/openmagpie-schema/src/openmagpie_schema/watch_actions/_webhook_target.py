@@ -13,15 +13,15 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from typing import Annotated, Any, ClassVar
-from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, BaseModel, Field, ValidationInfo, field_validator
 
 from openmagpie_schema.text import StoredStr
 from openmagpie_schema.watch_enums import WebhookMethod
 
-from ._secrets import REDACTED, SecretNotKeptError, looks_redacted_url, redact_url
-from ._url import check_delivery_url, restore_masked_url
+from ..masking import REDACTED, SecretNotKeptError, looks_redacted_url, redact_url
+from ..urls import check_delivery_url, url_origin
+from ._url import restore_masked_url
 from ._webhook_auth import HEADER_NAME_PATTERN, WebhookAuth, _header_safe
 
 # A header's value: sent as it is, so plain ASCII with no line break (the
@@ -35,6 +35,10 @@ class TargetFields(BaseModel):
     `WebhookTarget` requires it), `method` (POST | PUT | PATCH), `headers`
     (sent verbatim) and `auth` (`_webhook_auth`: Bearer, Basic or an API key,
     whose header can't also be in `headers`)."""
+
+    # A refusal never carries what was sent: the URL, a header value or the
+    # sign-in is a secret, and an error's text can reach a log.
+    model_config = {"hide_input_in_errors": True}
 
     url: StoredStr | None = None
     method: WebhookMethod = WebhookMethod.POST
@@ -128,7 +132,7 @@ class WebhookTarget(TargetFields):
             # webhook before, or another saved URL): it would be saved, and
             # sent to, as typed.
             raise SecretNotKeptError(f"the URL can't be {REDACTED}: enter it", "url")
-        moved = prior is not None and _origin(url) != _origin(prior.url)
+        moved = prior is not None and url_origin(url) != url_origin(prior.url)
         headers: dict[str, str] = {}
         for name, value in self.headers.items():
             if value != REDACTED:
@@ -159,17 +163,3 @@ class WebhookTarget(TargetFields):
             or (self.auth is not None and self.auth.secret_value() == REDACTED)
             or any(value == REDACTED for value in self.headers.values())
         )
-
-
-_DEFAULT_PORTS = {"http": 80, "https": 443}
-
-
-def _origin(url: str) -> tuple[str, str | None, int | None]:
-    """Where `url` sends: its scheme, host and port (a default port as its
-    number, so `https://h` and `https://h:443` are the same place)."""
-    try:
-        parts = urlsplit(url)
-        scheme = parts.scheme.lower()
-        return scheme, parts.hostname, parts.port or _DEFAULT_PORTS.get(scheme)
-    except ValueError:
-        return "", None, None

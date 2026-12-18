@@ -1,5 +1,7 @@
-"""`magpie watch connect-bower`: the key never comes from argv, and the
-connect previews, confirms, then applies. Stdlib `unittest`; run with:
+"""`magpie watch connect-bower`: the webhook URL never comes from argv, a
+new signal goes through the account's OpenBower connection (--new; the old
+--api-url says what to run instead), and the connect previews, confirms,
+then applies. Stdlib `unittest`; run with:
   uv run --package openmagpie python -m unittest discover -s apps/cli/tests
 """
 
@@ -13,7 +15,6 @@ import typer
 from typer.testing import CliRunner
 
 from openmagpie.cli import app
-from openmagpie.commands._shared import secrets
 from openmagpie.commands.watch import _bower
 from openmagpie_schema.watch import (
     BowerConnectColumn,
@@ -37,49 +38,6 @@ def _created() -> BowerConnectResponse:
     return BowerConnectResponse(
         dry_run=False, signal_id="sig1", signal_label="Mentions", columns=COLUMNS, action=action
     )
-
-
-class ReadApiKeyTests(unittest.TestCase):
-    def test_the_env_var_wins(self) -> None:
-        # FAILS (rather than blocking) if the env var is skipped for stdin.
-        stdin = mock.Mock()
-        stdin.isatty.return_value = False
-        stdin.readline.return_value = "ob_piped\n"
-        with (
-            mock.patch.dict("os.environ", {"OPENBOWER_API_KEY": " ob_env "}),
-            mock.patch.object(secrets.sys, "stdin", stdin),
-        ):
-            self.assertEqual(_bower._read_api_key(), "ob_env")
-
-    def test_piped_stdin_gives_its_first_line(self) -> None:
-        stdin = mock.Mock()
-        stdin.isatty.return_value = False
-        stdin.readline.return_value = "ob_piped\n"
-        with mock.patch.dict("os.environ", {}, clear=True), mock.patch.object(secrets.sys, "stdin", stdin):
-            self.assertEqual(_bower._read_api_key(), "ob_piped")
-
-    def test_a_terminal_gets_a_hidden_prompt(self) -> None:
-        stdin = mock.Mock()
-        stdin.isatty.return_value = True
-        with (
-            mock.patch.dict("os.environ", {}, clear=True),
-            mock.patch.object(secrets.sys, "stdin", stdin),
-            mock.patch.object(secrets.getpass, "getpass", return_value="ob_typed") as prompt,
-        ):
-            self.assertEqual(_bower._read_api_key(), "ob_typed")
-        prompt.assert_called_once()
-
-    def test_ctrl_c_at_the_prompt_exits_130(self) -> None:
-        stdin = mock.Mock()
-        stdin.isatty.return_value = True
-        with (
-            mock.patch.dict("os.environ", {}, clear=True),
-            mock.patch.object(secrets.sys, "stdin", stdin),
-            mock.patch.object(secrets.getpass, "getpass", side_effect=KeyboardInterrupt),
-            self.assertRaises(typer.Exit) as raised,
-        ):
-            _bower._read_api_key()
-        self.assertEqual(raised.exception.exit_code, 130)
 
 
 WEBHOOK = "https://api.example.io/v1/signals/01SIG/ingest/tok"
@@ -132,7 +90,8 @@ class ConnectFlowTests(unittest.TestCase):
         api.connect_bower.side_effect = lambda watch_id, body, dry_run=False: _preview() if dry_run else _created()
         args: dict[str, Any] = {
             "webhook_url": False,
-            "api_url": "https://api.example.io",
+            "new": True,
+            "api_url": "",
             "label": "",
             "fields": "",
             "digest": None,
@@ -143,27 +102,27 @@ class ConnectFlowTests(unittest.TestCase):
         args.update(options)
         with (
             mock.patch.object(_bower, "app_ctx") as ctx,
-            mock.patch.object(_bower, "_read_api_key", return_value="ob_key") as read_key,
             mock.patch.object(_bower, "_read_webhook_url", return_value=WEBHOOK) as read_url,
             mock.patch.object(_bower, "console"),
             mock.patch.object(_bower, "_print_action_detail"),
             mock.patch.object(_bower, "_print_fields_hint") as hint,
         ):
             ctx.return_value.api.watch = api
-            self.read_key, self.read_url, self.hint = read_key, read_url, hint
+            self.read_url, self.hint = read_url, hint
             _bower.connect_bower.__wrapped__("w1", **args)
         return api
 
-    def test_it_previews_then_connects_with_the_key_in_the_body(self) -> None:
+    def test_new_previews_then_connects_with_no_key_in_the_body(self) -> None:
         api = self._run()
         self.assertEqual([c.kwargs.get("dry_run", False) for c in api.connect_bower.call_args_list], [True, False])
         body = api.connect_bower.call_args.args[1]
         self.assertIsInstance(body, BowerConnectNew)
-        self.assertEqual(body.api_key, "ob_key")
+        # FAILS if a key travels with the connect (it's saved once, server-side).
+        self.assertNotIn("api_key", body.model_dump())
         self.assertEqual(body.delivery, "instant")
 
     def test_each_route_shows_its_own_preview(self) -> None:
-        for options, start in (({}, "Would create"), ({"webhook_url": True, "api_url": ""}, "Would send")):
+        for options, start in (({}, "Would create"), ({"webhook_url": True, "new": False}, "Would send")):
             with self.subTest(start=start), mock.patch.object(_bower, "_print_columns") as shown:
                 self._run(dry_run=True, **options)
             # FAILS if the copy no longer follows the request's route.
@@ -192,22 +151,50 @@ class ConnectFlowTests(unittest.TestCase):
         self.assertEqual((body.delivery, body.digest_interval_seconds), ("digest", 300))
 
     def test_a_webhook_url_connects_without_a_key(self) -> None:
-        body = self._run(webhook_url=True, api_url="").connect_bower.call_args.args[1]
-        # FAILS if the existing-signal route asks for a key or drops the URL.
-        self.read_key.assert_not_called()
+        body = self._run(webhook_url=True, new=False).connect_bower.call_args.args[1]
+        # FAILS if the existing-signal route drops the URL.
         self.assertEqual(body.webhook_url, WEBHOOK)
         self.assertIsInstance(body, BowerConnectExisting)
 
     def test_both_routes_or_neither_is_refused_before_reading(self) -> None:
-        for options in ({"webhook_url": True}, {"api_url": ""}):
+        for options in ({"webhook_url": True}, {"new": False}):
             with self.subTest(options=options), self.assertRaises(typer.Exit):
                 self._run(**options)
-            self.read_key.assert_not_called()
             self.read_url.assert_not_called()
+            self.api.connect_bower.assert_not_called()
+
+    def test_the_old_api_url_says_what_to_run_instead(self) -> None:
+        with mock.patch.object(_bower, "console") as console, self.assertRaises(typer.Exit):
+            _bower.connect_bower.__wrapped__(
+                "w1",
+                webhook_url=False,
+                new=False,
+                api_url="https://h.example",
+                label="",
+                fields="",
+                digest=None,
+                rank=None,
+                dry_run=False,
+                yes=True,
+            )
+        # FAILS if the guard is gone: the neither-route refusal names the same command.
+        said = [c.args[0] for c in console.error.call_args_list]
+        self.assertEqual(said, [_bower._API_URL_GONE.replace("<address>", "https://h.example")])
+        # The address given, so the command runs as typed.
+        self.assertIn("--url https://h.example`", said[0])
+
+    def test_the_old_api_url_flag_still_parses_and_says_what_to_run(self) -> None:
+        # An older script's `--api-url` (hidden now) is read, then refused before any call.
+        with mock.patch.object(_bower, "console") as console, mock.patch.object(_bower, "app_ctx") as ctx:
+            result = CliRunner().invoke(app, ["watch", "connect-bower", "w1", "--api-url", "https://h.example"])
+        self.assertEqual(result.exit_code, 1, result.output)
+        said = [c.args[0] for c in console.error.call_args_list]
+        self.assertEqual(said, [_bower._API_URL_GONE.replace("<address>", "https://h.example")])
+        ctx.assert_not_called()
 
     def test_a_label_with_a_webhook_url_is_refused(self) -> None:
         with self.assertRaises(typer.Exit):
-            self._run(webhook_url=True, api_url="", label="Renamed")
+            self._run(webhook_url=True, new=False, label="Renamed")
 
     def _piped(self, **options: Any) -> mock.Mock:
         stdin = mock.Mock()
@@ -222,8 +209,7 @@ class ConnectFlowTests(unittest.TestCase):
     def test_piped_input_without_yes_refuses_before_reading_or_calling(self) -> None:
         with self.assertRaises(typer.Exit):
             self._piped(yes=False)
-        # FAILS if the refusal comes only after the secret is read or the server previewed.
-        self.read_key.assert_not_called()
+        # FAILS if the refusal comes only after the server previewed.
         self.api.connect_bower.assert_not_called()
 
     def test_piped_input_may_dry_run_or_connect_with_yes(self) -> None:
@@ -239,7 +225,16 @@ class ConnectErrorTests(unittest.TestCase):
             self.assertRaises(typer.Exit),
         ):
             _bower.connect_bower.__wrapped__(
-                "w1", webhook_url=True, api_url="", label="", fields="", digest=None, rank=None, dry_run=True, yes=True
+                "w1",
+                webhook_url=True,
+                new=False,
+                api_url="",
+                label="",
+                fields="",
+                digest=None,
+                rank=None,
+                dry_run=True,
+                yes=True,
             )
         lines = [c.args[0] for c in console.error.call_args_list]
         self.assertEqual(lines[0], "Connect error:")
@@ -251,11 +246,11 @@ class OptionRangeTests(unittest.TestCase):
     def test_a_digest_or_rank_out_of_range_is_refused_before_reading(self) -> None:
         runner = CliRunner()
         for args in (["--digest", "0"], ["--digest", "-5"], ["--rank", "-1"]):
-            with self.subTest(args=args), mock.patch.object(_bower, "_read_api_key") as read_key:
-                result = runner.invoke(app, ["watch", "connect-bower", "w1", "--api-url", "https://h.example", *args])
-                # FAILS if a bad number is caught only after the secret is read, or not at all.
+            with self.subTest(args=args), mock.patch.object(_bower, "app_ctx") as ctx:
+                result = runner.invoke(app, ["watch", "connect-bower", "w1", "--new", *args])
+                # FAILS if a bad number is caught only after the server is asked, or not at all.
                 self.assertEqual(result.exit_code, 2, result.output)
-                read_key.assert_not_called()
+                ctx.assert_not_called()
 
 
 if __name__ == "__main__":

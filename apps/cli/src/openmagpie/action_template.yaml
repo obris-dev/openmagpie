@@ -61,7 +61,8 @@ config:
 #
 # bower: send each item as a row to an OpenBower custom signal. Add it with
 #   magpie watch connect-bower <watch_id> --webhook-url             # an existing signal (paste its Webhook URL)
-#   magpie watch connect-bower <watch_id> --api-url <api_url>       # a new one, made with an API key
+#   magpie watch connect-bower <watch_id> --new                     # a new one, with the account's OpenBower connection
+#     (connect it once: magpie connection create --kind openbower --url <address>)
 # which matches the signal's columns to the item fields for you. Add
 # --dry-run to only list them: each column as `Label [key] (type) <- field`,
 # the columns left blank, and the item fields no column takes; add

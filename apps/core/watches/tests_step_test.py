@@ -45,7 +45,7 @@ class StepTestTests(TestCase):
 
         step = {"kind": "webhook", "config": {"delivery": "instant", "fields": {}, **config}, **extra}
         with (
-            mock.patch("watches.actions._http_delivery.destination_block_reason", return_value=None),
+            mock.patch("watches.actions._http_delivery.outbound_block_reason", return_value=None),
             mock.patch("watches.actions._http_delivery.httpx.stream", side_effect=fake_stream),
         ):
             answer = self.client.post(f"/v1/watches/{self.watch['id']}/actions/test", step, format="json")

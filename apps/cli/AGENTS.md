@@ -48,7 +48,7 @@ Argument rule, uniform across every noun:
 - **A bare positional is the resource's OWN id.** It never changes meaning between verbs under one noun.
 - **A scope flag appears only when the command has no own id to act on** (`list` / `add` / bulk `set`). A verb that is meaningful on BOTH one row and the whole set (`feed source seek`: move the polling watermark) accepts either the own-id positional or the scope flag, exactly one required ; it's the one place the two addressing modes meet, and the command refuses both / neither up front. See the short-flag map below. (`set` = declaratively replace a whole COLLECTION by scope, e.g. `feed source set --feed`; it is NOT the single-resource mutation, which is `edit` by own id. Don't name a one-resource edit `set`.) One value inside a resource's config is `config <own_id> [key] [value]` (`watch action config`): no key shows the config, a key and value change that one value through the same preview and confirm as `edit`. `--secret` marks a secret value: never taken from argv, only piped or typed hidden, kept as text. The caller says so (only they know a new value is secret); a key whose current value comes back masked is refused without it, a guard that never decides alone. A setting made of several values with one secret among them is its own verb, set as a unit (`watch action auth <id> bearer|basic|api-key|none`: the options name the plain values, the secret is read hidden).
 - **Own-id mutations (`get` / `edit` / `delete`) take only the own id; the server resolves the parent and guards account scope** (e.g. `feed source delete <source_id>` deletes by id, with the server confirming the source belongs to a feed you own). The confirm prompt names the resolved resource itself, not its parent, when the wire carries no parent label (e.g. `SourceWire` has no feed name). The parent is a guard, never an id you have to look up first.
-- **`delete` is the single destructive verb on every noun** (`feed` / `watch` / `feed source` / `watch action` / `webhook`). There is no `remove`: a child belongs to exactly one parent and isn't detachable, so removing it from the set IS deleting its row. One verb, predictable for humans and LLM callers.
+- **`delete` is the single destructive verb on every noun** (`feed` / `watch` / `feed source` / `watch action` / `webhook` / `connection`). There is no `remove`: a child belongs to exactly one parent and isn't detachable, so removing it from the set IS deleting its row. One verb, predictable for humans and LLM callers.
 - A scope flag is also forced when a resource is not addressable by its own id in the data layer. `WatchAction` and `Source` are both id-addressable (`watch action delete <action_id>` / `feed source delete <source_id>` need no scope, resolved via `/v1/feed-sources/<id>`); for any future resource that isn't, prefer adding id-only resolution over forcing the caller to supply a scope id.
 
 Short flags are decided once here, not per command. A flag gets a short only when it is unambiguous and frequently typed; long-only is fine, and inventing a short for symmetry is not.
@@ -60,7 +60,7 @@ Short flags are decided once here, not per command. A flag gets a short only whe
 | `--watch` | `-w` | scope (config commands; observability is action-scoped only, see below) |
 | `--action` | `-a` | scope |
 | `--state` | `-s` | filter, on subcommands |
-| `--server` | `-s` | global, root callback only (passed before the subcommand). Typer scopes it apart from the subcommand `--state`, so there is no parse clash, but don't mint a third `-s` |
+| `--server` | `-s` | global, root callback only (passed before the subcommand); a connection's address is `--url`, so it never shadows this. Typer scopes it apart from the subcommand `--state`, so there is no parse clash, but don't mint a third `-s` |
 | `--limit` | `-l` | page size on every list / observability view (rows per fetch; the prompt-paged loop fetches this many per confirmed page, not a grand total). ONE short everywhere |
 | `--rank` | `-r` | insert position, `watch action add` and `watch connect-bower` |
 | `--dry-run` | `-n` | preview-only, on the create / edit / set mutations |
@@ -73,7 +73,7 @@ Short flags are decided once here, not per command. A flag gets a short only whe
 
 `--list` is RETIRED by the reshape, freeing its short: the `summary` vs `list` subcommand split replaced it, so `-l` is now `--limit` everywhere.
 
-**Every read offers machine output.** Uniformly across `feed` / `watch` / `webhook` / `activity` / `delivery`, every `get` and `list` view renders a human table by default and accepts `--jsonl` (NDJSON: one object per row, or the single object for `get`) + `-o <file>` (write there instead of stdout). New read commands MUST carry both. Single-object `get` and the whole-set lists (`feed source`, `watch action`) are single-shot: `watch action` is one call, and `feed source` reads every page (`FeedApi.list_sources`, `?limit=1000` following `next_cursor`) before rendering, since export -> set must see the whole set; the cursor-paginated lists (`feed`, `watch`, `webhook`, `feed item`, `activity`, `delivery`, `backfill`) page as below. (`backfill` is a flat top-level async-job noun: `submit` scopes the action via `--action`/`-a`, `status <job_id>` / `list` address the job by its own id.)
+**Every read offers machine output.** Uniformly across `feed` / `watch` / `webhook` / `connection` / `activity` / `delivery`, every `get` and `list` view renders a human table by default and accepts `--jsonl` (NDJSON: one object per row, or the single object for `get`) + `-o <file>` (write there instead of stdout). New read commands MUST carry both. Single-object `get` and the whole-set lists (`feed source`, `watch action`) are single-shot: `watch action` is one call, and `feed source` reads every page (`FeedApi.list_sources`, `?limit=1000` following `next_cursor`) before rendering, since export -> set must see the whole set; the cursor-paginated lists (`feed`, `watch`, `webhook`, `connection`, `feed item`, `activity`, `delivery`, `backfill`) page as below. (`backfill` is a flat top-level async-job noun: `submit` scopes the action via `--action`/`-a`, `status <job_id>` / `list` address the job by its own id.)
 
 **Exception -- `activity export` is file-only.** An export is an *artifact* (hand a file to a spreadsheet / Claude), not a browseable read view, so it inverts the contract above: `-o <file>` is REQUIRED (it never streams to stdout), and `--jsonl` selects the file's FORMAT (NDJSON instead of the default CSV) rather than toggling a stdout stream. `magpie activity export -a X --jsonl | jq` is therefore intentionally unsupported -- use `magpie activity list -a X --jsonl` for the stdout-streamable view. A future `delivery export` follows this same file-only shape. This is the ONLY read-surface command exempt from the "accepts `--jsonl` + `-o`, streams to stdout" rule; new browseable views still MUST carry both.
 
@@ -166,7 +166,7 @@ OS / Python runtime details are intentionally OUT: they're noise on a security U
 aligned divider, truncation) for every tabular surface; don't hand-roll
 `console.log(f"  {a} | {b}")` rows. Two layers sit on it:
 
-- **List views** (feed / watch / webhook / feed item / feed source / watch action /
+- **List views** (feed / watch / webhook / connection / feed item / feed source / watch action /
   watch action inputs / activity / delivery) render through the dot-path `--columns` mechanic in
   `commands/_shared/columns/` (`extract.py` parses a `HEADER:path` token and
   renders a cell from the row's JSON; `options.py` declares the flag family;
@@ -211,6 +211,10 @@ All RED/YELLOW `typer.secho` writes go to stderr (`err=True`) so command output 
 ## Server-supplied URL safety
 
 The CLI never opens a server-supplied URL blindly. `_safe_authorize_url` requires `scheme in ("http", "https")` and `hostname == configured server hostname` before `webbrowser.open(...)` is allowed to touch it.
+
+## Secrets
+
+A secret (an API key, a token) never comes from argv. It's read from the first line of piped stdin, else the kind's env var when there is one (`$OPENBOWER_API_KEY`, said when it's used), else a hidden prompt (`_read_secret_from` / `_read_secret` in `_shared/secrets.py`). A webhook's URL and headers may also come from its `-f` file, with the rest of its config. `magpie connection create --kind <kind> --url <address>` and `connection edit --key` take a connection's key that way; the server checks it with the service before saving it, seals it at rest, and every read shows it as `***`. Piped input has no prompt to confirm, so a piped mutation needs `--yes` (or `--dry-run`): a piped create or edit without it is refused before the key is read or anything is sent, a piped delete after reading what it would delete.
 
 ## File-driven config commands
 

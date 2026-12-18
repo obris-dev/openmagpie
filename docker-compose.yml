@@ -53,7 +53,18 @@ services:
     # restarting/rolling core alone doesn't re-run it.
     build: *core_build
     image: *core_image
-    command: uv run --package openmagpie-core python apps/core/manage.py runserver 0.0.0.0:8000
+    # Refuses to start mid key change (scripts/rotate-secrets-key.sh's pending
+    # key still on disk): every way up, a dependent's `up` included, lands here.
+    # The rotation's own `compose run` replaces this command.
+    command:
+      - sh
+      - -c
+      - |
+        if [ -f apps/core/.rotating-secrets-key ]; then
+          echo "Core can't start: a change of the encryption key didn't finish. Run: make rotate-secrets-key" >&2
+          exit 1
+        fi
+        exec uv run --package openmagpie-core python apps/core/manage.py runserver 0.0.0.0:8000
     ports:
       - "8000:8000"
     env_file: ./apps/core/.env
