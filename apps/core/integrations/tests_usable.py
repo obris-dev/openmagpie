@@ -9,9 +9,9 @@ from unittest import mock
 from cryptography.fernet import Fernet
 from django.test import TestCase
 
-from connections.api import connection_needed
-from connections.services import ConnectionNeeded, ConnectionService
-from connections.testing import stored_connection
+from integrations.api import connection_needed
+from integrations.services import ConnectionNeeded, ConnectionService
+from integrations.testing import stored_connection
 from openmagpie_schema.connections import ConnectionKind, ConnectionProblem, OpenBowerSettings
 from vault.box import SecretBox
 from vault.testing import reseal_as_is
@@ -64,7 +64,9 @@ class UsableTests(TestCase):
     def test_an_address_the_policy_now_blocks_is_refused_without_a_dns_lookup(self) -> None:
         self._stored()
         with (
-            mock.patch("connections.services._service.outbound_block_reason", return_value="a private address") as why,
+            mock.patch(
+                "integrations.services._connection.outbound_block_reason", return_value="a private address"
+            ) as why,
         ):
             refusal = self._refusal()
         self.assertIn("a private address", str(refusal))

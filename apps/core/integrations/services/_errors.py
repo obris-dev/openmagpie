@@ -54,7 +54,7 @@ class ConnectionNeeded(Exception):
     use: why (`problem`), which connection (`connection_id`, None when
     there's none) and the settings to enter again (`fields`; all of the
     kind's when none are named). The coded 409 `ConnectionNeededResponse`
-    (`connections.api.connection_needed`); the message says what's
+    (`integrations.api.connection_needed`); the message says what's
     wrong, each client how to fix it, so it names no command and no page."""
 
     def __init__(

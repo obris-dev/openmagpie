@@ -23,16 +23,6 @@ from ._inputs import INPUT_MAP_MAX_ENTRIES, InputKey, InputRef, MissingInput
 from ._url import restore_masked_url
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 
-# OpenBower takes at most this many rows in one push; a delivery never sends
-# more (a digest slice is capped at it, checked where the body is built).
-BOWER_MAX_ROWS_PER_PUSH = 1000
-# OpenBower refuses a push past its bus message size (4 MiB by default) with
-# a 413 no retry fixes, so a digest slice keeps its items' data under this,
-# leaving room for the envelope and OpenBower's own overhead.
-BOWER_MAX_PUSH_BYTES = 3 * 1024 * 1024
-# OpenBower's answers for a webhook URL that no longer works (unauthorized,
-# forbidden, not found): rotated, so its token is unknown, or the signal gone.
-BOWER_URL_GONE_STATUSES = frozenset({401, 403, 404})
 # The most of OpenBower's refusal a run keeps (its error code, its detail).
 BOWER_REFUSAL_MAX_LENGTH = 500
 

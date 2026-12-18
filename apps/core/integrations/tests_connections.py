@@ -15,8 +15,8 @@ from rest_framework.test import APIClient
 
 from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
-from connections.models import Connection
-from connections.services import ConnectionService
+from integrations.models import Connection
+from integrations.services import ConnectionService
 from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionInput
 from vault.models import Secret
 
@@ -30,6 +30,16 @@ def _body(server: str = SERVER, key: str = KEY, **extra: Any) -> dict[str, Any]:
     return {"kind": "openbower", "settings": {"server_url": server, "api_key": key}, **extra}
 
 
+def with_check(answer: ConnectionCheckResponse):
+    """The check's operation faked: `check.call_args.args[0]` is the
+    settings it was built with; `check.assert_not_called()`, no check ran.
+    A function, not a method, so another module's tests take it without
+    importing (and so running again) this module's test class."""
+    operation = mock.MagicMock()
+    operation.return_value.run.return_value = answer
+    return mock.patch("integrations.services._connection.ConnectionCheckOperation", operation)
+
+
 class ConnectionApiTests(TestCase):
     def setUp(self) -> None:
         self.user = SignupOperation(email="conn@example.com", password="Str0ng-Passw0rd!").run()
@@ -38,11 +48,7 @@ class ConnectionApiTests(TestCase):
         self.client.force_authenticate(user=self.user)
 
     def _with_check(self, answer: ConnectionCheckResponse):
-        """The check's operation faked: `check.call_args.args[0]` is the
-        settings it was built with; `check.assert_not_called()`, no check ran."""
-        operation = mock.MagicMock()
-        operation.return_value.run.return_value = answer
-        return mock.patch("connections.services._service.ConnectionCheckOperation", operation)
+        return with_check(answer)
 
     def _create(self, **extra: Any) -> dict[str, Any]:
         with self._with_check(OK):

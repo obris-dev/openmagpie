@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import time
 
-from integrations.openbower import client
-from integrations.openbower.client import KeyAnswer, OpenBowerClient
+from integrations.openbower import exceptions
+from integrations.openbower.services.client import KeyAnswer, KeyCheck, OpenBowerClient
 from openmagpie_schema.connections import ConnectionCheckResponse, OpenBowerSettings
 
 # The settings a refusal is filed under (as a save's 400 names them).
@@ -46,18 +46,18 @@ class OpenBowerCheckOperation:
         server = self.openbower.server_url
         try:
             answer = OpenBowerClient(server_url=server, api_key=self.openbower.api_key).check_key()
-        except client.InvalidAddress:
+        except exceptions.InvalidAddress:
             # One the address checks let through but the HTTP client won't
             # call (a row saved before a check got stricter): said, not a 500.
             return _refused(NOT_CALLABLE.format(server=server), SERVER)
-        except client.AddressBlocked as exc:
+        except exceptions.AddressBlocked as exc:
             return _refused(BLOCKED.format(server=server, reason=exc), SERVER)
-        except client.Unreachable:
+        except exceptions.Unreachable:
             return _refused(UNREACHABLE.format(server=server), SERVER)
         return _said(server, answer)
 
 
-def _said(server: str, check: client.KeyCheck) -> ConnectionCheckResponse:
+def _said(server: str, check: KeyCheck) -> ConnectionCheckResponse:
     """What OpenBower answered, in words, under its field. A 2xx counts only
     as OpenBower's own answer (a list of `items`): anything else that
     answers, a web app or a home page, never tried the key."""

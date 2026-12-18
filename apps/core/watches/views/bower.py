@@ -11,26 +11,22 @@ from rest_framework.response import Response
 
 from common.api_params import wants_dry_run
 from common.pydantic_errors import ROOT_KEY, pydantic_errors_to_drf
-from connections.api import connection_needed
-from connections.services import ConnectionNeeded
+from integrations.api import connection_needed
+from integrations.openbower.api import signal_refused
+from integrations.openbower.exceptions import SignalError
+from integrations.services import ConnectionNeeded
 from openmagpie_schema.watch import BOWER_CONNECT_ROUTES, BowerConnectResponse, bower_connect_input_adapter
 
 from ..api import WatchScopedAPIView
 from ..serializers.steps import watch_action_wire
-from ..services.bower_connect import (
-    ActionNotAdded,
-    BowerAnsweredOddly,
-    BowerConnectError,
-    BowerConnectService,
-    BowerUnreachable,
-)
+from ..services.bower_connect import ActionNotAdded, BowerConnectError, BowerConnectService, CreatedNotAdded
 
-# The status each refusal answers with: the request's fault (400) unless it's
-# one of these (none of which comes from another, so the order doesn't matter).
+# The status each of the connect's own refusals answers with: the request's
+# fault (400) unless it's one of these (none of which comes from another, so
+# the order doesn't matter). OpenBower's refusals are `signal_refused`'s.
 _STATUS: dict[type[BowerConnectError], int] = {
     ActionNotAdded: status.HTTP_409_CONFLICT,
-    BowerUnreachable: status.HTTP_502_BAD_GATEWAY,
-    BowerAnsweredOddly: status.HTTP_502_BAD_GATEWAY,
+    CreatedNotAdded: status.HTTP_502_BAD_GATEWAY,
 }
 
 
@@ -56,6 +52,8 @@ class WatchBowerConnectView(WatchScopedAPIView):
             connection = service.connect(self.watch, body)
         except ConnectionNeeded as exc:
             return connection_needed(exc)
+        except SignalError as exc:
+            return signal_refused(exc)
         except BowerConnectError as exc:
             return Response({"detail": str(exc)}, status=_status_of(exc))
         wire = watch_action_wire(connection.action)

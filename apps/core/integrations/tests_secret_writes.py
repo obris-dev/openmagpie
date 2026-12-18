@@ -13,29 +13,26 @@ from rest_framework.test import APIClient
 
 from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
-from connections.models import Connection
-from connections.services import ConnectionChanged, ConnectionGone, ConnectionService
-from connections.tests import KEY, OK, SERVER, _body
-from connections.tests import ConnectionApiTests as _Api
+from integrations.models import Connection
+from integrations.services import ConnectionChanged, ConnectionGone, ConnectionService
+from integrations.tests_connections import KEY, OK, SERVER, _body, with_check
 from openmagpie_schema.connections import ConnectionInput, ConnectionKind
 from vault.models import Secret
 
 
 class ConnectionSecretWriteTests(TestCase):
-    _with_check = _Api._with_check
-
     def setUp(self) -> None:
         user = SignupOperation(email="writes@example.com", password="Str0ng-Passw0rd!").run()
         self.account_id = str(AccountService.Global.primary_account_id_for(user_id=str(user.id)))
         self.client = APIClient()
         self.client.force_authenticate(user=user)
-        with self._with_check(OK):
+        with with_check(OK):
             created = self.client.post("/v1/connections", _body(), format="json").json()
         self.row = Connection.objects.get(id=created["id"])
         self.sealed = Secret.objects.get(id=self.row.secret_id).sealed
 
     def _edit(self, **body: Any) -> Connection:
-        with self._with_check(OK):
+        with with_check(OK):
             resp = self.client.put(f"/v1/connections/{self.row.id}", _body(**body), format="json")
         self.assertEqual(resp.status_code, 200, resp.content)
         return Connection.objects.get(id=self.row.id)
@@ -72,7 +69,7 @@ class ConnectionSecretWriteTests(TestCase):
         stale = Connection.objects.get(id=self.row.id)
         Connection.objects.filter(id=self.row.id).delete()
         data = ConnectionInput(kind=ConnectionKind.OPENBOWER, settings=settings)
-        with self._with_check(OK), self.assertRaises(ConnectionGone):
+        with with_check(OK), self.assertRaises(ConnectionGone):
             ConnectionService(account_id=self.account_id).update(stale, data, dry_run=False)
         # FAILS if save()'s INSERT fallback re-creates the deleted connection.
         self.assertFalse(Connection.objects.exists())
@@ -96,7 +93,7 @@ class ConnectionSecretWriteTests(TestCase):
             return original(service, connection, data, dry_run=dry_run)
 
         with (
-            self._with_check(OK),
+            with_check(OK),
             mock.patch.object(ConnectionService, "update", autospec=True, side_effect=delete_first),
         ):
             resp = self.client.put(f"/v1/connections/{self.row.id}", _body(key="obw_new"), format="json")
@@ -122,7 +119,7 @@ class ConnectionSecretWriteTests(TestCase):
         stale = Connection.objects.get(id=self.row.id)
         data = ConnectionInput(kind=ConnectionKind.OPENBOWER, settings=settings)
         with (
-            self._with_check(OK),
+            with_check(OK),
             mock.patch.object(ConnectionService, "_build_update", autospec=True, side_effect=read_then_raced),
             self.assertRaises(ConnectionChanged),
         ):
@@ -152,7 +149,7 @@ class ConnectionSecretWriteTests(TestCase):
             return original(service, connection, data, dry_run=dry_run)
 
         with (
-            self._with_check(OK),
+            with_check(OK),
             mock.patch.object(ConnectionService, "update", autospec=True, side_effect=edited_first),
         ):
             resp = self.client.put(f"/v1/connections/{self.row.id}", _body(key="obw_new"), format="json")

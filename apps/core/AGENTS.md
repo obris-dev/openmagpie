@@ -15,8 +15,7 @@ core/
   watches/         Watch + WatchFeed + WatchPath + WatchAction + WatchActionRun + WatchActionDigestWindow + WatchActionDelivery
   webhooks/        Webhook (an account's saved webhook: name + target, the target in the vault, `shown` its masked copy for reads) + WebhookService + the test send
   vault/           Secret (one secret value an account keeps, sealed at rest; what holds it points at it by id) + SecretService (the only place one is created, replaced, opened or discarded) + box.py (SecretBox: the Fernet seal and the boot-time key read) + owners.py (which secret each owner app's rows point at, for the sweep) + rotate_secrets + clean_orphaned_secrets
-  connections/     Connection (what an account keeps to work with another service: OpenBower's server + API key; settings in the clear, secrets in the vault) + ConnectionService (`usable(kind)`: the account's connection ready to call its service, or `ConnectionNeeded`) + the check, picking each kind's from `integrations/<kind>/operations/check.py` (operations/check.py) + `api.connection_needed` (the coded 409 any view answers `ConnectionNeeded` with)
-  integrations/    a package per service OpenMagpie works with (no models yet). openbower/: operations/check.py (an OpenBower connection's check, which connections/operations/check.py picks by kind) + client.py `OpenBowerClient`: every call to OpenBower's API (`check_key`, `create_signal`; `Global.read_columns` / `signal_id_of`, which need no key), each checked against the outbound policy and sent through `common.safe_http.guarded_request`: its routes, request and answer shapes, what each status means, as named errors each caller turns into its own refusal
+  integrations/    working with the services outside OpenMagpie. The app keeps Connection (what an account keeps to reach a service: OpenBower's server + API key; settings in the clear, secrets in the vault) + ConnectionService (services/: `usable(kind)`, the account's connection ready to call its service, or `ConnectionNeeded`) + the check, picking each kind's (operations/check.py) + `api.connection_needed` (the coded 409 any view answers `ConnectionNeeded` with) + /v1/connections. A package per service, the only code that knows it: openbower/ = services/client.py (`OpenBowerClient`: every call to its API, each checked against the outbound policy and sent through `common.safe_http.guarded_request`; its errors in exceptions.py) + services/signals.py (`OpenBowerSignalService`: `create` a signal with the account's connection, answering our `NewSignal` with its columns keyed; reads and matches an existing one (no connection needed); every refusal translated into `ConnectionNeeded` or a `SignalError`) + api.py (`signal_refused`: a `SignalError` as a 400, or a 502 when OpenBower is at fault, for any view that calls it) + operations/check.py (its connection's check) + columns.py (item fields -> column types, matching, a created signal's keys; its own `FilledColumn`, which each endpoint answers in its own wire model) + push.py (a step's push both ways: the envelope, its caps and headers, a sent row read back, what the answer says)
   plugins/         extension system: Registry[T] + startup hook loader + multi-DB routing (see plugins/README.md)
   links/           URL shortener served on SHORTLINK_HOST only (host-swap middleware -> links.urls); ClickEvent stats
   conf/            settings (base + local override), urls, wsgi
@@ -60,12 +59,11 @@ watches/
     item_fields.py        WatchItemFieldsService: the fields a watch's items have (the source kinds in its feeds,
                           their payload classes' declared fields less the plumbing), for step inputs and, narrowed to
                           what a cell holds, OpenBower's columns
-    bower_connect.py      BowerConnectService: add the bower action delivering to an OpenBower custom signal, an
-                          existing one (its webhook URL; columns matched by label) or a new one created from the
-                          watch's item fields (with the account's OpenBower connection, `ConnectionService.usable`; its calls
-                          through `integrations.openbower.client`). Helpers: _bower_fields.py (a field's column type and the --fields
-                          choice; the item fields are item_fields.py), _bower_signal.py (an existing signal's columns,
-                          matched to item fields), _bower_errors.py (what a connect answers when it does not complete)
+    bower_connect/        BowerConnectService: the watch's side of connecting it to an OpenBower custom signal, an
+                          existing one (its webhook URL) or a new one: which item fields (_resolve.py `choose`), the
+                          cadence and room checks, and adding the bower action. Everything OpenBower-specific (creating,
+                          reading and matching a signal, column types) is `integrations.openbower`'s; _errors.py has the
+                          connect's own refusals
   actions/                EXECUTION registry: protocol.py (ONE Action interface: run(items, context) -> ActionResult
                           for every kind, uniform dispatch no branching ; OutboundActionResult adds the `outbound`
                           OutboundCall record), registry.py (kind -> impl), the per-kind impls (semantic_filter.py /
@@ -92,7 +90,7 @@ watches/
                           a delivery's saved `fields` map and a webhook's `auth` / `webhook_id` kept: outdated_client_refusal)
   run_messages.py         operator-facing WatchActionRun.error + backfill-job.error strings (sanitized; raw cause -> logs)
   delivery_key.py         a post's key in a delivery body (webhook item `key` / OpenBower row `external_id`), built with the senders' inputs; the attempt records it per post (`entry_keys`)
-  delivered_item.py       what a delivery sent for one feed item, read back for the run detail: the optional hooks a delivery kind defines beside its body builder (`delivered_item`; `feed_item_entry` finds a feed item's entry; `check_delivered_item_hooks` refuses a plugin's that can't take the call), and the reads (`delivered_item_reader_for`, `delivered_item_values`)
+  delivered_item.py       what a delivery sent for one feed item, read back for the run detail: the optional hooks a delivery kind defines beside its body builder (`delivered_item`; OpenBower's reads its row with `integrations.openbower.push`, which builds the envelope; `feed_item_entry` finds a feed item's entry; `check_delivered_item_hooks` refuses a plugin's that can't take the call), and the reads (`delivered_item_reader_for`, `delivered_item_values`)
   management/commands/    process_due_watches (trigger) / process_due_backfills (queue setup) / process_due_runs (drain) / process_due_digests (flush)
   api.py / views/ (watch.py a watch's own CRUD, actions.py one step: add at a rank, edit, remove, what its input map can name, step_test.py a step's Send a test, audit.py runs + deliveries read views, run_detail.py one run, summary.py the watch summary and its range, backfill.py backfill submit + status/list, bower.py connect-bower)
   serializers/ (watch.py a watch's shapes, steps.py one step's: watch_action_wire, webhook names, audit.py runs + deliveries, backfill.py backfill jobs) / urls/ (watch.py /v1/watches, action.py leaf /v1/actions/<id>, activity.py, delivery.py, backfill.py: one module per mount in conf/urls.py) / constants.py
@@ -288,17 +286,24 @@ with upstream. **Read `plugins/README.md` before adding to it.** In short:
 ## Integrations: one authority per outside service
 
 `integrations/<service>/` is the only code that knows a service OpenMagpie
-works with (OpenBower today). It talks to the service's API, knows its
+works with (OpenBower today), laid out like an app (`services/`,
+`operations/`, `exceptions.py`); what the account stores for it (its
+`Connection`, and later its saved resources) is the `integrations` app's
+models. It talks to the service's API, knows its
 request and answer shapes and what each status means, checks whether an
 interaction with it is valid, and translates in both directions: our
 abstractions into the service's terms (a watch's item fields into its
 column types, items into its push envelope) and its answers and errors into
 ours (a refused saved key into `ConnectionNeeded`, an outage into one named
-error). `connections`, `watches` and the rest call it through those
+error). `watches` and the rest call it through those
 normalized shapes and never handle a service's routes, payloads, statuses
 or errors themselves. A step kind (`watches/actions/<kind>.py`) stays in
 watches as the step; what it sends and how the service's answer reads come
-from the integration.
+from the integration. The one exception is the wire: shapes our clients read
+or send (a step's config, its run result, the push as a delivery records it,
+the connect's input and answer) are `openmagpie_schema`'s, as every contract
+is. Facts about the service that no client reads (its limits, what its
+statuses mean) are the integration's.
 
 ## HTTP API
 
@@ -365,7 +370,7 @@ When list rows reference a related entity, **don't embed that entity on every ro
 /v1/webhooks/<id>/used-by                          GET        its Used by: the watches with a step that sends to it, newest first, each with how many of its steps do (`WebhookUsedByResponse`: `watch_count`, a page of `watches`, ten by default, `?after=<next_cursor>`, `?limit=` up to `MAX_WATCHES_PAGE`, and `next_cursor`); the Edit drawer's Used by tab and the in-use delete
 /v1/webhooks/<id>/watches                          GET        the watches with a step that sends to it, newest first, `?after=` / `?limit=`: the watch list's `WatchListResponse` (as `/v1/feeds/<id>/watches`; `magpie watch list --webhook`): the same watches as `/used-by`, in the watch list's shape
 /v1/webhooks/test                                  POST       send a sample delivery to a target through the step's sender (`watches.operations.webhook_test`), not recorded; 5s per phase, status only (body never read), throttled per user (`webhook_test`, `WEBHOOK_TEST_THROTTLE_RATE`, 429); with `webhook_id` a masked secret is that saved webhook's; 200 `{ok, http_status, error, duration_ms}` whether or not it worked (a blocked IP literal is a 400 under `url`; a host resolving to a blocked address is a 200 with `error`)
-/v1/connections                                    GET/POST   the account's connections, newest first (cursor, `?kind=`); every read masks the secrets (`***`, the vault never opened); POST `?dry_run`; a create is checked with the service first (`connections.operations`: `ConnectionCheckOperation`, each kind's in its own module) and refused under the setting it's about, by its own name (`api_key`, `server_url`: the same name a check and a 409 `ConnectionNeededResponse` use); a kind an account has one of (OpenBower) is refused a second time; settings that don't parse are 400s under the setting's name
+/v1/connections                                    GET/POST   the account's connections, newest first (cursor, `?kind=`); every read masks the secrets (`***`, the vault never opened); POST `?dry_run`; a create is checked with the service first (`integrations.operations`: `ConnectionCheckOperation`, each kind's in `integrations/<kind>/operations/check.py`) and refused under the setting it's about, by its own name (`api_key`, `server_url`: the same name a check and a 409 `ConnectionNeededResponse` use); a kind an account has one of (OpenBower) is refused a second time; settings that don't parse are 400s under the setting's name
 /v1/connections/<id>                               GET/PUT/DELETE   one by own id; PUT keeps a secret sent back masked only at the same server (scheme, host, port: `ConnectionSettingsBase.restored`, as a webhook's) and checks a new key or address before saving; `?dry_run`; DELETE disconnects (nothing points at a connection)
 /v1/connections/check                              POST       what the service says of these settings, saving nothing; with `connection_id` a masked secret is that connection's; 200 `ConnectionCheckResponse` (`ok`, `error`, `field`, `duration_ms`); creates, edits and checks share the `connection_check` throttle (`CONNECTION_CHECK_THROTTLE_RATE`)
 

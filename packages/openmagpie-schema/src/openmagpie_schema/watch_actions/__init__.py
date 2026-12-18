@@ -42,10 +42,7 @@ from ._webhook_auth import ApiKeyAuth, BasicAuth, BearerAuth, WebhookAuth
 from ._webhook_target import WebhookTarget
 from .base import SavedResource, WatchActionConfigBase, WatchActionConfigSummary
 from .bower import (
-    BOWER_MAX_PUSH_BYTES,
-    BOWER_MAX_ROWS_PER_PUSH,
     BOWER_REFUSAL_MAX_LENGTH,
-    BOWER_URL_GONE_STATUSES,
     BowerConfig,
     BowerPush,
     BowerResult,
@@ -74,10 +71,7 @@ from .webhook import (
 )
 
 __all__ = [
-    "BOWER_MAX_PUSH_BYTES",
-    "BOWER_MAX_ROWS_PER_PUSH",
     "BOWER_REFUSAL_MAX_LENGTH",
-    "BOWER_URL_GONE_STATUSES",
     "ENRICHMENT_STATUS_KEY",
     "EXTRACTED_KEY",
     "EXTRACT_FIELDS_KEY",

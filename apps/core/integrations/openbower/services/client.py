@@ -1,15 +1,17 @@
 """Every call OpenMagpie makes to OpenBower's API, in one place
 (`OpenBowerClient`): its routes, what each request sends, the shape of each
-answer, and what each status means. Callers turn the named errors into
-their own refusals (the connection check into words under a setting, a
-bower connect into its 400 / 409 / 502); none of them sees a route.
+answer, and what each status means, as the named errors in
+`..exceptions`. The connection check and the signal service
+(`services/signals.py`) turn those into what their callers see; no caller
+outside this package sees a route or one of these errors.
 
 Every call is checked against the WEBHOOK_* outbound policy before it goes
 (scheme and an IP literal, no DNS lookup: where a name resolves is checked
 at connect time, by the pinned transport) and goes through
 `common.safe_http.guarded_request` (pinned, redirects never followed, a
 bounded answer). Pushing rows to a signal is a step's delivery
-(`watches/actions/bower.py`), not an API call, so it isn't here.
+(`watches/actions/bower.py`, its envelope and answer from `..push`), not
+an API call, so it isn't here.
 """
 
 from __future__ import annotations
@@ -26,7 +28,9 @@ from django.conf import settings
 from pydantic import BaseModel, ValidationError
 
 from common.safe_http import RETRY_LATER_4XX, SsrfBlocked, guarded_request, outbound_block_reason
-from openmagpie_schema.watch_actions import BOWER_URL_GONE_STATUSES
+
+from ..exceptions import AddressBlocked, AnsweredOddly, InvalidAddress, KeyRefused, Refused, Unreachable
+from ..push import url_gone
 
 logger = logging.getLogger("integrations.openbower")
 
@@ -47,53 +51,6 @@ _WEBHOOK_PATH = re.compile(r"/v1/signals/(?P<signal_id>[^/]+)/ingest/[^/]+/?$")
 def _is_outage(status: int) -> bool:
     """OpenBower can't answer now (a 5xx, or a 4xx a delivery would retry)."""
     return status >= httpx.codes.INTERNAL_SERVER_ERROR or status in RETRY_LATER_4XX
-
-
-class OpenBowerError(Exception):
-    """A call to OpenBower that didn't give what was asked. Its message never
-    carries a key or a webhook URL."""
-
-
-class AddressBlocked(OpenBowerError):
-    """The outbound policy refuses the address: its scheme or IP literal, or
-    where it resolved at connect time (the pinned transport's `SsrfBlocked`).
-    Its message is the reason, in words."""
-
-
-class InvalidAddress(OpenBowerError):
-    """An address the policy let through but the HTTP client won't call (a
-    row saved before a check got stricter). Its message never carries the
-    address (a webhook URL's path holds its token)."""
-
-
-class Unreachable(OpenBowerError):
-    """No answer (`status` None: the transport's error is `reason`), or one
-    saying OpenBower can't answer now (`status`, an outage)."""
-
-    def __init__(self, reason: str, *, status: int | None = None) -> None:
-        super().__init__(reason)
-        self.reason = reason
-        self.status = status
-
-
-class KeyRefused(OpenBowerError):
-    """OpenBower didn't accept the API key (401 / 403)."""
-
-
-class Refused(OpenBowerError):
-    """OpenBower refused the request: its `status` and its own words
-    (`detail`, bounded). `gone` when a webhook URL no longer works (a
-    rotated or deleted signal's)."""
-
-    def __init__(self, status: int, detail: str, *, gone: bool = False) -> None:
-        super().__init__(f"{status}: {detail}")
-        self.status = status
-        self.detail = detail
-        self.gone = gone
-
-
-class AnsweredOddly(OpenBowerError):
-    """A success whose body isn't what the route answers."""
 
 
 class SignalColumn(BaseModel):
@@ -172,7 +129,7 @@ class OpenBowerClient:
             if _is_outage(status):
                 raise Unreachable(f"answered {status}", status=status)
             if status != httpx.codes.OK:
-                raise Refused(status, _detail(response), gone=status in BOWER_URL_GONE_STATUSES)
+                raise Refused(status, _detail(response), gone=url_gone(status))
             try:
                 return _SignalSchema.model_validate(response.json()).columns
             except (ValueError, ValidationError) as exc:

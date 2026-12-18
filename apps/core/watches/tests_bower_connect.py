@@ -15,9 +15,9 @@ from rest_framework.test import APIClient
 
 from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
-from connections.models import Connection
-from connections.testing import stored_connection
 from feeds.models import Feed, Source
+from integrations.models import Connection
+from integrations.testing import stored_connection
 from watches.models import WatchAction, WatchFeed
 from watches.policy import PolicyError
 
@@ -99,7 +99,7 @@ class BowerConnectTests(_WatchWithSources):
             logger.addHandler(handler)
         try:
             with (
-                mock.patch("integrations.openbower.client._post", side_effect=fake_post),
+                mock.patch("integrations.openbower.services.client._post", side_effect=fake_post),
             ):
                 resp = self.client.post(
                     f"/v1/watches/{self.watch_id}/connect-bower",
@@ -204,7 +204,7 @@ class BowerConnectTests(_WatchWithSources):
     def test_a_watch_whose_feeds_have_no_sources_is_refused_before_any_call(self) -> None:
         resp = self.client.post("/v1/watches", {"name": "Empty", "feed_ids": []}, format="json")
         empty_id = resp.json()["id"]
-        with mock.patch("integrations.openbower.client._post") as post:
+        with mock.patch("integrations.openbower.services.client._post") as post:
             resp = self.client.post(f"/v1/watches/{empty_id}/connect-bower", NEW, format="json")
         self.assertEqual(resp.status_code, 400, resp.content)
         post.assert_not_called()
@@ -223,7 +223,7 @@ class BowerConnectTests(_WatchWithSources):
 
     def test_a_dry_run_names_the_columns_and_calls_openbower_not_at_all(self) -> None:
         # FAILS if the preview reaches OpenBower or adds the action.
-        with mock.patch("integrations.openbower.client._post") as post:
+        with mock.patch("integrations.openbower.services.client._post") as post:
             resp = self.client.post(
                 f"/v1/watches/{self.watch_id}/connect-bower?dry_run=true",
                 {**NEW, "label": "Forum mentions"},
@@ -254,7 +254,7 @@ class BowerConnectTests(_WatchWithSources):
         self.assertNotIn("title", left_out)
 
     def test_a_field_the_watch_does_not_produce_is_refused_before_any_call(self) -> None:
-        with mock.patch("integrations.openbower.client._post") as post:
+        with mock.patch("integrations.openbower.services.client._post") as post:
             resp = self.client.post(
                 f"/v1/watches/{self.watch_id}/connect-bower?dry_run=true",
                 {**NEW, "fields": ["title", "likes"]},
@@ -296,7 +296,7 @@ class BowerConnectTests(_WatchWithSources):
             for query in ("", "?dry_run=true"):
                 with (
                     self.subTest(cadence=cadence, query=query),
-                    mock.patch("integrations.openbower.client._post") as post,
+                    mock.patch("integrations.openbower.services.client._post") as post,
                 ):
                     resp = self.client.post(
                         f"/v1/watches/{self.watch_id}/connect-bower{query}",
@@ -326,7 +326,13 @@ class BowerConnectTests(_WatchWithSources):
             body = _created(sent["json"]["columns"][1:])
             return httpx.Response(201, json=body, request=httpx.Request("POST", "x"))
 
-        resp, _sent = self._connect(created)
+        resp, sent = self._connect(created)
         self.assertEqual(resp.status_code, 502, resp.content)
-        self.assertIn("01SIG", resp.json()["detail"])
+        missing = sent["json"]["columns"][0]["label"]
+        self.assertEqual(
+            resp.json()["detail"],
+            f"The signal 'Mentions' (01SIG) was created in OpenBower, but the action was not added "
+            f"(OpenBower created the signal without a {missing!r} column). "
+            "Connect it with its webhook URL, copied from OpenBower.",
+        )
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())

@@ -1,4 +1,4 @@
-"""`integrations.openbower.client`: every call checked against the outbound policy (no DNS
+"""`integrations.openbower.services.client`: every call checked against the outbound policy (no DNS
 lookup) and pinned to the checked address when private addresses are
 blocked, refused (named) when the pinned lookup lands on one or the HTTP
 client won't call the address, never following a redirect; what each
@@ -11,8 +11,9 @@ from django.test import SimpleTestCase, override_settings
 
 from common import safe_http
 from common.safe_http import SsrfBlocked
-from integrations.openbower import client
-from integrations.openbower.client import RELAYED_DETAIL_MAX_LENGTH, KeyAnswer, OpenBowerClient, _detail
+from integrations.openbower import exceptions
+from integrations.openbower.services import client
+from integrations.openbower.services.client import RELAYED_DETAIL_MAX_LENGTH, KeyAnswer, OpenBowerClient, _detail
 
 URL = "https://api.example.io/v1/signals"
 SERVER = "https://api.example.io"
@@ -44,7 +45,7 @@ class TransportTests(SimpleTestCase):
     def test_a_pinned_lookup_landing_on_a_blocked_address_is_named(self) -> None:
         with (
             mock.patch.object(safe_http.httpx.Client, "stream", side_effect=SsrfBlocked("10.0.0.1")),
-            self.assertRaises(client.AddressBlocked),
+            self.assertRaises(exceptions.AddressBlocked),
         ):
             client._post(URL, json={})
 
@@ -54,7 +55,7 @@ class PolicyTests(SimpleTestCase):
         with (
             mock.patch.object(client, "outbound_block_reason", return_value="a private address") as why,
             mock.patch.object(client, "guarded_request") as sent,
-            self.assertRaises(client.AddressBlocked) as raised,
+            self.assertRaises(exceptions.AddressBlocked) as raised,
         ):
             OpenBowerClient(server_url=SERVER, api_key="k").create_signal(label="x", columns=[])
         # FAILS (a call made, or a resolver's hiccup read as a refusal) if the check is skipped or resolves.
@@ -74,7 +75,7 @@ class PolicyTests(SimpleTestCase):
                 mock.patch.object(client, "outbound_block_reason", return_value=None),
                 mock.patch.object(client, "guarded_request", side_effect=httpx.InvalidURL("bad host")),
                 # FAILS (httpx.InvalidURL escapes: a 500) if the send path doesn't map it.
-                self.assertRaises(client.InvalidAddress) as raised,
+                self.assertRaises(exceptions.InvalidAddress) as raised,
             ):
                 call()
             self.assertNotIn("bad host", str(raised.exception))
@@ -103,12 +104,12 @@ class AnswerTests(SimpleTestCase):
     def test_a_signal_read_says_gone_for_a_url_that_no_longer_works(self) -> None:
         for status, gone in ((401, True), (404, True), (400, False)):
             with self.subTest(status=status), self._with(httpx.Response(status)):
-                with self.assertRaises(client.Refused) as raised:
+                with self.assertRaises(exceptions.Refused) as raised:
                     OpenBowerClient.Global.read_columns(URL)
                 self.assertEqual(raised.exception.gone, gone)
 
     def test_an_outage_is_unreachable_with_its_status(self) -> None:
-        with self._with(httpx.Response(503)), self.assertRaises(client.Unreachable) as raised:
+        with self._with(httpx.Response(503)), self.assertRaises(exceptions.Unreachable) as raised:
             OpenBowerClient.Global.read_columns(URL)
         self.assertEqual(raised.exception.status, 503)
 

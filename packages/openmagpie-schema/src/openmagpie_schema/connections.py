@@ -43,7 +43,7 @@ class ConnectionSettingsBase(BaseModel):
     SECRET_FIELDS: ClassVar[tuple[str, ...]]
     ADDRESS_FIELD: ClassVar[str]
     # Each setting as a refusal names it to a person ("API key", never `api_key`);
-    # every setting has one (connections/tests_kinds.py).
+    # every setting has one (integrations/tests_kinds.py).
     FIELD_WORDS: ClassVar[dict[str, str]]
 
     model_config = {"extra": "forbid", "hide_input_in_errors": True}
