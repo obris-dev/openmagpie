@@ -15,8 +15,8 @@ core/
   watches/         Watch + WatchFeed + WatchPath + WatchAction + WatchActionRun + WatchActionDigestWindow + WatchActionDelivery
   webhooks/        Webhook (an account's saved webhook: name + target, the target in the vault, `shown` its masked copy for reads) + WebhookService + the test send
   vault/           Secret (one secret value an account keeps, sealed at rest; what holds it points at it by id) + SecretService (the only place one is created, replaced, opened or discarded) + box.py (SecretBox: the Fernet seal and the boot-time key read) + owners.py (which secret each owner app's rows point at, for the sweep) + rotate_secrets + clean_orphaned_secrets
-  connections/     Connection (what an account keeps to work with another service: OpenBower's server + API key; settings in the clear, secrets in the vault) + ConnectionService (`usable(kind)`: the account's connection ready to call its service, or `ConnectionNeeded`) + the check, picking each kind's from `integrations/<kind>/check.py` (operations/check.py) + `api.connection_needed` (the coded 409 any view answers `ConnectionNeeded` with)
-  integrations/    a package per service OpenMagpie works with (no models yet). openbower/: check.py (an OpenBower connection's check, which connections/operations/check.py picks by kind) + client.py `OpenBowerClient`: every call to OpenBower's API (`check_key`, `create_signal`; `Global.read_columns` / `signal_id_of`, which need no key), each checked against the outbound policy and sent through `common.safe_http.guarded_request`: its routes, request and answer shapes, what each status means, as named errors each caller turns into its own refusal
+  connections/     Connection (what an account keeps to work with another service: OpenBower's server + API key; settings in the clear, secrets in the vault) + ConnectionService (`usable(kind)`: the account's connection ready to call its service, or `ConnectionNeeded`) + the check, picking each kind's from `integrations/<kind>/operations/check.py` (operations/check.py) + `api.connection_needed` (the coded 409 any view answers `ConnectionNeeded` with)
+  integrations/    a package per service OpenMagpie works with (no models yet). openbower/: operations/check.py (an OpenBower connection's check, which connections/operations/check.py picks by kind) + client.py `OpenBowerClient`: every call to OpenBower's API (`check_key`, `create_signal`; `Global.read_columns` / `signal_id_of`, which need no key), each checked against the outbound policy and sent through `common.safe_http.guarded_request`: its routes, request and answer shapes, what each status means, as named errors each caller turns into its own refusal
   plugins/         extension system: Registry[T] + startup hook loader + multi-DB routing (see plugins/README.md)
   links/           URL shortener served on SHORTLINK_HOST only (host-swap middleware -> links.urls); ClickEvent stats
   conf/            settings (base + local override), urls, wsgi
@@ -103,6 +103,8 @@ watches/
 ```
 <app>/
   services/<resource>.py    # CRUD + read services
+  operations/<verb>.py      # one-shot `XOperation(...).run()`s (a check, a send); imported from
+                            # their modules. integrations/<service>/ has the same shape per service
   models/<model>.py         # Django models (no admin)
   apps.py                   # may have ready() to load registries
   migrations/
@@ -282,6 +284,21 @@ with upstream. **Read `plugins/README.md` before adding to it.** In short:
   database via `OPENMAGPIE_DB_CONFIG` (JSON), with `plugins.db.routers.PluginAppRouter`
   routing those apps off `default`. Misconfig fails loud (`plugins.guards` /
   `plugins.db.config`).
+
+## Integrations: one authority per outside service
+
+`integrations/<service>/` is the only code that knows a service OpenMagpie
+works with (OpenBower today). It talks to the service's API, knows its
+request and answer shapes and what each status means, checks whether an
+interaction with it is valid, and translates in both directions: our
+abstractions into the service's terms (a watch's item fields into its
+column types, items into its push envelope) and its answers and errors into
+ours (a refused saved key into `ConnectionNeeded`, an outage into one named
+error). `connections`, `watches` and the rest call it through those
+normalized shapes and never handle a service's routes, payloads, statuses
+or errors themselves. A step kind (`watches/actions/<kind>.py`) stays in
+watches as the step; what it sends and how the service's answer reads come
+from the integration.
 
 ## HTTP API
 

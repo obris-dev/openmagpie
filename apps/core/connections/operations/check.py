@@ -6,7 +6,7 @@ unchecked."""
 
 from __future__ import annotations
 
-from integrations.openbower.check import OpenBowerCheckOperation
+from integrations.openbower.operations.check import OpenBowerCheckOperation
 from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionSettingsBase, OpenBowerSettings
 
 
