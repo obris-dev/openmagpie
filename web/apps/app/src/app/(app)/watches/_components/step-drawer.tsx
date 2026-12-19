@@ -161,7 +161,9 @@ export function StepDrawer({
     ) : (
       refusalNote
     );
-  const required = tried ? Object.fromEntries((form?.check.required ?? []).map((field) => [field, REQUIRED])) : {};
+  const required = tried
+    ? Object.fromEntries((form?.check.required ?? []).map((field) => [field, form?.check.said?.[field] ?? REQUIRED]))
+    : {};
 
   return (
     <Drawer
@@ -200,7 +202,7 @@ export function StepDrawer({
           ) : editor && (
             <editor.Fields
               watchId={watchId}
-              place={target.step ? { stepId: target.step.id } : { insertAt: target.number - 1 }}
+              place={target.step ? { stepId: target.step.id, rank: target.number - 1 } : { insertAt: target.number - 1 }}
               prior={prior}
               errors={{ ...required, ...errors }}
               idPrefix={FORM_ID}

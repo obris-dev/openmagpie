@@ -8,7 +8,7 @@ import { newCheck } from "@/app/_lib/form-check";
 import {
   BOWER_FORM,
   FIELD_NAME_MAX,
-  columnRow,
+  columnFill,
   LOG_FORM,
   DELIVERY_MAP,
   DELIVERY_MAX_FIELDS,
@@ -110,7 +110,7 @@ describe("a delivery step's bounds", () => {
     expect(LogConfigSchema.safeParse(LOG_FORM.toConfig(LOG_FORM.empty())).success).toBe(true);
     const webhook = { ...WEBHOOK_FORM.empty(), url: "https://hooks.example.com/in", secret: "t" };
     expect(WebhookConfigSchema.safeParse(WEBHOOK_FORM.toConfig(webhook)).success).toBe(true);
-    const bower = { ...BOWER_FORM.empty(), signalId: "01JSIGNAL00000000000000000", rows: [columnRow("c_title", "title")] };
+    const bower = { ...BOWER_FORM.empty(), signalId: "01JSIGNAL00000000000000000", rows: [columnFill("c_title", "title")] };
     expect(BowerConfigSchema.safeParse(BOWER_FORM.toConfig(bower)).success).toBe(true);
   });
 });

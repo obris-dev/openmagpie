@@ -53,15 +53,16 @@ export {
   BOWER_FORM,
   BOWER_LIST_HEADING,
   addedRows,
-  columnRow,
+  columnFill,
   columnSourcePath,
   goneColumns,
   presetSource,
   rowsForSignal,
+  withSignal,
   sourceText,
   unfilledColumns,
   type BowerValues,
-  type ColumnRow,
+  type ColumnFill,
 } from "./bower";
 export {
   OWN_URL,

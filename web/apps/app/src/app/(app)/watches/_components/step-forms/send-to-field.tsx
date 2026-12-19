@@ -53,7 +53,7 @@ export function SendToField({
   const { saved, unread, retry, openedNew, choseOther } = useSavedList(
     WEBHOOKS,
     value === OWN_URL || !value ? null : value,
-    onChange,
+    (webhook) => onChange(webhook.id),
   );
 
   function openNew() {

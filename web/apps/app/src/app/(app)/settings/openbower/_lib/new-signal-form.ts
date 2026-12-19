@@ -2,7 +2,7 @@ import { FAILURE, type OpenBowerSignalCreateWrite } from "@magpie/api-utils";
 import { BowerColumnTypeSchema, ConnectionProblemSchema, type BowerColumnType } from "@magpie/schema";
 
 import { newCheck, splitRefusalBy, type FormCheck } from "@/app/_lib/form-check";
-import { COLUMN_TYPE } from "./signal-form";
+import { COLUMN_TYPE } from "@/app/_lib/signal-columns";
 
 /** A new signal's settings, by the names the server files a refusal under
  * (a column's label is `columns[<n>].label`). */

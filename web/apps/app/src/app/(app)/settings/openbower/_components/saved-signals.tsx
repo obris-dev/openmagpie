@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
-import { EDIT_PARAM, FAILURE, IMPORT_PARAM, RESULT, openbowerSignalActions, webRoutes } from "@magpie/api-utils";
+import { IMPORT_PARAM, openbowerSignalActions, webRoutes } from "@magpie/api-utils";
 import type { OpenBowerSignalWire } from "@magpie/schema";
 import {
   Button,
@@ -22,14 +21,14 @@ import {
   useNotification,
 } from "@magpie/ui";
 
-import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../../_components/list-footer";
 import { HEADER_BUTTON_CLASS } from "../../../_components/page-header";
 import { DeleteInUseDialog, useDeleteTarget } from "../../_components/delete-in-use-dialog";
-import { NO_COLUMNS } from "../_lib/signal-form";
+import { useOpenAsked } from "../../_lib/use-open-asked";
+import { NO_COLUMNS } from "@/app/_lib/signal-columns";
 import { SIGNAL_RESOURCE } from "../_lib/signal-resource";
 import { NewSignalDrawer } from "./new-signal-drawer";
 import { SignalDrawer } from "./signal-drawer";
@@ -83,33 +82,16 @@ export function SavedSignals({
     drawer.show();
   }
 
-  // Opened to import one or edit one (an OpenBower step's Import signal or
-  // Edit in Settings, in a new tab): that drawer opens at once, and the
-  // address drops the ask so a reload doesn't repeat it. One to edit that the
-  // list hasn't read is read on its own.
-  const router = useRouter();
-  const params = useSearchParams();
-  const askedImport = params.get(IMPORT_PARAM) !== null;
-  const askedEdit = params.get(EDIT_PARAM);
-  const openedAsked = useRef(false);
-  const openAsked = useEffectEvent(async () => {
-    router.replace(webRoutes.settingsOpenBower);
-    if (askedImport) return importSignal();
-    if (!askedEdit) return;
-    const listed = signals.find((signal) => signal.id === askedEdit);
-    if (listed) return edit(listed);
-    const res = await openbowerSignalActions.get(askedEdit);
-    if (redirectIfUnauthenticated(res)) return;
-    if (res.status === RESULT.OK) return edit(res.data);
-    // Gone (deleted since the link was made): the list is all there is to show.
-    if (res.reason === FAILURE.MISSING) return;
-    notify({ title: "Couldn't open the signal", body: res.message, isError: true });
+  // Opened from an OpenBower step's Import signal or Edit in Settings, in a new tab.
+  useOpenAsked({
+    home: webRoutes.settingsOpenBower,
+    makeParam: IMPORT_PARAM,
+    make: importSignal,
+    listed: signals,
+    get: openbowerSignalActions.get,
+    edit,
+    noun: SIGNAL_RESOURCE.noun.one,
   });
-  useEffect(() => {
-    if ((!askedImport && !askedEdit) || openedAsked.current) return;
-    openedAsked.current = true;
-    void openAsked();
-  }, [askedImport, askedEdit]);
 
   const importButton = (
     // Outline always: New signal is the page's one primary action, on or off.

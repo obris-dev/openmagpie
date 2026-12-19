@@ -8,13 +8,14 @@ import {
   BOWER_FIELD,
   BOWER_FORM,
   addedRows,
-  columnRow,
+  columnFill,
   columnSourcePath,
   goneColumns,
   presetSource,
   rowsForSignal,
   stepFieldErrors,
   unfilledColumns,
+  withSignal,
   type BowerValues,
 } from ".";
 
@@ -46,16 +47,21 @@ describe("a new OpenBower step", () => {
     const empty = BOWER_FORM.empty();
     expect(empty).toMatchObject({ signalId: null, rows: [], delivery: "instant" });
     // A signal and at least one column are needed before it saves.
-    expect(BOWER_FORM.check(empty)).toEqual({ required: [BOWER_FIELD.SIGNAL_ID, BOWER_FIELD.COLUMNS], problems: {} });
+    expect(BOWER_FORM.check(empty)).toEqual({
+      required: [BOWER_FIELD.SIGNAL_ID, BOWER_FIELD.COLUMNS],
+      problems: {},
+      // A list that needs a part says which, not "Required".
+      said: { [BOWER_FIELD.COLUMNS]: "Add at least one column." },
+    });
   });
 
   it("needs each row's From picked, said on its row", () => {
-    const values = filled([columnRow("c_title", "title"), columnRow("c_link")]);
+    const values = filled([columnFill("c_title", "title"), columnFill("c_link")]);
     expect(BOWER_FORM.check(values).required).toEqual([columnSourcePath(1)]);
   });
 
   it("sends the signal, its rows by column key, and no URL", () => {
-    const values = filled([columnRow("c_title", "title"), columnRow("c_company", { step: EXTRACT, field: "company" })]);
+    const values = filled([columnFill("c_title", "title"), columnFill("c_company", { step: EXTRACT, field: "company" })]);
     const config = BOWER_FORM.toConfig(values);
     expect(config).toEqual({
       signal_id: SIGNAL,
@@ -129,19 +135,33 @@ describe("the server's refusal of a row", () => {
 
 describe("a signal's columns in the step", () => {
   it("offers only the columns no row fills, in the signal's order", () => {
-    const rows = [columnRow("c_link", "url")];
+    const rows = [columnFill("c_link", "url")];
     expect(unfilledColumns(COLUMNS, rows).map((column) => column.key)).toEqual(["c_title", "c_company"]);
   });
 
-  it("presets a column's From from a field, then another step's output, matching its label or key by name", () => {
-    expect(presetSource(COLUMNS[0]!, INPUTS)).toBe("job_title"); // "Job title" ~ job_title
-    expect(presetSource(COLUMNS[2]!, INPUTS)).toEqual({ step: EXTRACT, field: "company" });
-    expect(presetSource({ key: "c_x", label: "Posted", type: "datetime" }, INPUTS)).toBeNull();
-    expect(presetSource(COLUMNS[0]!, null)).toBeNull(); // the fields not read yet
+  // This step goes after the Extract step (rank 0).
+  const AFTER_EXTRACT = 1;
+
+  it("presets a Text column's From from a field, then an earlier step's output, matching its label or key by name", () => {
+    expect(presetSource(COLUMNS[0]!, INPUTS, AFTER_EXTRACT)).toBe("job_title"); // "Job title" ~ job_title
+    expect(presetSource(COLUMNS[2]!, INPUTS, AFTER_EXTRACT)).toEqual({ step: EXTRACT, field: "company" });
+    expect(presetSource({ key: "c_x", label: "Note", type: "text" }, INPUTS, AFTER_EXTRACT)).toBeNull(); // no match
+    expect(presetSource(COLUMNS[0]!, null, AFTER_EXTRACT)).toBeNull(); // the fields not read yet
+  });
+
+  it("leaves a column of any other type for the person to pick, even when a name matches", () => {
+    // `url` matches by name, but a URL column could refuse it (the whole push), so it's not guessed.
+    expect(presetSource({ key: "c_url", label: "url", type: "url" }, INPUTS, AFTER_EXTRACT)).toBeNull();
+    expect(presetSource({ key: "c_title", label: "title", type: "datetime" }, INPUTS, AFTER_EXTRACT)).toBeNull();
+  });
+
+  it("never presets from a step after this one, which hasn't run for the item yet", () => {
+    // This step goes first, so the Extract step comes after it.
+    expect(presetSource(COLUMNS[2]!, INPUTS, 0)).toBeNull();
   });
 
   it("adds every column picked, each preset where it can be", () => {
-    const rows = addedRows(COLUMNS, INPUTS);
+    const rows = addedRows(COLUMNS, INPUTS, AFTER_EXTRACT);
     expect(rows.map((row) => [row.column, row.source])).toEqual([
       ["c_title", "job_title"],
       ["c_link", null],
@@ -150,7 +170,7 @@ describe("a signal's columns in the step", () => {
   });
 
   it("notes a row whose column the signal no longer has, and still saves it", () => {
-    const rows = [columnRow("c_title", "title"), columnRow("c_posted", "published_at")];
+    const rows = [columnFill("c_title", "title"), columnFill("c_posted", "published_at")];
     expect([...goneColumns(COLUMNS, rows)]).toEqual(["c_posted"]);
     const values = filled(rows);
     expect(BOWER_FORM.check(values)).toEqual({ required: [], problems: {} });
@@ -158,7 +178,17 @@ describe("a signal's columns in the step", () => {
   });
 
   it("keeps, on another signal, only the rows for columns it shares by key", () => {
-    const rows = [columnRow("c_title", "title"), columnRow("c_other", "url")];
+    const rows = [columnFill("c_title", "title"), columnFill("c_other", "url")];
     expect(rowsForSignal(rows, COLUMNS).map((row) => row.column)).toEqual(["c_title"]);
+  });
+
+  it("moves a step onto a signal, picked or just imported, keeping only the rows it can take", () => {
+    // A step on another signal, then one imported in Settings: the read that
+    // brings it back holds its columns, and the rows follow them.
+    const before = filled([columnFill("c_title", "title"), columnFill("c_old", "url")]);
+    const imported = { id: "01JIMPORTED000000000000000", columns: COLUMNS };
+    const after = withSignal(before, imported);
+    expect(after.signalId).toBe(imported.id);
+    expect(after.rows.map((row) => row.column)).toEqual(["c_title"]);
   });
 });

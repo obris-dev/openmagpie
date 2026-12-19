@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { openbowerSignalActions, webRoutes } from "@magpie/api-utils";
-import type { OpenBowerSignalColumn, OpenBowerSignalWire } from "@magpie/schema";
+import type { OpenBowerSignalWire } from "@magpie/schema";
 
 import { onSignalSaved } from "@/app/_lib/signal-channel";
-import { BOWER_FIELD, rowsForSignal, type BowerValues } from "../../_lib/step-forms";
+import { BOWER_FIELD, withSignal, type BowerValues } from "../../_lib/step-forms";
 import { CadenceFields } from "./cadence-fields";
 import { ColumnsField } from "./columns-field";
 import { SignalSendToField } from "./signal-send-to-field";
@@ -23,21 +22,12 @@ const SIGNALS: SavedSource<OpenBowerSignalWire> = {
  * is picked) the signal's columns it fills, and when (`CadenceFields`). */
 export function BowerFields({ values, onChange, errors, idPrefix, autoFocus, watchId, place }: FieldsProps<BowerValues>) {
   const id = (field: string) => `${idPrefix}-${field}`;
-  const { saved, unread, retry, openedNew, choseOther } = useSavedList(SIGNALS, values.signalId, (signalId) =>
-    choose(signalId),
+  // One made in Settings (Import) comes from the read that holds it, so its
+  // columns are known here even before `saved` shows it.
+  const { saved, unread, retry, openedNew, choseOther, replace } = useSavedList(SIGNALS, values.signalId, (signal) =>
+    onChange(withSignal(values, signal)),
   );
-  // The picked signal's columns as Refresh columns last read them, until the
-  // list is read again with them.
-  const [refreshed, setRefreshed] = useState<{ id: string; columns: OpenBowerSignalColumn[] } | null>(null);
-  const listed = saved.find((signal) => signal.id === values.signalId);
-  const signal =
-    listed && refreshed?.id === listed.id ? { ...listed, columns: refreshed.columns } : (listed ?? null);
-
-  /** Another signal: the rows for columns it shares (by key) are kept. */
-  function choose(signalId: string) {
-    const next = saved.find((one) => one.id === signalId);
-    onChange({ ...values, signalId, rows: next ? rowsForSignal(values.rows, next.columns ?? []) : values.rows });
-  }
+  const signal = saved.find((one) => one.id === values.signalId) ?? null;
 
   function openImport() {
     openedNew();
@@ -50,9 +40,9 @@ export function BowerFields({ values, onChange, errors, idPrefix, autoFocus, wat
         value={values.signalId}
         saved={saved}
         unread={unread}
-        onChoose={(signalId) => {
+        onChoose={(picked) => {
           choseOther();
-          choose(signalId);
+          onChange(withSignal(values, picked));
         }}
         onImport={openImport}
         onRetry={retry}
@@ -61,7 +51,9 @@ export function BowerFields({ values, onChange, errors, idPrefix, autoFocus, wat
         autoFocus={autoFocus}
       />
       {signal && (
+        // Its own per signal: another signal's refresh line or search never shows under this one.
         <ColumnsField
+          key={signal.id}
           signal={signal}
           rows={values.rows}
           setRows={(rows) => onChange({ ...values, rows })}
@@ -69,10 +61,8 @@ export function BowerFields({ values, onChange, errors, idPrefix, autoFocus, wat
           idPrefix={idPrefix}
           watchId={watchId}
           place={place}
-          onRefreshed={(columns) => {
-            setRefreshed({ id: signal.id, columns });
-            retry();
-          }}
+          onRefreshed={(columns) => replace({ ...signal, columns })}
+          onGone={retry}
         />
       )}
       <CadenceFields

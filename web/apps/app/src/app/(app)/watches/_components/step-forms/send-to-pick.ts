@@ -26,11 +26,13 @@ export class NewSavedPick {
     this.saved = null;
   }
 
-  /** The one to pick now that `found` was read, once; null when none. */
-  landed(found: readonly { id: string }[]): string | null {
+  /** The one to pick now that `found` was read (itself, from `found`, so its
+   * caller has what was read, not only its id), once; null when none. */
+  landed<T extends { id: string }>(found: readonly T[]): T | null {
     const id = this.saved;
-    if (id === null || !found.some((saved) => saved.id === id)) return null;
+    const picked = id === null ? undefined : found.find((saved) => saved.id === id);
+    if (!picked) return null;
     this.saved = null;
-    return id;
+    return picked;
   }
 }

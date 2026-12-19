@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDownIcon } from "@heroicons/react/16/solid";
-import { RESULT, openbowerSignalActions } from "@magpie/api-utils";
+import { fieldErrors } from "@magpie/api-utils";
 import {
   WatchActionKindSchema,
   type InputRef,
@@ -10,20 +10,25 @@ import {
   type OpenBowerSignalWire,
   type StepInputsResponse,
 } from "@magpie/schema";
-import { Button, Highlight, SearchMenu, cn, fieldClasses, searchGroups, type SearchMenuChoice } from "@magpie/ui";
+import {
+  Button,
+  Highlight,
+  SearchMenu,
+  cn,
+  fieldClasses,
+  formatCount,
+  matchesWords,
+  searchGroups,
+  type SearchMenuChoice,
+} from "@magpie/ui";
 
-import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { savedEntryError } from "@/app/_lib/form-check";
 import { ADD_ROW_BUTTON } from "@/app/_lib/icon-button";
 import { LIST_FRAME, SECOND_CELL, cell, rowClass } from "@/app/_lib/row-list";
 import { useListFocus } from "@/app/_lib/use-list-focus";
 import { ColumnHeads, ListGroup, RemoveCell } from "@/app/(app)/_components/row-list";
-import {
-  COLUMNS_HINT,
-  columnTypeLabel,
-  refreshOutcome,
-  signalRefusalOf,
-} from "@/app/(app)/settings/openbower/_lib/signal-form";
+import { REFRESHED, refreshSignalColumns } from "@/app/_lib/signal-refresh";
+import { columnTypeLabel, footerOf } from "@/app/_lib/signal-columns";
 import {
   BOWER_FIELD,
   BOWER_LIST_HEADING,
@@ -37,10 +42,16 @@ import {
   sourceLabel,
   sourceText,
   unfilledColumns,
-  type ColumnRow,
+  type ColumnFill,
 } from "../../_lib/step-forms";
 import { useStepInputs } from "../../_lib/use-step-inputs";
 import type { StepPlace } from "./view";
+
+/** What a row is, said once above the list. */
+const ROW_HINT = "Each row is one of the signal's columns and what fills it.";
+
+/** What a refused Refresh says when the server gave no words of its own. */
+const COULD_NOT_REFRESH = "Couldn't read the signal's columns. Try again.";
 
 /** The list's columns from `sm`: what fills the column, the column, and the
  * row's remove (written out whole, so Tailwind finds it). */
@@ -49,7 +60,8 @@ const ROW_GRID = "sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_2rem]";
 /** An OpenBower step's columns: a row per column of `signal` the step fills,
  * what fills it picked on the row (the post's fields, other steps' outputs).
  * "+ Add a column" lists the signal's columns not filled yet, with Add all;
- * each added row's From is preset when a field matches the column by name.
+ * an added Text column's From is preset when a field matches it by name (a
+ * column of another type is picked by the person).
  * Refresh columns reads the signal's columns from OpenBower again
  * (`onRefreshed`); a row whose column the signal no longer has says so. */
 export function ColumnsField({
@@ -61,17 +73,22 @@ export function ColumnsField({
   watchId,
   place,
   onRefreshed,
+  onGone,
 }: {
   signal: OpenBowerSignalWire;
-  rows: ColumnRow[];
-  setRows: (rows: ColumnRow[]) => void;
+  rows: ColumnFill[];
+  setRows: (rows: ColumnFill[]) => void;
   errors: Partial<Record<string, string>>;
   idPrefix: string;
   watchId: string;
   place: StepPlace;
   onRefreshed: (columns: OpenBowerSignalColumn[]) => void;
+  /** Refresh found the signal deleted elsewhere. */
+  onGone: () => void;
 }) {
   const insertAt = place.insertAt ?? null;
+  // This step's place: the steps ranked below it come before it.
+  const before = place.insertAt ?? place.rank;
   const read = useStepInputs(watchId, WatchActionKindSchema.enum.bower, place.stepId ?? null);
   const inputs = read.status === "ok" ? read.inputs : null;
   const columns = signal.columns ?? [];
@@ -79,32 +96,50 @@ export function ColumnsField({
   const byKey = new Map(columns.map((column) => [column.key, column]));
 
   const id = (part: string) => `${idPrefix}-${part}`;
-  const addId = id(`${BOWER_FIELD.COLUMNS}-add`);
+  // "+ Add a column" carries the list's own id: a Save with no rows moves
+  // the focus there (the drawer focuses a required field by its id).
+  const addId = id(BOWER_FIELD.COLUMNS);
   const { onRemoved } = useListFocus(addId);
   const [query, setQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [refreshed, setRefreshed] = useState({ said: "", failed: false });
 
   const unfilled = unfilledColumns(columns, rows);
-  // The add menu's one group, headed by what it holds (its Add all beside it).
+  // The add menu's one group, headed by what it holds. The search matches a
+  // column's own name only: the heading is about the signal, so its words
+  // ("columns", the signal's name) would show every column.
   const heading = `Columns in ${signal.name} this step doesn't fill`;
-  const choices: SearchMenuChoice<string>[] = searchGroups([{ heading, items: unfilled }], query, (column) => column.label)
-    .flatMap((group) =>
-      group.items.map((column) => ({
-        key: column.key,
-        value: column.key,
-        group: heading,
-        content: (
-          <span className="flex justify-between gap-3">
+  const choices: SearchMenuChoice<string>[] = unfilled
+    .filter((column) => matchesWords(column.label, query))
+    .map((column) => ({
+      key: column.key,
+      value: column.key,
+      group: heading,
+      content: (
+        <span className="flex justify-between gap-3">
+          {/* One box, so the bold match stays inside the name. */}
+          <span>
             <Highlight text={column.label} query={query} />
-            <span className="text-muted">{columnTypeLabel(column.type)}</span>
           </span>
-        ),
-      })),
-    );
+          <span className="text-muted">{columnTypeLabel(column.type)}</span>
+        </span>
+      ),
+    }));
 
   function add(picked: OpenBowerSignalColumn[]) {
-    setRows([...rows, ...addedRows(picked, inputs)]);
+    setRows([...rows, ...addedRows(picked, inputs, before)]);
+  }
+
+  // Add all takes what the menu shows (what the search left), up to the room
+  // the step has left.
+  const room = DELIVERY_MAX_FIELDS - rows.length;
+  const shown = choices.length;
+  const addAll =
+    shown <= room
+      ? `Add all ${formatCount(shown)} ${shown === 1 ? "column" : "columns"}`
+      : `Add ${formatCount(room)} (a step holds at most ${DELIVERY_MAX_FIELDS} columns)`;
+  function addShown(keys: string[]) {
+    add(keys.slice(0, room).flatMap((key) => (byKey.has(key) ? [byKey.get(key)!] : [])));
   }
 
   function remove(index: number) {
@@ -116,25 +151,28 @@ export function ColumnsField({
     if (refreshing) return;
     setRefreshed({ said: "", failed: false });
     setRefreshing(true);
-    const res = await openbowerSignalActions.refresh(signal.id);
+    const done = await refreshSignalColumns(signal.id, columns);
     setRefreshing(false);
-    if (redirectIfUnauthenticated(res)) return;
-    if (res.status !== RESULT.OK) {
-      const split = signalRefusalOf(res);
-      setRefreshed({ said: split.footer || Object.values(split.fields)[0] || res.message, failed: true });
+    if (!done) return;
+    // Deleted elsewhere: the list is read again, and it's no longer there.
+    if (done.status === REFRESHED.GONE) return onGone();
+    if (done.status === REFRESHED.REFUSED) {
+      // No URL box here: a refusal of the saved URL is said on this line too.
+      const field = Object.values(fieldErrors(done.failure.body))[0];
+      setRefreshed({ said: footerOf(done.failure, field || done.failure.message || COULD_NOT_REFRESH), failed: true });
       return;
     }
-    const now = res.data.columns ?? [];
-    setRefreshed({ said: refreshOutcome(columns, now), failed: false });
-    onRefreshed(now);
+    setRefreshed({ said: done.said, failed: false });
+    onRefreshed(done.columns);
   }
 
   const atMost = rows.length >= DELIVERY_MAX_FIELDS;
   return (
     <ListGroup
-      id={id(BOWER_FIELD.COLUMNS)}
+      id={id(`${BOWER_FIELD.COLUMNS}-heading`)}
       heading={BOWER_LIST_HEADING}
-      hint={!refreshed.failed && refreshed.said ? refreshed.said : COLUMNS_HINT}
+      // What a row is (DESIGN.md, "A list inside a step"), until a Refresh says what it found.
+      hint={!refreshed.failed && refreshed.said ? refreshed.said : ROW_HINT}
       error={errors[BOWER_FIELD.COLUMNS] ?? (refreshed.failed ? refreshed.said : undefined)}
       action={
         <Button type="button" variant="outline" size="sm" onClick={() => void refresh()} aria-disabled={refreshing || undefined}>
@@ -142,6 +180,10 @@ export function ColumnsField({
         </Button>
       }
     >
+      {/* There from the start, so a screen reader reads what Refresh found. */}
+      <p role="status" className="sr-only">
+        {!refreshed.failed ? refreshed.said : ""}
+      </p>
       <div className={LIST_FRAME}>
         {rows.length > 0 && (
           <>
@@ -158,6 +200,7 @@ export function ColumnsField({
                   sourceError={errors[columnSourcePath(index)] ?? savedEntryError(errors, BOWER_FIELD.COLUMNS, row.column)}
                   inputs={inputs}
                   unread={read.status === "error"}
+                  onRetry={read.retry}
                   insertAt={insertAt}
                   onPick={(source) => setRows(rows.map((other, at) => (at === index ? { ...other, source } : other)))}
                   onRemove={() => remove(index)}
@@ -179,7 +222,7 @@ export function ColumnsField({
               onQueryChange={setQuery}
               choices={choices}
               onPick={(key) => add(columns.filter((column) => column.key === key))}
-              groupActions={{ [heading]: { label: "Add all", onSelect: () => add(unfilled) } }}
+              groupActions={{ [heading]: { label: addAll, onSelect: addShown } }}
               noMatch={
                 columns.length === 0
                   ? `${signal.name} has no columns`
@@ -207,11 +250,12 @@ function ColumnRowEditor({
   sourceError,
   inputs,
   unread,
+  onRetry,
   insertAt,
   onPick,
   onRemove,
 }: {
-  row: ColumnRow;
+  row: ColumnFill;
   number: number;
   column: OpenBowerSignalColumn | null;
   /** The signal's name when it no longer has this row's column. */
@@ -219,8 +263,9 @@ function ColumnRowEditor({
   sourceId: string;
   sourceError?: string;
   inputs: StepInputsResponse | null;
-  /** What it can take couldn't be read (said in its menu). */
+  /** What it can take couldn't be read (said in its menu, with Try again). */
   unread: boolean;
+  onRetry: () => void;
   insertAt: number | null;
   onPick: (source: InputRef) => void;
   onRemove: () => void;
@@ -245,6 +290,8 @@ function ColumnRowEditor({
         <SearchMenu<InputRef>
           id={sourceId}
           label={`Column ${number}, ${name}, comes from`}
+          invalid={Boolean(sourceError)}
+          describedBy={sourceError ? `${sourceId}-note` : undefined}
           buttonClassName={fieldClasses(
             Boolean(sourceError),
             cell(Boolean(sourceError), "flex w-full items-center justify-between gap-2 text-left"),
@@ -253,8 +300,12 @@ function ColumnRowEditor({
             <>
               <span className="flex min-w-0 flex-col">
                 <span className={cn("truncate", row.source === null && "text-muted")}>{sourceText(row.source)}</span>
-                {from && (
-                  <span className="truncate text-xs text-muted">{from.step ?? ITEM_FIELDS_HEADING}</span>
+                {/* Where it comes from: the post, or its step (none shown
+                    while the steps are read, never the post by mistake). */}
+                {from && (typeof row.source === "string" || from.step) && (
+                  <span className="truncate text-xs text-muted">
+                    {typeof row.source === "string" ? ITEM_FIELDS_HEADING : from.step}
+                  </span>
                 )}
               </span>
               <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted" />
@@ -265,10 +316,32 @@ function ColumnRowEditor({
           onQueryChange={setQuery}
           choices={choices}
           onPick={onPick}
-          noMatch={!inputs ? (unread ? "Couldn't load the fields." : "Loading…") : query.trim() ? "Nothing matches" : "No fields to pick yet"}
+          noMatch={
+            !inputs ? (
+              unread ? (
+                // As the Log and Webhook lists say it (`InputMapField`).
+                <span className="flex flex-wrap items-center gap-x-2">
+                  Couldn&apos;t load the fields.
+                  <button
+                    type="button"
+                    onClick={onRetry}
+                    className="text-foreground underline underline-offset-2 hover:no-underline"
+                  >
+                    Try again
+                  </button>
+                </span>
+              ) : (
+                "Loading…"
+              )
+            ) : query.trim() ? (
+              "Nothing matches"
+            ) : (
+              "No fields to pick yet"
+            )
+          }
         />
         {sourceError && (
-          <p role="alert" className="px-1.5 pt-1 text-xs text-danger">
+          <p id={`${sourceId}-note`} role="alert" className="px-1.5 pt-1 text-xs text-danger">
             {sourceError}
           </p>
         )}

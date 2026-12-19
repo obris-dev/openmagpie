@@ -14,22 +14,20 @@ import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
 import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
 import { OPENBOWER_AREA, SETTINGS_TITLE } from "../../_lib/settings-areas";
+import { REFRESHED, refreshSignalColumns } from "@/app/_lib/signal-refresh";
 import { SIGNAL_RESOURCE } from "../_lib/signal-resource";
 import {
-  COLUMNS_HINT,
-  NO_COLUMNS,
   SIGNAL_FIELD,
   SIGNAL_NAME_MAX,
   checkSignalForm,
-  columnTypeLabel,
   editedSignalFields,
-  refreshOutcome,
   signalEditOf,
   signalRefusalOf,
   signalFormOf,
   signalWriteOf,
   type SignalFormValues,
 } from "../_lib/signal-form";
+import { COLUMNS_HINT, NO_COLUMNS, columnTypeLabel } from "@/app/_lib/signal-columns";
 
 const FORM_ID = "openbower-signal";
 const id = (field: string) => `${FORM_ID}-${field}`;
@@ -134,20 +132,18 @@ export function SignalDrawer({
     if (!signal || reading) return;
     setRefreshed({ said: "", failed: false });
     setReading(true);
-    const res = await openbowerSignalActions.refresh(signal.id);
+    const done = await refreshSignalColumns(signal.id, columns);
     setReading(false);
-    if (redirectIfUnauthenticated(res)) return;
-    if (res.status !== RESULT.OK) {
-      if (res.reason === FAILURE.MISSING) return onGone();
-      const split = signalRefusalOf(res);
+    if (!done) return;
+    if (done.status === REFRESHED.GONE) return onGone();
+    if (done.status === REFRESHED.REFUSED) {
+      const split = signalRefusalOf(done.failure);
       setServerErrors(split.fields);
       setRefreshed({ said: split.footer, failed: Boolean(split.footer) });
       return;
     }
-    const now = res.data.columns ?? [];
-    setRefreshed({ said: refreshOutcome(columns, now), failed: false });
-    setColumns(now);
-    announceSignalSaved({ id: signal.id, created: false });
+    setRefreshed({ said: done.said, failed: false });
+    setColumns(done.columns);
     onSaved();
   }
 

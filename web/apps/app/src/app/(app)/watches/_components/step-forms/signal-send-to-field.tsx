@@ -44,7 +44,8 @@ export function SignalSendToField({
   value: string | null;
   saved: OpenBowerSignalWire[];
   unread: Unread | null;
-  onChoose: (signalId: string) => void;
+  /** A listed signal picked (itself, so its columns come with it). */
+  onChoose: (signal: OpenBowerSignalWire) => void;
   onImport: () => void;
   onRetry: () => void;
   error?: string;
@@ -75,7 +76,12 @@ export function SignalSendToField({
           // Until its signal is read, a picked one is named only as that.
           placeholder={value ? "Saved signal" : "Choose a signal"}
           invalid={Boolean(error)}
-          onChange={(choice) => (choice === IMPORT_SIGNAL ? onImport() : onChoose(choice))}
+          onChange={(choice) => {
+            if (choice === IMPORT_SIGNAL) return onImport();
+            const signal = saved.find((one) => one.id === choice);
+            if (!signal) throw new Error(`Send to offered signal ${choice}, which isn't listed`);
+            onChoose(signal);
+          }}
         />
       </FormField>
       {unread && (

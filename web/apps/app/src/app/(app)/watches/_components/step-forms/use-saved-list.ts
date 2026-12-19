@@ -42,13 +42,23 @@ async function readAll<T extends { id: string }>(source: SavedSource<T>): Promis
 /** A Send to's saved things (`source`), with `picked` (the one the step sends
  * to, null for none) read on its own when it's past the pages read. Read
  * again when this tab is shown and when another tab saves one; one made from
- * Settings after `openedNew` is picked (`onPick`) once a read holds it, unless
- * something else was chosen first (`choseOther`). */
+ * Settings after `openedNew` is picked (`onPick`, given the thing from the
+ * read that holds it) once a read holds it, unless something else was chosen
+ * first (`choseOther`). */
 export function useSavedList<T extends { id: string }>(
   source: SavedSource<T>,
   picked: string | null,
-  onPick: (id: string) => void,
-): { saved: T[]; unread: Unread | null; retry: () => void; openedNew: () => void; choseOther: () => void } {
+  onPick: (picked: T) => void,
+): {
+  saved: T[];
+  unread: Unread | null;
+  retry: () => void;
+  openedNew: () => void;
+  choseOther: () => void;
+  /** Put a fresher copy of one in the list, by its id (a signal's columns
+   * Refresh just read); the next read replaces it as it does the rest. */
+  replace: (one: T) => void;
+} {
   const [saved, setSaved] = useState<T[]>([]);
   const [unread, setUnread] = useState<Unread | null>(null);
   // Each read's number: only the latest lands, so an earlier one finishing
@@ -109,5 +119,6 @@ export function useSavedList<T extends { id: string }>(
     retry: () => reread.current(),
     openedNew: () => newPick.current.opened(),
     choseOther: () => newPick.current.choseOther(),
+    replace: (one) => setSaved((now) => now.map((had) => (had.id === one.id ? one : had))),
   };
 }

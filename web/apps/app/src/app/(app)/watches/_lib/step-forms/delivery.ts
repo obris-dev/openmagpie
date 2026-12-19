@@ -10,12 +10,15 @@ import { checkNames, rowKey, type NamedRow } from "./keys";
 import type { StepConfig } from "./view";
 
 
-/** What every delivery step's form shares: what it sends, a map of name to
- * input, and when (`delivery`, `digest_interval_seconds`). The map is named
- * by the kind (Log's and Webhook's `fields`, the contract's
- * `DeliveryItemFields`; OpenBower's `columns`), so every helper here takes
- * it. A row's own messages live under `<map>[i].name` (the form's check) or
- * `<map>.<key>` (the server's, for the row saved as that key). */
+/** What the delivery steps' forms share. Every one: when it sends (the
+ * cadence: `delivery`, `digest_interval_seconds`; `Cadence`, `cadenceOf`,
+ * `cadenceConfig`, `checkCadence`) and which saved settings it can't show
+ * (`unreadableDelivery`). Log and Webhook also: what they send, a map of a
+ * typed name to an input (`fields`, the contract's `DeliveryItemFields`),
+ * whose helpers take the map's name. A row's own messages live under
+ * `<map>[i].name` (the form's check) or `<map>.<key>` (the server's, for the
+ * row saved as that key). OpenBower's `columns` are keyed by its signal's
+ * columns instead (`bower.ts`). */
 /** The maps a delivery step sends, by the name its kind gives it in the
  * contract: Log's and Webhook's `fields` (`DeliveryItemFields`), OpenBower's
  * `columns`. */

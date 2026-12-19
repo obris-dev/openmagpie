@@ -375,8 +375,9 @@ step is saved), only what isn't in the list yet; a row's name starts as its
 field's. A row's From is read out with its name box and its ×, so two
 "company" rows are told apart. A new Log or Webhook step starts with the
 post's title and url (every post has them), sent in batches every 15
-minutes (one list and one cadence for every delivery step: `InputMapField`,
-`CadenceFields`); anything else, another step's output among them, is added
+minutes (Log and Webhook share one list, `InputMapField`; every delivery step
+shares one cadence, `CadenceFields`; an OpenBower step's list is its signal's
+columns, below); anything else, another step's output among them, is added
 from the menu; with every row removed the list says what it then sends,
 "The whole post", plainly: no aside about what it leaves out (a
 parenthetical caveat in the copy reads as confusing), and never "every
@@ -399,7 +400,8 @@ staying as typed; saving there picks it in the step (the tabs tell each
 other), and coming back to the step's tab reads the list again. A Webhook
 step's drawer has "Send a test" too, adding or editing: it sends what the
 step would send, its result in the same one footer line.
-An OpenBower step's **Send to** lists the account's saved signals (each
+A new OpenBower step starts with no signal and sends as each post comes.
+Its **Send to** lists the account's saved signals (each
 with its column count), then "Import signal", which opens Settings |
 OpenBower in a new tab with Import open and picks the signal saved there,
 as New webhook does. There's no URL of its own: a signal's columns come
@@ -407,9 +409,13 @@ from its saved signal. Once one is picked, "N columns | Edit in Settings"
 sits under it and **Columns** follows: a row per column the step fills,
 From | Column | x, the column (its label, its type under it) fixed and its
 From picked on the row ("Choose a field" until then). "+ Add a column"
-lists only the signal's columns no row fills, "Add all" at the menu's
-heading; an added row's From is preset when a field or another step's
-output matches the column's label or key by name. "Refresh columns" sits
+lists only the signal's columns no row fills, searched by their names, with
+"Add all N columns" last (it adds what the search shows, up to the step's
+128); an added Text column's From is preset when a field, or an earlier
+step's output, matches its label or key by name. A column of any other type
+starts on "Choose a field" for the person to pick: a guess OpenBower refuses
+fails the whole push, and Magpie leaves checking a value's type to
+OpenBower. "Refresh columns" sits
 at the list's heading, what it found in the hint's place ("Columns are up
 to date.", "2 columns changed."), a failure there in red. A row whose
 column the signal no longer has shows the key struck through and "Not in
