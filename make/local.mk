@@ -1,4 +1,4 @@
-.PHONY: install-local-cli upgrade up build down restart reload-core-env restart-web logs logs-core logs-web local-exec local-manage local-test local-makemigrations local-dbshell local-migrate local-tick up-jobs down-jobs _job-up _jobs-running local-lint local-lint-fix local-types local-cli-check local-check rotate-secrets-key local-web local-web-reinstall local-web-shell local-cli-sync local-cli hooks
+.PHONY: install-local-cli upgrade up build down restart reload-core-env restart-web logs logs-core logs-web local-exec local-manage local-test local-makemigrations local-dbshell local-migrate local-tick up-jobs down-jobs _job-up _jobs-running local-lint local-lint-fix local-types local-cli-test local-cli-check local-check rotate-secrets-key local-web local-web-reinstall local-web-shell local-cli-sync local-cli hooks
 
 # Getting started is the curl|sh installer (scripts/quickstart/bootstrap.sh) or,
 # in a clone, ./scripts/quickstart/run.sh. That orchestration lives in POSIX sh,
@@ -87,10 +87,11 @@ local-exec: ## Run a command in a container (e.g. make local-exec SVC=core CMD="
 local-manage: ## Run Django manage.py command (e.g. make local-manage CMD=shell)
 	$(MAKE) local-exec SVC=core CMD="uv run --package openmagpie-core python apps/core/manage.py $(CMD)"
 
-local-test: ## Run Django test suite (auto-discovers every app)
+local-test: ## Run Django tests: every app, or ARGS (e.g. make local-test ARGS="--keepdb integrations.openbower.tests_signals")
 	# Run from apps/core: the apps are importable as top-level there, so Django's
-	# test discovery finds them all. From the repo-root cwd it finds zero.
-	docker compose exec core sh -c 'cd apps/core && uv run --package openmagpie-core python manage.py test --noinput'
+	# test discovery finds them all, and a label (`integrations.openbower`)
+	# resolves. From the repo-root cwd it finds zero.
+	docker compose exec core sh -c 'cd apps/core && uv run --package openmagpie-core python manage.py test --noinput $(ARGS)'
 
 local-makemigrations: ## Generate Django migration files (e.g. make local-makemigrations ARGS="myapp")
 	$(MAKE) local-manage CMD="makemigrations $(ARGS)"
@@ -228,6 +229,9 @@ local-lint-fix: ## Auto-fix lint issues
 
 local-types: ## Run ty static type checker (core + shared schema pkg + schema_sync tool; the CLI is local-cli-check's)
 	$(MAKE) local-exec SVC=core CMD="uv run --package openmagpie-core ty check apps/core packages/openmagpie-schema tools/schema_sync"
+
+local-cli-test: ## Run the CLI's tests on the host: every file, or ARGS (e.g. make local-cli-test ARGS="-p test_connection.py")
+	uv run --no-sync python -m unittest discover -s apps/cli/tests $(ARGS)
 
 local-cli-check: ## Type-check and test the CLI on the host (its deps aren't in the core image)
 	uv sync --all-packages
