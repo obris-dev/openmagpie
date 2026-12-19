@@ -51,6 +51,7 @@ pyproject.toml + uv.lock    uv workspace root (one lock for all members)
 - **Shell scripts are POSIX `sh`.** `#!/bin/sh`, no bashisms (`[[ ]]`, `=~`, arrays, `local`, `set -o pipefail`, `${BASH_SOURCE}`, `< <(...)`). Everything in `scripts/` must pass `shellcheck -s sh` (enforced in pre-commit + CI).
 - **Convention docs describe what to do.** No justifications, no historical context, no "we chose X because of Y." Forward-looking constraints are fine; past-decision narratives are not.
 - **Branch names are `<type>/<kebab-slug>`.** Type is a Conventional-Commits prefix (`feat` | `fix` | `docs` | `refactor` | `test` | `chore` | `ci` | `perf` | `build` | `style` | `revert`); `main` is exempt. Enforced by `scripts/check-branch-name.sh` (pre-commit + CI). See [CONTRIBUTING.md](CONTRIBUTING.md) for the per-type meanings and the PR flow.
+- **Iterate on targeted tests; CI runs the full suites.** After each change, run the tests for what it touched: the app or module's Django label (`make local-test ARGS="--keepdb integrations.openbower.tests_signals"`), the CLI test file (`make local-cli-test ARGS="-p test_connection.py"`), the web package's vitest file (`pnpm --filter <package> exec vitest run <file>`). A change that crosses apps (the schema package, a shared helper) adds the labels of the apps that use it. The full suites run in CI on every push (`.github/workflows/test.yml`); run one locally only when asked. A PR's `Testing` names the targeted tests that ran.
 - **PR descriptions follow `What` → `How` → `Testing` → `Notes`.** `What` is the change and why; `How` is the approach, grouped by area (Backend / Web / Docs / ...) when it spans several; `Testing` states what you ran and what passed; `Notes` is optional (caveats, follow-ups, out-of-scope). Scaffolded by [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
 
 ## Stack
@@ -81,7 +82,8 @@ make up / down          start / stop stack
 make logs               tail everything
 make local-migrate        run migrations
 make local-makemigrations ARGS="<app> --name <descriptive_name>"
-make local-test
+make local-test           every app; ARGS="--keepdb <app>[.<module>]" for one
+make local-cli-test       every CLI test; ARGS="-p <file>" for one
 make local-lint           ruff + whitespace/trailing-newline
 make local-lint-fix       auto-fix
 make local-types          ty
