@@ -57,7 +57,7 @@ from .output import (
     _print_detail,
     _print_next_page,
 )
-from .secrets import _read_secret, _read_secret_from
+from .secrets import _ask, _read_secret, _read_secret_from, _refuse_piped_unconfirmed
 from .timeflags import (
     _DEFAULT_WINDOW,
     WINDOW_DAY_HINT,
@@ -81,6 +81,7 @@ __all__ = [
     "_abort_union_validation_error",
     "_active_flip_note",
     "_as_enum",
+    "_ask",
     "_build_windows",
     "_check_choice",
     "_check_format",
@@ -106,6 +107,7 @@ __all__ = [
     "_read_file_or_abort",
     "_read_secret",
     "_read_secret_from",
+    "_refuse_piped_unconfirmed",
     "_transpose_option",
     "_ts",
     "_union_error_lines",

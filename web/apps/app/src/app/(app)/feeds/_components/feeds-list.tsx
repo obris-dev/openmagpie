@@ -24,6 +24,7 @@ import {
   formatCount,
 } from "@magpie/ui";
 
+import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { formatInterval } from "@/app/_lib/interval";
 import { activeStatus } from "@/app/_lib/status";
 import { useDrawer } from "@/app/_lib/use-drawer";
@@ -140,7 +141,7 @@ export function FeedsList({ initialPage }: { initialPage: FeedListResponse }) {
                     </TableCell>
                     <TableCell className="w-0">
                       <Dropdown>
-                        <DropdownButton className="-my-1 rounded-sm p-1 text-muted hover:bg-wash hover:text-foreground">
+                        <DropdownButton className={ROW_ICON_BUTTON}>
                           <span className="sr-only">Actions for {feed.name}</span>
                           <EllipsisHorizontalIcon aria-hidden className="size-5" />
                         </DropdownButton>

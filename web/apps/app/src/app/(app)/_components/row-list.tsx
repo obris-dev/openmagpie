@@ -16,13 +16,16 @@ import { REMOVE_ICON_BUTTON } from "@/app/_lib/icon-button";
 
 /** A list's heading and the one line under it: what a row's parts mean
  * (`hint`, said once above the list, not under it, where a long list would
- * put it far away), or the list's own error in its place. The group is named
- * by the heading and described by that line. */
+ * put it far away), or the list's own error in its place. An `action` on the
+ * whole list (a signal's Refresh columns) sits at the right of the two,
+ * centred on them. The group is named by the heading and described by that
+ * line. */
 export function ListGroup({
   id,
   heading,
   hint,
   error,
+  action,
   children,
 }: {
   /** The heading's id; the line under it is `${id}-note`. */
@@ -30,12 +33,13 @@ export function ListGroup({
   heading: string;
   hint?: string;
   error?: string;
+  action?: ReactNode;
   children: ReactNode;
 }) {
   const noteId = `${id}-note`;
   const note = error ?? hint;
-  return (
-    <div role="group" aria-labelledby={id} aria-describedby={note ? noteId : undefined} className="space-y-1.5">
+  const head = (
+    <>
       <p id={id} className="text-sm font-medium text-foreground">
         {heading}
       </p>
@@ -48,6 +52,18 @@ export function ListGroup({
           {hint}
         </p>
       ) : null}
+    </>
+  );
+  return (
+    <div role="group" aria-labelledby={id} aria-describedby={note ? noteId : undefined} className="space-y-1.5">
+      {action ? (
+        <div className="flex items-center justify-between gap-3 pb-1">
+          <div className="min-w-0 space-y-1.5">{head}</div>
+          <div className="shrink-0">{action}</div>
+        </div>
+      ) : (
+        head
+      )}
       {children}
     </div>
   );

@@ -108,6 +108,15 @@ class AnswerTests(SimpleTestCase):
                     OpenBowerClient.Global.read_columns(URL)
                 self.assertEqual(raised.exception.gone, gone)
 
+    def test_a_signal_read_is_bounded_well_inside_what_a_client_waits(self) -> None:
+        answer = httpx.Response(200, json={"columns": []})
+        with self._with(answer) as get:
+            OpenBowerClient.Global.read_columns(URL)
+        # FAILS (a slow OpenBower saving after the web gave up at 10s) at the delivery timeout.
+        timeout = get.call_args.kwargs["timeout"]
+        self.assertEqual(timeout, client.READ_COLUMNS_TIMEOUT_SECONDS)
+        self.assertLess(2 * timeout, 10)
+
     def test_an_outage_is_unreachable_with_its_status(self) -> None:
         with self._with(httpx.Response(503)), self.assertRaises(exceptions.Unreachable) as raised:
             OpenBowerClient.Global.read_columns(URL)

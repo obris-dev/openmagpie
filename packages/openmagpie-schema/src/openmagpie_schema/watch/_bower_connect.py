@@ -143,7 +143,7 @@ class BowerConnectResponse(BaseModel):
     ones `fields` left out."""
 
     dry_run: bool
-    signal_id: str | None = None
+    external_id: str | None = None
     signal_label: str
     columns: list[BowerConnectColumn] = Field(default_factory=list)
     unmatched_fields: list[str] = Field(default_factory=list)

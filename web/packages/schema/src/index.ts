@@ -183,3 +183,24 @@ export type {
   ConnectionProblem,
   ConnectionWire,
 } from "./generated";
+
+// An account's saved OpenBower signals (Settings | OpenBower): read with the
+// webhook URL masked, imported by name and URL, edited by what changes.
+export {
+  BowerColumnTypeSchema,
+  OpenBowerSignalColumnSchema,
+  OpenBowerSignalEditSchema,
+  OpenBowerSignalImportSchema,
+  OpenBowerSignalListResponseSchema,
+  OpenBowerSignalMutationResponseSchema,
+  OpenBowerSignalWireSchema,
+} from "./generated";
+export type {
+  BowerColumnType,
+  OpenBowerSignalColumn,
+  OpenBowerSignalEdit,
+  OpenBowerSignalImport,
+  OpenBowerSignalListResponse,
+  OpenBowerSignalMutationResponse,
+  OpenBowerSignalWire,
+} from "./generated";

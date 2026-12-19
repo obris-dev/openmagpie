@@ -25,6 +25,16 @@ def _read_secret(prompt: str, *, hint: str | None = None) -> str:
         raise typer.Exit(code=130) from None
 
 
+def _ask(prompt: str, *, default: str | None = None) -> str:
+    """A plain prompt (Enter takes `default` when given). Ctrl-C or Ctrl-D
+    exits 130, as a hidden prompt does, never typer's "Aborted!" and 1."""
+    try:
+        return str(typer.prompt(prompt, default=default)).strip()
+    except typer.Abort:
+        console.warn("\nCancelled.")
+        raise typer.Exit(code=130) from None
+
+
 def _read_secret_from(env_var: str | None, prompt: str) -> str:
     """A secret from the first line of piped stdin (given for this one
     command, so it beats the env var), else `$env_var` when set (said, so a
@@ -47,3 +57,14 @@ def _read_secret_from(env_var: str | None, prompt: str) -> str:
     where = f"Set {env_var}, pipe" if env_var else "Pipe"
     console.error(f"No {prompt}. {where} it on stdin, or run interactively.")
     raise typer.Exit(code=1)
+
+
+def _refuse_piped_unconfirmed(noun: str, *, yes: bool, dry_run: bool) -> None:
+    """Piped input has no prompt to confirm: refused up front, before a
+    secret is read or a service is asked (a check, a signal's columns), in
+    `webhook`'s words. For a command whose stdin may carry the secret."""
+    if not yes and not dry_run and not sys.stdin.isatty():
+        console.warn(
+            f"Piped input: can't prompt for confirmation. Re-run with --yes to {noun}, or --dry-run to check only."
+        )
+        raise typer.Exit(code=1)

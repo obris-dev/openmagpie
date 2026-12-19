@@ -7,7 +7,8 @@ from common.models import KIND_MAX_LENGTH, BaseModel
 class Secret(BaseModel):
     """One secret value an account keeps, sealed at rest (`sealed`, a
     `SecretBox` token under `SECRETS_ENCRYPTION_KEY`). What holds it points
-    at it by id (`Connection.secret_id`, `Webhook.secret_id`) and says what
+    at it by id (`Connection.secret_id`, `Webhook.secret_id`,
+    `OpenBowerSignal.secret_id`) and says what
     the sealed string means; it records its owner back (`owner_kind`,
     `owner_id`) only so a key change can name a secret it can't open. Read and
     written only through `SecretService`, which opens one only when it's about

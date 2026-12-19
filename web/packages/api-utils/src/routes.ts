@@ -57,6 +57,11 @@ export const apiRoutes = {
     detail: (id: string) => `/${VERSION}/connections/${encodeURIComponent(id)}`,
     check: `/${VERSION}/connections/check`,
   },
+  openbowerSignals: {
+    index: `/${VERSION}/openbower/signals`,
+    detail: (id: string) => `/${VERSION}/openbower/signals/${encodeURIComponent(id)}`,
+    refresh: (id: string) => `/${VERSION}/openbower/signals/${encodeURIComponent(id)}/refresh`,
+  },
   webhooks: {
     index: `/${VERSION}/webhooks`,
     detail: (id: string) => `/${VERSION}/webhooks/${encodeURIComponent(id)}`,

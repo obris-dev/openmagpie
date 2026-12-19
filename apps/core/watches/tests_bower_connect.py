@@ -147,7 +147,7 @@ class BowerConnectTests(_WatchWithSources):
 
         body = resp.json()
         self.assertFalse(body["dry_run"])
-        self.assertEqual(body["signal_id"], "01SIG")
+        self.assertEqual(body["external_id"], "01SIG")
         self.assertIn(
             {"key": "f_subreddit", "label": "Subreddit", "type": "text", "field": "subreddit"}, body["columns"]
         )
@@ -233,7 +233,7 @@ class BowerConnectTests(_WatchWithSources):
         post.assert_not_called()
         body = resp.json()
         self.assertTrue(body["dry_run"])
-        self.assertIsNone(body["signal_id"])
+        self.assertIsNone(body["external_id"])
         self.assertIsNone(body["action"])
         self.assertEqual(body["signal_label"], "Forum mentions")
         self.assertIn({"key": "", "label": "Subreddit", "type": "text", "field": "subreddit"}, body["columns"])

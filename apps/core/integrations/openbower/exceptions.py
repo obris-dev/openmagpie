@@ -57,9 +57,14 @@ class AnsweredOddly(OpenBowerError):
 class SignalError(Exception):
     """A signal request that can't be carried out as asked, in words for the
     person who made it: the request's to fix, unless it's a
-    `SignalUnreachable` / `SignalAnsweredOddly` (OpenBower's fault). What
-    each answers over HTTP is `..api.signal_refused`'s. Never carries the
-    key or a webhook URL."""
+    `SignalUnreachable` / `SignalAnsweredOddly` (OpenBower's fault). `field`
+    names the setting it's about (`webhook_url`, `name`), for a form to show
+    it under; None when it's about none. What each answers over HTTP is
+    `..api`'s. Never carries the key or a webhook URL."""
+
+    def __init__(self, message: str, *, field: str | None = None) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 class SignalUnreachable(SignalError):
@@ -72,11 +77,11 @@ class SignalAnsweredOddly(SignalError):
 
 class SignalCreatedOddly(SignalAnsweredOddly):
     """OpenBower created the signal, but its answer can't be used as asked
-    (a column missing): the signal exists in OpenBower as `signal_id` /
+    (a column missing): the signal exists in OpenBower as `external_id` /
     `label`, so the caller can say so; `reason` is what was wrong."""
 
-    def __init__(self, reason: str, *, signal_id: str, label: str) -> None:
+    def __init__(self, reason: str, *, external_id: str, label: str) -> None:
         super().__init__(reason)
         self.reason = reason
-        self.signal_id = signal_id
+        self.external_id = external_id
         self.label = label

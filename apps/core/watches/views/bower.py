@@ -42,7 +42,7 @@ class WatchBowerConnectView(WatchScopedAPIView):
                 plan = service.preview(self.watch, body)
                 preview = BowerConnectResponse(
                     dry_run=True,
-                    signal_id=plan.signal_id,
+                    external_id=plan.external_id,
                     signal_label=plan.signal_label,
                     columns=plan.columns,
                     unmatched_fields=plan.unmatched_fields,
@@ -61,7 +61,7 @@ class WatchBowerConnectView(WatchScopedAPIView):
             raise RuntimeError(f"the bower action {connection.action.id} added just now does not render")
         answer = BowerConnectResponse(
             dry_run=False,
-            signal_id=connection.signal_id,
+            external_id=connection.external_id,
             signal_label=connection.signal_label,
             columns=connection.columns,
             unmatched_fields=connection.unmatched_fields,

@@ -183,6 +183,22 @@ CLI, another browser); a save or check that finds it changed meanwhile
 (disconnected, or connected, elsewhere) closes the drawer and says so in a
 toast, since that change wasn't made here.
 
+Below the status line, what the account saved there (Settings | OpenBower's
+signals) is a list like any other (name, then its columns, a "⋯" with Edit
+and Delete; the columns fold under the name below `md`), read in the browser
+so a list that can't load never takes the connection with it, and again when
+its tab is shown. Its create sits in the page header ("Import signal"). The
+drawer asks for the webhook URL first, then the name, and Import signal (its
+button named as the header's, "Importing…" while it saves) reads
+the signal's columns as it saves (no separate read step); a URL that isn't a
+signal's is refused under its box, OpenBower not answering in the footer
+("OpenBower didn't answer. Try again in a minute."). Editing one sends only
+what changed: the URL through `SavedOr` (Replace), the columns read-only with
+Refresh columns at the list's heading, what it found in the hint's place
+("Columns are up to date.", "2 columns changed."). One deleted elsewhere closes the drawer with a
+toast. Its delete says what stays ("The signal stays in OpenBower; only the
+copy saved here is deleted.").
+
 **Acting on rows.** A record's own actions (Edit, Delete) sit in a "⋯" menu
 at the end of its row (`Dropdown`), so a list never needs a detail page to
 rename or delete. Actions on several rows appear once rows are selected (a
@@ -320,7 +336,10 @@ look for in the post"): a field's name labels what's found, not something in
 the post, and the header alone doesn't say so. A hint under the list's
 heading says once what a row's parts mean (above the list, not under it,
 where a long list would put it far away), so it stays there once the boxes
-are filled; the list's own error takes its place. A × on each row (on Extract's,
+are filled; the list's own error takes its place. An action on the whole
+list (a signal's Refresh columns) sits at the right of the heading and its
+hint, centred on the two (`ListGroup`'s `action`), never wedged between the
+hint and the list; what it found takes the hint's place. A × on each row (on Extract's,
 but the only one: an Extract needs a field), always visible (faint until hovered), as
 Batches has it, and "+ Add a field" as the list's last row, full width,
 which focuses
@@ -568,8 +587,10 @@ chart or number.
   (a feed, a watch) uses `DeleteDialog` (the Stripe model): the title names
   the kind of record ("Delete feed"), the body names which one and that it's
   permanent ("Are you sure you want to delete **Quickstart feed**? This
-  can't be undone."). Deleting a record takes its parts with it, so the body
-  doesn't list them; a destructive action is the red button and keeps its
+  can't be undone."). A record that's a copy of something kept elsewhere
+  says what stays instead (`outcome`: "The signal stays in OpenBower; only
+  the copy saved here is deleted."), since importing it again brings it back.
+  Deleting a record takes its parts with it, so the body doesn't list them; a destructive action is the red button and keeps its
   verb ("Delete", busy: "Deleting…"). Taking one part out of a record (a
   step, a feed from a watch) uses `RemoveDialog`, worded the same way: "Remove
   step", then "Remove **Step 3: Filter**?" and what goes with it. A confirm

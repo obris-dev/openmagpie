@@ -166,6 +166,90 @@ class ConnectionCrudTests(unittest.TestCase):
         self.assertIn("Add --key", abort.call_args.args[0])
         api.update.assert_not_called()
 
+    def _ask(self, *, address: str, key: str):
+        return (
+            mock.patch.object(_crud.sys, "stdin", _stdin(tty=True)),
+            mock.patch.object(_crud.typer, "prompt", return_value=address),
+            mock.patch.object(_crud, "_read_secret", return_value=key),
+        )
+
+    def test_a_bare_edit_asks_for_the_address_then_the_key_enter_keeping_it(self) -> None:
+        api = self._api()
+        self._ctx(api)
+        stdin, prompt, secret = self._ask(address=f"{SERVER}/bower", key="")
+        with stdin, prompt as asked, secret:
+            _crud.edit.__wrapped__("c1", url=None, key=False, dry_run=False, yes=True)
+        self.assertEqual(asked.call_args.kwargs["default"], SERVER)
+        # Enter kept the key: it goes back masked, so the saved one stays.
+        self.assertEqual(api.update.call_args.args[1]["settings"], {"server_url": f"{SERVER}/bower", "api_key": "***"})
+
+    def test_a_bare_edit_that_keeps_both_calls_nothing(self) -> None:
+        api = self._api()
+        self._ctx(api)
+        stdin, prompt, secret = self._ask(address=SERVER, key="")
+        with stdin, prompt, secret:
+            _crud.edit.__wrapped__("c1", url=None, key=False, dry_run=False, yes=True)
+        api.update.assert_not_called()
+
+    def test_a_bare_edit_to_another_server_without_a_key_is_refused(self) -> None:
+        api = self._api()
+        self._ctx(api)
+        stdin, prompt, secret = self._ask(address="https://new.example.com", key="")
+        with (
+            stdin,
+            prompt,
+            secret,
+            mock.patch.object(_crud, "_abort", side_effect=typer.Exit(1)) as abort,
+            self.assertRaises(typer.Exit),
+        ):
+            _crud.edit.__wrapped__("c1", url=None, key=False, dry_run=False, yes=True)
+        self.assertIn("Another server needs its own key", abort.call_args.args[0])
+        api.update.assert_not_called()
+
+    def test_a_bare_edit_to_another_server_asks_for_its_key_by_name(self) -> None:
+        api = self._api()
+        self._ctx(api)
+        stdin, prompt, secret = self._ask(address="https://new.example.com", key="obw_new")
+        with stdin, prompt, secret as asked:
+            _crud.edit.__wrapped__("c1", url=None, key=False, dry_run=False, yes=True)
+        # FAILS (it said "Enter keeps the saved one", then refused Enter) without asking for its key.
+        self.assertEqual(asked.call_args.args[0], "OpenBower API key for new.example.com")
+        self.assertEqual(api.update.call_args.args[1]["settings"]["api_key"], "obw_new")
+
+    def test_a_bare_edit_sends_a_typed_key(self) -> None:
+        api = self._api()
+        self._ctx(api)
+        stdin, prompt, secret = self._ask(address=SERVER, key="obw_typed")
+        with stdin, prompt, secret:
+            _crud.edit.__wrapped__("c1", url=None, key=False, dry_run=False, yes=True)
+        self.assertEqual(api.update.call_args.args[1]["settings"], {"server_url": SERVER, "api_key": "obw_typed"})
+
+    def test_a_bad_address_is_refused_before_the_key_is_asked_for(self) -> None:
+        api = self._api()
+        self._ctx(api)
+        stdin, prompt, secret = self._ask(address="ftp://oops", key="obw_key")
+        with (
+            stdin,
+            prompt,
+            secret as asked,
+            mock.patch.object(_crud, "_abort_union_validation_error", side_effect=typer.Exit(1)),
+            self.assertRaises(typer.Exit),
+        ):
+            _crud.edit.__wrapped__("c1", url=None, key=False, dry_run=False, yes=True)
+        asked.assert_not_called()
+
+    def test_a_bare_edit_piped_is_refused_before_anything(self) -> None:
+        api = self._api()
+        self._ctx(api)
+        with (
+            mock.patch.object(_crud.sys, "stdin", _stdin(tty=False)),
+            mock.patch.object(_crud, "_abort", side_effect=typer.Exit(1)) as abort,
+            self.assertRaises(typer.Exit),
+        ):
+            _crud.edit.__wrapped__("c1", url=None, key=False, dry_run=False, yes=True)
+        self.assertIn("--url or --key", abort.call_args.args[0])
+        api.get.assert_not_called()
+
     def test_an_edit_with_key_reads_a_new_one(self) -> None:
         api = self._api()
         self._ctx(api)
@@ -179,7 +263,7 @@ class ConnectionCrudTests(unittest.TestCase):
         with (
             mock.patch.object(_crud, "_read_secret_from") as read,
             mock.patch.object(_crud.sys, "stdin", _stdin(tty=False)),
-            mock.patch.object(_crud, "console") as console,
+            mock.patch.object(secrets, "console") as console,
             self.assertRaises(typer.Exit),
         ):
             _crud.create.__wrapped__(ConnectionKind.OPENBOWER, url=SERVER, dry_run=False, yes=False)

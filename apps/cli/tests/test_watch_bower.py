@@ -36,7 +36,7 @@ def _created() -> BowerConnectResponse:
         id="act1", kind="bower", rank=1, config={"url": "https://api.example.io/***", "columns": {"title": "title"}}
     )
     return BowerConnectResponse(
-        dry_run=False, signal_id="sig1", signal_label="Mentions", columns=COLUMNS, action=action
+        dry_run=False, external_id="sig1", signal_label="Mentions", columns=COLUMNS, action=action
     )
 
 

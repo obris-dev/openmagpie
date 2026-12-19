@@ -145,7 +145,7 @@ def keyed_columns(created: CreatedSignal, derived: list[DerivedColumn]) -> tuple
         if made is None:
             raise SignalCreatedOddly(
                 f"OpenBower created the signal without a {column.label!r} column",
-                signal_id=created.sheet.id,
+                external_id=created.sheet.id,
                 label=created.sheet.label,
             )
         column_map[made.key] = column.field

@@ -1,5 +1,5 @@
 """The owners of secrets in the vault: the rows that point at one (a
-`Connection`, a `Webhook`), for the sweep of secrets no owner points at any
+`Connection`, a `Webhook`, an `OpenBowerSignal`), for the sweep of secrets no owner points at any
 more (`clean_orphaned_secrets`).
 
 Each secret records its owner (`Secret.owner_kind`, `Secret.owner_id`), and
@@ -21,6 +21,7 @@ class SecretOwnerKind(StrEnum):
 
     CONNECTION = "connection"
     WEBHOOK = "webhook"
+    OPENBOWER_SIGNAL = "openbower_signal"
 
 
 # Takes owner ids; returns a map of each owner id to the id of the secret that

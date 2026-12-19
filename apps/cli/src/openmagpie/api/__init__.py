@@ -22,6 +22,7 @@ from .connection import ConnectionApi
 from .delivery import DeliveryApi
 from .engine import EngineApi
 from .feed import FeedApi
+from .openbower import OpenBowerSignalApi
 from .telemetry import TelemetryApi
 from .watch import WatchApi
 from .webhook import WebhookApi
@@ -67,6 +68,10 @@ class Api:
     def connection(self) -> ConnectionApi:
         return ConnectionApi(self._http)
 
+    @cached_property
+    def openbower_signal(self) -> OpenBowerSignalApi:
+        return OpenBowerSignalApi(self._http)
+
 
 __all__ = [
     "ActivityApi",
@@ -76,6 +81,7 @@ __all__ = [
     "DeliveryApi",
     "EngineApi",
     "FeedApi",
+    "OpenBowerSignalApi",
     "TelemetryApi",
     "WatchApi",
     "WebhookApi",

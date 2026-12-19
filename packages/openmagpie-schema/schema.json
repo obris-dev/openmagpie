@@ -450,6 +450,18 @@
       "title": "BowerActionWire",
       "type": "object"
     },
+    "BowerColumnType": {
+      "description": "OpenBower column types a bower connect derives and matches against\n(OpenBower's own vocabulary). A signal can hold others; a column of a\ntype not listed here takes no item field.",
+      "enum": [
+        "text",
+        "number",
+        "url",
+        "datetime",
+        "date"
+      ],
+      "title": "BowerColumnType",
+      "type": "string"
+    },
     "BowerConfig": {
       "description": "Config for a WatchAction with kind == 'bower'.\n\nPOSTs items to `url`, a custom signal's webhook URL, as rows. `columns`\nmaps each of the signal's column keys to the input that fills it (`_inputs`:\nan item field, `{\"c_subreddit\": \"subreddit\"}`, or another step's output,\n`{\"c_company\": {\"step\": <id>, \"field\": \"company\"}}`); an item lacking it,\nor holding a list or object there, leaves that cell out. `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched.\n\nSecret-bearing: the URL path holds the signal's token, so `redacted_dump`\nmasks it and `merge_preserving` carries it forward when an edit leaves it\nmasked.",
       "properties": {
@@ -666,14 +678,7 @@
           "title": "Dry Run",
           "type": "boolean"
         },
-        "left_out_fields": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Left Out Fields",
-          "type": "array"
-        },
-        "signal_id": {
+        "external_id": {
           "anyOf": [
             {
               "type": "string"
@@ -683,7 +688,14 @@
             }
           ],
           "default": null,
-          "title": "Signal Id"
+          "title": "External Id"
+        },
+        "left_out_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Left Out Fields",
+          "type": "array"
         },
         "signal_label": {
           "title": "Signal Label",
@@ -3298,6 +3310,237 @@
         "api_key"
       ],
       "title": "OpenBowerSettings",
+      "type": "object"
+    },
+    "OpenBowerSignalColumn": {
+      "description": "A column of the signal, as OpenBower lists it: its key (what a push\nnames), its label, its type (OpenBower's vocabulary; one this server\ndoesn't know still reads).",
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BowerColumnType"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Type"
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "type"
+      ],
+      "title": "OpenBowerSignalColumn",
+      "type": "object"
+    },
+    "OpenBowerSignalEdit": {
+      "description": "The body of an edit (`PATCH /v1/openbower/signals/<id>`): only what\nchanges; what's left out stays. A new `webhook_url` must be the same\nsignal's (a rotated token), and its columns are read again; the URL is\nnever sent back masked to keep it, it's left out.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "webhook_url": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Webhook Url"
+        }
+      },
+      "title": "OpenBowerSignalEdit",
+      "type": "object"
+    },
+    "OpenBowerSignalImport": {
+      "description": "The body of an import (`POST /v1/openbower/signals`): its name and its\nwebhook URL, copied from the signal in OpenBower.",
+      "properties": {
+        "name": {
+          "maxLength": 255,
+          "title": "Name",
+          "type": "string"
+        },
+        "webhook_url": {
+          "maxLength": 2048,
+          "title": "Webhook Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "webhook_url"
+      ],
+      "title": "OpenBowerSignalImport",
+      "type": "object"
+    },
+    "OpenBowerSignalListResponse": {
+      "description": "`GET /v1/openbower/signals` -> `{\"items\": [...], \"next_cursor\": ...}`,\nnewest first. `next_cursor` is opaque: send it back verbatim as\n`?after=`; null exactly when no more rows exist.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/OpenBowerSignalWire"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        }
+      },
+      "title": "OpenBowerSignalListResponse",
+      "type": "object"
+    },
+    "OpenBowerSignalMutationResponse": {
+      "description": "Import / edit / refresh response (real and `?dry_run=true`). `id` is\nnull on an import's dry run; `dry_run` is true for a preview.",
+      "properties": {
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/OpenBowerSignalColumn"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "external_id": {
+          "title": "External Id",
+          "type": "string"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        },
+        "webhook_url": {
+          "title": "Webhook Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "external_id",
+        "webhook_url",
+        "user_id",
+        "dry_run"
+      ],
+      "title": "OpenBowerSignalMutationResponse",
+      "type": "object"
+    },
+    "OpenBowerSignalWire": {
+      "description": "A saved signal on every read: its webhook URL masked\n(`scheme://host/***`), OpenBower's id for it (`external_id`, from the URL's\npath), and its columns as OpenBower listed them when it was imported or\nlast refreshed.",
+      "properties": {
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/OpenBowerSignalColumn"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "external_id": {
+          "title": "External Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        },
+        "webhook_url": {
+          "title": "Webhook Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "external_id",
+        "webhook_url",
+        "user_id"
+      ],
+      "title": "OpenBowerSignalWire",
       "type": "object"
     },
     "PluginActionInput": {
@@ -7044,6 +7287,21 @@
     },
     {
       "$ref": "#/$defs/OpenBowerSettings"
+    },
+    {
+      "$ref": "#/$defs/OpenBowerSignalWire"
+    },
+    {
+      "$ref": "#/$defs/OpenBowerSignalListResponse"
+    },
+    {
+      "$ref": "#/$defs/OpenBowerSignalMutationResponse"
+    },
+    {
+      "$ref": "#/$defs/OpenBowerSignalImport"
+    },
+    {
+      "$ref": "#/$defs/OpenBowerSignalEdit"
     },
     {
       "$ref": "#/$defs/SourceKindListResponse"

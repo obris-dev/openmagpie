@@ -2,7 +2,7 @@
 (`OpenBowerClient`): its routes, what each request sends, the shape of each
 answer, and what each status means, as the named errors in
 `..exceptions`. The connection check and the signal service
-(`services/signals.py`) turn those into what their callers see; no caller
+(`services/signals/`) turn those into what their callers see; no caller
 outside this package sees a route or one of these errors.
 
 Every call is checked against the WEBHOOK_* outbound policy before it goes
@@ -25,7 +25,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 from django.conf import settings
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from common.safe_http import RETRY_LATER_4XX, SsrfBlocked, guarded_request, outbound_block_reason
 
@@ -41,11 +41,16 @@ CHECK_ROUTE = "/v1/sheets"
 CHECK_PATH = f"{CHECK_ROUTE}?kind=log&limit=1"
 # The key check runs on every connection save: short.
 CHECK_TIMEOUT_SECONDS = 5
+# A signal's columns are read inside a request a person is waiting on (an
+# import, an edit, a refresh): each step this long, the whole read twice it
+# (`guarded_request`), so it's over before the web gives up (10s) and never
+# saves after the person was told it failed.
+READ_COLUMNS_TIMEOUT_SECONDS = 4
 CUSTOM_SIGNAL_TYPE = "custom"
 # The most of OpenBower's own refusal relayed to a caller.
 RELAYED_DETAIL_MAX_LENGTH = 300
 # A signal's webhook URL path: /v1/signals/<id>/ingest/<token>.
-_WEBHOOK_PATH = re.compile(r"/v1/signals/(?P<signal_id>[^/]+)/ingest/[^/]+/?$")
+_WEBHOOK_PATH = re.compile(r"/v1/signals/(?P<external_id>[^/]+)/ingest/[^/]+/?$")
 
 
 def _is_outage(status: int) -> bool:
@@ -53,10 +58,16 @@ def _is_outage(status: int) -> bool:
     return status >= httpx.codes.INTERNAL_SERVER_ERROR or status in RETRY_LATER_4XX
 
 
+# What a signal's columns may be to be kept (each saved signal stores them):
+# more, or longer, is an answer that isn't a signal's.
+SIGNAL_COLUMNS_MAX = 200
+SIGNAL_COLUMN_TEXT_MAX = 255
+
+
 class SignalColumn(BaseModel):
-    key: str
-    label: str
-    type: str
+    key: str = Field(max_length=SIGNAL_COLUMN_TEXT_MAX)
+    label: str = Field(max_length=SIGNAL_COLUMN_TEXT_MAX)
+    type: str = Field(max_length=SIGNAL_COLUMN_TEXT_MAX)
 
 
 class CreatedSheet(BaseModel):
@@ -75,7 +86,7 @@ class CreatedSignal(BaseModel):
 class _SignalSchema(BaseModel):
     """The part of a signal's push schema OpenMagpie reads."""
 
-    columns: list[SignalColumn]
+    columns: list[SignalColumn] = Field(max_length=SIGNAL_COLUMNS_MAX)
 
 
 class KeyAnswer(StrEnum):
@@ -108,11 +119,11 @@ class OpenBowerClient:
         """Calls that need no account's key."""
 
         @staticmethod
-        def signal_id_of(webhook_url: str) -> str | None:
+        def external_id_of(webhook_url: str) -> str | None:
             """The signal id in a webhook URL's path, or None when the path
             isn't a signal's webhook URL."""
             found = _WEBHOOK_PATH.search(urlsplit(webhook_url).path)
-            return found.group("signal_id") if found else None
+            return found.group("external_id") if found else None
 
         @staticmethod
         def read_columns(webhook_url: str) -> list[SignalColumn]:
@@ -121,7 +132,7 @@ class OpenBowerClient:
             `InvalidAddress`, `Unreachable`, `Refused` (`gone` for a URL that
             no longer works) or `AnsweredOddly`."""
             try:
-                response = _get(webhook_url)
+                response = _get(webhook_url, timeout=READ_COLUMNS_TIMEOUT_SECONDS)
             except httpx.HTTPError as exc:
                 logger.warning("openbower: signal read failed %s", type(exc).__name__)
                 raise Unreachable(type(exc).__name__) from exc

@@ -111,11 +111,11 @@ def connect_bower(
     words = _WORDS[type(body)]
     api = app_ctx().api.watch
     preview = api.connect_bower(watch_id, body, dry_run=True)
-    if not preview.dry_run or (isinstance(body, BowerConnectNew) and preview.signal_id):
+    if not preview.dry_run or (isinstance(body, BowerConnectNew) and preview.external_id):
         raise _abort_unexpected(
-            "asked for a dry run but the server reported a created signal", preview.signal_id, noun="signal"
+            "asked for a dry run but the server reported a created signal", preview.external_id, noun="signal"
         )
-    _print_columns(words.preview.format(label=preview.signal_label, id=preview.signal_id), preview)
+    _print_columns(words.preview.format(label=preview.signal_label, id=preview.external_id), preview)
     if dry_run:
         if not body.fields:
             _print_fields_hint(preview)
@@ -127,8 +127,8 @@ def connect_bower(
             raise typer.Exit(code=1)
     connected = api.connect_bower(watch_id, body)
     if connected.dry_run or connected.action is None:
-        raise _abort_unexpected("the connect did not report the action it added", connected.signal_id, noun="signal")
-    console.success(words.done.format(label=connected.signal_label, id=connected.signal_id))
+        raise _abort_unexpected("the connect did not report the action it added", connected.external_id, noun="signal")
+    console.success(words.done.format(label=connected.signal_label, id=connected.external_id))
     _print_action_detail(connected.action, title=f"Added action {connected.action.id}:")
 
 

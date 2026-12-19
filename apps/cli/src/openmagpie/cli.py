@@ -15,6 +15,7 @@ from .commands.backfill import backfill_app
 from .commands.connection import connection_app
 from .commands.delivery import delivery_app
 from .commands.feed import feed_app
+from .commands.openbower import openbower_app
 from .commands.telemetry import telemetry_app
 from .commands.upgrade import upgrade
 from .commands.version import version
@@ -73,6 +74,11 @@ app.add_typer(
     connection_app,
     name="connection",
     help="Connections: a service the server works with for you (OpenBower), its key saved once.",
+)
+app.add_typer(
+    openbower_app,
+    name="openbower",
+    help="OpenBower: its saved signals (the connection itself is `magpie connection`).",
 )
 app.add_typer(
     activity_app,

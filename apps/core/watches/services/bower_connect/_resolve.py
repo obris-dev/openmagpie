@@ -48,7 +48,7 @@ class ResolvedSignal:
     columns, the action's column key -> item field map, and the chosen item
     fields no column takes. `created` is whether this connect made it."""
 
-    signal_id: str | None
+    external_id: str | None
     label: str
     url: str
     columns: list[BowerConnectColumn]
@@ -57,17 +57,17 @@ class ResolvedSignal:
     created: bool
 
     @classmethod
-    def made(cls, *, signal_id: str, label: str, url: str = "") -> ResolvedSignal:
+    def made(cls, *, external_id: str, label: str, url: str = "") -> ResolvedSignal:
         """A signal this connect created, before its columns are known."""
         return cls(
-            signal_id=signal_id, label=label, url=url, columns=[], column_map={}, unmatched_fields=[], created=True
+            external_id=external_id, label=label, url=url, columns=[], column_map={}, unmatched_fields=[], created=True
         )
 
     def not_added(self, reason: str) -> str:
         if not self.created:
             return f"The action was not added ({reason})."
         return (
-            f"The signal {self.label!r} ({self.signal_id}) was created in OpenBower, but the action was not "
+            f"The signal {self.label!r} ({self.external_id}) was created in OpenBower, but the action was not "
             f"added ({reason}). Connect it with its webhook URL, copied from OpenBower."
         )
 
@@ -76,16 +76,16 @@ def planned(label: str, chosen: ChosenColumns) -> ResolvedSignal:
     """A new signal as a dry run shows it: no id and no column keys yet."""
     columns = [BowerConnectColumn(label=c.label, type=c.type, field=c.field) for c in chosen.columns]
     return ResolvedSignal(
-        signal_id=None, label=label, url="", columns=columns, column_map={}, unmatched_fields=[], created=False
+        external_id=None, label=label, url="", columns=columns, column_map={}, unmatched_fields=[], created=False
     )
 
 
 def existing(request: BowerConnectExisting, chosen: ChosenColumns, signals: OpenBowerSignalService) -> ResolvedSignal:
     """An existing signal: its id from the URL, its columns read and matched."""
-    signal_id = signals.signal_id_of(request.webhook_url)
+    external_id = signals.external_id_of(request.webhook_url)
     matched = signals.matched(request.webhook_url, chosen.columns, every_field=bool(request.fields))
     return ResolvedSignal(
-        signal_id=signal_id,
+        external_id=external_id,
         label="",
         url=request.webhook_url,
         columns=connect_columns(matched.columns),

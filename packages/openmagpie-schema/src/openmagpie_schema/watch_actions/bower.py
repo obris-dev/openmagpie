@@ -16,11 +16,10 @@ from pydantic import BaseModel, Field, field_validator
 
 from openmagpie_schema.watch_enums import WatchActionKind
 
-from ..masking import looks_redacted_url, redact_url
+from ..masking import looks_redacted_url, redact_url, restore_masked_url
 from ..urls import check_delivery_url
 from ._delivery import DeliveryConfigBase
 from ._inputs import INPUT_MAP_MAX_ENTRIES, InputKey, InputRef, MissingInput
-from ._url import restore_masked_url
 from .base import WatchActionConfigBase, WatchActionConfigSummary
 
 # The most of OpenBower's refusal a run keeps (its error code, its detail).

@@ -1,5 +1,5 @@
 """Re-encrypt every stored secret (the `vault` table: connections' API keys,
-saved webhooks' targets) with a new key: each opened with this server's
+saved webhooks' targets, saved signals' webhook URLs) with a new key: each opened with this server's
 SECRETS_ENCRYPTION_KEY and sealed with the key in SECRETS_NEW_ENCRYPTION_KEY,
 a batch at a time (each committed). Safe to run again with the same new key
 after a stop partway: a secret it already opens counts as done, so the second
@@ -11,7 +11,7 @@ stops core, runs this, writes the key into apps/core/.env, starts core). A
 deploy managed outside make (DJANGO_ENV=cloud): set SECRETS_NEW_ENCRYPTION_KEY,
 stop core and every job runner, run this, then make the new key
 SECRETS_ENCRYPTION_KEY, drop the NEW variable and start core. A secret the current key doesn't open is named by what holds it (a
-connection, a webhook): it was already unreadable, and is entered again there.
+connection, a webhook, a saved signal): it was already unreadable, and is entered again there.
 
 `--state` changes nothing: it prints which key the stored secrets use, so a
 rotation cut off partway can be finished (`make rotate-secrets-key` does this
