@@ -6,8 +6,7 @@ import httpx
 import ulid
 from django.test import SimpleTestCase
 
-from integrations.openbower import push as openbower_push
-from integrations.openbower.push import build_push
+from integrations.openbower.services.signal_push import SignalPush
 from openmagpie_schema.masking import REDACTED
 from openmagpie_schema.watch_actions import (
     BOWER_REFUSAL_MAX_LENGTH,
@@ -60,11 +59,11 @@ class BowerPushTests(SimpleTestCase):
             content="not mapped",
         )
         config = _config(columns={**COLUMNS, "tags": "categories", "missing": "nope"})
-        push = build_push("act_1", [_for(config, item)])
-        self.assertEqual(len(push.rows), 1)
-        self.assertEqual(push.rows[0].external_id, "reddit_subreddit:abc")
+        push = SignalPush.body("act_1", [_for(config, item)])
+        self.assertEqual(len(push["rows"]), 1)
+        self.assertEqual(push["rows"][0]["external_id"], "reddit_subreddit:abc")
         self.assertEqual(
-            push.rows[0].cells,
+            push["rows"][0]["cells"],
             {"title": "Looking for a CRM", "subreddit": "saas", "posted_at": "2026-11-16T12:00:00Z", "points": "42"},
         )
 
@@ -72,29 +71,29 @@ class BowerPushTests(SimpleTestCase):
         # FAILS if request_id varies for the same batch: a retry after a lost
         # answer would be a new request rather than the one already taken.
         one, two = _item("a", title="A"), _item("b", title="B")
-        first = build_push("act_1", [one, two]).request_id
-        self.assertEqual(first, build_push("act_1", [two, one]).request_id)
-        self.assertNotEqual(first, build_push("act_1", [one]).request_id)
-        self.assertNotEqual(first, build_push("act_2", [one, two]).request_id)
+        first = SignalPush.body("act_1", [one, two])["request_id"]
+        self.assertEqual(first, SignalPush.body("act_1", [two, one])["request_id"])
+        self.assertNotEqual(first, SignalPush.body("act_1", [one])["request_id"])
+        self.assertNotEqual(first, SignalPush.body("act_2", [one, two])["request_id"])
         self.assertRegex(first, r"^magpie-[0-9a-f]{32}$")
 
     def test_a_batch_past_the_push_cap_is_refused(self) -> None:
-        items = [_item(str(n)) for n in range(openbower_push.MAX_ROWS + 1)]
+        items = [_item(str(n)) for n in range(SignalPush.MAX_ROWS + 1)]
         with self.assertRaises(ValueError):
-            build_push("act_1", items)
+            SignalPush.body("act_1", items)
 
     def test_a_digest_slice_is_never_larger_than_one_push(self) -> None:
-        # FAILS if the flush could gather a slice build_push refuses.
-        self.assertEqual(BowerAction.max_batch_items, openbower_push.MAX_ROWS)
+        # FAILS if the flush could gather a slice SignalPush.body refuses.
+        self.assertEqual(BowerAction.max_batch_items, SignalPush.MAX_ROWS)
         # FAILS if a slice could outgrow the push size OpenBower takes.
-        self.assertEqual(BowerAction.max_batch_bytes, openbower_push.MAX_BYTES)
+        self.assertEqual(BowerAction.max_batch_bytes, SignalPush.MAX_BYTES)
 
 
 class BowerRunTests(SimpleTestCase):
     """The run: the POST it makes and how OpenBower's answer settles it."""
 
     def _run(self, status: int, body: object = None) -> tuple[ActionResult, dict]:
-        action = WatchAction(id=ulid.ulid(), kind="bower", config={"url": URL, "columns": COLUMNS})
+        action = WatchAction(id=ulid.ulid(), account_id="acct", kind="bower", config={"url": URL, "columns": COLUMNS})
         context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)
         captured: dict = {}
 
@@ -143,7 +142,7 @@ class BowerRunTests(SimpleTestCase):
         self.assertEqual(len(refused.result["detail"]), BOWER_REFUSAL_MAX_LENGTH)
 
     def test_a_blocked_destination_uses_the_bower_message(self) -> None:
-        action = WatchAction(id=ulid.ulid(), kind="bower", config={"url": URL, "columns": COLUMNS})
+        action = WatchAction(id=ulid.ulid(), account_id="acct", kind="bower", config={"url": URL, "columns": COLUMNS})
         context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)
         with mock.patch("watches.actions._http_delivery.outbound_block_reason", return_value="private address"):
             result = BowerAction().run(action, items=[_for(_config(), _item("abc", title="T"))], context=context)
@@ -166,9 +165,12 @@ class BowerConfigTests(SimpleTestCase):
         self.assertEqual(merged.url, URL)
         self.assertEqual(merged.columns, {"title": "title"})
 
-    def test_a_masked_url_with_no_bower_prior_is_kept_as_sent(self) -> None:
+    def test_a_masked_url_shown_for_another_url_is_refused(self) -> None:
+        # Not the masked form of the prior URL: nothing to restore, and saved
+        # as typed it would send to `/***` (as a webhook's own URL is refused).
         masked = _config(url=f"https://api.example.io/{REDACTED}")
-        self.assertEqual(masked.merge_preserving(_config(url="https://other.example.io/x")).url, masked.url)
+        with self.assertRaises(ValueError):
+            masked.merge_preserving(_config(url="https://other.example.io/x"))
 
     def test_an_empty_field_map_is_refused(self) -> None:
         with self.assertRaises(ValueError):

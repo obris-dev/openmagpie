@@ -15,9 +15,8 @@ from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import StepTestInput
 
 from ..api import WatchScopedAPIView
-from ..operations.step_test import StepTestOperation
+from ..operations.step_test import NoSuchWebhookStepError, StepTestOperation, step_test_config
 from ..policy import PolicyError, policy_error_body
-from ..services.watches._step_targets import NoSuchWebhookStepError
 
 
 class StepTestView(WatchScopedAPIView):
@@ -30,7 +29,7 @@ class StepTestView(WatchScopedAPIView):
         except PydanticValidationError as exc:
             return Response(pydantic_errors_to_drf(exc), status=status.HTTP_400_BAD_REQUEST)
         try:
-            checked = self.action_svc.test_config(self.watch.initial_path_id, body.config, step_id=body.id or None)
+            checked = step_test_config(self.watch, body.config, step_id=body.id or None)
         except NoSuchWebhookStepError as exc:
             return Response({"id": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except PydanticValidationError as exc:

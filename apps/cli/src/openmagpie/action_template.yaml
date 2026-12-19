@@ -4,77 +4,104 @@
 # Or run either with no -f to fill in this template (add) / edit the
 # action's current config (edit) in $EDITOR.
 #
-# `kind` selects the action type; `config` is its kind-specific settings.
-# A chain's first action is typically a semantic_filter (an LLM relevance
-# gate that STOPS the chain when an item scores below `threshold`); an extract
-# (pull structured fields onto the run) and delivery actions (webhook, bower, log)
-# follow. Each kind has its own `config` shape; the semantic_filter below is the
-# common starting point (see `magpie watch template` for a full chain, or
-# `magpie watch action get <id>` for a live one).
+# `kind` picks the action type; `config` is its settings, a different shape
+# per kind. A chain usually starts with a semantic_filter (an LLM relevance
+# gate: an item scored below `threshold` goes no further), then an extract
+# (pull structured fields onto the run), then delivery actions (webhook,
+# bower, log). Every kind is below, each option with its default; leave an
+# option out to take its default. `magpie watch template` shows a whole
+# chain, and `magpie watch action get <id>` a live action.
 
 kind: semantic_filter
 config:
-  instructions: posts about an interesting new open-source LLM release
-  threshold: 0.7   # pass when relevance >= this (0.0 < threshold <= 1.0)
-  # engine: {kind: "", model: ""}   # optional; empty = server default
+  instructions: posts about an interesting new open-source LLM release   # what counts as relevant (required)
+  threshold: 0.7                   # pass when relevance >= this; above 0 and at most 1 (default 0.8)
+  # fetch_external_content: true   # also read the item's linked article when judging (default true)
+  # engine: {kind: "", model: ""}  # the LLM (default: the server's)
 
-# --- Other built-in kinds (replace the `kind` + `config` above with one) --------
-# (Not exhaustive: a deployment may register additional plugin kinds. The server
-# accepts any registered kind. For a fork's kinds and their `config` shape, ask your
-# operator or run `magpie watch action get <id>` on an existing action of that kind.)
+# --- The other built-in kinds (replace `kind` and `config` above with one) ---
+# A deployment may register more kinds of its own. For their `config`, ask
+# your operator, or run `magpie watch action get <id>` on one.
 #
-# extract: pull a declared set of fields out of each item with the LLM and
-# record them on the run, to export later with `magpie activity export` or to send
-# from a later step (`{step: <its id>, field: <name>}` in a webhook or log `fields`
-# map, or an OpenBower column). Hydration only
-# -- it never gates, every item passes through. Put it AFTER a semantic_filter.
-# kind: extract
-# config:
-#   fields:                 # what to pull out (>= 1; `name` is unique, becomes a report column)
-#     - {name: company, description: the organization named in the item}
-#     - {name: event,   description: what happened (hiring, funding, launch, ...)}
-#   instructions: ""        # optional extra steering for the whole extraction
+# Options the LLM kinds share (semantic_filter, extract):
+#   engine:
+#     kind: ""     # empty: the server's engine (`openai_compat` is the one built in)
+#     model: ""    # empty: the server's model (ENGINE_MODEL); or a model that engine serves
 #   fetch_external_content: true   # also read the item's linked article (default true)
-#   # engine: {kind: "", model: ""}   # optional; empty = server default
 #
-# webhook: POST matched items to a URL.  log: write them to the server log.
-# Both send every field of the item, or, with a `fields` map, exactly what it
-# names (each key an item field or another step's output):
-#   fields:
-#     title: title
-#     company: {step: <extract step id>, field: company}
+# Options the delivery kinds share (webhook, bower, log):
+#   delivery: instant              # instant: each item as it passes; digest: batched (default instant)
+#   digest_interval_seconds: 300   # with digest, required: one batch per window this long (5 minutes here);
+#                                  # 60 to 604800 (7 days) unless the server sets other bounds
+#
+# Where a delivery's map takes its values from (a webhook's or log's
+# `fields`, a bower step's `columns`): each value is an item field, or
+# another step's output by `{step: <its id>, field: <name>}`:
+#   title: title
+#   company: {step: <extract step id>, field: company}
 # An output is null when that step hasn't run for the item, failed, or lacks
 # the field; an item field the item doesn't have is left out.
-# `magpie watch action inputs <id>` lists what a step can take, as the map writes it.
-# A step made in the same `watch create` has no id yet: create the watch, then
-# edit the step that takes from it.
-# A webhook signs in to its receiver with `auth`, whose header the server builds:
-#   auth: {kind: bearer, token: ...}                      # Authorization: Bearer <token>
-#   auth: {kind: basic, username: ..., password: ...}     # Authorization: Basic <encoded>
-#   auth: {kind: api_key, header: X-API-Key, key: ...}    # <header>: <key>
-# Its token, password or key comes back as ***; keep *** to keep it. Set it
-# without putting the secret in a file with `magpie watch action auth <id>`.
-# Any other header goes in `headers: {Name: value}`.
-# Or send to a saved webhook (set up once, `magpie webhook list`) in place of
-# `url`, `method`, `headers` and `auth`, which it takes from that webhook:
+# `magpie watch action inputs <id>` lists what a step can take, as the map
+# writes it. A step made in the same `watch create` has no id yet: create the
+# watch, then edit the step that takes from it.
+#
+# extract: pull a declared set of fields out of each item with the LLM and
+# record them on the run, to export with `magpie activity export` or to send
+# from a later step (see the maps above). It never gates: every item goes on.
+# Put it after a semantic_filter.
+# kind: extract
+# config:
+#   fields:                 # what to pull out (at least 1; each `name` unique, a report column)
+#     - {name: company, description: the organization named in the item}
+#     - {name: event,   description: "what happened (hiring, funding, launch, ...)"}
+#   instructions: ""        # extra steering for the whole extraction (default none)
+#   # fetch_external_content and engine: as above
+#
+# webhook: send each item that reaches it to a URL.
+# kind: webhook
+# config:
+#   url: https://hooks.example.com/in   # where it sends (required, unless webhook_id)
+#   method: POST                        # POST, PUT or PATCH (default POST)
+#   headers: {X-Team: hiring}           # extra headers (default none)
+#   auth: {kind: bearer, token: ...}    # sign-in, its header built by the server (default none):
+#     # {kind: bearer, token: ...}                    Authorization: Bearer <token>
+#     # {kind: basic, username: ..., password: ...}   Authorization: Basic <encoded>
+#     # {kind: api_key, header: X-API-Key, key: ...}  <header>: <key>
+#   fields: {}              # what it sends: empty, the whole item; or a map (see above)
+#   # delivery and digest_interval_seconds: as above
+# A secret (the URL's path and query, the token, password or key, a header's
+# value) comes back as ***; leave *** to keep it. `magpie watch action auth
+# <id>` sets sign-in without the secret in a file.
+# Or send to a saved webhook (`magpie webhook list`) in place of `url`,
+# `method`, `headers` and `auth`, which it takes from that webhook:
 #   webhook_id: <webhook id>
 #
-# bower: send each item as a row to an OpenBower custom signal. Add it with
-#   magpie watch connect-bower <watch_id> --webhook-url             # an existing signal (paste its Webhook URL)
-#   magpie watch connect-bower <watch_id> --new                     # a new one, with the account's OpenBower connection
-#     (connect it once: magpie connection create --kind openbower --url <address>)
-# which matches the signal's columns to the item fields for you. Add
-# --dry-run to only list them: each column as `Label [key] (type) <- field`,
-# the columns left blank, and the item fields no column takes; add
-# --fields title,url to send only those. That listing is also where the
-# keys and fields for a hand-written action come from:
+# log: write each item that reaches it to the server log.
+# kind: log
+# config:
+#   prefix: "[watch]"       # the start of each log line (default "[watch]")
+#   fields: {}              # what it writes: empty, the whole item; or a map (see above)
+#   # delivery and digest_interval_seconds: as above
+#
+# bower: send each item as a row to an OpenBower custom signal, saved in
+# Settings | OpenBower or with `magpie openbower signal create` / `import`.
 # kind: bower
 # config:
-#   url: https://api.example.io/v1/signals/<signal_id>/ingest/<token>  # the URL is the credential; keep this file private
-#   columns:           # <column key>: <item field>, or another step's output
+#   signal_id: <signal id>  # the saved signal (`magpie openbower signal list`)
+#   columns:                # <column key>: what fills it (see the maps above); at least 1
 #     c_title: title
-#     c_url: url       # a column left out lands blank
 #     c_company: {step: <extract step id>, field: company}
-#   # remove a field here before deleting its column in OpenBower, which refuses a push naming a missing column
-#   # delivery: digest              # optional; default instant
-#   # digest_interval_seconds: 300
+#   # delivery and digest_interval_seconds: as above
+# Its column keys: `magpie openbower signal get <id>` shows each column as
+# `Label [key] (type)`. A column left out lands blank. OpenBower refuses a
+# push naming a column it no longer has: take the key out of `columns`
+# before deleting the column there.
+# Or send to the signal's webhook URL (its Webhook tab in OpenBower) in
+# place of signal_id. The URL is the credential: keep this file private.
+#   url: https://api.example.io/v1/signals/<openbower id>/ingest/<token>
+# `magpie watch connect-bower <watch_id>` adds a bower step for you, matching
+# the signal's columns to the item fields: --webhook-url for an existing
+# signal, --new to make one with the account's OpenBower connection
+# (`magpie connection create --kind openbower --url <address>`); --dry-run
+# lists the match, --fields title,url sends only those. It gives the step
+# the signal's webhook URL.

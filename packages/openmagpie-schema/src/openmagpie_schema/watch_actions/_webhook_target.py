@@ -19,7 +19,14 @@ from pydantic import AfterValidator, BaseModel, Field, ValidationInfo, field_val
 from openmagpie_schema.text import StoredStr
 from openmagpie_schema.watch_enums import WebhookMethod
 
-from ..masking import REDACTED, SecretNotKeptError, looks_redacted_url, redact_url, restore_masked_url
+from ..masking import (
+    REDACTED,
+    URL_MASKED_REFUSAL,
+    SecretNotKeptError,
+    looks_redacted_url,
+    redact_url,
+    restore_masked_url,
+)
 from ..urls import check_delivery_url, url_origin
 from ._webhook_auth import HEADER_NAME_PATTERN, WebhookAuth, _header_safe
 
@@ -130,7 +137,7 @@ class WebhookTarget(TargetFields):
             # Left masked with nothing it was shown for (none saved, a saved
             # webhook before, or another saved URL): it would be saved, and
             # sent to, as typed.
-            raise SecretNotKeptError(f"the URL can't be {REDACTED}: enter it", "url")
+            raise SecretNotKeptError(URL_MASKED_REFUSAL, "url")
         moved = prior is not None and url_origin(url) != url_origin(prior.url)
         headers: dict[str, str] = {}
         for name, value in self.headers.items():

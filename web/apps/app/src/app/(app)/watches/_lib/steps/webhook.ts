@@ -2,17 +2,17 @@ import { WebhookConfigSchema, WebhookResultSchema } from "@magpie/schema";
 
 import { AUTH_HEADING, AUTH_LABEL } from "@/app/_lib/webhook-target";
 
-import { cadence, fieldsSetting, isDigest, sends, sentKeys } from "./delivery";
+import { cadence, fieldsSetting, isDigest, sends, sentKeys, toResource } from "./delivery";
 import { FAILED, SKIPPED, STOPPED, WAITING, done, sealed, type StepContext } from "./view";
 
 /** Where a webhook step sends, as its row and Details say it: its own
  * method and URL, or the saved webhook's name ("To Hiring alerts"). */
 function target(
   c: { method: string; url?: string | null; webhook_id?: string | null },
-  { webhookName }: StepContext,
+  { resourceName }: StepContext,
 ): string {
   if (!c.webhook_id) return `${c.method} ${c.url ?? ""}`;
-  return webhookName ? `To ${webhookName}` : "To a saved webhook";
+  return toResource(resourceName, "a saved webhook");
 }
 
 /** Webhook: sends each post (or a digest of them) to a URL. */

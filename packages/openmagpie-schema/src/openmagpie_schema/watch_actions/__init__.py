@@ -40,7 +40,7 @@ from ._inputs import (
 )
 from ._webhook_auth import ApiKeyAuth, BasicAuth, BearerAuth, WebhookAuth
 from ._webhook_target import WebhookTarget
-from .base import SavedResource, WatchActionConfigBase, WatchActionConfigSummary
+from .base import ActionResource, WatchActionConfigBase, WatchActionConfigSummary
 from .bower import (
     BOWER_REFUSAL_MAX_LENGTH,
     BowerConfig,
@@ -80,6 +80,7 @@ __all__ = [
     "INPUT_KEY_MAX_LENGTH",
     "INPUT_MAP_MAX_ENTRIES",
     "MISSING_INPUTS_KEY",
+    "ActionResource",
     "ApiKeyAuth",
     "BasicAuth",
     "BearerAuth",
@@ -104,7 +105,6 @@ __all__ = [
     "LogResult",
     "MissingInput",
     "MissingReason",
-    "SavedResource",
     "ScoreScale",
     "SecretNotKeptError",
     "SemanticFilterConfig",

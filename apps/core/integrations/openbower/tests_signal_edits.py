@@ -14,7 +14,7 @@ from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
 from integrations.models import OpenBowerSignal
-from integrations.openbower.services.signals import OpenBowerSignalService
+from integrations.openbower.services.signals import OpenBowerSignalService, signal_secret
 from integrations.openbower.tests_signals import SHOWN, SIGNAL_URL, TOKEN, SignalApiCase, columns_answer
 from vault.box import SecretBox
 from vault.models import Secret
@@ -153,7 +153,7 @@ class SignalVaultAndRaceTests(SignalApiCase):
 
     def test_the_sweep_keeps_a_saved_signal_s_url_and_drops_an_orphan(self) -> None:
         orphan = SecretService(account_id=self.account_id).create(
-            json.dumps({"webhook_url": SIGNAL_URL}),
+            signal_secret(SIGNAL_URL),
             user_id=self.user_id,
             owner_kind=SecretOwnerKind.OPENBOWER_SIGNAL,
             owner_id=str(self.row.id),

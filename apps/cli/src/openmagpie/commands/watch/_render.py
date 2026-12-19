@@ -7,6 +7,11 @@ AND write paths) now live in `_config` under a truer name; this module is displa
 
 from __future__ import annotations
 
+from typing import assert_never
+
+from openmagpie_schema.watch_actions import WatchActionConfigBase
+from openmagpie_schema.watch_enums import ActionResourceKind
+
 from ... import console
 from ...api.watch import WatchActionWire, WatchMutationResponse, WatchView
 from .._shared import col
@@ -24,11 +29,32 @@ _WATCH_COLUMNS = [
 ]
 
 
-def saved_webhook_label(webhook_name: str | None, webhook_id: str) -> str:
-    """The saved webhook a step sends to, as a line names it: "Hiring alerts
-    (wh1)", or, when the server names none (it's been deleted), "a saved
-    webhook that's gone (wh1)"."""
-    return f"{webhook_name} ({webhook_id})" if webhook_name else f"a saved webhook that's gone ({webhook_id})"
+def resource_label(action: WatchActionWire) -> str | None:
+    """The resource a step sends to (a saved webhook or a saved OpenBower
+    signal), as a line names it: "Hiring alerts (wh1)", or, when the server
+    names none (it's been deleted), "a saved webhook that's gone (wh1)". Its
+    own config holds only the id. None when it sends to its own URL, isn't a
+    delivery step, or its config can't be read (a plugin kind's dict, or a
+    newer server's shape)."""
+    config = action.config
+    if not isinstance(config, WatchActionConfigBase):
+        return None  # a plugin kind's dict, or a config this version can't read: nothing typed to name
+    resource = config.resource()
+    if resource is None:
+        return None  # sends to its own URL, or a kind that points at nothing
+    match resource.kind:
+        case ActionResourceKind.WEBHOOK:
+            noun = "a saved webhook"
+        case ActionResourceKind.OPENBOWER_SIGNAL:
+            noun = "a saved OpenBower signal"
+        case _:
+            assert_never(resource.kind)
+    return named_resource(action.resource_name, resource.id, noun)
+
+
+def named_resource(name: str | None, resource_id: str, noun: str) -> str:
+    """A resource by name and id, or, with no name, `noun` said gone."""
+    return f"{name} ({resource_id})" if name else f"{noun} that's gone ({resource_id})"
 
 
 def _print_watch(obj: WatchMutationResponse | WatchView, title: str) -> None:

@@ -120,8 +120,9 @@ type Schema<T> = {
 };
 
 /** What a step's view gets beside its config: what the server read for it
- * that its config only names (a saved webhook's name, for its id). */
-export type StepContext = { webhookName: string | null };
+ * that its config only names (its resource's name, a saved webhook's or
+ * signal's, for its id). */
+export type StepContext = { resourceName: string | null };
 
 /** How one kind of step is shown, given its typed config (`C`) and a run's
  * typed result (`R`). */
@@ -172,7 +173,7 @@ export function sealed<C, R>(view: StepView<C, R>): SealedStepView {
   return {
     label: view.label,
     outcomes: view.outcomes,
-    bind: (raw, context = { webhookName: null }) => {
+    bind: (raw, context = { resourceName: null }) => {
       const parsed = view.config.safeParse(raw);
       if (!parsed.success) return { part: PART.CONFIG, mismatch: parsed.error };
       const config = parsed.data;

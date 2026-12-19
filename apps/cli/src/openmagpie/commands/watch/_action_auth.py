@@ -36,7 +36,7 @@ from ._actions import _print_action_detail, _run_action_mutation
 from ._apps import action_app
 from ._config import _edit_seed_config
 from ._newer_steps import editable_step
-from ._render import saved_webhook_label
+from ._render import named_resource
 
 
 @action_app.command("auth")
@@ -68,10 +68,10 @@ def action_auth(
     config, corrupt = _edit_seed_config(current)
     if corrupt:
         _abort(f"Action {action_id}'s stored config is unreadable; replace it with `magpie watch action edit`.")
-    if (webhook_id := config.get("webhook_id")) and not current.webhook_name:
+    if (webhook_id := config.get("webhook_id")) and not current.resource_name:
         # Its saved webhook is gone: auth there would change nothing.
         _abort(
-            f"Action {action_id} sends to {saved_webhook_label(None, webhook_id)}. Give it a URL of its own: "
+            f"Action {action_id} sends to {named_resource(None, webhook_id, 'a saved webhook')}. Give it a URL of its own: "
             f"`magpie watch action edit {action_id}`."
         )
     if webhook_id:
@@ -82,7 +82,8 @@ def action_auth(
             if value is not None
         )
         _abort(
-            f"Action {action_id} sends to saved webhook {saved_webhook_label(current.webhook_name, webhook_id)}, "
+            f"Action {action_id} sends to saved webhook "
+            f"{named_resource(current.resource_name, webhook_id, 'a saved webhook')}, "
             f"whose auth it uses. To change it for every step that sends there: "
             f"`magpie webhook auth {webhook_id} {kind.value}{options}`. To give this step its own URL and auth "
             f"instead: `magpie watch action edit {action_id}`."

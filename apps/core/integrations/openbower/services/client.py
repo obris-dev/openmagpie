@@ -10,8 +10,8 @@ Every call is checked against the WEBHOOK_* outbound policy before it goes
 at connect time, by the pinned transport) and goes through
 `common.safe_http.guarded_request` (pinned, redirects never followed, a
 bounded answer). Pushing rows to a signal is a step's delivery
-(`watches/actions/bower.py`, its envelope and answer from `..push`), not
-an API call, so it isn't here.
+(`watches/actions/bower.py`, through `services/signal_push.py`: its URL,
+envelope and answer), not an API call, so it isn't here.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from openmagpie_schema.openbower import (
 )
 
 from ..exceptions import AddressBlocked, AnsweredOddly, InvalidAddress, KeyRefused, Refused, Unreachable
-from ..push import url_gone
+from ..push_protocol import url_refused
 
 logger = logging.getLogger("integrations.openbower")
 
@@ -151,7 +151,7 @@ class OpenBowerClient:
             if _is_outage(status):
                 raise Unreachable(f"answered {status}", status=status)
             if status != httpx.codes.OK:
-                raise Refused(status, _detail(response), gone=url_gone(status))
+                raise Refused(status, _detail(response), gone=url_refused(status))
             try:
                 return _SignalSchema.model_validate(response.json()).columns
             except (ValueError, ValidationError) as exc:

@@ -56,10 +56,10 @@ class WatchActionWireFields(BaseModel):
     rank: int
     summary: WatchActionConfigSummary = Field(default_factory=WatchActionConfigSummary)
     created_at: datetime | None = None
-    webhook_name: str | None = Field(
+    resource_name: str | None = Field(
         default=None,
-        description="A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's "
-        "name, null when it's gone. Read only.",
+        description="A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved "
+        "OpenBower signal, its `signal_id`): that resource's name, null when it's gone. Read only.",
     )
     _config_unreadable: bool = PrivateAttr(default=False)
 
@@ -172,7 +172,7 @@ def build_watch_action_wire(
     id: str = "",
     summary: WatchActionConfigSummary | None = None,
     created_at: datetime | None = None,
-    webhook_name: str | None = None,
+    resource_name: str | None = None,
 ) -> WatchActionWire:
     """Build a WatchActionWire union member from its parts. `config` is the PURE
     kind-specific config dict (NO `kind` nested inside); `kind` is the sibling
@@ -185,8 +185,8 @@ def build_watch_action_wire(
         payload["summary"] = summary
     if created_at is not None:
         payload["created_at"] = created_at
-    if webhook_name is not None:
-        payload["webhook_name"] = webhook_name
+    if resource_name is not None:
+        payload["resource_name"] = resource_name
     return watch_action_wire_adapter.validate_python(payload)
 
 

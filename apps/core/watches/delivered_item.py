@@ -117,7 +117,7 @@ def delivered_item_values(
     the delivery body (the JSON the attempt sent, `request_payload`) by the
     kind's own reader (`delivered_item_reader_for`), in memory: a drawer reads one run at
     a time. The body is read whole: an OpenBower push is capped at
-    `integrations.openbower.push.MAX_BYTES`, but a webhook digest has no byte cap (up to
+    `SignalPush.MAX_BYTES`, but a webhook digest has no byte cap (up to
     DIGEST_MAX_BATCH_ITEMS items, each its whole data when the step sends every
     field), so a large digest costs its full size per drawer open.
 

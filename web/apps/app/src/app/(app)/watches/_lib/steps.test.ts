@@ -22,7 +22,7 @@ import { inputSource, sentKeys } from "./steps/delivery";
 /** A step as the API sends it; any kind fits the wire's plugin member, so no
  * cast is needed. */
 function step(kind: string, config: Record<string, unknown>, detail = ""): StepWire {
-  return { id: "s1", kind, rank: 0, config, created_at: null, summary: { detail }, webhook_name: null };
+  return { id: "s1", kind, rank: 0, config, created_at: null, summary: { detail }, resource_name: null };
 }
 
 /** What a step's row shows (the bound step's display). */
@@ -72,7 +72,7 @@ describe("bindStep display", () => {
 
   it("names the saved webhook a webhook step sends to, where its own URL would be", () => {
     const pointer = { webhook_id: "wh1", url: null, method: "POST", delivery: "instant", fields: {} };
-    const named = { ...step("webhook", pointer), webhook_name: "Hiring alerts" };
+    const named = { ...step("webhook", pointer), resource_name: "Hiring alerts" };
     expect(showStep(named)).toMatchObject({ facts: ["To Hiring alerts", "As each post comes", "Sends the whole post"], body: { kind: "none" } });
     expect(bindStep(named).settings[0]).toEqual({ label: "Target", value: "To Hiring alerts" });
     // Its name not read (the webhook gone): still said where it goes.
@@ -105,6 +105,20 @@ describe("bindStep display", () => {
     expect(
       showStep(step("bower", { url: "https://bower.example.com/***", columns: { c_title: "title" }, delivery: "instant" })),
     ).toEqual({ label: "OpenBower", facts: ["As each post comes", "1 column"], body: { kind: "code", text: "https://bower.example.com/***" } });
+  });
+
+  it("names the saved signal an OpenBower step sends to", () => {
+    const config = { signal_id: "01J00000000000000000000000", url: null, columns: { c_title: "title" }, delivery: "instant" };
+    const named = { ...step("bower", config), resource_name: "Hiring leads" };
+    expect(showStep(named)).toEqual({
+      label: "OpenBower",
+      facts: ["To Hiring leads", "As each post comes", "1 column"],
+      body: { kind: "none" },
+    });
+    // The step's Details say it the same way.
+    expect(bindStep(named).settings[0]).toEqual({ label: "Target", value: "To Hiring leads" });
+    // Gone since: said as a saved signal, never a blank target.
+    expect(showStep(step("bower", config)).facts[0]).toBe("To a saved signal");
   });
 
   it("shows what a delivery's map sends, another step's output by its field", () => {

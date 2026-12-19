@@ -16,6 +16,7 @@ import typer
 from pydantic import ValidationError
 
 from openmagpie.commands._shared.errors import _union_error_lines
+from openmagpie.commands.watch import _actions
 from openmagpie.commands.watch._actions import (
     _parse_action_or_abort,
     _print_action_detail,
@@ -270,6 +271,44 @@ class PluginKindConfigTests(unittest.TestCase):
         # the built-in tagged-union branch is dropped. Asserting the exact path catches a
         # no-op strip if pydantic's fallback-member tag ever drifts from the class name.
         self.assertEqual(paths, ["config.1"])
+
+
+class ActionNamesItsResourceTests(unittest.TestCase):
+    """A step's saved webhook or saved signal is named on every view of it
+    (`action get`, and each edit's preview): its config holds only the id."""
+
+    def _get(self, kind: str, config: dict[str, Any], resource_name: str | None) -> list[tuple[str, str]]:
+        api = mock.Mock()
+        api.watch.get_action.return_value = build_watch_action_wire(
+            id="act1", kind=kind, rank=1, config=config, resource_name=resource_name
+        )
+        with (
+            mock.patch.object(_actions, "app_ctx", return_value=mock.Mock(api=api)),
+            mock.patch.object(_actions, "_print_detail") as detail,
+            mock.patch.object(_actions, "console"),
+        ):
+            _actions.action_get.__wrapped__("act1", jsonl=False, output=None)
+        return detail.call_args.args[1]
+
+    def test_a_saved_webhook_or_signal_is_named_or_said_gone(self) -> None:
+        webhook = {"webhook_id": "wh1", "delivery": "instant", "fields": {}}
+        signal = {"signal_id": "sg1", "columns": {"c_title": "title"}, "delivery": "instant"}
+        self.assertIn(("sends to", "Hiring alerts (wh1)"), self._get("webhook", webhook, "Hiring alerts"))
+        self.assertIn(("sends to", "Hiring leads (sg1)"), self._get("bower", signal, "Hiring leads"))
+        self.assertIn(("sends to", "a saved OpenBower signal that's gone (sg1)"), self._get("bower", signal, None))
+
+    def test_an_edit_preview_names_it_too(self) -> None:
+        # Every view of a step goes through one printer: add / edit / config
+        # previews and connect-bower name it as `get` does.
+        preview = build_watch_action_wire(
+            kind="bower",
+            rank=0,
+            config={"signal_id": "sg1", "columns": {"c_title": "title"}, "delivery": "instant"},
+            resource_name="Hiring leads",
+        )
+        with mock.patch.object(_actions, "_print_detail") as detail, mock.patch.object(_actions, "console"):
+            _print_action_detail(preview, title="Would add this action:")
+        self.assertIn(("sends to", "Hiring leads (sg1)"), detail.call_args.args[1])
 
 
 if __name__ == "__main__":

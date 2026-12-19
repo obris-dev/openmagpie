@@ -21,13 +21,13 @@ from functools import cached_property
 from typing import Any
 
 from common.delivery_policy import delivery_url_refusal
-from openmagpie_schema.masking import REDACTED, SecretNotKeptError, looks_redacted_url
+from openmagpie_schema.masking import URL_MASKED_REFUSAL, SecretNotKeptError, looks_redacted_url
 from openmagpie_schema.watch_actions import WebhookTarget
 from openmagpie_schema.webhooks import WebhookInput
 from vault.box import SecretsUnreadable
 from vault.models import Secret
 from vault.owners import SecretOwnerKind
-from vault.services import SecretOwner, SecretOwnerWrites, SecretService
+from vault.services import SecretOwner, SecretOwnerWrites, SecretService, read_owned_secret
 
 from ..models import Webhook
 from ._errors import WebhookChanged, WebhookGone, WebhookRefused
@@ -117,6 +117,15 @@ class WebhookService:
         rows = Webhook.objects.filter(account_id=self.account_id, id__in=wanted).values_list("id", "name")
         return {str(webhook_id): name for webhook_id, name in rows}
 
+    def sendable_target_by_id(self, webhook_id: str) -> WebhookTarget:
+        """Webhook `webhook_id`'s saved target, checked in full, as a send
+        needs it, read through `read_owned_secret`: raises `SecretOwnerGone`
+        when the webhook isn't the account's (or was deleted meanwhile),
+        `SecretsUnreadable` when this server's key doesn't open it, pydantic's
+        `ValidationError` when today's checks refuse it. Logs nothing: the
+        caller says what it means for its send."""
+        return read_owned_secret(lambda: self.find_by_id(webhook_id), self.sendable_target)
+
     def sendable_target(self, webhook: Webhook) -> WebhookTarget:
         """The saved target checked in full, as a send needs it (unlike
         `target_of`, which reads any row): raises `SecretsUnreadable` when the
@@ -194,7 +203,7 @@ class WebhookService:
             omitted = [key for key in KEPT_WHEN_OMITTED if key not in submitted.model_fields_set]
             submitted = submitted.model_copy(update={key: getattr(prior, key) for key in omitted})
         if prior is None and looks_redacted_url(submitted.url):
-            raise WebhookRefused(f"the URL can't be {REDACTED}: enter it", _URL)
+            raise WebhookRefused(URL_MASKED_REFUSAL, _URL)
         try:
             restored = submitted.target_restored(prior)
         except SecretNotKeptError as exc:

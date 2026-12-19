@@ -1,10 +1,11 @@
 """An account's saved OpenBower signals: import (by webhook URL, no
 connection needed), list, read, edit (rename; a new URL for the same signal,
 a rotated token, a partial edit: what it leaves out stays), refresh
-columns, delete. The one place `OpenBowerSignal`
-rows are read or written, and the one place a signal's webhook URL is opened
-(through the vault: its path holds the signal's token). What OpenBower says
-of a signal is `RemoteSignalsMixin`'s.
+columns, delete. With its mixins, the one place `OpenBowerSignal` rows are
+read or written, and the one place a signal's webhook URL is opened (through
+the vault: its path holds the signal's token). What OpenBower says of a
+signal is `OpenBowerAPIMixin`'s; what a step pointing at one asks is
+`SignalResourceMixin`'s.
 
 The row and its URL are written as `vault.SecretOwnerWrites` writes any
 owner's (the vault its own store; an edit writes only what changed, and is
@@ -30,14 +31,15 @@ from openmagpie_schema.openbower import (
 )
 from vault.box import SecretsUnreadable
 from vault.models import Secret
-from vault.owners import SecretOwnerKind
 from vault.services import SecretOwner, SecretOwnerWrites, SecretService
 
 from ....models import OpenBowerSignal
 from ...exceptions import SignalAnsweredOddly, SignalCreatedOddly, SignalError, SignalUnreachable
 from ..client import SignalColumn
 from ._errors import SignalChanged, SignalGone, SignalRefused
-from ._remote import WEBHOOK_URL_FIELD, RemoteSignalsMixin
+from ._openbower_api import WEBHOOK_URL_FIELD, OpenBowerAPIMixin
+from ._resource import SignalResourceMixin
+from ._secret import SECRET_OWNER_KIND, URL_KEY, signal_secret
 
 logger = logging.getLogger("integrations.openbower")
 
@@ -49,11 +51,6 @@ IMPORT_IF_THERE = "If it's there, import it."
 IMPORT_FROM_OPENBOWER = "Import it from OpenBower."
 # A signal made in OpenBower that couldn't be saved here.
 MADE_NOT_SAVED = "The signal was made in OpenBower but couldn't be saved here: import it from OpenBower."
-# What the vault holds for a saved signal: a JSON object of its secret
-# fields (the webhook URL alone today).
-_URL_KEY = "webhook_url"
-# What holds a saved signal's secret, as the vault records it.
-SECRET_OWNER_KIND = SecretOwnerKind.OPENBOWER_SIGNAL
 
 URL_UNREADABLE = "The saved webhook URL can't be used anymore. Enter it again."
 URL_MASKED = f"Enter the webhook URL, not {REDACTED}."
@@ -66,7 +63,7 @@ def origin_of(webhook_url: str) -> str:
     return redact_url(webhook_url).removesuffix(f"/{REDACTED}")
 
 
-class OpenBowerSignalService(RemoteSignalsMixin):
+class OpenBowerSignalService(OpenBowerAPIMixin, SignalResourceMixin):
     """OpenBower signals of one account: the saved ones, and what OpenBower
     says of any."""
 
@@ -124,7 +121,7 @@ class OpenBowerSignalService(RemoteSignalsMixin):
         except (SecretsUnreadable, Secret.DoesNotExist, ValueError):
             logger.warning("openbower signal %s: its saved webhook URL can't be read", signal.id)
             return None
-        url = raw.get(_URL_KEY) if isinstance(raw, dict) else None
+        url = raw.get(URL_KEY) if isinstance(raw, dict) else None
         return url if isinstance(url, str) and url else None
 
     # ── writes ─────────────────────────────────────────────────────────
@@ -170,7 +167,7 @@ class OpenBowerSignalService(RemoteSignalsMixin):
         typed = signal.name
         for number in range(2, _FREE_NAME_TRIES + 2):
             try:
-                self.writes.create(signal, _secret(url))
+                self.writes.create(signal, signal_secret(url))
                 return
             except SignalRefused as exc:
                 if exc.field != _NAME:
@@ -201,7 +198,7 @@ class OpenBowerSignalService(RemoteSignalsMixin):
             columns=_dumped(columns),
         )
         if not dry_run:
-            self.writes.create(signal, _secret(url))
+            self.writes.create(signal, signal_secret(url))
         return signal
 
     def update(self, signal: OpenBowerSignal, data: OpenBowerSignalEdit, *, dry_run: bool) -> OpenBowerSignal:
@@ -226,7 +223,7 @@ class OpenBowerSignalService(RemoteSignalsMixin):
                 fields["origin"] = origin
             if columns != signal.columns:
                 fields["columns"] = columns
-            secret = _secret(url)
+            secret = signal_secret(url)
         # On the row first, so a unique key taken meanwhile is refused by
         # the new name (`_taken`), and a dry run shows what it would save.
         for name, value in fields.items():
@@ -298,7 +295,3 @@ def _numbered(name: str, number: int) -> str:
 
 def _dumped(columns: builtins.list[SignalColumn]) -> builtins.list[dict[str, str]]:
     return [column.model_dump() for column in columns]
-
-
-def _secret(url: str) -> str:
-    return json.dumps({_URL_KEY: url})

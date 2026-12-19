@@ -8,7 +8,8 @@ from typing import Any
 
 from ... import console
 from ...api.openbower import OpenBowerSignalMutationResponse, OpenBowerSignalWire
-from .._shared import col
+from .._shared import _print_detail, col
+from .._shared.signal_columns import column_label
 
 
 def _labels(columns: Any) -> str:
@@ -28,9 +29,10 @@ _SIGNAL_COLUMNS = [
 
 def _print_signal(signal: OpenBowerSignalWire | OpenBowerSignalMutationResponse, title: str) -> None:
     """A saved signal as a FIELD | VALUE table, like every other detail view;
-    its columns in one row, each with its type (as `webhook`'s headers)."""
-    console.header(title)
-    column_line = ", ".join(f"{column.label} ({column.type})" for column in signal.columns)
+    its columns in one row, each with its key (what a step's `columns` map
+    names) and type: "Company [c_company] (text)". A create's preview has no
+    keys yet (OpenBower makes them)."""
+    column_line = ", ".join(column_label(column.label, column.key, column.type) for column in signal.columns)
     # A create's preview has no id or URL yet (nothing is made in OpenBower):
     # those rows are left out, so it shows only what's about to be made.
     made = [("external_id", signal.external_id), ("webhook_url", signal.webhook_url)]
@@ -39,8 +41,6 @@ def _print_signal(signal: OpenBowerSignalWire | OpenBowerSignalMutationResponse,
         *[(field, value) for field, value in made if value is not None],
         ("columns", column_line or console.EMPTY),
     ]
-    columns: list[console.Column[tuple[str, str]]] = [
-        console.Column("FIELD", lambda kv: kv[0], width=16),
-        console.Column("VALUE", lambda kv: kv[1], width=64),
-    ]
-    console.table(rows, columns)
+    # The detail view's VALUE is uncapped (`_print_detail`): every column's
+    # key shows in full, however many columns the signal has.
+    _print_detail(title, rows)

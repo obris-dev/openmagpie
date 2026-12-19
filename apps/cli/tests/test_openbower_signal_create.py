@@ -103,12 +103,23 @@ class SignalRenderTests(unittest.TestCase):
                 "dry_run": True,
             }
         )
-        with mock.patch.object(_render.console, "table") as table, mock.patch.object(_render.console, "header"):
+        with mock.patch.object(_render, "_print_detail") as detail:
             _render._print_signal(preview, "Would create this signal in OpenBower:")
         # FAILS (external_id and webhook_url shown as "-") if the rows that don't exist yet stay.
-        self.assertEqual([field for field, _ in table.call_args.args[0]], ["name", "columns"])
-        with mock.patch.object(_render.console, "table") as table, mock.patch.object(_render.console, "header"):
+        self.assertEqual(detail.call_args.args[1], [("name", "Hiring leads"), ("columns", "Company (text)")])
+        with mock.patch.object(_render, "_print_detail") as detail:
             _render._print_signal(_wire(), "Signal s1")
         self.assertEqual(
-            [field for field, _ in table.call_args.args[0]], ["name", "external_id", "webhook_url", "columns"]
+            [field for field, _ in detail.call_args.args[1]], ["name", "external_id", "webhook_url", "columns"]
         )
+        # Each column's key, what a step's `columns` map names.
+        self.assertEqual(detail.call_args.args[1][-1], ("columns", "Company [c_company] (text)"))
+
+    def test_every_columns_key_shows_in_full(self) -> None:
+        # A detail view's VALUE is uncapped: past 64 characters nothing is cut.
+        columns = [{"key": f"c_column_{n}", "label": f"Column {n}", "type": "text"} for n in range(6)]
+        with mock.patch.object(_render.console, "table") as table, mock.patch.object(_render.console, "header"):
+            _render._print_signal(_wire(columns=columns), "Signal s1")
+        rows, value_column = table.call_args.args[0], table.call_args.args[1][1]
+        self.assertEqual(value_column.width, 0)
+        self.assertIn("Column 5 [c_column_5] (text)", rows[-1][1])

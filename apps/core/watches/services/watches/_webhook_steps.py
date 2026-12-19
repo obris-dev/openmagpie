@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 from django.db.models import Count, QuerySet
 
-from openmagpie_schema.watch_enums import SavedResourceKind
+from openmagpie_schema.watch_enums import ActionResourceKind
 from watches.models import Watch, WatchAction, WatchPath
 
 
@@ -68,7 +68,7 @@ class WatchWebhookStepsMixin:
         the steps' paths as a subquery of watch ids (the step index), so one
         query whatever the page size."""
         paths = WatchAction.objects.filter(
-            account_id=self.account_id, resource_kind=SavedResourceKind.WEBHOOK, resource_id=webhook_id
+            account_id=self.account_id, resource_kind=ActionResourceKind.WEBHOOK, resource_id=webhook_id
         ).values("path_id")
         watch_ids = WatchPath.objects.filter(account_id=self.account_id, id__in=paths).values("watch_id")
         return Watch.objects.filter(account_id=self.account_id, id__in=watch_ids).order_by("-id")
@@ -87,7 +87,7 @@ class WatchWebhookStepsMixin:
         by_path = (
             WatchAction.objects.filter(
                 account_id=self.account_id,
-                resource_kind=SavedResourceKind.WEBHOOK,
+                resource_kind=ActionResourceKind.WEBHOOK,
                 resource_id=webhook_id,
                 path_id__in=builtins.list(watch_of),
             )

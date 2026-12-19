@@ -13,15 +13,21 @@ from typing import Any, ClassVar, NamedTuple
 
 from pydantic import BaseModel
 
-from openmagpie_schema.watch_enums import SavedResourceKind
+from openmagpie_schema.watch_enums import ActionResourceKind
 
 from ._inputs import InputRef
 
+# A resource's id, whatever its kind: a ULID (the `WatchAction.resource_id`
+# column's length).
+RESOURCE_ID_MAX = 26
 
-class SavedResource(NamedTuple):
-    """A saved resource as a step points at it: its kind and id."""
 
-    kind: SavedResourceKind
+class ActionResource(NamedTuple):
+    """What a step points at that's saved apart from it (`ActionResourceKind`:
+    a saved webhook, a saved OpenBower signal), as the step points at it: its
+    kind and id."""
+
+    kind: ActionResourceKind
     id: str
 
 
@@ -69,6 +75,13 @@ class WatchActionConfigBase(BaseModel):
     # said in the refusal; every key must be one of the model's fields (the
     # core's registry checks it as a kind registers).
     KEPT_WHEN_SAVED: ClassVar[Mapping[str, str]] = {}
+    # A kind that sends to a saved resource or to a target of its own (one
+    # or the other): the config key holding the resource's id, and its own
+    # target's keys. A client moving a step between the two clears the other
+    # side with them. Empty for a kind with no resource; each must be one of
+    # the model's fields (the core's registry checks it as a kind registers).
+    RESOURCE_FIELD: ClassVar[str] = ""
+    OWN_TARGET_FIELDS: ClassVar[tuple[str, ...]] = ()
 
     def redacted_dump(self) -> dict[str, Any]:
         raise NotImplementedError(
@@ -95,10 +108,11 @@ class WatchActionConfigBase(BaseModel):
         secret-bearing kinds override it."""
         return False
 
-    def saved_resource(self) -> SavedResource | None:
-        """The saved resource this step points at (its kind and id), or None.
-        A kind whose config can point at one overrides this; the server
-        records it beside the step."""
+    def resource(self) -> ActionResource | None:
+        """The resource this step points at (its kind and id), or None when it
+        points at none (a delivery step sending to its own URL, or a kind that
+        never does). A kind whose config can point at one overrides this; the
+        server records it beside the step."""
         return None
 
     def input_map(self) -> Mapping[str, InputRef]:

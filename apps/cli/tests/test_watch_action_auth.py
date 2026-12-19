@@ -124,7 +124,7 @@ class ActionAuthTests(unittest.TestCase):
     def test_a_step_sending_to_a_saved_webhook_points_at_that_webhooks_auth(self) -> None:
         pointer = build_watch_action_wire(
             id="act1", kind="webhook", rank=1, config={"webhook_id": "wh1", "delivery": "instant", "fields": {}}
-        ).model_copy(update={"webhook_name": "Hiring alerts"})
+        ).model_copy(update={"resource_name": "Hiring alerts"})
         with self.assertRaises(typer.Exit):
             self._run(AuthChoice.BEARER, current=pointer)
         self.assertEqual(

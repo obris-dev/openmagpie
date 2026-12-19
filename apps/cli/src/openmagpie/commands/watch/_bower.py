@@ -17,7 +17,6 @@ from pydantic import ValidationError
 
 from openmagpie_schema.connections import ConnectionKind
 from openmagpie_schema.watch import (
-    BowerConnectColumn,
     BowerConnectExisting,
     BowerConnectInput,
     BowerConnectNew,
@@ -29,6 +28,7 @@ from ... import console
 from ...context import app_ctx
 from .._shared import _abort_unexpected, _abort_union_validation_error, _handle_api_errors, _read_secret
 from .._shared.connections import create_command
+from .._shared.signal_columns import column_label
 from ._actions import _print_action_detail
 from ._apps import watch_app
 
@@ -159,8 +159,8 @@ def _print_columns(title: str, response: BowerConnectResponse) -> None:
     console.log(title)
     for column in response.columns:
         if column.field:
-            console.log(f"  {_named(column)} ({column.type}) <- {column.field}")
-    blank = [_named(column) for column in response.columns if not column.field]
+            console.log(f"  {column_label(column.label, column.key, column.type)} <- {column.field}")
+    blank = [column_label(column.label, column.key) for column in response.columns if not column.field]
     if blank:
         why = "no chosen field matches" if response.left_out_fields else "no item field matches"
         console.log(f"Left blank ({why}): {', '.join(blank)}")
@@ -180,12 +180,6 @@ def _print_fields_hint(response: BowerConnectResponse) -> None:
 def _field_names(fields: str) -> list[str]:
     """`title, url` -> ["title", "url"]; blanks between commas dropped."""
     return [name.strip() for name in fields.split(",") if name.strip()]
-
-
-def _named(column: BowerConnectColumn) -> str:
-    """A column's label, with its key when it has one (an existing signal's,
-    or a created one's): the key is what a hand-written `fields` map uses."""
-    return f"{column.label} [{column.key}]" if column.key else column.label
 
 
 def _read_webhook_url() -> str:

@@ -1,8 +1,14 @@
 import { BowerConfigSchema, BowerResultSchema } from "@magpie/schema";
 import { formatCount } from "@magpie/ui";
 
-import { cadence, inputSource, isDigest } from "./delivery";
-import { FAILED, SKIPPED, STOPPED, WAITING, done, sealed } from "./view";
+import { cadence, inputSource, isDigest, toResource } from "./delivery";
+import { FAILED, SKIPPED, STOPPED, WAITING, done, sealed, type StepContext } from "./view";
+
+/** Where it sends: a saved signal by name, or its own webhook URL. */
+function target(c: { url?: string | null; signal_id?: string | null }, { resourceName }: StepContext): string {
+  if (!c.signal_id) return c.url ?? "";
+  return toResource(resourceName, "a saved signal");
+}
 
 /** How many of the signal's columns a push fills. */
 function columnCount(columns: Record<string, unknown>): string {
@@ -15,10 +21,11 @@ export const BOWER_VIEW = sealed({
   label: "OpenBower",
   outcomes: [done("sent"), STOPPED, FAILED, SKIPPED, WAITING],
   config: BowerConfigSchema,
-  facts: (c) => [cadence(c), columnCount(c.columns)],
-  body: (c) => ({ kind: "code", text: c.url }),
-  settings: (c) => [
-    { label: "Target", value: c.url },
+  facts: (c, context) => [...(c.signal_id ? [target(c, context)] : []), cadence(c), columnCount(c.columns)],
+  // Its own URL as a line of code; a saved signal's is in Settings.
+  body: (c, context) => (c.signal_id ? { kind: "none" } : { kind: "code", text: target(c, context) }),
+  settings: (c, context) => [
+    { label: "Target", value: target(c, context) },
     { label: "Delivery", value: cadence(c) },
     // Each of the signal's columns and the input that fills it.
     {
