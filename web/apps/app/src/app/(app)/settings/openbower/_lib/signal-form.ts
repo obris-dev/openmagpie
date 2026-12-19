@@ -71,6 +71,10 @@ export function splitSignalRefusal(fields: Record<string, string>, message: stri
 /** What a signal with no columns shows where its columns would be. */
 export const NO_COLUMNS = "No columns";
 
+/** Under a signal's columns until Refresh columns says what it found (in
+ * Settings and in an OpenBower step). */
+export const COLUMNS_HINT = "Changed in OpenBower? Refresh to read them again.";
+
 /** Each column type this server knows (the schema's enum) as the page names
  * it: a type added there fails the typecheck until it's named here. */
 export const COLUMN_TYPE: Record<BowerColumnType, string> = {

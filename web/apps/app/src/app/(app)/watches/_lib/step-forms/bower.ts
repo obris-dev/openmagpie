@@ -1,0 +1,152 @@
+import { InputRefSchema, type BowerConfig, type InputRef, type OpenBowerSignalColumn, type StepInputsResponse } from "@magpie/schema";
+
+import { newCheck } from "@/app/_lib/form-check";
+import { nextRowKey } from "@/app/_lib/row-key";
+import {
+  DELIVERY_FIELD,
+  DELIVERY_MAP,
+  DELIVERY_MAX_FIELDS,
+  cadenceConfig,
+  cadenceOf,
+  checkCadence,
+  sourceField,
+  unreadableDelivery,
+  type Cadence,
+} from "./delivery";
+import type { StepConfig, StepForm } from "./view";
+
+/** An OpenBower step's settings as the form sends them, keyed as the contract
+ * names them: the saved signal it sends to, the signal's columns it fills
+ * (`columns`, column key to input) and when. */
+export const BOWER_FIELD = {
+  SIGNAL_ID: "signal_id",
+  COLUMNS: DELIVERY_MAP.COLUMNS,
+  DELIVERY: DELIVERY_FIELD.DELIVERY,
+  EVERY: DELIVERY_FIELD.EVERY,
+} as const;
+
+/** What the list of columns is headed. */
+export const BOWER_LIST_HEADING = "Columns";
+
+/** One row: the signal's column it fills (`column`, its key in the
+ * signal, never typed) and what fills it (`source`, null until picked).
+ * `key` is the row's own (for React), never sent. */
+export type ColumnRow = { key: string; column: string; source: InputRef | null };
+
+/** An OpenBower step's form: the saved signal (null until one is picked, and
+ * for a step that sends to its own URL), its rows, and when. */
+export type BowerValues = Cadence & { signalId: string | null; rows: ColumnRow[] };
+
+/** Where row `index`'s From sits: `columns[2].source`. */
+export function columnSourcePath(index: number): string {
+  return `${BOWER_FIELD.COLUMNS}[${index}].source`;
+}
+
+export function columnRow(column: string, source: InputRef | null = null): ColumnRow {
+  return { key: nextRowKey("column"), column, source };
+}
+
+function savedRows(config: StepConfig): ColumnRow[] {
+  const saved = config[BOWER_FIELD.COLUMNS];
+  if (typeof saved !== "object" || saved === null || Array.isArray(saved)) return [];
+  return Object.entries(saved).flatMap(([column, source]) => {
+    const read = InputRefSchema.safeParse(source);
+    return read.success ? [columnRow(column, read.data)] : [];
+  });
+}
+
+/** The signal's columns no row fills yet, in the signal's order. */
+export function unfilledColumns(columns: readonly OpenBowerSignalColumn[], rows: readonly ColumnRow[]): OpenBowerSignalColumn[] {
+  const filled = new Set(rows.map((row) => row.column));
+  return columns.filter((column) => !filled.has(column.key));
+}
+
+/** The rows whose column the signal no longer has (deleted in OpenBower).
+ * Kept, and saved as they are: OpenBower skips a key its signal doesn't hold
+ * and lands the rest of the row. */
+export function goneColumns(columns: readonly OpenBowerSignalColumn[], rows: readonly ColumnRow[]): Set<string> {
+  const held = new Set(columns.map((column) => column.key));
+  return new Set(rows.filter((row) => !held.has(row.column)).map((row) => row.column));
+}
+
+/** Another signal picked: its columns' rows kept (a column it shares by key),
+ * the rest dropped (they'd name columns it doesn't have). */
+export function rowsForSignal(rows: readonly ColumnRow[], columns: readonly OpenBowerSignalColumn[]): ColumnRow[] {
+  const held = new Set(columns.map((column) => column.key));
+  return rows.filter((row) => held.has(row.column));
+}
+
+/** A name as compared for a match: lower case, letters and digits only
+ * ("Job title", "job_title" and "jobTitle" are one). */
+function comparable(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** What fills a column added to the list, before anything is picked: the
+ * post's field, else another step's output, whose name matches the column's
+ * label or key; null when none does (its From is picked on the row). */
+export function presetSource(column: OpenBowerSignalColumn, inputs: StepInputsResponse | null): InputRef | null {
+  if (!inputs) return null;
+  const names = new Set([comparable(column.label), comparable(column.key)]);
+  const field = (inputs.item ?? []).find((option) => names.has(comparable(option.field)));
+  if (field) return field.field;
+  for (const step of inputs.steps ?? []) {
+    const output = (step.fields ?? []).find((name) => names.has(comparable(name)));
+    if (output) return { step: step.step, field: output };
+  }
+  return null;
+}
+
+/** The rows for `columns` added to the list, each preset by name. */
+export function addedRows(columns: readonly OpenBowerSignalColumn[], inputs: StepInputsResponse | null): ColumnRow[] {
+  return columns.map((column) => columnRow(column.key, presetSource(column, inputs)));
+}
+
+/** A row's source in words for the picker: the field, or "Choose a field". */
+export function sourceText(source: InputRef | null): string {
+  return source === null ? "Choose a field" : sourceField(source);
+}
+
+export const BOWER_FORM: StepForm<BowerValues, BowerConfig> = {
+  fields: Object.values(BOWER_FIELD),
+  maps: [BOWER_FIELD.COLUMNS],
+  fieldOf: {
+    signalId: BOWER_FIELD.SIGNAL_ID,
+    rows: BOWER_FIELD.COLUMNS,
+    delivery: BOWER_FIELD.DELIVERY,
+    every: BOWER_FIELD.EVERY,
+  },
+  // As each post comes: a row a post fills lands in the sheet when it's matched.
+  empty: () => ({ signalId: null, rows: [], ...cadenceOf({}) }),
+  fromConfig: (config) => ({
+    // A step that sends to its own URL opens with no signal: picking one moves it.
+    signalId: typeof config[BOWER_FIELD.SIGNAL_ID] === "string" ? (config[BOWER_FIELD.SIGNAL_ID] as string) : null,
+    rows: savedRows(config),
+    ...cadenceOf(config),
+  }),
+  toConfig: (values, prior: StepConfig = {}) => ({
+    ...prior,
+    // Always sent: a save without it reads as a client too old to know it.
+    [BOWER_FIELD.SIGNAL_ID]: values.signalId,
+    url: null,
+    [BOWER_FIELD.COLUMNS]: Object.fromEntries(
+      values.rows.flatMap((row) => (row.source === null ? [] : [[row.column, row.source]])),
+    ),
+    ...cadenceConfig(values),
+  }) as BowerConfig,
+  unreadable: (config) => unreadableDelivery(config, BOWER_FIELD.COLUMNS, BOWER_LIST_HEADING),
+  changed: () => [],
+  check: (values) => {
+    const check = newCheck();
+    if (!values.signalId) check.required.push(BOWER_FIELD.SIGNAL_ID);
+    if (values.rows.length === 0) check.required.push(BOWER_FIELD.COLUMNS);
+    if (values.rows.length > DELIVERY_MAX_FIELDS) {
+      check.problems[BOWER_FIELD.COLUMNS] = `At most ${DELIVERY_MAX_FIELDS} columns.`;
+    }
+    values.rows.forEach((row, index) => {
+      if (row.source === null) check.required.push(columnSourcePath(index));
+    });
+    checkCadence(values, check);
+    return check;
+  },
+};

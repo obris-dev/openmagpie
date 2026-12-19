@@ -180,6 +180,9 @@ export const NEW_PARAM = "new";
 /** The query that opens a list page's Edit drawer for one record, by id. */
 export const EDIT_PARAM = "edit";
 
+/** The query that opens Settings | OpenBower's Import signal drawer. */
+export const IMPORT_PARAM = "import";
+
 export const webRoutes = {
   home: "/",
   signup: "/signup",
@@ -210,6 +213,12 @@ export const webRoutes = {
   settingsWebhookEdit: (id: string) => `/settings/webhooks?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
   /** Settings | OpenBower: the account's OpenBower connection. */
   settingsOpenBower: "/settings/openbower",
+  /** Settings | OpenBower with Import signal open (an OpenBower step's Send
+   * to opens it in a new tab). */
+  settingsOpenBowerImport: `/settings/openbower?${IMPORT_PARAM}=1`,
+  /** Settings | OpenBower with one saved signal's drawer open (a step's "Edit
+   * in Settings", in a new tab). */
+  settingsOpenBowerSignalEdit: (id: string) => `/settings/openbower?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
   // A hosted deployment's only page (the middleware rewrites every route to it).
   selfHost: "/self-host",
 } as const;

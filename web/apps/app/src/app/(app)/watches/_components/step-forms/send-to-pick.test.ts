@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { NewWebhookPick } from "./send-to-pick";
+import { NewSavedPick } from "./send-to-pick";
 
 const listed = (...ids: string[]) => ids.map((id) => ({ id }));
 
-describe("NewWebhookPick", () => {
+describe("NewSavedPick", () => {
   it("picks the webhook New webhook created, once a read holds it", () => {
-    const pick = new NewWebhookPick();
+    const pick = new NewSavedPick();
     pick.opened();
     pick.heard("w1", true);
     expect(pick.landed(listed("w0"))).toBeNull(); // a read from before the save
@@ -15,7 +15,7 @@ describe("NewWebhookPick", () => {
   });
 
   it("keeps the pick when the read carrying it is replaced or fails", () => {
-    const pick = new NewWebhookPick();
+    const pick = new NewSavedPick();
     pick.opened();
     pick.heard("w1", true);
     // The read started on the message never lands (a later one replaced it,
@@ -24,7 +24,7 @@ describe("NewWebhookPick", () => {
   });
 
   it("picks nothing it didn't ask for", () => {
-    const pick = new NewWebhookPick();
+    const pick = new NewSavedPick();
     pick.heard("w1", true); // New webhook not opened from here
     expect(pick.landed(listed("w1"))).toBeNull();
     pick.opened();
@@ -33,7 +33,7 @@ describe("NewWebhookPick", () => {
   });
 
   it("drops the pick when something else is chosen first", () => {
-    const pick = new NewWebhookPick();
+    const pick = new NewSavedPick();
     pick.opened();
     pick.heard("w1", true);
     pick.choseOther();

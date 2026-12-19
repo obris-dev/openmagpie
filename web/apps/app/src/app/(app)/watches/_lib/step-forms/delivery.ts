@@ -50,12 +50,15 @@ const CADENCE = DeliveryCadenceSchema.enum;
  * (for React), never sent. */
 export type InputRow = NamedRow & { key: string; source: InputRef };
 
-/** What a delivery step sends and when, as its form holds them. */
-export type DeliveryValues = {
-  rows: InputRow[];
+/** When a delivery step sends: each item as it comes, or in batches every
+ * `every`. Every delivery kind has it, whatever its map's rows are. */
+export type Cadence = {
   delivery: DeliveryCadence;
   every: IntervalAmount;
 };
+
+/** What a delivery step sends and when, as its form holds them. */
+export type DeliveryValues = Cadence & { rows: InputRow[] };
 
 /** Where row `index`'s name sits in map `map`: `fields[2].name`. */
 export function mapRowPath(map: DeliveryMap, index: number): string {
@@ -161,14 +164,35 @@ export function startDelivery(): DeliveryValues {
   return { rows: START_FIELDS.map((field) => inputRow(field)), delivery: CADENCE.digest, every: START_EVERY };
 }
 
-/** A saved delivery step's rows (from map `map`) and cadence. */
-export function deliveryOf(config: StepConfig, map: DeliveryMap): DeliveryValues {
+/** A saved delivery step's cadence. */
+export function cadenceOf(config: StepConfig): Cadence {
   const seconds = typeof config[DELIVERY_FIELD.EVERY] === "number" ? (config[DELIVERY_FIELD.EVERY] as number) : 0;
   return {
-    rows: savedRows(config, map),
     delivery: config[DELIVERY_FIELD.DELIVERY] === CADENCE.digest ? CADENCE.digest : CADENCE.instant,
     every: seconds > 0 ? intervalAmountOf(seconds) : START_EVERY,
   };
+}
+
+/** The settings for when it's sent: no interval unless batched. */
+export function cadenceConfig(values: Cadence) {
+  return {
+    [DELIVERY_FIELD.DELIVERY]: values.delivery,
+    [DELIVERY_FIELD.EVERY]: values.delivery === CADENCE.digest ? (secondsOf(values.every) ?? 0) : 0,
+  };
+}
+
+/** A batch interval the server takes. */
+export function checkCadence(values: Cadence, check: CheckInto): void {
+  if (values.delivery !== CADENCE.digest) return;
+  const seconds = secondsOf(values.every);
+  if (seconds === null || seconds < DIGEST_MIN_SECONDS || seconds > DIGEST_MAX_SECONDS) {
+    check.problems[DELIVERY_FIELD.EVERY] = "Choose between 1 minute and 7 days.";
+  }
+}
+
+/** A saved delivery step's rows (from map `map`) and cadence. */
+export function deliveryOf(config: StepConfig, map: DeliveryMap): DeliveryValues {
+  return { rows: savedRows(config, map), ...cadenceOf(config) };
 }
 
 /** The settings for what's sent (as map `map`) and when. The map is always
@@ -177,8 +201,7 @@ export function deliveryOf(config: StepConfig, map: DeliveryMap): DeliveryValues
 export function deliveryConfig(values: DeliveryValues, map: DeliveryMap) {
   return {
     [map]: Object.fromEntries(values.rows.map((row) => [rowKey(row), row.source])),
-    [DELIVERY_FIELD.DELIVERY]: values.delivery,
-    [DELIVERY_FIELD.EVERY]: values.delivery === CADENCE.digest ? (secondsOf(values.every) ?? 0) : 0,
+    ...cadenceConfig(values),
   };
 }
 
@@ -189,10 +212,5 @@ export function checkDelivery(
   check: CheckInto,
 ): void {
   checkNames(values.rows, (index) => mapRowPath(map, index), check);
-  if (values.delivery === CADENCE.digest) {
-    const seconds = secondsOf(values.every);
-    if (seconds === null || seconds < DIGEST_MIN_SECONDS || seconds > DIGEST_MAX_SECONDS) {
-      check.problems[DELIVERY_FIELD.EVERY] = "Choose between 1 minute and 7 days.";
-    }
-  }
+  checkCadence(values, check);
 }

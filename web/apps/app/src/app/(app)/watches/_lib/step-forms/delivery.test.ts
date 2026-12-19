@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
-import { LogConfigSchema, WebhookConfigSchema } from "@magpie/schema";
+import { BowerConfigSchema, LogConfigSchema, WebhookConfigSchema } from "@magpie/schema";
 
 import { newCheck } from "@/app/_lib/form-check";
 
 import {
+  BOWER_FORM,
   FIELD_NAME_MAX,
+  columnRow,
   LOG_FORM,
   DELIVERY_MAP,
   DELIVERY_MAX_FIELDS,
@@ -78,11 +80,15 @@ describe("a delivery step's map, by its name", () => {
 describe("a delivery step's bounds", () => {
   type MapBounds = { maxProperties: number; propertyNames: { maxLength: number } };
   const contract = JSON.parse(readFileSync(CONTRACT, "utf8")) as {
-    $defs: Record<string, { properties: { fields: MapBounds } }>;
+    $defs: Record<string, { properties: Record<string, MapBounds> }>;
   };
 
-  it.each(["LogConfig", "WebhookConfig"])("holds %s's map to the contract", (name) => {
-    const fields = contract.$defs[name]!.properties.fields;
+  it.each([
+    ["LogConfig", "fields"],
+    ["WebhookConfig", "fields"],
+    ["BowerConfig", "columns"],
+  ])("holds %s's map to the contract", (name, map) => {
+    const fields = contract.$defs[name]!.properties[map]!;
     expect(fields.maxProperties).toBe(DELIVERY_MAX_FIELDS);
     expect(fields.propertyNames.maxLength).toBe(FIELD_NAME_MAX);
   });
@@ -104,5 +110,7 @@ describe("a delivery step's bounds", () => {
     expect(LogConfigSchema.safeParse(LOG_FORM.toConfig(LOG_FORM.empty())).success).toBe(true);
     const webhook = { ...WEBHOOK_FORM.empty(), url: "https://hooks.example.com/in", secret: "t" };
     expect(WebhookConfigSchema.safeParse(WEBHOOK_FORM.toConfig(webhook)).success).toBe(true);
+    const bower = { ...BOWER_FORM.empty(), signalId: "01JSIGNAL00000000000000000", rows: [columnRow("c_title", "title")] };
+    expect(BowerConfigSchema.safeParse(BOWER_FORM.toConfig(bower)).success).toBe(true);
   });
 });

@@ -18,6 +18,7 @@ import {
 
 import { ColumnHeads, ListGroup, RemoveCell } from "@/app/(app)/_components/row-list";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { announceSignalSaved } from "@/app/_lib/signal-channel";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
 import { ADD_ROW_BUTTON } from "@/app/_lib/icon-button";
@@ -152,6 +153,7 @@ export function NewSignalDrawer({
     if (res.data.name !== typed) {
       notify({ title: `Saved as ${res.data.name}`, body: `Another signal took ${typed} meanwhile.` });
     }
+    if (res.data.id) announceSignalSaved({ id: res.data.id, created: true });
     onSaved();
     onClose();
   }

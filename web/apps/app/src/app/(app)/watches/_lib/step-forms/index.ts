@@ -41,9 +41,28 @@ export {
   checkDelivery,
   deliveryConfig,
   deliveryOf,
+  cadenceConfig,
+  cadenceOf,
+  checkCadence,
+  type Cadence,
   type InputRow,
 } from "./delivery";
 export { LOG_FIELD, LOG_FORM, LOG_LIST_HEADING, LOG_PREFIX, type LogValues } from "./log";
+export {
+  BOWER_FIELD,
+  BOWER_FORM,
+  BOWER_LIST_HEADING,
+  addedRows,
+  columnRow,
+  columnSourcePath,
+  goneColumns,
+  presetSource,
+  rowsForSignal,
+  sourceText,
+  unfilledColumns,
+  type BowerValues,
+  type ColumnRow,
+} from "./bower";
 export {
   OWN_URL,
   WEBHOOK_FIELD,

@@ -9,12 +9,14 @@ import { ListGroup } from "@/app/(app)/_components/row-list";
 import { LIST_FRAME } from "@/app/_lib/row-list";
 import { SavedOr } from "@/app/(app)/_components/saved-or";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { announceSignalSaved } from "@/app/_lib/signal-channel";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
 import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
 import { OPENBOWER_AREA, SETTINGS_TITLE } from "../../_lib/settings-areas";
 import { SIGNAL_RESOURCE } from "../_lib/signal-resource";
 import {
+  COLUMNS_HINT,
   NO_COLUMNS,
   SIGNAL_FIELD,
   SIGNAL_NAME_MAX,
@@ -31,7 +33,6 @@ import {
 
 const FORM_ID = "openbower-signal";
 const id = (field: string) => `${FORM_ID}-${field}`;
-const COLUMNS_HINT = "Changed in OpenBower? Refresh to read them again.";
 const URL_HINT = "In OpenBower, open the signal's Webhook tab and copy its URL.";
 
 /** A saved signal's drawer. Without `signal` it imports one: its webhook URL
@@ -118,7 +119,9 @@ export function SignalDrawer({
       refused(res);
       return;
     }
-    // The list showing it is the confirmation.
+    // The list showing it is the confirmation; an OpenBower step's Send to in
+    // another tab picks a new one, or shows a changed one.
+    if (res.data.id) announceSignalSaved({ id: res.data.id, created: !signal });
     onSaved();
     onClose();
   }
@@ -144,6 +147,7 @@ export function SignalDrawer({
     const now = res.data.columns ?? [];
     setRefreshed({ said: refreshOutcome(columns, now), failed: false });
     setColumns(now);
+    announceSignalSaved({ id: signal.id, created: false });
     onSaved();
   }
 

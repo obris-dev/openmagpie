@@ -74,6 +74,8 @@ export function SearchMenu<T>({
   variant = "outline",
   buttonClassName,
   onOpenChange,
+  groupActions,
+  buttonContent,
 }: {
   /** The button's id, for a form's label (pressing the label opens the
    * menu; the button keeps its own words as its name). */
@@ -94,13 +96,23 @@ export function SearchMenu<T>({
   /** Called with true as the menu opens and false as it closes; pass a stable
    * function (a state setter). */
   onOpenChange?: (open: boolean) => void;
+  /** One action at a group's heading, by its `group` ("Add all"): taking it
+   * closes the menu, as a pick does. Shown only while the group has choices. */
+  groupActions?: Partial<Record<string, { label: string; onSelect: () => void }>>;
+  /** What the button shows in place of "+" and `label`, which stays its name
+   * (a row's picker showing what it holds: "title | The post"). */
+  buttonContent?: ReactNode;
 }) {
   const menuId = useId();
   return (
     <Popover className="relative">
       <PopoverButton id={id} aria-label={label} className={buttonClassName ?? buttonClasses({ variant, size: "sm" }, "gap-1.5")}>
-        <PlusIcon aria-hidden className="size-4" />
-        {label}
+        {buttonContent ?? (
+          <>
+            <PlusIcon aria-hidden className="size-4" />
+            {label}
+          </>
+        )}
       </PopoverButton>
       <PopoverPanel anchor="bottom start" className="w-[min(22rem,calc(100vw-2rem))] p-2">
         {({ close }) => (
@@ -145,13 +157,31 @@ export function SearchMenu<T>({
                   // A heading names its options for a screen reader too, so
                   // two "company" read as from different steps.
                   const headingId = `${menuId}-group-${index}`;
+                  const action = groupActions?.[run.group];
                   return (
                     <div key={`run-${index}`} role="group" aria-labelledby={headingId}>
                       <div
-                        id={headingId}
-                        className={cn("px-3 pt-2 pb-1 text-xs text-muted select-none", index > 0 && "mt-1 border-t border-hairline")}
+                        className={cn(
+                          "flex items-center justify-between gap-3 px-3 pt-2 pb-1 text-xs select-none",
+                          index > 0 && "mt-1 border-t border-hairline",
+                        )}
                       >
-                        {run.choices[0]?.groupContent ?? run.group}
+                        <span id={headingId} className="text-muted">
+                          {run.choices[0]?.groupContent ?? run.group}
+                        </span>
+                        {action && (
+                          <button
+                            type="button"
+                            className="shrink-0 font-semibold text-accent hover:underline"
+                            onClick={() => {
+                              action.onSelect();
+                              onQueryChange("");
+                              close();
+                            }}
+                          >
+                            {action.label}
+                          </button>
+                        )}
                       </div>
                       {options}
                     </div>

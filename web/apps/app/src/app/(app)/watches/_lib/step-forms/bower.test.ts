@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import { fieldErrors } from "@magpie/api-utils";
+import { BowerConfigSchema, type OpenBowerSignalColumn, type StepInputsResponse } from "@magpie/schema";
+
+import { savedEntryError } from "@/app/_lib/form-check";
+
+import {
+  BOWER_FIELD,
+  BOWER_FORM,
+  addedRows,
+  columnRow,
+  columnSourcePath,
+  goneColumns,
+  presetSource,
+  rowsForSignal,
+  stepFieldErrors,
+  unfilledColumns,
+  type BowerValues,
+} from ".";
+
+const SIGNAL = "01JSIGNAL00000000000000000";
+const EXTRACT = "01JEXTRACT0000000000000000";
+
+const COLUMNS: OpenBowerSignalColumn[] = [
+  { key: "c_title", label: "Job title", type: "text" },
+  { key: "c_link", label: "Link", type: "url" },
+  { key: "c_company", label: "Company", type: "text" },
+];
+
+const INPUTS: StepInputsResponse = {
+  item: [
+    { field: "title", label: "title" },
+    { field: "url", label: "url" },
+    { field: "job_title", label: "job_title" },
+  ],
+  steps: [{ step: EXTRACT, rank: 0, kind: "extract", fields: ["company", "salary"] }],
+};
+
+/** A step's values with a signal and rows. */
+function filled(rows: BowerValues["rows"]): BowerValues {
+  return { ...BOWER_FORM.empty(), signalId: SIGNAL, rows };
+}
+
+describe("a new OpenBower step", () => {
+  it("starts with no signal and no columns, sent as each post comes", () => {
+    const empty = BOWER_FORM.empty();
+    expect(empty).toMatchObject({ signalId: null, rows: [], delivery: "instant" });
+    // A signal and at least one column are needed before it saves.
+    expect(BOWER_FORM.check(empty)).toEqual({ required: [BOWER_FIELD.SIGNAL_ID, BOWER_FIELD.COLUMNS], problems: {} });
+  });
+
+  it("needs each row's From picked, said on its row", () => {
+    const values = filled([columnRow("c_title", "title"), columnRow("c_link")]);
+    expect(BOWER_FORM.check(values).required).toEqual([columnSourcePath(1)]);
+  });
+
+  it("sends the signal, its rows by column key, and no URL", () => {
+    const values = filled([columnRow("c_title", "title"), columnRow("c_company", { step: EXTRACT, field: "company" })]);
+    const config = BOWER_FORM.toConfig(values);
+    expect(config).toEqual({
+      signal_id: SIGNAL,
+      url: null,
+      columns: { c_title: "title", c_company: { step: EXTRACT, field: "company" } },
+      delivery: "instant",
+      digest_interval_seconds: 0,
+    });
+    expect(BowerConfigSchema.safeParse(config).success).toBe(true);
+  });
+});
+
+describe("a saved OpenBower step", () => {
+  const saved = {
+    signal_id: SIGNAL,
+    url: null,
+    columns: { c_title: "title", c_company: { step: EXTRACT, field: "company" } },
+    delivery: "digest",
+    digest_interval_seconds: 3600,
+    later_setting: "kept",
+  };
+
+  it("opens on its signal, rows and cadence, and saves them back with what it doesn't show", () => {
+    const values = BOWER_FORM.fromConfig(saved);
+    expect(values.signalId).toBe(SIGNAL);
+    expect(values.rows.map((row) => [row.column, row.source])).toEqual([
+      ["c_title", "title"],
+      ["c_company", { step: EXTRACT, field: "company" }],
+    ]);
+    expect(values).toMatchObject({ delivery: "digest", every: { amount: "1", unit: "hours" } });
+    expect(BOWER_FORM.toConfig(values, saved)).toEqual(saved);
+  });
+
+  it("always sends signal_id, so a save is never read as a client too old to know it", () => {
+    const config = BOWER_FORM.toConfig(BOWER_FORM.fromConfig(saved), saved);
+    expect(config).toHaveProperty("signal_id", SIGNAL);
+  });
+
+  it("opens one with its own URL on no signal, its rows kept: picking one moves it", () => {
+    const own = { url: "https://bower.example.com/***", columns: { c_title: "title" }, delivery: "instant" };
+    const values = BOWER_FORM.fromConfig(own);
+    expect(values.signalId).toBeNull();
+    expect(values.rows.map((row) => row.column)).toEqual(["c_title"]);
+    expect(BOWER_FORM.check(values).required).toEqual([BOWER_FIELD.SIGNAL_ID]);
+    const moved = BOWER_FORM.toConfig({ ...values, signalId: SIGNAL }, own);
+    expect(moved).toMatchObject({ signal_id: SIGNAL, url: null });
+  });
+
+  it("can't show a cadence or an entry it doesn't know", () => {
+    expect(BOWER_FORM.unreadable!({ ...saved, delivery: "hourly" })).toEqual(["Delivery"]);
+    expect(BOWER_FORM.unreadable!({ ...saved, columns: { c_title: 7 } })).toEqual(["Columns"]);
+    expect(BOWER_FORM.unreadable!(saved)).toEqual([]);
+  });
+});
+
+describe("the server's refusal of a row", () => {
+  it("lands on the row of the column it names", () => {
+    const body = { config: { "columns.c_company": ["Step 1 (extract) has no field 'company'"] } };
+    const { fields, other } = stepFieldErrors(fieldErrors(body), BOWER_FORM.fields, BOWER_FORM.maps);
+    expect(other).toBeNull();
+    expect(savedEntryError(fields, BOWER_FIELD.COLUMNS, "c_company")).toBe("Step 1 (extract) has no field 'company'");
+    expect(savedEntryError(fields, BOWER_FIELD.COLUMNS, "c_title")).toBeUndefined();
+  });
+
+  it("lands a refused signal under Send to", () => {
+    const body = { config: { signal_id: ["there's no saved OpenBower signal x"] } };
+    const { fields } = stepFieldErrors(fieldErrors(body), BOWER_FORM.fields, BOWER_FORM.maps);
+    expect(fields[BOWER_FIELD.SIGNAL_ID]).toBe("there's no saved OpenBower signal x");
+  });
+});
+
+describe("a signal's columns in the step", () => {
+  it("offers only the columns no row fills, in the signal's order", () => {
+    const rows = [columnRow("c_link", "url")];
+    expect(unfilledColumns(COLUMNS, rows).map((column) => column.key)).toEqual(["c_title", "c_company"]);
+  });
+
+  it("presets a column's From from a field, then another step's output, matching its label or key by name", () => {
+    expect(presetSource(COLUMNS[0]!, INPUTS)).toBe("job_title"); // "Job title" ~ job_title
+    expect(presetSource(COLUMNS[2]!, INPUTS)).toEqual({ step: EXTRACT, field: "company" });
+    expect(presetSource({ key: "c_x", label: "Posted", type: "datetime" }, INPUTS)).toBeNull();
+    expect(presetSource(COLUMNS[0]!, null)).toBeNull(); // the fields not read yet
+  });
+
+  it("adds every column picked, each preset where it can be", () => {
+    const rows = addedRows(COLUMNS, INPUTS);
+    expect(rows.map((row) => [row.column, row.source])).toEqual([
+      ["c_title", "job_title"],
+      ["c_link", null],
+      ["c_company", { step: EXTRACT, field: "company" }],
+    ]);
+  });
+
+  it("notes a row whose column the signal no longer has, and still saves it", () => {
+    const rows = [columnRow("c_title", "title"), columnRow("c_posted", "published_at")];
+    expect([...goneColumns(COLUMNS, rows)]).toEqual(["c_posted"]);
+    const values = filled(rows);
+    expect(BOWER_FORM.check(values)).toEqual({ required: [], problems: {} });
+    expect(BOWER_FORM.toConfig(values).columns).toEqual({ c_title: "title", c_posted: "published_at" });
+  });
+
+  it("keeps, on another signal, only the rows for columns it shares by key", () => {
+    const rows = [columnRow("c_title", "title"), columnRow("c_other", "url")];
+    expect(rowsForSignal(rows, COLUMNS).map((row) => row.column)).toEqual(["c_title"]);
+  });
+});

@@ -102,6 +102,7 @@ export {
   WebhookResultSchema,
 } from "./generated";
 export type {
+  BowerConfig,
   DeliveryCadence,
   ExternalContentStatus,
   ExtractConfig,
