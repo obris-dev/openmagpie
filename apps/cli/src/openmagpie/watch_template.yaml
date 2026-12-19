@@ -35,7 +35,7 @@ actions:
   #   config:
   #     fields:   # what to pull out (>= 1; each `name` becomes a report column)
   #       - {name: company, description: the organization named in the item}
-  #       - {name: event,   description: what happened (hiring, funding, launch, ...)}
+  #       - {name: event,   description: "what happened (hiring, funding, launch, ...)"}
   #     instructions: ""               # optional extra steering for the whole extraction
   #     fetch_external_content: true   # also read the item's linked article (default true)
   #     # engine: {kind: "", model: ""}   # optional; empty = server default

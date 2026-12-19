@@ -16,15 +16,12 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 from openmagpie_schema.text import StoredStr
-from openmagpie_schema.watch_enums import DeliveryCadence, SavedResourceKind, WatchActionKind, WebhookMethod
+from openmagpie_schema.watch_enums import ActionResourceKind, DeliveryCadence, WatchActionKind, WebhookMethod
 
 from ._delivery import DeliveryConfigBase, DeliveryItemFields
 from ._inputs import MissingInput
 from ._webhook_target import TargetFields, WebhookTarget
-from .base import SavedResource, WatchActionConfigBase, WatchActionConfigSummary
-
-# A saved webhook's id: a ULID (the `WatchAction.resource_id` column's length).
-WEBHOOK_ID_MAX = 26
+from .base import RESOURCE_ID_MAX, ActionResource, WatchActionConfigBase, WatchActionConfigSummary
 
 
 class WebhookConfig(TargetFields, DeliveryItemFields, DeliveryConfigBase):
@@ -45,6 +42,8 @@ class WebhookConfig(TargetFields, DeliveryItemFields, DeliveryConfigBase):
     webhook's secrets are never in a step's config."""
 
     CONFIG_KIND: ClassVar[str] = WatchActionKind.WEBHOOK.value
+    RESOURCE_FIELD: ClassVar[str] = "webhook_id"
+    OWN_TARGET_FIELDS: ClassVar[tuple[str, ...]] = ("url", "method", "headers", "auth")
     KEPT_WHEN_SAVED: ClassVar[Mapping[str, str]] = {
         **TargetFields.KEPT_WHEN_SAVED,
         "webhook_id": "`webhook_id: null` with a `url` to send to its own URL",
@@ -67,7 +66,7 @@ class WebhookConfig(TargetFields, DeliveryItemFields, DeliveryConfigBase):
         brings its own method, headers and auth. Checked on `webhook_id`
         (declared last, so the rest are in `info.data`), so a refusal is under
         it and names what to remove."""
-        if webhook_id is not None and not 0 < len(webhook_id) <= WEBHOOK_ID_MAX:
+        if webhook_id is not None and not 0 < len(webhook_id) <= RESOURCE_ID_MAX:
             raise ValueError("`webhook_id` isn't a saved webhook's id: copy one from `magpie webhook list`")
         data = info.data
         if "url" not in data:
@@ -92,9 +91,9 @@ class WebhookConfig(TargetFields, DeliveryItemFields, DeliveryConfigBase):
             raise ValueError(f"a step that sends to a saved webhook takes its {listed} from it: remove {listed}")
         return webhook_id
 
-    def saved_resource(self) -> SavedResource | None:
+    def resource(self) -> ActionResource | None:
         """The saved webhook it sends to, if it does."""
-        return None if self.webhook_id is None else SavedResource(SavedResourceKind.WEBHOOK, self.webhook_id)
+        return None if self.webhook_id is None else ActionResource(ActionResourceKind.WEBHOOK, self.webhook_id)
 
     def own_target(self) -> WebhookTarget | None:
         """Its own target, or None when it sends to a saved webhook. Its

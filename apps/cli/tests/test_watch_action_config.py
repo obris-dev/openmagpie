@@ -33,7 +33,14 @@ def _bower(columns: dict | None = None) -> WatchActionWire:
     )
 
 
-class ActionConfigTests(unittest.TestCase):
+class _ConfigCase(unittest.TestCase):
+    """Runs `action config` against a faked API; what it did is on `api`,
+    `console` and `reader`."""
+
+    api: mock.Mock
+    console: mock.Mock
+    reader: mock.Mock
+
     def _run(
         self,
         key: str | None,
@@ -68,6 +75,8 @@ class ActionConfigTests(unittest.TestCase):
             _action_config.action_config.__wrapped__("act1", key, value, **args)
         return api
 
+
+class ActionConfigTests(_ConfigCase):
     def _sent(self) -> dict:
         action_id, kind, config = self.api.edit_action.call_args.args
         self.assertEqual((action_id, kind), ("act1", "bower"))
@@ -167,6 +176,66 @@ class ActionConfigTests(unittest.TestCase):
         shown = self.console.log.call_args.args[0]
         self.assertIn(MASKED_URL, shown)
         self.api.edit_action.assert_not_called()
+
+
+class TargetSwitchTests(_ConfigCase):
+    """A step sends to its own URL or a saved resource, never both: setting
+    one side's key clears the other."""
+
+    def _sent(self) -> dict[str, Any]:
+        return self.api.edit_action.call_args.args[2]
+
+    def test_a_saved_signal_replaces_its_own_url(self) -> None:
+        self._run("signal_id", "01MA0N93RJQ75YWR940K79F7QG")
+        self.assertEqual((self._sent()["signal_id"], self._sent()["url"]), ("01MA0N93RJQ75YWR940K79F7QG", None))
+        self.console.hint.assert_called_once_with("Cleared its own url: it sends to the saved one now.")
+
+    def test_its_own_url_is_a_secret_even_with_none_to_mask(self) -> None:
+        # Pointing at a saved signal, the step has no URL to mask, but its own
+        # URL carries a token: never from argv, never typed in the clear.
+        pointer = build_watch_action_wire(
+            id="act1",
+            kind="bower",
+            rank=1,
+            config={"signal_id": "01MA0N93RJQ75YWR940K79F7QG", "columns": {"f_title": "title"}, "delivery": "instant"},
+        )
+        with self.assertRaises(typer.Exit):
+            self._run("url", NEW_URL, current=pointer)
+        self.api.edit_action.assert_not_called()
+        self.reader.assert_not_called()
+
+    def test_its_own_url_replaces_a_saved_signal(self) -> None:
+        pointer = build_watch_action_wire(
+            id="act1",
+            kind="bower",
+            rank=1,
+            config={"signal_id": "01MA0N93RJQ75YWR940K79F7QG", "columns": {"f_title": "title"}, "delivery": "instant"},
+        )
+        self._run("url", secret=True, read=NEW_URL, current=pointer)
+        self.assertEqual((self._sent()["url"], self._sent()["signal_id"]), (NEW_URL, None))
+        self.console.hint.assert_called_once_with("Cleared signal_id: it sends to its own URL now.")
+
+    def test_a_saved_webhook_clears_its_own_target_auth_sent_cleared(self) -> None:
+        own = build_watch_action_wire(
+            id="act1",
+            kind="webhook",
+            rank=1,
+            config={
+                "url": MASKED_URL,
+                "method": "PUT",
+                "auth": {"kind": "bearer", "token": "***"},
+                "delivery": "instant",
+                "fields": {},
+            },
+        )
+        self._run("webhook_id", "01MA0N93RJQ75YWR940K79F7QH", current=own)
+        sent = self._sent()
+        self.assertEqual(
+            (sent["webhook_id"], sent["url"], sent["method"], sent["headers"], sent["auth"]),
+            ("01MA0N93RJQ75YWR940K79F7QH", None, "POST", {}, None),
+        )
+        # Sent as `auth: null`, not left out: the server keeps an auth left out.
+        self.assertIn("auth", sent)
 
 
 if __name__ == "__main__":

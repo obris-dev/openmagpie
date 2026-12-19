@@ -1,10 +1,15 @@
-"""A push to an OpenBower signal, as a watch step sends it
-(`watches/actions/bower.py`), both ways: the envelope (one row per item, its
-`external_id` the item's key, its cells the inputs a cell can hold, a
-request_id a resend repeats; no headers; at most `MAX_ROWS` rows and
-`MAX_BYTES`), a sent row read back (`ROWS`, `ROW_KEY`, `row_cells`), and what
-OpenBower's answer says (the rows it took, its refusal, a webhook URL that no
-longer works)."""
+"""OpenBower's push protocol, translated both ways: the wire format under
+`SignalPush` (services/signal_push.py), which is what a watch step reaches.
+A push is how rows reach a signal (OpenBower's own word for it):
+- our items into its push body (`body_for`): one row per item, its
+  `external_id` the item's key, its cells the inputs a cell can hold, a
+  request_id a resend repeats; no headers; at most `MAX_ROWS` rows and
+  `MAX_BYTES`;
+- its answer into our run's result (`run_result`: the rows it took, or its
+  refusal), and whether a status says the webhook URL no longer works
+  (`url_refused`);
+- a row we sent, read back for the run detail (`ROWS`, `ROW_KEY`,
+  `sent_cells`)."""
 
 from __future__ import annotations
 
@@ -56,7 +61,7 @@ def headers(_body: bytes) -> dict[str, str]:
     return {}
 
 
-def row_cells(row: dict[str, Any]) -> dict[str, str]:
+def sent_cells(row: dict[str, Any]) -> dict[str, str]:
     """A sent row's cells, column -> value, as the push carried them. A blank
     mapped field isn't in a row (`_cells` leaves it out), so a column that
     went blank is absent. Raises pydantic's ValidationError when it isn't a
@@ -64,13 +69,13 @@ def row_cells(row: dict[str, Any]) -> dict[str, str]:
     return dict(BowerRow.model_validate(row).cells)
 
 
-def url_gone(status: int) -> bool:
+def url_refused(status: int) -> bool:
     """Whether OpenBower's refusal says the webhook URL no longer works (a
     rotated or deleted signal's)."""
     return status in URL_GONE_STATUSES
 
 
-def build_push(action_id: str, items: Sequence[PushItem]) -> BowerPush:
+def body_for(action_id: str, items: Sequence[PushItem]) -> BowerPush:
     """The envelope for a batch. Its request_id is derived from the action and
     the batch's item keys, so a resend of the same batch is the same request."""
     if len(items) > MAX_ROWS:
@@ -101,7 +106,7 @@ def _request_id(action_id: str, items: Sequence[PushItem]) -> str:
     return REQUEST_ID_PREFIX + digest.hexdigest()[:REQUEST_ID_DIGEST_LENGTH]
 
 
-def result_of(http_status: int, response: httpx.Response | None) -> dict[str, Any]:
+def run_result(http_status: int, response: httpx.Response | None) -> dict[str, Any]:
     """A push's run result from OpenBower's answer: the status, and the rows
     it took or its refusal's code and words."""
     if response is None:

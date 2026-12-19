@@ -35,11 +35,33 @@ WEBHOOK_SAVED_UNREADABLE = (
     "enter its URL and sign-in again in Settings | Webhooks."
 )
 WEBHOOK_REDIRECT = "The webhook endpoint returned a redirect; point the URL at its final destination."
+WEBHOOK_SAVED_REDIRECT = (
+    "The saved webhook's endpoint returned a redirect; point its URL at its final destination in Settings | Webhooks."
+)
+WEBHOOK_SAVED_REJECTED = (
+    "The saved webhook's endpoint rejected the request (check its URL and sign-in in Settings | Webhooks)."
+)
 BOWER_BLOCKED = "The OpenBower destination is not allowed by server policy."
 BOWER_REDIRECT = "OpenBower answered with a redirect; give the action the signal's webhook URL as OpenBower shows it."
 BOWER_URL_GONE = (
     "OpenBower no longer takes this webhook URL (rotated, or the signal deleted); "
     "copy the current one and run `magpie watch action config <action_id> url --secret`."
+)
+BOWER_SAVED_GONE = "The saved OpenBower signal this step sends to is gone; pick another in the step."
+BOWER_SAVED_UNREADABLE = (
+    "The saved OpenBower signal this step sends to can't be read anymore (this server's encryption key "
+    "changed); enter its webhook URL again in Settings | OpenBower."
+)
+BOWER_SAVED_INVALID = (
+    "The saved OpenBower signal this step sends to has a webhook URL that doesn't pass today's checks; "
+    "enter its current one in Settings | OpenBower."
+)
+BOWER_SAVED_REDIRECT = (
+    "OpenBower answered with a redirect; enter the signal's webhook URL as OpenBower shows it in Settings | OpenBower."
+)
+BOWER_SAVED_URL_GONE = (
+    "OpenBower no longer takes the saved signal's webhook URL (rotated, or the signal deleted); "
+    "enter its current one in Settings | OpenBower."
 )
 BOWER_REJECTED = (
     "OpenBower refused the rows; the run's result says why. "

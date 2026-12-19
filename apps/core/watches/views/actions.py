@@ -28,7 +28,7 @@ from ..api import (
 )
 from ..policy import PolicyError, kind_change_refusal, policy_error_body
 from ..registry import known_kinds, parse_config
-from ..serializers.steps import watch_action_mutation, watch_action_wire, webhook_names_of
+from ..serializers.steps import resource_names_of, watch_action_mutation, watch_action_wire
 from ..services.watches._actions import ChainFullError, ConcurrentChainError
 from ..services.watches._step_input_checks import StepInputError, StepInUseError
 
@@ -56,13 +56,13 @@ class WatchActionsView(WatchScopedAPIView):
     def get(self, request, watch_id: str):
         known = known_kinds()  # read once for the whole chain
         chain = self.watch_svc.initial_actions(self.watch)
-        names = webhook_names_of(chain)
+        names = resource_names_of(chain)
         return Response(
             {
                 "items": [
                     w.model_dump(mode="json")
                     for a in chain
-                    if (w := watch_action_wire(a, known=known, webhook_names=names)) is not None
+                    if (w := watch_action_wire(a, known=known, names=names)) is not None
                 ]
             },
             status=status.HTTP_200_OK,

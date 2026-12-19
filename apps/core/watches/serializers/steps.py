@@ -1,5 +1,6 @@
 """One step's wire shape, for every read and preview of a step: its typed
-config redacted, its summary, and the saved webhook it sends to by name.
+config redacted, its summary, and the saved webhook or signal it sends to
+by name.
 Split from `serializers/watch.py`
 (the watch's own shapes) to keep each under the length cap; that module
 builds a watch's chain from these."""
@@ -18,22 +19,23 @@ from openmagpie_schema.watch import (
     WatchActionWire,
     build_watch_action_wire,
 )
-from openmagpie_schema.watch_actions import WatchActionConfigSummary
+from openmagpie_schema.watch_actions import ActionResource, WatchActionConfigSummary
 from watches.models import WatchAction
 from watches.registry import known_kinds, load_config, validate_config
 from watches.services import WatchActionService
-from webhooks.services import WebhookService
 
 logger = logging.getLogger("watches")
 
 _EMPTY_SUMMARY = WatchActionConfigSummary()
 
 
-def webhook_names_of(actions: Sequence[WatchAction]) -> dict[str, str]:
-    """The names of the saved webhooks these steps (one account's chain) send
-    to, in one query, for `watch_action_wire`'s `webhook_names`."""
-    ids = [webhook_id for action in actions if (webhook_id := action.saved_webhook_id)]
-    return WebhookService(account_id=str(actions[0].account_id)).names(ids) if ids else {}
+def resource_names_of(actions: Sequence[WatchAction]) -> dict[ActionResource, str]:
+    """The names of the resources these steps (one account's chain) send
+    to, one query per kind that's there, for `watch_action_wire`'s `names`."""
+    resources = [resource for action in actions if (resource := action.known_resource)]
+    if not resources:
+        return {}
+    return WatchActionService(account_id=str(actions[0].account_id)).resource_names(resources)
 
 
 def _action_summary(action: WatchAction) -> WatchActionConfigSummary:
@@ -74,15 +76,16 @@ def _is_unsaved(action: WatchAction) -> bool:
 
 
 def watch_action_wire(
-    action: WatchAction, *, known: frozenset[str] | None = None, webhook_names: Mapping[str, str] | None = None
+    action: WatchAction, *, known: frozenset[str] | None = None, names: Mapping[ActionResource, str] | None = None
 ) -> WatchActionWire | None:
     """One action's wire shape (redacted typed config + display summary). `id` is
     empty for an UNSAVED row (a dry-run preview built in memory), real for a
     persisted one - so previews and reads share this one serializer.
 
-    `known` is the known-kinds set, and `webhook_names` the saved webhooks'
-    names (`webhook_names_of`); pass both when rendering a LIST so each is
-    read once, not per row. Omit them for a single row.
+    `known` is the known-kinds set, and `names` the names of the
+    resources the steps send to (`resource_names_of`); pass both when
+    rendering a LIST so each is read once, not per row. Omit them for a
+    single row.
 
     Two at-rest degrades keep a `many` read from 500-ing on one bad row:
     - a config that no longer types renders with `config=None`: one that won't
@@ -105,15 +108,14 @@ def watch_action_wire(
         "rank": action.rank,
         "summary": _action_summary(action),
         "created_at": action.created_at,
-        "webhook_name": (
-            None
-            if (webhook_id := action.saved_webhook_id) is None
-            else (webhook_names if webhook_names is not None else webhook_names_of([action])).get(webhook_id)
-        ),
     }
+    resource_name = None
+    if (resource := action.known_resource) is not None:
+        names = names if names is not None else resource_names_of([action])
+        resource_name = names.get(resource)
     # A config that doesn't fit reads as config=None with `config_unreadable`
     # (the shared reader); only the row's own fields can still fail here.
-    wire = build_watch_action_wire(config=_action_redacted(action), **common)
+    wire = build_watch_action_wire(config=_action_redacted(action), resource_name=resource_name, **common)
     if wire.config_unreadable:
         # The shared reader kept the row with config None (`config_unreadable`):
         # still a stored config that no longer types, so it's logged here.
@@ -125,14 +127,15 @@ def _preview_row(action: WatchActionInput, rank: int, *, action_svc: WatchAction
     """The not-yet-persisted row a whole-watch dry run previews. Re-validates
     the config (shape + policy) so it redacts the SAME normalized blob the
     single-action dry run does, and sets it through the writers' own
-    `apply_config`, so it names the saved webhook it points at as the saved
-    step would.
+    `apply_config`, so it names the resource it points at (a saved webhook,
+    a saved signal) as the saved step would.
 
     Caveat: validate-only, with no by-id merge - so a secret left masked (***) on
     an EDIT previews as *** while the real apply restores the prior value via
-    merge_config. Display is identical (both redact to ***) and the persisted
-    result is correct; only the preview's literal value is the placeholder. The
-    single-action edit path (set_config) DOES merge, so it's exact there."""
+    merge_config. Display is identical (both redact to ***); a masked URL with
+    nothing behind it to restore, which the real apply refuses (a webhook's or
+    an OpenBower step's own URL, `URL_MASKED_REFUSAL`), previews as accepted.
+    The single-action edit path (set_config) DOES merge, so it's exact there."""
     row = WatchAction(account_id=action_svc.account_id, kind=action.kind, rank=rank)
     # `action.config` is the typed union member's config model; the registry
     # re-runs shape + policy from its dict form (the persisted blob is kind-less).
@@ -157,15 +160,11 @@ def watch_action_mutation(action: WatchAction, *, dry_run: bool) -> WatchActionM
 def preview_actions(actions: Sequence[WatchActionInput], *, account_id: str) -> list[dict[str, Any]]:
     """A whole-watch dry run's chain as it would save, as wire rows (no rows
     persisted), routed through `watch_action_wire` so redaction, summary and
-    the empty id come from one place; its kinds and saved webhooks' names each
-    read once."""
+    the empty id come from one place; its kinds and resources' names
+    each read once."""
     action_svc = WatchActionService(account_id=account_id)
     rows = [_preview_row(action, rank, action_svc=action_svc) for rank, action in enumerate(actions)]
-    known, names = known_kinds(), webhook_names_of(rows)
+    known, names = known_kinds(), resource_names_of(rows)
     # validate_config rejected an unknown kind, so every row builds (never the
     # corrupt-kind None); the filter narrows the type.
-    return [
-        wire.model_dump(mode="json")
-        for row in rows
-        if (wire := watch_action_wire(row, known=known, webhook_names=names))
-    ]
+    return [wire.model_dump(mode="json") for row in rows if (wire := watch_action_wire(row, known=known, names=names))]

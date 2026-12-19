@@ -2,7 +2,7 @@
 latest attempt, and this post's entry of what that attempt sent, found in the
 stored body by the key the attempt recorded for the post (`entry_keys`). The
 bodies are built by the real senders
-(OpenBower's `build_push`, the webhook's `build_payload`) from items keyed by
+(OpenBower's `SignalPush.body`, the webhook's `build_payload`) from items keyed by
 the real `delivery_key`, so a change to either side's shape fails here."""
 
 from collections.abc import Mapping
@@ -19,7 +19,7 @@ from rest_framework.test import APIClient
 from accounts.services import UserProfileService
 from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
-from integrations.openbower.push import build_push
+from integrations.openbower.services.signal_push import SignalPush
 from openmagpie_schema.watch import RUN_DELIVERED_ITEM_VALUE_LENGTH
 from openmagpie_schema.watch_actions import BowerConfig, InputRef, WebhookConfig
 from openmagpie_schema.watch_enums import DeliveryCadence
@@ -105,7 +105,7 @@ class RunDeliveryTests(TestCase):
     def _bower_body(self, items: list[FeedItem], columns: dict[str, str]) -> dict:
         """The push OpenBower is sent for these items."""
         config = BowerConfig(url="https://bower.example.com/x", columns=dict[str, InputRef](columns))
-        return build_push(ulid.ulid(), self._sent(items, config.input_map())).model_dump(mode="json")
+        return SignalPush.body(ulid.ulid(), self._sent(items, config.input_map()))
 
     def _run(self, kind: str, item_id: str, delivery: WatchActionDelivery | None) -> WatchActionRun:
         return WatchActionRun.objects.create(

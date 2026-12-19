@@ -11,6 +11,9 @@ from urllib.parse import urlsplit
 # What a redacted secret is dumped as, and recognized by on an edit
 # round-trip (the operator leaving it masked means "keep the stored one").
 REDACTED = "***"
+# A URL sent back masked with nothing saved behind it to restore: refused, never
+# saved (and sent to) as typed.
+URL_MASKED_REFUSAL = f"the URL can't be {REDACTED}: enter it"
 
 
 class SecretNotKeptError(ValueError):

@@ -1,0 +1,177 @@
+"""`ResourcesMixin`, mixed into `WatchActionService` (which provides
+`account_id`): what a step save checks of the resource it points at (a
+saved webhook, `webhook_id`; a saved OpenBower signal, `signal_id`), each
+scoped to the account: `resource_of` (no query), `missing_resources`
+once for a whole chain before anything is written, `lock_resources`
+inside a write's transaction (the check a write makes), and
+`resource_names` for a read. What each kind needs (its service, the
+config field a refusal sits under, what the step is told when it's gone) is
+one spec in `_KIND_SPECS`. Where a step sends at send time is the action's
+(`watches.actions`: `DeliveryAction.target`), not this."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from functools import cached_property
+from typing import Protocol
+
+from integrations.openbower.services.signals import OpenBowerSignalService
+from openmagpie_schema.watch_actions import ActionResource, WatchActionConfigBase
+from openmagpie_schema.watch_enums import ActionResourceKind
+from watches.models.watch_action import WatchAction
+from watches.policy import PolicyError
+from webhooks.services import WebhookService
+
+from ._step_input_checks import StepInputError
+
+
+class _Lookups(Protocol):
+    """What the checks and locks ask of one kind's service."""
+
+    def existing_ids(self, ids: Iterable[str], /) -> set[str]: ...
+    def lock_existing(self, ids: Iterable[str], /) -> set[str]: ...
+    def names(self, ids: Iterable[str], /) -> dict[str, str]: ...
+
+
+class ResourcesMixin:
+    account_id: str
+
+    @cached_property
+    def webhook_svc(self) -> WebhookService:
+        return WebhookService(account_id=self.account_id)
+
+    @cached_property
+    def signal_svc(self) -> OpenBowerSignalService:
+        return OpenBowerSignalService(account_id=self.account_id)
+
+    def resource_of(self, config: WatchActionConfigBase) -> ActionResource | None:
+        """The resource a step's `config` points at (`resource()`),
+        None when it points at none. No query: whether it's the account's is
+        `missing_resources` (a check before any write, or a dry run's) and,
+        on a write, `lock_resources`. Raises on a kind of resource with
+        no spec in `_KIND_SPECS`."""
+        resource = config.resource()
+        if resource is not None:
+            _spec(resource.kind)
+        return resource
+
+    def apply_config(self, row: WatchAction, config: WatchActionConfigBase) -> ActionResource | None:
+        """Set a step's config and the resource it points at, from one
+        typed config, so the two can't drift: every step write (and the
+        whole-watch preview's row) sets them here and nowhere else. Returns
+        what it points at, for the check or the lock."""
+        row.config = config.model_dump(mode="json")
+        row.resource = self.resource_of(config)
+        return row.resource
+
+    def missing_resources(self, resources: Iterable[ActionResource | None]) -> set[ActionResource]:
+        """Of the resources these steps point at, the ones that aren't the
+        account's, each with its kind (an id is only unique within its kind:
+        a webhook's id pasted as a `signal_id` is a missing signal, not a
+        missing webhook). One query per kind, whatever the number of steps
+        (at most `PATH_MAX_ACTIONS`)."""
+        missing: set[ActionResource] = set()
+        for kind, ids in _by_kind(resources).items():
+            found = _spec(kind).service(self).existing_ids(ids)
+            missing |= {ActionResource(kind, gone) for gone in set(ids) - found}
+        return missing
+
+    def resource_names(self, resources: Iterable[ActionResource | None]) -> dict[ActionResource, str]:
+        """Each of these resources' name, one query per kind (one another
+        account's, or gone, has no key). Unpaged: callers pass a chain's
+        pointers, at most `PATH_MAX_ACTIONS`."""
+        names: dict[ActionResource, str] = {}
+        for kind, ids in _by_kind(resources).items():
+            names |= {ActionResource(kind, id_): name for id_, name in _spec(kind).service(self).names(ids).items()}
+        return names
+
+    def assert_resources(self, resources: Iterable[ActionResource | None]) -> None:
+        """Refuse when one of these isn't the account's (`ResourceGoneError`),
+        as a write's lock would: a dry run's check, which takes no lock."""
+        if missing := sorted(self.missing_resources(resources)):
+            raise ResourceGoneError(missing[0])
+
+    def lock_resources(self, resources: Iterable[ActionResource | None]) -> None:
+        """Inside a step write's transaction: lock the resources its
+        steps point at (`FOR NO KEY UPDATE`, which waits on a delete's `FOR
+        UPDATE`), kind by kind in a fixed order so two writers can't
+        deadlock, or refuse when one is gone (`ResourceGoneError`): the
+        check a write makes. A saved webhook's delete then either went first
+        (this refuses) or waits and sees the step (it refuses,
+        `WebhookDeleteOperation`). A saved signal's delete takes no lock and
+        refuses nothing yet: its in-use refusal is the next change."""
+        for kind, ids in sorted(_by_kind(resources).items()):
+            found = _spec(kind).service(self).lock_existing(ids)
+            if gone := sorted(set(ids) - found):
+                raise ResourceGoneError(ActionResource(kind, gone[0]))
+
+    def lock_chain_resources(self, chain: Sequence[WatchAction]) -> None:
+        """`lock_resources` for a whole chain's write, a refusal under the
+        step that points at it (`StepInputError`: `actions.N.config.webhook_id` /
+        `signal_id`)."""
+        try:
+            self.lock_resources([row.resource for row in chain])
+        except ResourceGoneError as exc:
+            index = next(i for i, row in enumerate(chain) if row.resource == exc.resource)
+            raise StepInputError(str(exc), index=index, path=exc.field or "") from exc
+
+
+@dataclass(frozen=True)
+class _KindSpec:
+    """One kind of resource, as a step's save needs it: the service that
+    looks it up (which ids are the account's, a lock while the step is
+    written, their names), the config field that names it (where a refusal
+    sits), and what the step is told when it's gone."""
+
+    service: Callable[[ResourcesMixin], _Lookups]
+    config_field: str
+    gone_message: str
+
+
+# Every kind of resource, one spec each (a kind with none raises in `_spec`;
+# `tests_bower_pointer` holds the table to `ActionResourceKind`).
+_KIND_SPECS: dict[ActionResourceKind, _KindSpec] = {
+    ActionResourceKind.WEBHOOK: _KindSpec(
+        service=lambda mixin: mixin.webhook_svc,
+        config_field="webhook_id",
+        gone_message="there's no saved webhook {id}: pick one from Settings | Webhooks",
+    ),
+    ActionResourceKind.OPENBOWER_SIGNAL: _KindSpec(
+        service=lambda mixin: mixin.signal_svc,
+        config_field="signal_id",
+        gone_message="there's no saved OpenBower signal {id}: pick one from Settings | OpenBower",
+    ),
+}
+
+
+def _spec(kind: ActionResourceKind) -> _KindSpec:
+    """`kind`'s spec in `_KIND_SPECS`; raises for a kind with none, pointing
+    at the place that needs it."""
+    try:
+        return _KIND_SPECS[kind]
+    except KeyError:
+        raise ValueError(f"no spec for resource kind {kind!r}: add one to _KIND_SPECS") from None
+
+
+def _by_kind(resources: Iterable[ActionResource | None]) -> dict[ActionResourceKind, list[str]]:
+    """The resources these steps point at, their ids by kind (each kind
+    checked to have a spec)."""
+    grouped: dict[ActionResourceKind, list[str]] = {}
+    for resource in resources:
+        if resource is None:
+            continue
+        _spec(resource.kind)
+        grouped.setdefault(resource.kind, []).append(resource.id)
+    return grouped
+
+
+class ResourceGoneError(PolicyError):
+    """A step points at a resource that isn't the account's (never was,
+    or deleted): refused under the config field that names it (`webhook_id`,
+    `signal_id`). `resource` names it."""
+
+    def __init__(self, resource: ActionResource) -> None:
+        spec = _spec(resource.kind)
+        super().__init__(spec.gone_message.format(id=resource.id), spec.config_field)
+        self.resource = resource

@@ -10,13 +10,17 @@ of the one it replaces, so `300` stays a number where the config holds a
 number and text where it holds text. An entry of the step's input map
 (`fields.<key>` / `columns.<key>`) is another step's output when it reads as
 a JSON object (as `watch action inputs` prints it), else an item field by
-name, whatever it held before.
+name, whatever it held before. A step sends to its own URL or to a saved
+webhook or signal, never both: setting one side's key clears the other (the
+schema's `RESOURCE_FIELD` / `OWN_TARGET_FIELDS`), so a step moves between
+them one key at a time, its own URL always given as a secret.
 """
 
 from __future__ import annotations
 
 import json
 import sys
+from enum import Enum
 from typing import Any, NoReturn
 
 import typer
@@ -57,7 +61,9 @@ def action_config(
     With no key, prints the config (secrets masked). With a key and a value,
     sets it, keeping the rest; omit the value to pipe it or be asked for it.
     Give a secret, such as a webhook or bower URL, with --secret: it is then
-    piped or typed hidden, never taken as an argument."""
+    piped or typed hidden, never taken as an argument. Setting a step's saved
+    webhook or signal (webhook_id, signal_id) clears its own URL, and setting
+    its own url clears the saved one: a step sends to one or the other."""
     api = app_ctx().api.watch
     if key is None:
         current = api.get_action(action_id)
@@ -75,8 +81,12 @@ def action_config(
         return
     parent, leaf = _config_parent(config, key)
     existing = parent.get(leaf)
+    # A step's own URL is always a secret where its kind can also send to a
+    # saved resource (its path holds a token): never from argv, even when
+    # the step points at a resource now and has no URL to mask.
     masked = isinstance(existing, str) and looks_redacted_url(existing)
-    if masked and not secret:
+    own_url = key == _OWN_URL and _target_fields(current) is not None
+    if (masked or own_url) and not secret:
         console.error(f"{key} is a secret. Add --secret, then pipe it or type it hidden.")
         raise typer.Exit(code=1)
     if secret and value is not None:
@@ -98,6 +108,8 @@ def action_config(
     else:
         parent[leaf] = _typed(key, text, existing, parent)
     kind = str(current.kind)
+    if (cleared := _switch_target(_target_fields(current), config, key)) is not None:
+        console.hint(cleared)
     try:
         build_watch_action_input(kind=kind, config=config)
     except ValidationError as e:
@@ -107,6 +119,46 @@ def action_config(
     )
     if updated is not None:
         _print_action_detail(updated, title=f"Set {key} on action {updated.id}:")
+
+
+_OWN_URL = "url"
+
+
+def _target_fields(action: WatchActionWire) -> type[WatchActionConfigBase] | None:
+    """The step's config class when its kind sends to a saved resource or
+    its own target (`RESOURCE_FIELD` / `OWN_TARGET_FIELDS`, the schema's),
+    else None."""
+    config = action.config
+    if isinstance(config, WatchActionConfigBase) and type(config).RESOURCE_FIELD:
+        return type(config)
+    return None
+
+
+def _switch_target(config_class: type[WatchActionConfigBase] | None, config: dict[str, Any], key: str) -> str | None:
+    """Clear the other side when `key` sets one side of where a step sends:
+    the resource's id clears its own target (each key to its model default,
+    so a setting the server keeps when left out, a webhook's `auth`, is sent
+    cleared); its own `url` clears the resource's id. Says what it cleared,
+    or None when it cleared nothing."""
+    if config_class is None:
+        return None
+    resource_key = config_class.RESOURCE_FIELD
+    if key == resource_key:
+        cleared = {name: _default(config_class, name) for name in config_class.OWN_TARGET_FIELDS}
+        dropped = [name for name, value in cleared.items() if config.get(name, value) != value]
+        config.update(cleared)
+        return f"Cleared its own {', '.join(dropped)}: it sends to the saved one now." if dropped else None
+    if key == _OWN_URL and config.get(resource_key) is not None:
+        config[resource_key] = None
+        return f"Cleared {resource_key}: it sends to its own URL now."
+    return None
+
+
+def _default(config_class: type[WatchActionConfigBase], name: str) -> Any:
+    """A field's model default as JSON sends it (a fresh one, for a mutable
+    default)."""
+    default = config_class.model_fields[name].get_default(call_default_factory=True)
+    return default.value if isinstance(default, Enum) else default
 
 
 def _config_parent(config: dict[str, Any], key: str) -> tuple[dict[str, Any], str]:

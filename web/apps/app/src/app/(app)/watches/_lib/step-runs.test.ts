@@ -8,7 +8,7 @@ const RUN = WatchActionRunStateSchema.enum;
 
 /** A step as the API sends it. */
 function step(kind: string, config: Record<string, unknown>, detail = ""): StepWire {
-  return { id: "s1", kind, rank: 0, config, created_at: null, summary: { detail }, webhook_name: null };
+  return { id: "s1", kind, rank: 0, config, created_at: null, summary: { detail }, resource_name: null };
 }
 
 /** A run of that step, finished unless `queued`. Typed as the wire's plugin

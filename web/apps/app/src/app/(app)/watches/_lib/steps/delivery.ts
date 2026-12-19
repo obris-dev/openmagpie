@@ -26,6 +26,13 @@ export function isDigest(config: Cadenced): boolean {
 
 /** An input's source in words: the item field's name, or "company from
  * another step" (the step is named where the chain is known). */
+/** A delivery step's saved resource as its row and Details say it: "To
+ * Hiring alerts", or, when the server names none (it's gone), "To a saved
+ * webhook" (`noun`). */
+export function toResource(name: string | null, noun: string): string {
+  return name ? `To ${name}` : `To ${noun}`;
+}
+
 export function inputSource(ref: InputRef): string {
   return typeof ref === "string" ? ref : `${ref.field} from another step`;
 }

@@ -427,10 +427,7 @@
           "title": "Rank",
           "type": "integer"
         },
-        "summary": {
-          "$ref": "#/$defs/WatchActionConfigSummary"
-        },
-        "webhook_name": {
+        "resource_name": {
           "anyOf": [
             {
               "type": "string"
@@ -440,8 +437,11 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
-          "title": "Webhook Name"
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`): that resource's name, null when it's gone. Read only.",
+          "title": "Resource Name"
+        },
+        "summary": {
+          "$ref": "#/$defs/WatchActionConfigSummary"
         }
       },
       "required": [
@@ -463,7 +463,7 @@
       "type": "string"
     },
     "BowerConfig": {
-      "description": "Config for a WatchAction with kind == 'bower'.\n\nPOSTs items to `url`, a custom signal's webhook URL, as rows. `columns`\nmaps each of the signal's column keys to the input that fills it (`_inputs`:\nan item field, `{\"c_subreddit\": \"subreddit\"}`, or another step's output,\n`{\"c_company\": {\"step\": <id>, \"field\": \"company\"}}`); an item lacking it,\nor holding a list or object there, leaves that cell out. `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched.\n\nSecret-bearing: the URL path holds the signal's token, so `redacted_dump`\nmasks it and `merge_preserving` carries it forward when an edit leaves it\nmasked.",
+      "description": "Config for a WatchAction with kind == 'bower'.\n\nPOSTs items, as rows, to a saved signal (`signal_id`: `magpie openbower\nsignal list`) or to its own `url`, a custom signal's webhook URL: exactly\none of the two. `columns` maps each of the signal's column keys to the\ninput that fills it (`_inputs`:\nan item field, `{\"c_subreddit\": \"subreddit\"}`, or another step's output,\n`{\"c_company\": {\"step\": <id>, \"field\": \"company\"}}`); an item lacking it,\nor holding a list or object there, leaves that cell out. `delivery` /\n`digest_interval_seconds` (from the base) pick instant vs batched.\n\nSecret-bearing when it has its own `url`: the URL path holds the signal's\ntoken, so `redacted_dump` masks it and `merge_preserving` carries it\nforward when an edit leaves it masked. A saved signal's URL is never in a\nstep's config.",
       "properties": {
         "columns": {
           "additionalProperties": {
@@ -488,13 +488,33 @@
           "title": "Digest Interval Seconds",
           "type": "integer"
         },
+        "signal_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A saved OpenBower signal to send to (`magpie openbower signal list`), in place of `url`, whose webhook URL it reads from Settings. A step has exactly one of `url` and `signal_id`.",
+          "title": "Signal Id"
+        },
         "url": {
-          "title": "Url",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
         }
       },
       "required": [
-        "url",
         "columns"
       ],
       "title": "BowerConfig",
@@ -1413,10 +1433,7 @@
           "title": "Rank",
           "type": "integer"
         },
-        "summary": {
-          "$ref": "#/$defs/WatchActionConfigSummary"
-        },
-        "webhook_name": {
+        "resource_name": {
           "anyOf": [
             {
               "type": "string"
@@ -1426,8 +1443,11 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
-          "title": "Webhook Name"
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`): that resource's name, null when it's gone. Read only.",
+          "title": "Resource Name"
+        },
+        "summary": {
+          "$ref": "#/$defs/WatchActionConfigSummary"
         }
       },
       "required": [
@@ -2656,10 +2676,7 @@
           "title": "Rank",
           "type": "integer"
         },
-        "summary": {
-          "$ref": "#/$defs/WatchActionConfigSummary"
-        },
-        "webhook_name": {
+        "resource_name": {
           "anyOf": [
             {
               "type": "string"
@@ -2669,8 +2686,11 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
-          "title": "Webhook Name"
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`): that resource's name, null when it's gone. Read only.",
+          "title": "Resource Name"
+        },
+        "summary": {
+          "$ref": "#/$defs/WatchActionConfigSummary"
         }
       },
       "required": [
@@ -3681,10 +3701,7 @@
           "title": "Rank",
           "type": "integer"
         },
-        "summary": {
-          "$ref": "#/$defs/WatchActionConfigSummary"
-        },
-        "webhook_name": {
+        "resource_name": {
           "anyOf": [
             {
               "type": "string"
@@ -3694,8 +3711,11 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
-          "title": "Webhook Name"
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`): that resource's name, null when it's gone. Read only.",
+          "title": "Resource Name"
+        },
+        "summary": {
+          "$ref": "#/$defs/WatchActionConfigSummary"
         }
       },
       "required": [
@@ -4255,10 +4275,7 @@
           "title": "Rank",
           "type": "integer"
         },
-        "summary": {
-          "$ref": "#/$defs/WatchActionConfigSummary"
-        },
-        "webhook_name": {
+        "resource_name": {
           "anyOf": [
             {
               "type": "string"
@@ -4268,8 +4285,11 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
-          "title": "Webhook Name"
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`): that resource's name, null when it's gone. Read only.",
+          "title": "Resource Name"
+        },
+        "summary": {
+          "$ref": "#/$defs/WatchActionConfigSummary"
         }
       },
       "required": [
@@ -6475,10 +6495,7 @@
           "title": "Rank",
           "type": "integer"
         },
-        "summary": {
-          "$ref": "#/$defs/WatchActionConfigSummary"
-        },
-        "webhook_name": {
+        "resource_name": {
           "anyOf": [
             {
               "type": "string"
@@ -6488,8 +6505,11 @@
             }
           ],
           "default": null,
-          "description": "A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.",
-          "title": "Webhook Name"
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`): that resource's name, null when it's gone. Read only.",
+          "title": "Resource Name"
+        },
+        "summary": {
+          "$ref": "#/$defs/WatchActionConfigSummary"
         }
       },
       "required": [

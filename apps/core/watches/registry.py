@@ -45,7 +45,9 @@ def check_config_class(config_cls: type[WatchActionConfigBase]) -> None:
     (`input_map`) without naming the config key they're under
     (`INPUT_MAP_FIELD`, where a refusal of one points), or names one it doesn't
     have; or keeps a setting from older clients (`KEPT_WHEN_SAVED`) that isn't
-    one of its fields, which would never be refused. A plugin's kind is
+    one of its fields, which would never be refused; or names a resource's id
+    or its own target (`RESOURCE_FIELD`, `OWN_TARGET_FIELDS`) by a key that
+    isn't one of its fields, or one without the other. A plugin's kind is
     checked as it registers; the built-in kinds by a test."""
     base = WatchActionConfigBase
     gives = config_cls.output_fields is not base.output_fields
@@ -59,6 +61,11 @@ def check_config_class(config_cls: type[WatchActionConfigBase]) -> None:
     for key in config_cls.KEPT_WHEN_SAVED:
         if key not in config_cls.model_fields:
             raise ValueError(f"{config_cls.__name__}.KEPT_WHEN_SAVED {key!r} names none of its fields")
+    if bool(config_cls.RESOURCE_FIELD) != bool(config_cls.OWN_TARGET_FIELDS):
+        raise ValueError(f"{config_cls.__name__} sets one of RESOURCE_FIELD / OWN_TARGET_FIELDS but not the other")
+    for key in (config_cls.RESOURCE_FIELD, *config_cls.OWN_TARGET_FIELDS):
+        if key and key not in config_cls.model_fields:
+            raise ValueError(f"{config_cls.__name__} names {key!r} as a target field, but has no such field")
 
 
 # Optional per-kind result schema. A kind registered via

@@ -117,7 +117,7 @@ type StepRead =
  * kind), reporting a config off its contract once. */
 function readStep(step: StepWire, view: SealedStepView | null): StepRead {
   if (view === null) return { how: STEP_READ.PLUGIN };
-  const read = view.bind(step.config, { webhookName: step.webhook_name ?? null });
+  const read = view.bind(step.config, { resourceName: step.resource_name ?? null });
   if (!isMismatch(read)) return { how: STEP_READ.BOUND, config: read };
   reportMismatch(step.kind, read);
   return { how: STEP_READ.OFF_CONTRACT };

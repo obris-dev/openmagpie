@@ -13,7 +13,8 @@ Guards today:
     views refuse a change up front (409 `kind_immutable`, like a feed's kind),
     and the service enforces it again as the backstop.
   - a save can't leave out a delivery's saved `fields` map or a kind's
-    `KEPT_WHEN_SAVED` setting (a webhook's `auth` or `webhook_id`)
+    `KEPT_WHEN_SAVED` setting (a webhook's `auth` or `webhook_id`, an
+    OpenBower step's `signal_id`)
     (`outdated_client_refusal`):
     only a client older than that setting does, and it would drop what it
     can't see (400 `client_outdated`).
@@ -63,7 +64,7 @@ def enforce_action_policy(config: WatchActionConfigBase) -> WatchActionConfigBas
         enforce_digest_interval(config)
     if isinstance(config, WebhookConfig) and (target := config.own_target()) is not None:
         _enforce_url_safety(target.url)
-    if isinstance(config, BowerConfig):
+    if isinstance(config, BowerConfig) and config.url is not None:
         _enforce_url_safety(config.url)
     return config
 

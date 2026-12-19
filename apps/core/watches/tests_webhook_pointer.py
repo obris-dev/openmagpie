@@ -1,7 +1,7 @@
 """A webhook step that sends to a saved webhook (`webhook_id`): its config
 takes exactly one target, a save records which webhook it uses and refuses
 one that isn't the account's, and a send reads the saved webhook's target
-through the one resolver (`WatchActionService.step_target`)."""
+through the one resolver (`watches.actions.webhook.webhook_target`)."""
 
 import json
 from typing import Any, cast
@@ -15,8 +15,8 @@ from pydantic import ValidationError
 from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
-from openmagpie_schema.watch_actions import SavedResource, WebhookConfig
-from openmagpie_schema.watch_enums import DeliveryCadence, SavedResourceKind, WatchActionRunState
+from openmagpie_schema.watch_actions import ActionResource, WebhookConfig
+from openmagpie_schema.watch_enums import ActionResourceKind, DeliveryCadence, WatchActionRunState
 from vault.box import SecretBox
 from vault.testing import reseal_as_is
 from watches import run_messages
@@ -79,14 +79,14 @@ class PointerConfigTests(SimpleTestCase):
         sent_back = self._config(url=saved.redacted_dump()["url"], delivery="digest", digest_interval_seconds=3600)
         self.assertEqual(sent_back.merge_preserving(saved).url, "https://h.example.com/hook/***")
 
-    def test_it_names_its_saved_resource_and_an_unknown_kind_raises(self) -> None:
+    def test_it_names_its_resource_and_an_unknown_kind_raises(self) -> None:
         pointer = self._config(webhook_id="01MA0N93RJQ75YWR940K79F7QG")
-        self.assertEqual(pointer.saved_resource(), ("webhook", "01MA0N93RJQ75YWR940K79F7QG"))
-        self.assertIsNone(self._config(url=OWN_URL).saved_resource())
-        # A kind of saved resource the save path has no check for fails loudly.
-        other = SavedResource(cast(SavedResourceKind, "connection"), "x")  # a kind this version doesn't have
+        self.assertEqual(pointer.resource(), ("webhook", "01MA0N93RJQ75YWR940K79F7QG"))
+        self.assertIsNone(self._config(url=OWN_URL).resource())
+        # A kind of resource the save path has no check for fails loudly.
+        other = ActionResource(cast(ActionResourceKind, "connection"), "x")  # a kind this version doesn't have
         actions = WatchActionService(account_id="acct")
-        with mock.patch.object(WebhookConfig, "saved_resource", return_value=other):
+        with mock.patch.object(WebhookConfig, "resource", return_value=other):
             for check in (
                 lambda: actions.resource_of(pointer),
                 lambda: actions.missing_resources([other]),
@@ -106,6 +106,7 @@ class PointerSaveTests(TestCase):
         )
         self.assertEqual(saved.status_code, 201, saved.content)
         self.webhook_id = saved.json()["id"]
+        self.pointer = ActionResource(ActionResourceKind.WEBHOOK, self.webhook_id)
 
     def _watch(self, config: dict[str, Any]):
         step = {"kind": "webhook", "config": {"delivery": "instant", "fields": {}, **config}}
@@ -115,16 +116,16 @@ class PointerSaveTests(TestCase):
         created = self._watch({"webhook_id": self.webhook_id})
         self.assertEqual(created.status_code, 201, created.content)
         step_id = created.json()["actions"][0]["id"]
-        self.assertEqual(WatchAction.objects.get(id=step_id).saved_webhook_id, self.webhook_id)
+        self.assertEqual(WatchAction.objects.get(id=step_id).resource, self.pointer)
         # A read names it: the config holds only its id.
-        self.assertEqual(created.json()["actions"][0]["webhook_name"], "Hiring alerts")
-        self.assertEqual(self.client.get(f"/v1/actions/{step_id}").json()["webhook_name"], "Hiring alerts")
+        self.assertEqual(created.json()["actions"][0]["resource_name"], "Hiring alerts")
+        self.assertEqual(self.client.get(f"/v1/actions/{step_id}").json()["resource_name"], "Hiring alerts")
         # Edited to its own URL: no longer recorded as using it.
         edit = {"kind": "webhook", "config": {"url": OWN_URL, "webhook_id": None, "delivery": "instant", "fields": {}}}
         edited = self.client.put(f"/v1/actions/{step_id}", edit, format="json")
         self.assertEqual(edited.status_code, 200, edited.content)
-        self.assertIsNone(WatchAction.objects.get(id=step_id).saved_webhook_id)
-        self.assertIsNone(edited.json()["action"]["webhook_name"])
+        self.assertIsNone(WatchAction.objects.get(id=step_id).resource)
+        self.assertIsNone(edited.json()["action"]["resource_name"])
 
     def test_every_write_keeps_the_column_and_the_config_in_step(self) -> None:
         pointer = {"kind": "webhook", "config": {"webhook_id": self.webhook_id, "delivery": "instant", "fields": {}}}
@@ -138,8 +139,8 @@ class PointerSaveTests(TestCase):
         whole = {"name": "w", "feed_ids": [], "actions": [{**pointer, "id": first}, pointer]}
         self.client.put(f"/v1/watches/{watch['id']}", whole, format="json")  # the whole chain
         rows = WatchAction.objects.filter(account_id=Webhook.objects.get(id=self.webhook_id).account_id)
-        self.assertEqual([row.saved_webhook_id for row in rows], [row.config.get("webhook_id") for row in rows])
-        self.assertEqual(sum(row.saved_webhook_id == self.webhook_id for row in rows), 2)
+        self.assertEqual([row.resource_id or None for row in rows], [row.config.get("webhook_id") for row in rows])
+        self.assertEqual(sum(row.resource == self.pointer for row in rows), 2)
 
     def test_a_whole_watch_save_checks_its_saved_webhooks_once(self) -> None:
         steps = [
@@ -175,7 +176,9 @@ class PointerSaveTests(TestCase):
         step = {"kind": "webhook", "config": {"webhook_id": self.webhook_id, "delivery": "instant", "fields": {}}}
         body = {"name": "w", "feed_ids": [], "actions": [step]}
         preview = self.client.post("/v1/watches?dry_run=true", body, format="json").json()["actions"][0]
-        self.assertEqual((preview["webhook_name"], preview["config"]["webhook_id"]), ("Hiring alerts", self.webhook_id))
+        self.assertEqual(
+            (preview["resource_name"], preview["config"]["webhook_id"]), ("Hiring alerts", self.webhook_id)
+        )
 
     def test_a_webhook_that_isnt_the_accounts_is_refused_before_anything_is_written(self) -> None:
         other = stored_webhook(account_id=str(ulid.ulid()), name="Theirs", target={"url": SAVED_URL})
@@ -224,7 +227,7 @@ class PointerSaveTests(TestCase):
         refused = self.client.put(f"/v1/actions/{step_id}", {"kind": "webhook", "config": masked}, format="json")
         self.assertEqual(refused.status_code, 400, refused.content)
         self.assertEqual(refused.json()["config"], {"url": ["the URL can't be ***: enter it"]})
-        self.assertEqual(WatchAction.objects.get(id=step_id).saved_webhook_id, self.webhook_id)
+        self.assertEqual(WatchAction.objects.get(id=step_id).resource, self.pointer)
 
     def test_an_older_client_that_drops_webhook_id_is_refused(self) -> None:
         created = self._watch({"webhook_id": self.webhook_id})
@@ -273,6 +276,26 @@ class PointerSendTests(TestCase):
         self.assertEqual((sent["method"], sent["url"]), ("PUT", SAVED_URL))
         self.assertEqual(sent["headers"]["Authorization"], "Bearer s3cret-tok")
         self.assertEqual(sent["headers"]["X-Team"], "hiring")
+
+    def test_a_refusal_is_fixed_in_settings_for_a_saved_webhook(self) -> None:
+        for status, said in ((404, run_messages.WEBHOOK_SAVED_REJECTED), (302, run_messages.WEBHOOK_SAVED_REDIRECT)):
+            answer = httpx.Response(status, request=httpx.Request("PUT", SAVED_URL))
+            with (
+                self.subTest(status=status),
+                mock.patch("watches.actions._http_delivery.httpx.request", return_value=answer),
+                mock.patch("watches.actions._http_delivery.outbound_block_reason", return_value=None),
+            ):
+                action = WatchAction(
+                    id=ulid.ulid(),
+                    account_id=self.account_id,
+                    kind="webhook",
+                    config={"webhook_id": str(self.webhook.id), "delivery": "instant"},
+                )
+                item = ActionItem(
+                    data={"source": "x", "external_id": "1"}, key="x:1", source_label="x", source_kind="x"
+                )
+                context = ActionContext(watch_id="w", watch_name="n", delivery=DeliveryCadence.INSTANT)
+                self.assertEqual(WebhookAction().run(action, items=[item], context=context).error, said)
 
     def test_a_gone_or_unreadable_webhook_errors_the_run_without_a_call(self) -> None:
         result, sent = self._run(str(ulid.ulid()))

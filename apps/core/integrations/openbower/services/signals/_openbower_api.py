@@ -1,4 +1,4 @@
-"""What OpenBower says of a signal (`RemoteSignalsMixin`, on
+"""What OpenBower says of a signal (`OpenBowerAPIMixin`, on
 `OpenBowerSignalService`): creating one with the account's OpenBower
 connection, and reading an existing one from its webhook URL (no connection
 needed) and matching its columns to item fields. Every refusal comes back
@@ -49,7 +49,7 @@ class NewSignal:
     column_map: dict[str, str]
 
 
-class RemoteSignalsMixin:
+class OpenBowerAPIMixin:
     """The calls to OpenBower, for a service bound to `account_id`."""
 
     account_id: str

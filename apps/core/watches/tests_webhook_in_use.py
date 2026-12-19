@@ -80,7 +80,7 @@ class WebhookInUseTests(TestCase):
         watch = self._watch("Many", *[{"webhook_id": self.webhook_id}] * 5)
         with CaptureQueriesContext(connection) as queries:
             read = self.client.get(f"/v1/watches/{watch['id']}").json()
-        self.assertEqual({step["webhook_name"] for step in read["actions"]}, {"Hiring alerts"})
+        self.assertEqual({step["resource_name"] for step in read["actions"]}, {"Hiring alerts"})
         self.assertEqual(sum('"webhooks_webhook"' in query["sql"] for query in queries.captured_queries), 1)
 
     def test_a_refusal_names_five_watches_and_its_cursor_reads_the_rest(self) -> None:
@@ -152,7 +152,7 @@ class WebhookInUseTests(TestCase):
         WatchAction.objects.filter(id=watch["actions"][0]["id"]).update(resource_kind="connection")
         read = self.client.get(f"/v1/watches/{watch['id']}")
         self.assertEqual(read.status_code, 200, read.content)
-        self.assertIsNone(read.json()["actions"][0]["webhook_name"])
+        self.assertIsNone(read.json()["actions"][0]["resource_name"])
 
 
 class OlderClientTests(TestCase):
@@ -191,4 +191,4 @@ class OlderClientTests(TestCase):
         refused = self.client.put(f"/v1/watches/{self.watch['id']}", body, format="json")
         self.assertEqual(refused.status_code, 400, refused.content)
         self.assertEqual(refused.json()["error"], "client_outdated")
-        self.assertIsNotNone(WatchAction.objects.get(id=step_id).saved_webhook_id)
+        self.assertIsNotNone(WatchAction.objects.get(id=step_id).resource)

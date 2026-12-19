@@ -27,8 +27,8 @@ from watches.registry import known_kinds, load_config, merge_config
 
 from ._chain_errors import ChainFullError, ConcurrentChainError
 from ._chain_inputs import resolve_prior
+from ._resources import ResourcesMixin
 from ._step_input_checks import ChainStep, chain_steps, check_add, check_edit, problem, refuse_removal
-from ._step_targets import StepTargetsMixin
 
 
 class WatchActionGlobal:
@@ -41,7 +41,7 @@ class WatchActionGlobal:
         return {row["kind"]: row["n"] for row in rows}
 
 
-class WatchActionService(StepTargetsMixin):
+class WatchActionService(ResourcesMixin):
     """Account-scoped service for a path's WatchAction chain."""
 
     Global = WatchActionGlobal
@@ -122,7 +122,7 @@ class WatchActionService(StepTargetsMixin):
         mutators on the path serialize, then one transaction; the snapshot of
         existing rows is read INSIDE both. Raises `ConcurrentChainError` on
         contention, or `PolicyError` (-> 400) on an unknown id, a changed
-        kind, an unrestorable masked secret, or a saved webhook gone
+        kind, an unrestorable masked secret, or a resource gone
         (`StepInputError`, under its step)."""
         with path_chain_lock(path_id) as acquired:
             if not acquired:
@@ -291,11 +291,11 @@ class WatchActionService(StepTargetsMixin):
         check_edit(self.list_for_path(str(action.path_id)), action, merged)
         self.apply_config(action, merged)
         if dry_run:  # validated + merged in memory; persist nothing, touch no window
-            self.assert_resources([action.saved_resource])
+            self.assert_resources([action.resource])
             return action
         is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
         with transaction.atomic():
-            self.lock_resources([action.saved_resource])
+            self.lock_resources([action.resource])
             action.save(update_fields=["config", *WatchAction.RESOURCE_FIELDS, "updated_at"])
             if not is_digest:
                 self._clear_digest_windows([str(action.id)])

@@ -74,7 +74,7 @@ class DeleteRaceTests(TransactionTestCase):
             go_on.set()
             save.join(10)
         self.assertEqual(self.results, {"delete": "deleted", "save": "refused"})
-        self.assertIsNone(WatchAction.objects.get(id=self.step.id).saved_webhook_id)
+        self.assertIsNone(WatchAction.objects.get(id=self.step.id).resource)
 
     def test_a_delete_waits_for_a_save_holding_the_lock_then_sees_the_step(self) -> None:
         locked, go_on = threading.Event(), threading.Event()

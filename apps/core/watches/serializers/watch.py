@@ -32,15 +32,15 @@ from openmagpie_schema.watch import (
     WatchWire,
     build_watch_action_input,
 )
-from openmagpie_schema.watch_actions import SavedResource
+from openmagpie_schema.watch_actions import ActionResource
 from watches.models import Watch, WatchAction
 from watches.policy import PolicyError, policy_error_body
 from watches.registry import known_kinds, masked_secret_refusal, validate_config
-from watches.serializers.steps import watch_action_wire, webhook_names_of
+from watches.serializers.steps import resource_names_of, watch_action_wire
 from watches.services import WatchActionService
 from watches.services.watches._actions import ChainFullError
+from watches.services.watches._resources import ResourceGoneError
 from watches.services.watches._step_input_checks import ChainStep, problem
-from watches.services.watches._step_targets import SavedResourceGoneError
 
 logger = logging.getLogger("watches")
 
@@ -78,7 +78,7 @@ class WatchCreateSerializer(serializers.Serializer):
         errors: dict[str, Any] = {}
         kinds = known_kinds()  # read once; the registry is fixed for the request
         action_svc = WatchActionService(account_id=self.context["account_id"])
-        resources: dict[int, SavedResource | None] = {}  # what each step points at
+        resources: dict[int, ActionResource | None] = {}  # what each step points at
         for i, raw in enumerate(attrs.get("actions") or []):
             kind = raw.get("kind") if isinstance(raw, dict) else None
             config = raw.get("config") if isinstance(raw, dict) else None
@@ -106,13 +106,13 @@ class WatchCreateSerializer(serializers.Serializer):
             validated_actions.append(
                 build_watch_action_input(id=action_id, kind=kind, config=typed.model_dump(mode="json"))
             )
-        # Saved webhooks not the account's, in one read, refused under their
+        # Resources not the account's, one read per kind, refused under their
         # step before anything is written: a dry run writes nothing, and a
         # write's own check (its lock) would refuse the whole edit at once.
         missing = action_svc.missing_resources(resources.values())
         for i, resource in resources.items():
-            if resource is not None and resource.id in missing:
-                errors[str(i)] = policy_error_body(SavedResourceGoneError(resource.id))
+            if resource is not None and resource in missing:
+                errors[str(i)] = policy_error_body(ResourceGoneError(resource))
         # An output taken from a step that isn't in the submitted chain, before
         # anything is written (a create's watch row included).
         if not errors and (found := problem(steps)) is not None:
@@ -180,10 +180,10 @@ def watch_view(
 ) -> WatchView:
     """GET-detail response: envelope + the initial path's ordered chain +
     the feeds it reads (each with its source count)."""
-    known, names = known_kinds(), webhook_names_of(actions)  # each read once for the chain
+    known, names = known_kinds(), resource_names_of(actions)  # each read once for the chain
     return WatchView(
         **watch_wire(watch, feed_ids=feed_ids).model_dump(),
-        actions=[wire for a in actions if (wire := watch_action_wire(a, known=known, webhook_names=names)) is not None],
+        actions=[wire for a in actions if (wire := watch_action_wire(a, known=known, names=names)) is not None],
         feeds=_feed_summaries(feeds),
     )
 
@@ -198,10 +198,10 @@ def watch_mutation(
 ) -> WatchMutationResponse:
     """Create / edit response: envelope + chain + feeds + dry_run, so the
     CLI's confirm-preview and the web's saved watch show the whole watch."""
-    known, names = known_kinds(), webhook_names_of(actions)  # each read once for the chain
+    known, names = known_kinds(), resource_names_of(actions)  # each read once for the chain
     return WatchMutationResponse(
         **watch_wire(watch, feed_ids=feed_ids).model_dump(),
-        actions=[wire for a in actions if (wire := watch_action_wire(a, known=known, webhook_names=names)) is not None],
+        actions=[wire for a in actions if (wire := watch_action_wire(a, known=known, names=names)) is not None],
         feeds=_feed_summaries(feeds),
         dry_run=dry_run,
     )

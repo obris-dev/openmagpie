@@ -53,7 +53,7 @@ from .._shared import (
 from ._apps import WATCH_ACTION_TEMPLATE_YAML, action_app
 from ._config import _config_json, _edit_seed_config
 from ._newer_steps import editable_step, say_newer_step, say_newer_steps, step_json, step_record
-from ._render import saved_webhook_label
+from ._render import resource_label
 
 # Default `watch action list` columns, as `HEADER:dot-path` into an action record.
 _ACTION_COLUMNS = [col("ID:id"), col("RANK:rank"), col("KIND:kind"), col("SUMMARY:summary.detail")]
@@ -94,24 +94,23 @@ def action_get(
 ) -> None:
     """Show one action's definition (kind + config) by its own id."""
     action = app_ctx().api.watch.get_action(action_id)
-    webhook_id = getattr(action.config, "webhook_id", None)
-    # A step sending to a saved webhook names it (its own config holds only the id).
-    sends_to = saved_webhook_label(action.webhook_name, webhook_id) if webhook_id else None
     _emit_detail(
-        render=lambda: _print_action_detail(action, sends_to=sends_to),
+        render=lambda: _print_action_detail(action),
         json_obj=lambda: step_json(action),
         jsonl=jsonl,
         output=output,
     )
 
 
-def _print_action_detail(a: WatchActionWire, *, title: str | None = None, sends_to: str | None = None) -> None:
+def _print_action_detail(a: WatchActionWire, *, title: str | None = None) -> None:
     fields: list[tuple[str, str]] = [
         ("kind", a.kind),
         ("rank", str(a.rank)),
         ("summary", a.summary.detail or console.EMPTY),
     ]
-    if sends_to is not None:
+    # A resource is named on every view of a step (get, and each edit's
+    # preview): its config holds only the id.
+    if (sends_to := resource_label(a)) is not None:
         fields.append(("sends to", sends_to))
     _print_detail(title or f"action {a.id}", fields)
     console.log("\nconfig:")  # the server-redacted config blob, in full
