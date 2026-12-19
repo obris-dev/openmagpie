@@ -19,9 +19,8 @@ from pydantic import AfterValidator, BaseModel, Field, ValidationInfo, field_val
 from openmagpie_schema.text import StoredStr
 from openmagpie_schema.watch_enums import WebhookMethod
 
-from ..masking import REDACTED, SecretNotKeptError, looks_redacted_url, redact_url
+from ..masking import REDACTED, SecretNotKeptError, looks_redacted_url, redact_url, restore_masked_url
 from ..urls import check_delivery_url, url_origin
-from ._url import restore_masked_url
 from ._webhook_auth import HEADER_NAME_PATTERN, WebhookAuth, _header_safe
 
 # A header's value: sent as it is, so plain ASCII with no line break (the

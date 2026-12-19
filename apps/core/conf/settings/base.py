@@ -348,6 +348,10 @@ REST_FRAMEWORK = {
         # Every connection create, edit and check (one may call the service
         # with the key); reads aren't throttled.
         "connection_check": os.environ.get("CONNECTION_CHECK_THROTTLE_RATE", "10/minute"),
+        # Every saved signal import, edit and refresh (each may ask
+        # OpenBower for the signal's columns; a CLI import is two, its
+        # preview and the save).
+        "openbower_signal": os.environ.get("OPENBOWER_SIGNAL_THROTTLE_RATE", "10/minute"),
     },
 }
 

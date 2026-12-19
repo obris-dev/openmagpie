@@ -42,6 +42,8 @@ urlpatterns = [
     api_include(f"{_V1}/webhooks", "webhooks.urls"),
     # What an account keeps to work with another service (OpenBower).
     api_include(f"{_V1}/connections", "integrations.urls"),
+    # The OpenBower signals an account saved.
+    api_include(f"{_V1}/openbower/signals", "integrations.openbower.urls"),
     # A backfill job's list + status by its own ULID (dependent records of an action,
     # so parent-qualified, like action-activity / action-deliveries; the submit is
     # action-scoped at /v1/actions/<id>/backfill ; see watches.urls.backfill).

@@ -1,10 +1,12 @@
-"""OpenBower's signals for an account (`OpenBowerSignalService`): creating
-one with the account's OpenBower connection, and reading an existing one
-from its webhook URL (no connection needed) and matching its columns to
-item fields. Every refusal comes back translated: a connection
-that can't be used as `ConnectionNeeded`, anything else as a `SignalError`
-(`SignalUnreachable` / `SignalAnsweredOddly` when OpenBower is at fault).
-The key is never logged or answered with."""
+"""What OpenBower says of a signal (`RemoteSignalsMixin`, on
+`OpenBowerSignalService`): creating one with the account's OpenBower
+connection, and reading an existing one from its webhook URL (no connection
+needed) and matching its columns to item fields. Every refusal comes back
+translated: a connection that can't be used as `ConnectionNeeded`, anything
+else as a `SignalError` (`SignalUnreachable` / `SignalAnsweredOddly` when
+OpenBower is at fault), naming `webhook_url` when it's about the URL: a URL
+that answers, but not as a signal, is the URL's fault, not OpenBower's. The
+key is never logged or answered with."""
 
 from __future__ import annotations
 
@@ -13,15 +15,18 @@ from functools import cached_property
 
 from integrations.services import ConnectionNeeded, ConnectionService
 from openmagpie_schema.connections import ConnectionKind, OpenBowerSettings
+from openmagpie_schema.openbower import OPENBOWER_EXTERNAL_ID_MAX
 
-from .. import exceptions
-from ..columns import DerivedColumn, FilledColumn, SignalMatch, keyed_columns, match
-from ..exceptions import SignalAnsweredOddly, SignalError, SignalUnreachable
-from .client import CreatedSignal, OpenBowerClient, SignalColumn
+from ... import exceptions
+from ...columns import DerivedColumn, FilledColumn, SignalMatch, keyed_columns, match
+from ...exceptions import SignalAnsweredOddly, SignalError, SignalUnreachable
+from ..client import CreatedSignal, OpenBowerClient, SignalColumn
 
 _OPENBOWER = ConnectionKind.OPENBOWER
-# The setting a refusal of an existing signal names.
-_FIELD = "webhook_url"
+NOT_A_SIGNAL_URL = "This isn't a signal's webhook URL. Copy it from the signal's Webhook tab in OpenBower."
+# The setting a refusal of an existing signal names (its words: the schema's
+# OPENBOWER_SIGNAL_FIELD_WORDS); a message never starts with it.
+WEBHOOK_URL_FIELD = "webhook_url"
 
 
 @dataclass(frozen=True)
@@ -30,18 +35,17 @@ class NewSignal:
     URL a push goes to, and its columns keyed back to the item fields they
     were made for (`column_map`: column key -> item field)."""
 
-    signal_id: str
+    external_id: str
     label: str
     webhook_url: str
     columns: list[FilledColumn]
     column_map: dict[str, str]
 
 
-class OpenBowerSignalService:
-    def __init__(self, *, account_id: str) -> None:
-        if not account_id:
-            raise ValueError("OpenBowerSignalService needs an account_id")
-        self.account_id = account_id
+class RemoteSignalsMixin:
+    """The calls to OpenBower, for a service bound to `account_id`."""
+
+    account_id: str
 
     @cached_property
     def connections(self) -> ConnectionService:
@@ -70,7 +74,7 @@ class OpenBowerSignalService:
         created = self._created(label=label, columns=columns)
         keyed, column_map = keyed_columns(created, columns)
         return NewSignal(
-            signal_id=created.sheet.id,
+            external_id=created.sheet.id,
             label=created.sheet.label,
             webhook_url=created.webhook_url,
             columns=keyed,
@@ -106,12 +110,13 @@ class OpenBowerSignalService:
         except exceptions.AnsweredOddly as exc:
             raise SignalAnsweredOddly("OpenBower's answer to the create was not a signal") from exc
 
-    def signal_id_of(self, webhook_url: str) -> str:
-        """The signal a webhook URL pushes to, from its path."""
-        signal_id = OpenBowerClient.Global.signal_id_of(webhook_url)
-        if signal_id is None:
-            raise SignalError(f"{_FIELD} is not a signal's webhook URL; copy it from the signal's page in OpenBower")
-        return signal_id
+    def external_id_of(self, webhook_url: str) -> str:
+        """The signal a webhook URL pushes to, from its path. One longer than
+        a saved signal keeps isn't OpenBower's (its own are 26)."""
+        external_id = OpenBowerClient.Global.external_id_of(webhook_url)
+        if external_id is None or len(external_id) > OPENBOWER_EXTERNAL_ID_MAX:
+            raise SignalError(NOT_A_SIGNAL_URL, field=WEBHOOK_URL_FIELD)
+        return external_id
 
     def read_columns(self, webhook_url: str) -> list[SignalColumn]:
         """The signal's pushable columns, from its webhook URL (the client
@@ -119,24 +124,28 @@ class OpenBowerSignalService:
         try:
             return OpenBowerClient.Global.read_columns(webhook_url)
         except exceptions.AddressBlocked as exc:
-            raise SignalError(f"{_FIELD} rejected: {exc}") from exc
+            raise SignalError(f"This server can't send to that address: {exc}.", field=WEBHOOK_URL_FIELD) from exc
         except exceptions.InvalidAddress as exc:
-            raise SignalError(f"{_FIELD} isn't an address this server can call") from exc
+            raise SignalError("This server can't call that address.", field=WEBHOOK_URL_FIELD) from exc
         except exceptions.Unreachable as exc:
             if exc.status is None:
-                raise SignalUnreachable(f"OpenBower did not answer at the webhook URL ({exc.reason})") from exc
+                raise SignalUnreachable(f"OpenBower didn't answer at the webhook URL ({exc.reason}).") from exc
             raise SignalUnreachable(
-                f"OpenBower could not answer at the webhook URL ({exc.status}); try again later"
+                f"OpenBower couldn't answer at the webhook URL ({exc.status}). Try again later."
             ) from exc
         except exceptions.Refused as exc:
             if exc.gone:
                 raise SignalError(
-                    f"OpenBower refused the webhook URL ({exc.status}); "
-                    "copy the signal's current URL from OpenBower (a rotated one stops working)"
+                    f"OpenBower refused the webhook URL ({exc.status}). Copy the signal's current URL from its "
+                    "Webhook tab in OpenBower: a rotated one stops working.",
+                    field=WEBHOOK_URL_FIELD,
                 ) from exc
-            raise SignalError(f"OpenBower refused the webhook URL ({exc.status})") from exc
+            raise SignalError(f"OpenBower refused the webhook URL ({exc.status}).", field=WEBHOOK_URL_FIELD) from exc
         except exceptions.AnsweredOddly as exc:
-            raise SignalAnsweredOddly("OpenBower's answer at the webhook URL was not a signal's columns") from exc
+            # The URL answered, but not as a signal (another site, a page,
+            # more columns than a signal keeps): the URL is what's wrong, so
+            # it's said under its box; retrying wouldn't help.
+            raise SignalError(NOT_A_SIGNAL_URL, field=WEBHOOK_URL_FIELD) from exc
 
     def matched(self, webhook_url: str, columns: list[DerivedColumn], *, every_field: bool) -> SignalMatch:
         """The existing signal's columns, matched to `columns`' item

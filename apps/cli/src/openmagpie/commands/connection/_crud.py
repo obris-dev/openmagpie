@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sys
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 import typer
 from pydantic import ValidationError
@@ -27,6 +28,7 @@ from .._shared import (
     _abort,
     _abort_unexpected,
     _abort_union_validation_error,
+    _ask,
     _columns_option,
     _emit_columns_paginated,
     _emit_detail,
@@ -34,7 +36,9 @@ from .._shared import (
     _jsonl_rows_option,
     _list_output_option,
     _print_columns_option,
+    _read_secret,
     _read_secret_from,
+    _refuse_piped_unconfirmed,
     _transpose_option,
 )
 from .._shared.connections import ADDRESS_FLAG, KIND_FLAG, SECRET_FLAG, create_command
@@ -57,9 +61,10 @@ def create(
     dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Check it with the service and show it, then stop."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
 ) -> None:
-    """Connect a service. Its key comes from piped stdin, its env var
-    (OpenBower: $OPENBOWER_API_KEY), or a hidden prompt, never an argument;
-    the service checks it before it's saved."""
+    """Connect a service, its key checked before it's saved.
+
+    The key comes from piped stdin, its env var (OpenBower:
+    $OPENBOWER_API_KEY), or a hidden prompt, never an argument."""
     _refuse_piped_unconfirmed("create", yes=yes, dry_run=dry_run)
     cls = settings_class_or_refuse_kind(kind)
     secret_field = cls.SECRET_FIELDS[0]
@@ -110,24 +115,49 @@ def edit(
     dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Check the edit and show it, then stop."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
 ) -> None:
-    """Change a connection's address or key. What isn't given stays."""
-    if url is None and not key:
-        _abort(f"Nothing to change: give {ADDRESS_FLAG} or {SECRET_FLAG}.")
+    """Change a connection's address or key.
+
+    With neither flag, in a terminal, it asks for both (the key hidden),
+    Enter keeping each; what isn't given stays."""
+    ask = url is None and not key
+    if ask and not sys.stdin.isatty():
+        _abort(f"Piped input: give {ADDRESS_FLAG} or {SECRET_FLAG}.")
     _refuse_piped_unconfirmed("update", yes=yes, dry_run=dry_run)
     ac = app_ctx()
     current = ac.api.connection.get(connection_id)
     cls = settings_class_or_refuse(current, "edit")
     settings: dict[str, Any] = dict(current.settings)
+    saved_address = str(settings.get(cls.ADDRESS_FIELD, ""))
+    new_key: str | None = None
+    if ask:
+        # Each answer checked as it's given: the address before the key is asked for.
+        url = str(
+            _body(cls, {**settings, cls.ADDRESS_FIELD: _ask("Address", default=saved_address)})["settings"][
+                cls.ADDRESS_FIELD
+            ]
+        )
+        if url_origin(url) == url_origin(saved_address):
+            new_key = _read_secret(f"{cls.LABEL} API key (Enter keeps the saved one)") or None
+        else:
+            # Another server: its key, required (a saved key is never sent elsewhere).
+            new_key = _read_secret(f"{cls.LABEL} API key for {urlsplit(url).hostname or url}")
+            if not new_key:
+                _abort("No key entered. Another server needs its own key.")
+        if url == saved_address and new_key is None:
+            console.warn("Nothing changed.")
+            return
     if url is not None:
         # The new address checked first (the saved key masked), so a bad one
         # is said as such, not as a key to add.
         url = str(_body(cls, {**settings, cls.ADDRESS_FIELD: url})["settings"][cls.ADDRESS_FIELD])
-        if not key and url_origin(url) != url_origin(str(settings.get(cls.ADDRESS_FIELD, ""))):
+        if not key and new_key is None and url_origin(url) != url_origin(saved_address):
             # The saved key isn't sent to another server: refused here, before any call.
             _abort(f"A key isn't kept for another server. Add {SECRET_FLAG} to enter it for {url}.")
         settings[cls.ADDRESS_FIELD] = url
     if key:
-        settings[cls.SECRET_FIELDS[0]] = _read_secret_from(SECRET_ENV_VARS.get(cls.KIND), f"{cls.LABEL} API key")
+        new_key = _read_secret_from(SECRET_ENV_VARS.get(cls.KIND), f"{cls.LABEL} API key")
+    if new_key is not None:
+        settings[cls.SECRET_FIELDS[0]] = new_key
     _run_mutation(ac, _body(cls, settings), connection_id=connection_id, dry_run=dry_run, yes=yes)
 
 
@@ -190,16 +220,6 @@ def list_(
         empty_msg=f"No connections yet. Try `{create_command(ConnectionKind.OPENBOWER)}`.",
     )
     say_newer_kinds(shown)
-
-
-def _refuse_piped_unconfirmed(noun: str, *, yes: bool, dry_run: bool) -> None:
-    """Piped input has no prompt to confirm: refused up front, before the
-    key is read or the service's check is spent, in `webhook`'s words."""
-    if not yes and not dry_run and not sys.stdin.isatty():
-        console.warn(
-            f"Piped input: can't prompt for confirmation. Re-run with --yes to {noun}, or --dry-run to check only."
-        )
-        raise typer.Exit(code=1)
 
 
 def _body(cls: type[ConnectionSettingsBase], settings: dict[str, Any]) -> dict[str, Any]:

@@ -8,10 +8,7 @@ from __future__ import annotations
 
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import status
-from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.throttling import BaseThrottle, ScopedRateThrottle
-from rest_framework.views import APIView
 
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_after, parse_limit, wants_dry_run
@@ -23,11 +20,9 @@ from openmagpie_schema.connections import (
     ConnectionListResponse,
 )
 
-from .api import ConnectionNotFound, ConnectionScopedAPIView, ConnectionSvcMixin
+from .api import CallsOutThrottled, ConnectionNotFound, ConnectionScopedAPIView, ConnectionSvcMixin
 from .serializers import connection_mutation, connection_wire
 from .services import ConnectionChanged, ConnectionGone, ConnectionRefused
-
-CALLS_OUT = ("POST", "PUT")
 
 
 def _refused(exc: ConnectionRefused) -> Response:
@@ -40,18 +35,11 @@ def _invalid(exc: PydanticValidationError) -> Response:
     return Response(pydantic_errors_to_drf(exc), status=status.HTTP_400_BAD_REQUEST)
 
 
-class _CallsOutThrottled(APIView):
-    """Writes call the service, so they add the `connection_check` throttle
-    to whatever the view has; reads don't."""
+class _CallsOutThrottled(CallsOutThrottled):
+    """Writes call the service: the `connection_check` throttle."""
 
     throttle_scope = "connection_check"
-    request: Request
-
-    def get_throttles(self) -> list[BaseThrottle]:
-        throttles = list(super().get_throttles())
-        if self.request.method in CALLS_OUT:
-            throttles.append(ScopedRateThrottle())
-        return throttles
+    calls_out = ("POST", "PUT")
 
 
 class ConnectionListCreateView(_CallsOutThrottled, ConnectionSvcMixin, AccountScopedAPIView):

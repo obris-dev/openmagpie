@@ -26,7 +26,10 @@ export type Failure = (typeof FAILURE)[keyof typeof FAILURE];
 export type ApiResult<T> =
   | { status: typeof RESULT.OK; data: T }
   | { status: typeof RESULT.UNAUTHENTICATED }
-  | { status: typeof RESULT.ERROR; reason: Failure; message: string; code?: string; body?: unknown };
+  // `httpStatus`: the status the server answered with, when it answered (a
+  // caller that knows what a status means where it is can say more than the
+  // general line: a 502 from an endpoint that calls another service).
+  | { status: typeof RESULT.ERROR; reason: Failure; message: string; code?: string; body?: unknown; httpStatus?: number };
 
 export const GENERIC_FAILURE = "Something went wrong. Please try again.";
 
@@ -113,7 +116,12 @@ export async function request<T>(
   if (res.status === 401 || res.status === 403) return { status: RESULT.UNAUTHENTICATED };
   if (!res.ok) {
     const refusal = refusalOf(res.status, body);
-    return { status: RESULT.ERROR, reason: res.status === 404 ? FAILURE.MISSING : FAILURE.REFUSED, ...refusal };
+    return {
+      status: RESULT.ERROR,
+      reason: res.status === 404 ? FAILURE.MISSING : FAILURE.REFUSED,
+      httpStatus: res.status,
+      ...refusal,
+    };
   }
   if (schema === null) return { status: RESULT.OK, data: null };
   const parsed = schema.safeParse(body);

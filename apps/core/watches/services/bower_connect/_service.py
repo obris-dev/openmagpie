@@ -48,7 +48,7 @@ class BowerPlan:
     be created), its columns, the chosen item fields no column takes, and
     the ones the request left out."""
 
-    signal_id: str | None
+    external_id: str | None
     signal_label: str
     columns: list[BowerConnectColumn]
     unmatched_fields: list[str]
@@ -57,7 +57,7 @@ class BowerPlan:
 
 @dataclass(frozen=True)
 class BowerConnection:
-    signal_id: str
+    external_id: str
     signal_label: str
     columns: list[BowerConnectColumn]
     unmatched_fields: list[str]
@@ -115,7 +115,7 @@ class BowerConnectService:
         else:
             signal = existing(request, chosen, self.signals)
         return BowerPlan(
-            signal_id=signal.signal_id,
+            external_id=signal.external_id,
             signal_label=signal.label,
             columns=signal.columns,
             unmatched_fields=signal.unmatched_fields,
@@ -130,7 +130,7 @@ class BowerConnectService:
             signal = existing(request, chosen, self.signals)
         action = self._add(watch, request, signal)
         return BowerConnection(
-            signal_id=signal.signal_id or "",
+            external_id=signal.external_id or "",
             signal_label=signal.label,
             columns=signal.columns,
             unmatched_fields=signal.unmatched_fields,
@@ -143,10 +143,10 @@ class BowerConnectService:
         try:
             new = self.signals.create(label=label, columns=chosen.columns)
         except SignalCreatedOddly as exc:
-            made = ResolvedSignal.made(signal_id=exc.signal_id, label=exc.label)
+            made = ResolvedSignal.made(external_id=exc.external_id, label=exc.label)
             raise CreatedNotAdded(made.not_added(exc.reason)) from exc
         return replace(
-            ResolvedSignal.made(signal_id=new.signal_id, label=new.label, url=new.webhook_url),
+            ResolvedSignal.made(external_id=new.external_id, label=new.label, url=new.webhook_url),
             columns=connect_columns(new.columns),
             column_map=new.column_map,
         )
@@ -156,12 +156,12 @@ class BowerConnectService:
         try:
             return self._add_action(watch, request, url=signal.url, column_map=signal.column_map)
         except (PolicyError, ConcurrentChainError) as exc:
-            logger.warning("bower connect: signal %s, action not added: %s", signal.signal_id, exc)
+            logger.warning("bower connect: signal %s, action not added: %s", signal.external_id, exc)
             raise ActionNotAdded(signal.not_added(str(exc))) from exc
         except ValidationError as exc:
             # The messages only: the error's own text quotes the config, URL included.
             reasons = "; ".join(error["msg"] for error in exc.errors())
-            logger.warning("bower connect: signal %s, action not added: %s", signal.signal_id, reasons)
+            logger.warning("bower connect: signal %s, action not added: %s", signal.external_id, reasons)
             raise ActionNotAdded(signal.not_added(reasons)) from exc
 
     def _add_action(

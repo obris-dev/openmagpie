@@ -130,14 +130,18 @@ export interface DeleteDialogProps {
   noun: string;
   /** Which one: named in the body, so a long name never crowds the title. */
   name: string;
+  /** What deleting it means, when it isn't "This can't be undone." (a copy
+   * of something kept elsewhere: "The signal stays in OpenBower."). */
+  outcome?: string;
   busy?: boolean;
   onConfirm: () => void;
 }
 
 /** Every delete's confirm, worded one way (the Stripe model): the title names
- * the kind of record, the body names which one and that it is permanent.
- * Deleting a record takes its parts with it, so the body doesn't list them. */
-export function DeleteDialog({ open, onClose, noun, name, busy = false, onConfirm }: DeleteDialogProps) {
+ * the kind of record, the body names which one and that it is permanent (or,
+ * for a copy of something kept elsewhere, what stays). Deleting a record takes
+ * its parts with it, so the body doesn't list them. */
+export function DeleteDialog({ open, onClose, noun, name, outcome, busy = false, onConfirm }: DeleteDialogProps) {
   return (
     <ConfirmDialog
       open={open}
@@ -148,17 +152,17 @@ export function DeleteDialog({ open, onClose, noun, name, busy = false, onConfir
       busy={busy}
       onConfirm={onConfirm}
     >
-      <DeleteQuestion name={name} />
+      <DeleteQuestion name={name} outcome={outcome} />
     </ConfirmDialog>
   );
 }
 
 /** The delete confirm's question, for a caller that builds its own dialog
  * around it (one that also shows a loading state or a refusal in place). */
-export function DeleteQuestion({ name }: { name: string }) {
+export function DeleteQuestion({ name, outcome = "This can't be undone." }: { name: string; outcome?: string }) {
   return (
     <p>
-      Are you sure you want to delete <strong className="font-semibold">{name}</strong>? This can&apos;t be undone.
+      Are you sure you want to delete <strong className="font-semibold">{name}</strong>? {outcome}
     </p>
   );
 }

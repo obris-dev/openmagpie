@@ -17,6 +17,9 @@ export type BasicAuth = z.infer<typeof BasicAuthSchema>;
 export const BearerAuthSchema = z.object({ "kind": z.literal("bearer"), "token": z.string().min(1) });
 export type BearerAuth = z.infer<typeof BearerAuthSchema>;
 
+export const BowerColumnTypeSchema = z.enum(["text","number","url","datetime","date"]).describe("OpenBower column types a bower connect derives and matches against\n(OpenBower's own vocabulary). A signal can hold others; a column of a\ntype not listed here takes no item field.");
+export type BowerColumnType = z.infer<typeof BowerColumnTypeSchema>;
+
 export const BowerConnectColumnSchema = z.object({ "field": z.string(), "key": z.string().default(""), "label": z.string(), "type": z.string() }).describe("One column of the signal: its label, type, the item field that fills\nit (empty for an existing signal's column no field matches, left blank),\nand its OpenBower key (empty on a dry run that creates).");
 export type BowerConnectColumn = z.infer<typeof BowerConnectColumnSchema>;
 
@@ -112,6 +115,21 @@ export type NewVideoPayload = z.infer<typeof NewVideoPayloadSchema>;
 
 export const OpenBowerSettingsSchema = z.object({ "api_key": z.string().min(1).max(4096), "server_url": z.string().max(2048) }).strict().describe("An OpenBower server and an API key made in it (Settings | API keys),\nused to create signals.");
 export type OpenBowerSettings = z.infer<typeof OpenBowerSettingsSchema>;
+
+export const OpenBowerSignalColumnSchema = z.object({ "key": z.string(), "label": z.string(), "type": z.union([BowerColumnTypeSchema, z.string()]) }).describe("A column of the signal, as OpenBower lists it: its key (what a push\nnames), its label, its type (OpenBower's vocabulary; one this server\ndoesn't know still reads).");
+export type OpenBowerSignalColumn = z.infer<typeof OpenBowerSignalColumnSchema>;
+
+export const OpenBowerSignalEditSchema = z.object({ "name": z.union([z.string().max(255), z.null()]).default(null), "webhook_url": z.union([z.string().max(2048), z.null()]).default(null) }).describe("The body of an edit (`PATCH /v1/openbower/signals/<id>`): only what\nchanges; what's left out stays. A new `webhook_url` must be the same\nsignal's (a rotated token), and its columns are read again; the URL is\nnever sent back masked to keep it, it's left out.");
+export type OpenBowerSignalEdit = z.infer<typeof OpenBowerSignalEditSchema>;
+
+export const OpenBowerSignalImportSchema = z.object({ "name": z.string().max(255), "webhook_url": z.string().max(2048) }).describe("The body of an import (`POST /v1/openbower/signals`): its name and its\nwebhook URL, copied from the signal in OpenBower.");
+export type OpenBowerSignalImport = z.infer<typeof OpenBowerSignalImportSchema>;
+
+export const OpenBowerSignalMutationResponseSchema = z.object({ "columns": z.array(OpenBowerSignalColumnSchema).optional(), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "dry_run": z.boolean(), "external_id": z.string(), "id": z.union([z.string(), z.null()]).default(null), "name": z.string(), "user_id": z.string(), "webhook_url": z.string() }).describe("Import / edit / refresh response (real and `?dry_run=true`). `id` is\nnull on an import's dry run; `dry_run` is true for a preview.");
+export type OpenBowerSignalMutationResponse = z.infer<typeof OpenBowerSignalMutationResponseSchema>;
+
+export const OpenBowerSignalWireSchema = z.object({ "columns": z.array(OpenBowerSignalColumnSchema).optional(), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "external_id": z.string(), "id": z.string(), "name": z.string(), "user_id": z.string(), "webhook_url": z.string() }).describe("A saved signal on every read: its webhook URL masked\n(`scheme://host/***`), OpenBower's id for it (`external_id`, from the URL's\npath), and its columns as OpenBower listed them when it was imported or\nlast refreshed.");
+export type OpenBowerSignalWire = z.infer<typeof OpenBowerSignalWireSchema>;
 
 export const PluginConfigBlobSchema = z.object({}).catchall(z.any()).describe("The write-side config for a plugin action kind: an open blob. The server\nre-validates it against the kind's registered Pydantic config (watches.registry),\nso the wire type stays permissive; `extra=\"allow\"` keeps every submitted key\nthrough `model_dump(mode=\"json\")`.");
 export type PluginConfigBlob = z.infer<typeof PluginConfigBlobSchema>;
@@ -292,6 +310,9 @@ export type LogConfig = z.infer<typeof LogConfigSchema>;
 export const MissingInputSchema = z.object({ "field": z.string(), "key": z.string(), "reason": z.union([MissingReasonSchema, z.string()]), "step": z.string() }).describe("An input from another step that a run's item went without (it was sent\nas None): its `key`, where it comes from, and why. Each run keeps its own.");
 export type MissingInput = z.infer<typeof MissingInputSchema>;
 
+export const OpenBowerSignalListResponseSchema = z.object({ "items": z.array(OpenBowerSignalWireSchema).optional(), "next_cursor": z.union([z.string(), z.null()]).default(null) }).describe("`GET /v1/openbower/signals` -> `{\"items\": [...], \"next_cursor\": ...}`,\nnewest first. `next_cursor` is opaque: send it back verbatim as\n`?after=`; null exactly when no more rows exist.");
+export type OpenBowerSignalListResponse = z.infer<typeof OpenBowerSignalListResponseSchema>;
+
 export const PluginActionInputSchema = z.object({ "config": PluginConfigBlobSchema, "id": z.string().default(""), "kind": z.string().min(1).max(32), "rank": z.union([z.number().int(), z.null()]).default(null) }).describe("Fallback input member for a plugin (non-built-in) action kind. Mirrors\nPluginActionWire on the write path; `config` is required (you can't author an\naction without one) but open (validated server-side by the kind's registry).");
 export type PluginActionInput = z.infer<typeof PluginActionInputSchema>;
 
@@ -452,7 +473,7 @@ export const BowerActionWireSchema = z.object({ "config": z.union([BowerConfigSc
 "webhook_name": z.union([z.string(), z.null()]).describe("A webhook step that sends to a saved webhook (its config's `webhook_id`): that webhook's name, null when it's gone. Read only.").default(null) });
 export type BowerActionWire = z.infer<typeof BowerActionWireSchema>;
 
-export const BowerConnectResponseSchema = z.object({ "action": z.union([z.discriminatedUnion("kind", [SemanticFilterActionWireSchema, ExtractActionWireSchema, LogActionWireSchema, WebhookActionWireSchema, BowerActionWireSchema]), PluginActionWireSchema, z.null()]).default(null), "columns": z.array(BowerConnectColumnSchema).optional(), "dry_run": z.boolean(), "left_out_fields": z.array(z.string()).optional(), "signal_id": z.union([z.string(), z.null()]).default(null), "signal_label": z.string(), "unmatched_fields": z.array(z.string()).optional() }).describe("The connect's answer (real and `?dry_run=true`). A dry run adds\nnothing: one that creates names the signal and the columns it would\nmake, calling OpenBower not at all; one for an existing signal reads its\ncolumns and shows how the fields match. A real one carries the action\nadded to the watch (its URL masked). `signal_label` is empty for an\nexisting signal (its webhook URL does not name it); `unmatched_fields`\nare the chosen item fields no column takes, and `left_out_fields` the\nones `fields` left out.");
+export const BowerConnectResponseSchema = z.object({ "action": z.union([z.discriminatedUnion("kind", [SemanticFilterActionWireSchema, ExtractActionWireSchema, LogActionWireSchema, WebhookActionWireSchema, BowerActionWireSchema]), PluginActionWireSchema, z.null()]).default(null), "columns": z.array(BowerConnectColumnSchema).optional(), "dry_run": z.boolean(), "external_id": z.union([z.string(), z.null()]).default(null), "left_out_fields": z.array(z.string()).optional(), "signal_label": z.string(), "unmatched_fields": z.array(z.string()).optional() }).describe("The connect's answer (real and `?dry_run=true`). A dry run adds\nnothing: one that creates names the signal and the columns it would\nmake, calling OpenBower not at all; one for an existing signal reads its\ncolumns and shows how the fields match. A real one carries the action\nadded to the watch (its URL masked). `signal_label` is empty for an\nexisting signal (its webhook URL does not name it); `unmatched_fields`\nare the chosen item fields no column takes, and `left_out_fields` the\nones `fields` left out.");
 export type BowerConnectResponse = z.infer<typeof BowerConnectResponseSchema>;
 
 export const WatchActionMutationResponseSchema = z.object({ "action": z.union([z.discriminatedUnion("kind", [SemanticFilterActionWireSchema, ExtractActionWireSchema, LogActionWireSchema, WebhookActionWireSchema, BowerActionWireSchema]), PluginActionWireSchema]), "dry_run": z.boolean() }).describe("Single-action add/edit response (POST `/actions` + PUT `/actions/<id>`,\nreal and `?dry_run=true`). `dry_run` is True for a validation-only preview;\n`action` is the typed action node (a discriminated union). On a dry-run the\naction isn't persisted, so `action.id` is \"\" (WatchActionWire can't be\nsubclassed to null the id, so the response nests the action rather than\nflattening it as the pre-union shape did).");

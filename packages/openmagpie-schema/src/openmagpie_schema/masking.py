@@ -1,7 +1,7 @@
 """How a secret reads back masked, shared by everything that holds one: a
 step's config (`webhook`: its URL path/query, header values and `auth`
 secret; `bower`: its webhook URL, whose path carries the token), a saved
-webhook and a connection. The redaction sentinel + URL masking live here so
+webhook, a connection and a saved OpenBower signal. The redaction sentinel + URL masking live here so
 the read path and the edit round-trip (`redacted_dump` /
 `merge_preserving`) agree on one representation.
 """
@@ -46,6 +46,15 @@ def redact_url(url: str) -> str:
         host = f"[{host}]"
     netloc = f"{host}:{port}" if port else host
     return f"{parts.scheme}://{netloc}/{REDACTED}"
+
+
+def restore_masked_url(submitted: str, prior_url: str | None) -> str:
+    """The URL to keep on an edit: the prior one only when the operator sent
+    back precisely the masked form shown for it (`redact_url(prior)`), not
+    one that merely looks masked, so a real URL ending in `/***` is kept."""
+    if prior_url is not None and submitted == redact_url(prior_url):
+        return prior_url
+    return submitted
 
 
 def looks_redacted_url(url: str) -> bool:

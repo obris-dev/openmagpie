@@ -92,6 +92,17 @@ describe("request", () => {
     expect(await request(ME, User)).toMatchObject({ status: RESULT.ERROR, reason: FAILURE.REFUSED });
   });
 
+  it("says which status the server answered with, its body still kept back", async () => {
+    const { request, RESULT, FAILURE, GENERIC_FAILURE } = await funnel();
+    script(ME, { status: 502, body: { detail: "an internal detail" } });
+    expect(await request(ME, User)).toEqual({
+      status: RESULT.ERROR,
+      reason: FAILURE.REFUSED,
+      httpStatus: 502,
+      message: GENERIC_FAILURE,
+    });
+  });
+
   it("reports an unreachable refresh as unreachable", async () => {
     const { request, RESULT, FAILURE } = await funnel();
     script(ME, { status: 401 });

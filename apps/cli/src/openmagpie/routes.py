@@ -26,6 +26,7 @@ _ENGINES = f"/{API_VERSION}/engines"
 _TELEMETRY = f"/{API_VERSION}/telemetry"
 _WEBHOOKS = f"/{API_VERSION}/webhooks"
 _CONNECTIONS = f"/{API_VERSION}/connections"
+_OPENBOWER_SIGNALS = f"/{API_VERSION}/openbower/signals"
 
 
 class auth:
@@ -228,3 +229,17 @@ class connections:
     @staticmethod
     def detail(connection_id: str) -> str:
         return f"{_CONNECTIONS}/{connection_id}"
+
+
+class openbower_signals:
+    """`/v1/openbower/signals/*` routes the CLI consumes."""
+
+    collection = _OPENBOWER_SIGNALS
+
+    @staticmethod
+    def detail(signal_id: str) -> str:
+        return f"{_OPENBOWER_SIGNALS}/{signal_id}"
+
+    @staticmethod
+    def refresh(signal_id: str) -> str:
+        return f"{_OPENBOWER_SIGNALS}/{signal_id}/refresh"

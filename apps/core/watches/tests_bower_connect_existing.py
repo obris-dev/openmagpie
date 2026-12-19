@@ -60,7 +60,7 @@ class BowerConnectExistingTests(_WatchWithSources):
         get.assert_called_once()
         self.assertEqual(get.call_args.args[0], SIGNAL_URL)
         body = resp.json()
-        self.assertEqual(body["signal_id"], "01EXISTING")
+        self.assertEqual(body["external_id"], "01EXISTING")
         fields = {c["key"]: c["field"] for c in body["columns"]}
         # FAILS if labels match case-sensitively, a date column refuses a
         # timestamp, or a number column takes text.
@@ -139,7 +139,7 @@ class BowerConnectExistingTests(_WatchWithSources):
             )
         # FAILS if the SSRF check is skipped before the schema read.
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertIn("webhook_url rejected: a private address", resp.json()["detail"])
+        self.assertIn("Webhook URL: This server can't send to that address: a private address.", resp.json()["detail"])
         self.assertNotIn("tok_existing", resp.content.decode())
         get.assert_not_called()
 
@@ -153,7 +153,10 @@ class BowerConnectExistingTests(_WatchWithSources):
             )
         # FAILS (a 409 reconnect or a 500) if the pinned refusal isn't the request's own 400.
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertIn("webhook_url rejected: it resolves to a blocked address", resp.json()["detail"])
+        self.assertIn(
+            "Webhook URL: This server can't send to that address: it resolves to a blocked address.",
+            resp.json()["detail"],
+        )
         self.assertNotIn("tok_existing", resp.content.decode())
 
     def test_a_url_that_is_not_a_signal_webhook_is_refused_before_any_call(self) -> None:

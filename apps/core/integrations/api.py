@@ -5,11 +5,15 @@ use (`connection_needed`)."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from functools import cached_property
 
 from rest_framework import status
 from rest_framework.exceptions import APIException
+from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import BaseThrottle, ScopedRateThrottle
+from rest_framework.views import APIView
 
 from accounts.api import AccountScopedAPIView, AccountScopedRequest
 from common.fields import is_valid_ulid
@@ -72,3 +76,19 @@ class ConnectionScopedAPIView(ConnectionSvcMixin, AccountScopedAPIView):
     @cached_property
     def connection(self) -> Connection:
         return self.connection_or_404(str(self.kwargs["connection_id"]))
+
+
+class CallsOutThrottled(APIView):
+    """A view whose writes call an outside service (a connection's check,
+    OpenBower's columns): the `calls_out` methods add the `throttle_scope`
+    throttle, per user, to whatever the view has; reads don't. Each view
+    module sets both."""
+
+    calls_out: Sequence[str] = ()
+    request: Request
+
+    def get_throttles(self) -> list[BaseThrottle]:
+        throttles = list(super().get_throttles())
+        if self.request.method in self.calls_out:
+            throttles.append(ScopedRateThrottle())
+        return throttles

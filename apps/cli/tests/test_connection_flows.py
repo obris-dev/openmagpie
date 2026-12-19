@@ -88,15 +88,6 @@ class AddressFirstTests(_Base):
 
 
 class EditRefusalTests(_Base):
-    def test_nothing_to_change_is_refused_before_any_call(self) -> None:
-        api = self._api()
-        self._ctx(_crud, api)
-        abort = self._patch(_crud, "_abort", side_effect=typer.Exit(1))
-        with self.assertRaises(typer.Exit):
-            _crud.edit.__wrapped__("c1", url=None, key=False, dry_run=False, yes=True)
-        self.assertIn("Nothing to change", abort.call_args.args[0])
-        api.get.assert_not_called()
-
     def test_a_setting_this_version_doesnt_know_is_refused_with_the_upgrade_hint(self) -> None:
         api = self._api()
         api.get.return_value = _wire(settings={"server_url": SERVER, "api_key": "***", "timeout": 5})
