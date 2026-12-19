@@ -1,6 +1,8 @@
 """`/v1/openbower/signals`: an account's saved OpenBower signals (list,
 create in OpenBower, import an existing one, read, edit, refresh columns,
-delete). A body is checked as the shared models say
+delete, and what uses one: its Used by and its watches). A delete a step
+still sends to is refused (409 `openbower_signal_in_use`, through `watches`' resource
+operation, as a saved webhook's is). A body is checked as the shared models say
 (`OpenBowerSignalCreate`, `OpenBowerSignalImport`, `OpenBowerSignalEdit`);
 a refusal names its field, a connection a create can't use is the coded
 409, and OpenBower not answering is a 502. Every create, import, edit and
@@ -20,7 +22,17 @@ from openmagpie_schema.openbower import (
     OpenBowerSignalCreate,
     OpenBowerSignalEdit,
     OpenBowerSignalImport,
+    OpenBowerSignalInUseResponse,
     OpenBowerSignalListResponse,
+)
+from openmagpie_schema.watch_actions import ActionResource
+from openmagpie_schema.watch_enums import ActionResourceKind
+from watches.operations.resource_steps import (
+    MAX_WATCHES_PAGE,
+    NAMED_WATCHES,
+    ResourceDeleteOperation,
+    ResourceInUseError,
+    ResourceUsedBy,
 )
 
 from ..api import CallsOutThrottled, connection_needed
@@ -118,8 +130,39 @@ class SignalDetailView(_CallsOutThrottled, SignalScopedAPIView):
         return Response(signal_mutation(signal, dry_run=dry_run).model_dump(mode="json"))
 
     def delete(self, request, signal_id: str):
-        self.signal_svc.delete(self.signal)
+        try:
+            ResourceDeleteOperation(request.account_id, _signal_resource(self.signal.id)).run()
+        except ResourceInUseError as exc:
+            refusal = OpenBowerSignalInUseResponse(detail=str(exc), **exc.used.model_dump())
+            return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SignalUsedByView(SignalScopedAPIView):
+    """GET /v1/openbower/signals/<id>/used-by: the watches with a step that
+    sends to it, newest first, each with how many of its steps do, a page at
+    a time (`?after=<next_cursor>`, `?limit=`, at most `MAX_WATCHES_PAGE`):
+    its drawer's Used by and the in-use delete."""
+
+    def get(self, request, signal_id: str):
+        limit = parse_limit(request, default=NAMED_WATCHES, maximum=MAX_WATCHES_PAGE)
+        used = ResourceUsedBy(request.account_id, _signal_resource(self.signal.id)).page(
+            limit, after=parse_after(request)
+        )
+        return Response(used.model_dump(mode="json"))
+
+
+class SignalWatchesView(SignalScopedAPIView):
+    """GET /v1/openbower/signals/<id>/watches: the watches with a step that
+    sends to it, newest first, a page at a time (`?after=<next_cursor>`,
+    `?limit=`); the watch list's `WatchListResponse`, for `magpie watch list
+    --signal`. Used by reads the same watches with their step counts."""
+
+    def get(self, request, signal_id: str):
+        page = ResourceUsedBy(request.account_id, _signal_resource(self.signal.id)).watches(
+            after=parse_after(request), limit=parse_limit(request)
+        )
+        return Response(page.model_dump(mode="json"))
 
 
 class SignalRefreshView(_CallsOutThrottled, SignalScopedAPIView):
@@ -136,3 +179,8 @@ class SignalRefreshView(_CallsOutThrottled, SignalScopedAPIView):
         except SignalError as exc:
             return signal_refused_by_field(exc)
         return Response(signal_mutation(signal, dry_run=False).model_dump(mode="json"))
+
+
+def _signal_resource(signal_id: object) -> ActionResource:
+    """The saved signal as a step points at it, for what uses it."""
+    return ActionResource(ActionResourceKind.OPENBOWER_SIGNAL, str(signal_id))

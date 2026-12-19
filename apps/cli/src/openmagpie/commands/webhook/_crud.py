@@ -16,7 +16,6 @@ from openmagpie_schema.webhooks import WebhookInUseResponse
 from ... import console
 from ...api.webhook import WebhookInput, WebhookMutationResponse, WebhookWire
 from ...context import AppContext, app_ctx
-from ...http import ApiError
 from .._shared import (
     _abort_unexpected,
     _check_format,
@@ -31,6 +30,7 @@ from .._shared import (
     _parse_yaml_or_abort,
     _print_columns_option,
     _read_file_or_abort,
+    _refused_while_in_use,
     _transpose_option,
 )
 from ._apps import WEBHOOK_TEMPLATE_YAML, webhook_app
@@ -134,15 +134,8 @@ def delete(
         if not typer.confirm("Delete?"):
             console.warn("Aborted.")
             raise typer.Exit(code=1)
-    try:
+    with _refused_while_in_use(code=WEBHOOK_IN_USE, list_command=f"magpie watch list --webhook {webhook_id}"):
         ac.api.webhook.delete(webhook_id)
-    except ApiError as e:
-        if e.status != 409 or not isinstance(e.body, dict) or e.body.get("error") != WEBHOOK_IN_USE:
-            raise
-        # The server's message names the newest few; point at the full list.
-        console.error(str(e.body.get("detail") or "The webhook is in use."))
-        console.hint(f"List them: magpie watch list --webhook {webhook_id}")
-        raise typer.Exit(code=1) from e
     console.success(f"Deleted webhook {webhook.name} ({webhook.id})")
 
 

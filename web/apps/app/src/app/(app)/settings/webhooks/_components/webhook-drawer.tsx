@@ -1,19 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { RESULT, fieldErrors, webhookActions } from "@magpie/api-utils";
-import type { WebhookTestResponse, WebhookUsedByResponse, WebhookWire } from "@magpie/schema";
+import { RESULT, fieldErrors, isGone, webhookActions } from "@magpie/api-utils";
+import type { WebhookTestResponse, WebhookWire } from "@magpie/schema";
 import {
   AdvancedSettings,
   Button,
   Drawer,
-  EmptyState,
   FormActions,
   FormField,
   Input,
   MetaLine,
-  PanelTabs,
-  Skeleton,
   fieldMessageId,
 } from "@magpie/ui";
 
@@ -37,18 +34,12 @@ import {
   type WebhookFormValues,
 } from "../_lib/webhook-form";
 import { TestResult } from "../../../_components/webhook-target/test-result";
-import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { SETTINGS_TITLE, WEBHOOKS_AREA } from "../../_lib/settings-areas";
-import { UsedByList, useUsedBy } from "./used-by";
+import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
+import { WEBHOOK_RESOURCE } from "../_lib/webhook-resource";
 
 const FORM_ID = "webhook-form";
 
-/** An edited webhook's tabs: its settings, and the watches that use it. */
-const TAB = { SETTINGS: "settings", USED_BY: "used-by" } as const;
-type DrawerTab = (typeof TAB)[keyof typeof TAB];
-
-/** What the Used by tab says when it couldn't read them, beside Retry. */
-const USED_BY_UNREAD = "Couldn't load the watches that use this webhook.";
 const NAME_ID = `${FORM_ID}-${NAME_FIELD}`;
 
 /** A saved webhook's form (DESIGN.md, Settings): its name, then where it
@@ -62,16 +53,19 @@ export function WebhookDrawer({
   afterLeave,
   webhook,
   onSaved,
+  onGone,
 }: {
   open: boolean;
   onClose: () => void;
   afterLeave: () => void;
   webhook?: WebhookWire;
   onSaved: () => void;
+  /** The webhook was deleted elsewhere (a save or its Used by found it gone):
+   * the list closes this and says so, never an error no retry can fix. */
+  onGone: () => void;
 }) {
-  // The watches that use it (an edit's Used by tab).
-  const { read: used, retry: reread } = useUsedBy(webhook?.id ?? null, open);
-  const [tab, setTab] = useState<DrawerTab>(TAB.SETTINGS);
+  // An edit's Used by tab, and which tab shows.
+  const tabs = useUsedByTabs(WEBHOOK_RESOURCE, webhook?.id ?? null, open, onGone);
   const [values, setValues] = useState<WebhookFormValues>(() => (webhook ? webhookFormOf(webhook) : emptyWebhookForm()));
   // The server's refusals, by field; each clears as the field it's about changes.
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -131,6 +125,7 @@ export function WebhookDrawer({
     const res = webhook ? await webhookActions.update(webhook.id, write) : await webhookActions.create(write);
     setSaving(false);
     if (redirectIfUnauthenticated(res)) return;
+    if (webhook && isGone(res)) return onGone();
     if (res.status !== RESULT.OK) {
       refused(res.body, res.message);
       return;
@@ -233,7 +228,7 @@ export function WebhookDrawer({
       title={webhook ? webhook.name : "New webhook"}
       // Save and Send a test are the settings' own: Used by is read only.
       footer={
-        webhook && tab !== TAB.SETTINGS ? undefined : (
+        !tabs.onSettings ? undefined : (
         <FormActions note={note}>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
@@ -245,70 +240,14 @@ export function WebhookDrawer({
         )
       }
     >
-      {webhook ? (
-        <PanelTabs
-          label={webhook.name}
-          selected={tab}
-          onChange={(key) => setTab(key as DrawerTab)}
-          // Held while Save or Send a test is out: its answer shows on Settings.
-          disabled={busy}
-          tabs={[
-            { key: TAB.SETTINGS, label: "Settings", panel: form },
-            {
-              key: TAB.USED_BY,
-              label: "Used by",
-              // Watches, as the tab's rows are (an older server sends no count: the rows it named).
-              count: used ? (used.watch_count ?? 0) : undefined,
-              panel: <UsedByPanel webhookId={webhook.id} used={used} onRetry={reread} />,
-            },
-          ]}
-        />
-      ) : (
-        form
-      )}
+      <UsedByTabs
+        kind={WEBHOOK_RESOURCE}
+        id={webhook?.id ?? null}
+        label={webhook?.name ?? ""}
+        form={form}
+        busy={busy}
+        tabs={tabs}
+      />
     </Drawer>
   );
-}
-
-/** The Used by tab: one row per watch with a step that sends to it. While
- * it's read, nothing, then a skeleton past `SLOW_READ_MS` (DESIGN, Loading);
- * what's wrong with Retry if it couldn't be. */
-function UsedByPanel({
-  webhookId,
-  used,
-  onRetry,
-}: {
-  webhookId: string;
-  used: WebhookUsedByResponse | null | undefined;
-  onRetry: () => void;
-}) {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (used !== undefined) return;
-    const timer = setTimeout(() => setSlow(true), SLOW_READ_MS);
-    return () => clearTimeout(timer);
-  }, [used]);
-  if (used === undefined) {
-    return slow ? (
-      <div className="space-y-2" role="status">
-        <span className="sr-only">Reading the watches that use this webhook…</span>
-        <Skeleton className="h-4 w-2/3" />
-        <Skeleton className="h-4 w-1/2" />
-      </div>
-    ) : null;
-  }
-  if (used === null) {
-    return (
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <p role="alert" className="text-danger">
-          {USED_BY_UNREAD}
-        </p>
-        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-          Retry
-        </Button>
-      </div>
-    );
-  }
-  if (!used.watch_count) return <EmptyState title="No watch sends to this webhook" />;
-  return <UsedByList webhookId={webhookId} used={used} />;
 }

@@ -3460,6 +3460,50 @@
       "title": "OpenBowerSignalImport",
       "type": "object"
     },
+    "OpenBowerSignalInUseResponse": {
+      "description": "`DELETE /v1/openbower/signals/{id}` refused (409) while steps send to\nit: the newest few watches they're in (`next_cursor` reads the rest from\n`GET /v1/openbower/signals/{id}/used-by`); point their steps at another\nsignal, or a URL of their own, first.",
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "error": {
+          "const": "openbower_signal_in_use",
+          "default": "openbower_signal_in_use",
+          "title": "Error",
+          "type": "string"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "watch_count": {
+          "default": 0,
+          "title": "Watch Count",
+          "type": "integer"
+        },
+        "watches": {
+          "items": {
+            "$ref": "#/$defs/ResourceUse"
+          },
+          "title": "Watches",
+          "type": "array"
+        }
+      },
+      "required": [
+        "detail"
+      ],
+      "title": "OpenBowerSignalInUseResponse",
+      "type": "object"
+    },
     "OpenBowerSignalListResponse": {
       "description": "`GET /v1/openbower/signals` -> `{\"items\": [...], \"next_cursor\": ...}`,\nnewest first. `next_cursor` is opaque: send it back verbatim as\n`?after=`; null exactly when no more rows exist.",
       "properties": {
@@ -3895,6 +3939,62 @@
         "subreddit"
       ],
       "title": "RedditSubredditSourceSpec",
+      "type": "object"
+    },
+    "ResourceUse": {
+      "description": "A watch with a step that points at the resource: the watch, and how\nmany of its steps do.",
+      "properties": {
+        "step_count": {
+          "minimum": 1,
+          "title": "Step Count",
+          "type": "integer"
+        },
+        "watch_id": {
+          "title": "Watch Id",
+          "type": "string"
+        },
+        "watch_name": {
+          "title": "Watch Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "watch_id",
+        "watch_name",
+        "step_count"
+      ],
+      "title": "ResourceUse",
+      "type": "object"
+    },
+    "ResourceUsedByResponse": {
+      "description": "`GET .../{id}/used-by` (`/v1/webhooks`, `/v1/openbower/signals`): the\nwatches with a step that points at it, newest first, a page at a time\n(`?after=<next_cursor>`, `?limit=`). `watch_count` is how many in all;\n`next_cursor` is null when the page holds the last of them.",
+      "properties": {
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "watch_count": {
+          "default": 0,
+          "title": "Watch Count",
+          "type": "integer"
+        },
+        "watches": {
+          "items": {
+            "$ref": "#/$defs/ResourceUse"
+          },
+          "title": "Watches",
+          "type": "array"
+        }
+      },
+      "title": "ResourceUsedByResponse",
       "type": "object"
     },
     "RssEntryPayload": {
@@ -6646,7 +6746,7 @@
         },
         "watches": {
           "items": {
-            "$ref": "#/$defs/WebhookUse"
+            "$ref": "#/$defs/ResourceUse"
           },
           "title": "Watches",
           "type": "array"
@@ -7089,62 +7189,6 @@
       "title": "WebhookTestResponse",
       "type": "object"
     },
-    "WebhookUse": {
-      "description": "A watch with a step that sends to a saved webhook: the watch, and how\nmany of its steps do.",
-      "properties": {
-        "step_count": {
-          "minimum": 1,
-          "title": "Step Count",
-          "type": "integer"
-        },
-        "watch_id": {
-          "title": "Watch Id",
-          "type": "string"
-        },
-        "watch_name": {
-          "title": "Watch Name",
-          "type": "string"
-        }
-      },
-      "required": [
-        "watch_id",
-        "watch_name",
-        "step_count"
-      ],
-      "title": "WebhookUse",
-      "type": "object"
-    },
-    "WebhookUsedByResponse": {
-      "description": "`GET /v1/webhooks/{id}/used-by`: the watches with a step that sends to\nit, newest first, a page at a time (`?after=<next_cursor>`, `?limit=`).\n`watch_count` is how many in all; `next_cursor` is null when the page\nholds the last of them.",
-      "properties": {
-        "next_cursor": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Next Cursor"
-        },
-        "watch_count": {
-          "default": 0,
-          "title": "Watch Count",
-          "type": "integer"
-        },
-        "watches": {
-          "items": {
-            "$ref": "#/$defs/WebhookUse"
-          },
-          "title": "Watches",
-          "type": "array"
-        }
-      },
-      "title": "WebhookUsedByResponse",
-      "type": "object"
-    },
     "WebhookWire": {
       "description": "A saved webhook on every read, its secrets masked: the URL as\n`scheme://host/***`, each header value and the auth's secret as `***`.\nPlain fields (no URL check), so a masked or older value always reads.",
       "properties": {
@@ -7336,10 +7380,10 @@
       "$ref": "#/$defs/WebhookTestResponse"
     },
     {
-      "$ref": "#/$defs/WebhookUsedByResponse"
+      "$ref": "#/$defs/WebhookInUseResponse"
     },
     {
-      "$ref": "#/$defs/WebhookInUseResponse"
+      "$ref": "#/$defs/ResourceUsedByResponse"
     },
     {
       "$ref": "#/$defs/ConnectionWire"
@@ -7382,6 +7426,9 @@
     },
     {
       "$ref": "#/$defs/OpenBowerSignalEdit"
+    },
+    {
+      "$ref": "#/$defs/OpenBowerSignalInUseResponse"
     },
     {
       "$ref": "#/$defs/SourceKindListResponse"

@@ -136,12 +136,16 @@ export type {
 // name, or another step's output (`{step, field}`).
 export type { InputRef } from "./generated";
 
+// What uses a saved resource a step points at (a saved webhook or signal):
+// its Used by, the shape each kind's in-use delete refusal extends.
+export { ResourceUsedByResponseSchema } from "./generated";
+export type { ResourceUse, ResourceUsedByResponse } from "./generated";
+
 export {
   WebhookInputSchema,
   WebhookInUseResponseSchema,
   WebhookListResponseSchema,
   WebhookMutationResponseSchema,
-  WebhookUsedByResponseSchema,
   WebhookTestInputSchema,
   WebhookTestResponseSchema,
   WebhookWireSchema,
@@ -151,8 +155,6 @@ export type {
   WebhookInUseResponse,
   WebhookListResponse,
   WebhookMutationResponse,
-  WebhookUse,
-  WebhookUsedByResponse,
   WebhookTestInput,
   WebhookTestResponse,
   WebhookWire,
@@ -194,6 +196,7 @@ export {
   OpenBowerSignalCreateSchema,
   OpenBowerSignalEditSchema,
   OpenBowerSignalImportSchema,
+  OpenBowerSignalInUseResponseSchema,
   OpenBowerSignalListResponseSchema,
   OpenBowerSignalMutationResponseSchema,
   OpenBowerSignalWireSchema,
@@ -205,6 +208,7 @@ export type {
   OpenBowerSignalCreate,
   OpenBowerSignalEdit,
   OpenBowerSignalImport,
+  OpenBowerSignalInUseResponse,
   OpenBowerSignalListResponse,
   OpenBowerSignalMutationResponse,
   OpenBowerSignalWire,

@@ -11,7 +11,9 @@ import { SavedOr } from "@/app/(app)/_components/saved-or";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
+import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
 import { OPENBOWER_AREA, SETTINGS_TITLE } from "../../_lib/settings-areas";
+import { SIGNAL_RESOURCE } from "../_lib/signal-resource";
 import {
   NO_COLUMNS,
   SIGNAL_FIELD,
@@ -36,7 +38,7 @@ const URL_HINT = "In OpenBower, open the signal's Webhook tab and copy its URL."
  * and a name, then Import signal, which reads its columns from OpenBower as it
  * saves (a URL that isn't a signal's is refused under its box). With one it
  * edits it: rename, a new URL (Replace, for the same signal), and Refresh
- * columns. A refusal goes under the box it's about; anything else in the
+ * columns, on a Settings tab beside its Used by. A refusal goes under the box it's about; anything else in the
  * footer, OpenBower not answering (the server's 502) as "OpenBower didn't
  * answer". Mount it only while it's wanted, so each opening starts fresh. */
 export function SignalDrawer({
@@ -52,7 +54,7 @@ export function SignalDrawer({
   afterLeave: () => void;
   signal?: OpenBowerSignalWire;
   onSaved: () => void;
-  /** The signal was deleted elsewhere (a save or refresh found it gone):
+  /** The signal was deleted elsewhere (a save, a refresh or its Used by found it gone):
    * the list closes this and says so, never an error no retry can fix. */
   onGone: () => void;
 }) {
@@ -66,6 +68,8 @@ export function SignalDrawer({
   const [reading, setReading] = useState(false);
   // What the last Refresh columns found: a line beside it, or its failure.
   const [refreshed, setRefreshed] = useState({ said: "", failed: false });
+  // An edit's Used by tab, and which tab shows.
+  const tabs = useUsedByTabs(SIGNAL_RESOURCE, signal?.id ?? null, open, onGone);
 
   const formCheck = checkSignalForm(values);
   const errors: Record<string, string> = {
@@ -152,6 +156,41 @@ export function SignalDrawer({
     </p>
   ) : undefined;
 
+  const form = (
+    <form id={FORM_ID} onSubmit={(event) => void save(event)} noValidate>
+      {/* Off while saving: what's sent was read when it was pressed. */}
+      <fieldset disabled={saving} className="min-w-0 space-y-6">
+        <FormField label="Webhook URL" htmlFor={id(SIGNAL_FIELD.URL)} error={urlError} hint={URL_HINT}>
+          <SavedOr
+            id={id(SIGNAL_FIELD.URL)}
+            label="webhook URL"
+            saved={signal ? signal.webhook_url : null}
+            shown={signal?.webhook_url ?? ""}
+            url
+            value={values.webhookUrl}
+            invalid={Boolean(urlError)}
+            describedBy={fieldMessageId(id(SIGNAL_FIELD.URL))}
+            openFocus={!signal}
+            onChange={(webhookUrl) => change({ ...values, webhookUrl })}
+          />
+        </FormField>
+        <FormField label="Name" htmlFor={id(SIGNAL_FIELD.NAME)} error={nameError}>
+          <Input
+            id={id(SIGNAL_FIELD.NAME)}
+            value={values.name}
+            maxLength={SIGNAL_NAME_MAX}
+            invalid={Boolean(nameError)}
+            aria-describedby={nameError ? fieldMessageId(id(SIGNAL_FIELD.NAME)) : undefined}
+            onChange={(event) => change({ ...values, name: event.target.value })}
+          />
+        </FormField>
+        {signal && (
+          <Columns columns={columns} reading={reading} refreshed={refreshed} onRefresh={() => void refresh()} />
+        )}
+      </fieldset>
+    </form>
+  );
+
   return (
     <Drawer
       open={open}
@@ -168,7 +207,9 @@ export function SignalDrawer({
         />
       }
       title={signal ? signal.name : "Import signal"}
+      // Save is the settings' own: Used by is read only.
       footer={
+        !tabs.onSettings ? undefined : (
         <FormActions note={note}>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
@@ -177,40 +218,17 @@ export function SignalDrawer({
             {signal ? (saving ? "Saving…" : "Save changes") : saving ? "Importing…" : "Import signal"}
           </Button>
         </FormActions>
+        )
       }
     >
-      <form id={FORM_ID} onSubmit={(event) => void save(event)} noValidate>
-        {/* Off while saving: what's sent was read when it was pressed. */}
-        <fieldset disabled={saving} className="min-w-0 space-y-6">
-          <FormField label="Webhook URL" htmlFor={id(SIGNAL_FIELD.URL)} error={urlError} hint={URL_HINT}>
-            <SavedOr
-              id={id(SIGNAL_FIELD.URL)}
-              label="webhook URL"
-              saved={signal ? signal.webhook_url : null}
-              shown={signal?.webhook_url ?? ""}
-              url
-              value={values.webhookUrl}
-              invalid={Boolean(urlError)}
-              describedBy={fieldMessageId(id(SIGNAL_FIELD.URL))}
-              openFocus={!signal}
-              onChange={(webhookUrl) => change({ ...values, webhookUrl })}
-            />
-          </FormField>
-          <FormField label="Name" htmlFor={id(SIGNAL_FIELD.NAME)} error={nameError}>
-            <Input
-              id={id(SIGNAL_FIELD.NAME)}
-              value={values.name}
-              maxLength={SIGNAL_NAME_MAX}
-              invalid={Boolean(nameError)}
-              aria-describedby={nameError ? fieldMessageId(id(SIGNAL_FIELD.NAME)) : undefined}
-              onChange={(event) => change({ ...values, name: event.target.value })}
-            />
-          </FormField>
-          {signal && (
-            <Columns columns={columns} reading={reading} refreshed={refreshed} onRefresh={() => void refresh()} />
-          )}
-        </fieldset>
-      </form>
+      <UsedByTabs
+        kind={SIGNAL_RESOURCE}
+        id={signal?.id ?? null}
+        label={signal?.name ?? ""}
+        form={form}
+        busy={busy}
+        tabs={tabs}
+      />
     </Drawer>
   );
 }

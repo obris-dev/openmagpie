@@ -92,6 +92,21 @@ describe("request", () => {
     expect(await request(ME, User)).toMatchObject({ status: RESULT.ERROR, reason: FAILURE.REFUSED });
   });
 
+  it("reads a record gone apart from a route the server doesn't have", async () => {
+    const { request, isGone, GENERIC_FAILURE } = await funnel();
+    // The API's own 404 for a record: its code kept, its words still not user copy.
+    script(ME, { status: 404, body: { error: "not_found", detail: "no signal s1" } });
+    const gone = await request(ME, User);
+    expect(gone).toMatchObject({ code: "not_found", message: GENERIC_FAILURE });
+    expect(isGone(gone)).toBe(true);
+    // An older API without the route: a bare 404, never "deleted".
+    script(ME, { status: 404 });
+    expect(isGone(await request(ME, User))).toBe(false);
+    // A refusal coded not_found on another status isn't a record gone either.
+    script(ME, { status: 400, body: { error: "not_found", detail: "x" } });
+    expect(isGone(await request(ME, User))).toBe(false);
+  });
+
   it("says which status the server answered with, its body still kept back", async () => {
     const { request, RESULT, FAILURE, GENERIC_FAILURE } = await funnel();
     script(ME, { status: 502, body: { detail: "an internal detail" } });

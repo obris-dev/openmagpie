@@ -246,3 +246,9 @@ class openbower_signals:
     @staticmethod
     def refresh(signal_id: str) -> str:
         return f"{_OPENBOWER_SIGNALS}/{signal_id}/refresh"
+
+    @staticmethod
+    def watches(signal_id: str) -> str:
+        # The watches with a step that sends to it: the watch list's shape, so
+        # `watch list --signal` reads it (as `webhooks.watches`).
+        return f"{_OPENBOWER_SIGNALS}/{signal_id}/watches"

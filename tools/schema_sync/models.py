@@ -60,10 +60,12 @@ from openmagpie_schema.openbower import (
     OpenBowerSignalCreate,
     OpenBowerSignalEdit,
     OpenBowerSignalImport,
+    OpenBowerSignalInUseResponse,
     OpenBowerSignalListResponse,
     OpenBowerSignalMutationResponse,
     OpenBowerSignalWire,
 )
+from openmagpie_schema.resources import ResourceUsedByResponse
 from openmagpie_schema.source_kinds import SourceKindListResponse
 from openmagpie_schema.telemetry import TelemetryState
 from openmagpie_schema.watch import (
@@ -110,7 +112,6 @@ from openmagpie_schema.webhooks import (
     WebhookMutationResponse,
     WebhookTestInput,
     WebhookTestResponse,
-    WebhookUsedByResponse,
     WebhookWire,
 )
 
@@ -146,8 +147,10 @@ CONTRACT_MODELS = [
     WebhookInput,
     WebhookTestInput,
     WebhookTestResponse,
-    WebhookUsedByResponse,
     WebhookInUseResponse,
+    # What uses a saved resource a step points at (a saved webhook or
+    # signal): its Used by, the shape each kind's in-use refusal extends
+    ResourceUsedByResponse,
     # Connections (`/v1/connections`, `magpie connection`): read, write,
     # a check, a request refused for want of one; each kind's settings
     # (secrets masked on read)
@@ -167,6 +170,7 @@ CONTRACT_MODELS = [
     OpenBowerSignalCreate,
     OpenBowerSignalImport,
     OpenBowerSignalEdit,
+    OpenBowerSignalInUseResponse,
     # Which source kinds this server can poll, and which need setup
     SourceKindListResponse,
     # Watch read + write

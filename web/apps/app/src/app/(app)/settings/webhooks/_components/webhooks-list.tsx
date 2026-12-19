@@ -29,11 +29,11 @@ import { shownHost } from "@/app/_lib/webhook-target";
 import { ListFooter } from "../../../_components/list-footer";
 import { PAGE_WIDTH, PageFrame } from "../../../_components/page-frame";
 import { PageHeader } from "../../../_components/page-header";
+import { DeleteInUseDialog, useDeleteTarget } from "../../_components/delete-in-use-dialog";
 import { WEBHOOKS_AREA } from "../../_lib/settings-areas";
-import { DeleteWebhookDialog } from "./delete-webhook-dialog";
+import { WEBHOOK_RESOURCE } from "../_lib/webhook-resource";
 import { WebhookDrawer } from "./webhook-drawer";
 
-const WEBHOOK_NOUN = { one: "webhook", many: "webhooks" };
 
 /** Settings | Webhooks: the account's saved webhooks, newest first (the
  * server's first page, then more by keyset), each with where it sends. A
@@ -45,7 +45,7 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
   const drawer = useDrawer();
   const notify = useNotification();
   const [editing, setEditing] = useState<WebhookWire | null>(null);
-  const [deleting, setDeleting] = useState<WebhookWire | null>(null);
+  const deleting = useDeleteTarget<WebhookWire>();
 
   function create() {
     setEditing(null);
@@ -136,7 +136,7 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
                       </DropdownButton>
                       <DropdownMenu className="w-40">
                         <DropdownItem onClick={() => edit(webhook)}>Edit</DropdownItem>
-                        <DropdownItem onClick={() => setDeleting(webhook)} className="text-danger">
+                        <DropdownItem onClick={() => deleting.ask(webhook)} className="text-danger">
                           Delete
                         </DropdownItem>
                       </DropdownMenu>
@@ -146,7 +146,7 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
               ))}
             </TableBody>
           </Table>
-          <ListFooter shown={webhooks.length} noun={WEBHOOK_NOUN} {...list} />
+          <ListFooter shown={webhooks.length} noun={WEBHOOK_RESOURCE.noun} {...list} />
         </div>
       )}
       {drawer.mounted && (
@@ -157,10 +157,23 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
           onClose={drawer.close}
           afterLeave={drawer.afterLeave}
           onSaved={() => list.reload()}
+          onGone={() => {
+            drawer.close();
+            list.reload();
+            if (editing) notify({ title: `${editing.name} was deleted` });
+          }}
         />
       )}
-      {deleting && (
-        <DeleteWebhookDialog webhook={deleting} open onClose={() => setDeleting(null)} onDeleted={() => list.reload()} />
+      {deleting.target && (
+        <DeleteInUseDialog
+          key={deleting.target.opening}
+          kind={WEBHOOK_RESOURCE}
+          id={deleting.target.record.id}
+          name={deleting.target.record.name}
+          open={deleting.open}
+          onClose={deleting.close}
+          onDeleted={() => list.reload()}
+        />
       )}
     </PageFrame>
   );

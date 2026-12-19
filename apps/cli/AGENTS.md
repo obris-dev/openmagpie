@@ -67,6 +67,7 @@ Short flags are decided once here, not per command. A flag gets a short only whe
 | `--yes` | `-y` | skip the confirm prompt; required when stdin is not a TTY so a pipe can't silently mutate |
 | `--feed` | none | no good short once `-f` is files; scope on `feed source` / `feed item` ops, and on `watch list` (the watches that read a feed, via `GET /v1/feeds/<id>/watches`) |
 | `--webhook` | none | scope on `watch list` (the watches with a step that sends to a saved webhook, via `GET /v1/webhooks/<id>/watches`); `-w` is `--watch` |
+| `--signal` | none | scope on `watch list` (the watches with a step that sends to a saved OpenBower signal, via `GET /v1/openbower/signals/<id>/watches`); one scope flag at a time |
 | `--after` | none | cursor, rarely hand-typed; `-a` is `--action` |
 | `--window` | none | the `summary` preset; long-only (`-w` is `--watch`) |
 | `--format` | none | config-doc output serialization (`yaml`/`json`) on the `template` / `export` commands. NOT the observability format selector (that is `--jsonl`, a data-row stream, not a document) |

@@ -74,18 +74,31 @@ export function errorCode(body: unknown): string {
 /** What a failure says when the server could not be reached at all. */
 export const UNREACHABLE_FAILURE = "Could not reach the server.";
 
+/** The code the API's 404 for a record carries (each app's `<noun>_or_404`):
+ * the record isn't there (deleted, or never was). A 404 without it is a route
+ * the server doesn't have, such as an older API's. */
+export const NOT_FOUND_CODE = "not_found";
+
 /** A refusal's message and code, by the one rule every request follows:
  * only a 400's or 409's detail is user copy (the request was wrong, or
- * lost a race the user should hear about), and only they carry a code and
- * their body (a form's field errors, the watches a delete was refused for);
- * other statuses' bodies are internals, so they read as the general line. */
+ * lost a race the user should hear about), and only they carry their body
+ * (a form's field errors, the watches a delete was refused for); other
+ * statuses' bodies are internals, so they read as the general line. A
+ * 404's code is kept too, so a record gone reads apart from a missing route. */
 export function refusalOf(status: number, body: unknown): { message: string; code?: string; body?: unknown } {
   const classified = status === 400 || status === 409;
   return {
     message: (classified ? errorDetail(body) : "") || GENERIC_FAILURE,
-    code: (classified ? errorCode(body) : "") || undefined,
+    code: (classified || status === 404 ? errorCode(body) : "") || undefined,
     body: classified ? body : undefined,
   };
+}
+
+/** Whether a result says the record it read or wrote is gone (deleted
+ * elsewhere, or never was), as the API itself said; an older API's missing
+ * route is not, so a newer page against it never reads as "deleted". */
+export function isGone(res: ApiResult<unknown>): boolean {
+  return res.status === RESULT.ERROR && res.reason === FAILURE.MISSING && res.code === NOT_FOUND_CODE;
 }
 
 // schema: the zod validator for the response body, or null for
