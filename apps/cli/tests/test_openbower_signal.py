@@ -57,10 +57,14 @@ def _stdin(*, tty: bool) -> mock.Mock:
     return stdin
 
 
-class SignalCommandTests(unittest.TestCase):
+class SignalCommandCase(unittest.TestCase):
+    """The commands with the API, the console and the renderer faked. No
+    tests of its own, so a subclass in another file runs only its own."""
+
     def setUp(self) -> None:
         self.api = mock.Mock()
         self.api.import_signal.side_effect = lambda body, dry_run=False: _mutation(body, dry_run, signal_id=None)
+        self.api.create.side_effect = lambda body, dry_run=False: _mutation(body, dry_run, signal_id=None)
         self.api.update.side_effect = lambda sid, body, dry_run=False: _mutation(body, dry_run, signal_id=sid)
         self.api.get.return_value = _wire()
         ctx = mock.patch.object(_signal, "app_ctx")
@@ -73,6 +77,8 @@ class SignalCommandTests(unittest.TestCase):
         self.addCleanup(printed.stop)
         printed.start()
 
+
+class SignalCommandTests(SignalCommandCase):
     def test_import_reads_the_url_then_previews_and_imports(self) -> None:
         with mock.patch.object(_signal, "_read_secret_from", return_value=URL) as read:
             _signal.import_.__wrapped__(name="Hiring leads", dry_run=False, yes=True)
@@ -258,4 +264,6 @@ class SignalCommandTests(unittest.TestCase):
 class SignalRoutesTests(unittest.TestCase):
     def test_the_routes_are_the_server_s(self) -> None:
         self.assertEqual(routes.openbower_signals.collection, "/v1/openbower/signals")
+        self.assertEqual(routes.openbower_signals.import_, "/v1/openbower/signals/import")
+        self.assertEqual(routes.openbower_signals.detail("s1"), "/v1/openbower/signals/s1")
         self.assertEqual(routes.openbower_signals.refresh("s1"), "/v1/openbower/signals/s1/refresh")

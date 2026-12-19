@@ -27,19 +27,33 @@ import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../../_components/list-footer";
+import { HEADER_BUTTON_CLASS } from "../../../_components/page-header";
 import { NO_COLUMNS } from "../_lib/signal-form";
+import { NewSignalDrawer } from "./new-signal-drawer";
 import { SignalDrawer } from "./signal-drawer";
 
 const SIGNAL_NOUN = { one: "signal", many: "signals" };
+const NEEDS_CONNECTION_ID = "openbower-new-signal-needs-connection";
 
 /** The account's saved signals on Settings | OpenBower, newest first, each
  * with its columns: a name opens its edit drawer, a row's ⋯ edits or
  * deletes it (it stays in OpenBower). It reads its own first page (a list
  * that can't load says so beside Retry, the page's connection still shown),
  * and again when its tab is shown again (a signal imported from the CLI).
- * Its Import signal goes in the page's header (`header` draws the header
- * around it); the drawer and the delete confirm are this component's. */
-export function SavedSignals({ header }: { header: (importButton: ReactNode) => ReactNode }) {
+ * Its actions go in the page's header (`header` draws the header around
+ * them): Import signal, and New signal, off with its reason beside it
+ * until the account is `connected`. The drawers and the delete confirm are
+ * this component's. */
+export function SavedSignals({
+  connected,
+  header,
+  onConnectionChanged,
+}: {
+  connected: boolean;
+  header: (actions: ReactNode) => ReactNode;
+  /** A create found the connection missing or unusable: the page reads it again. */
+  onConnectionChanged: () => void;
+}) {
   const list = useKeysetList<OpenBowerSignalWire>(null, (after) => openbowerSignalActions.list(after), {
     loadFirst: true,
   });
@@ -53,6 +67,7 @@ export function SavedSignals({ header }: { header: (importButton: ReactNode) => 
   }, []);
   const signals = list.items ?? [];
   const drawer = useDrawer();
+  const newDrawer = useDrawer();
   const notify = useNotification();
   const [editing, setEditing] = useState<OpenBowerSignalWire | null>(null);
   const [deleting, setDeleting] = useState<OpenBowerSignalWire | null>(null);
@@ -92,14 +107,42 @@ export function SavedSignals({ header }: { header: (importButton: ReactNode) => 
   }
 
   const importButton = (
-    <Button size="sm" onClick={importSignal}>
+    // Outline always: New signal is the page's one primary action, on or off.
+    <Button size="sm" variant="outline" className={HEADER_BUTTON_CLASS} onClick={importSignal}>
       Import signal
     </Button>
+  );
+  const newButton = (
+    <Button
+      size="sm"
+      variant="primary"
+      className={HEADER_BUTTON_CLASS}
+      onClick={newDrawer.show}
+      disabled={!connected}
+      aria-describedby={connected ? undefined : NEEDS_CONNECTION_ID}
+    >
+      New signal
+    </Button>
+  );
+  // New signal needs the connection: off until then, its reason right under
+  // it, so the reason stays beside it and the header keeps its width.
+  const actions = (
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex items-center gap-2">
+        {importButton}
+        {newButton}
+      </div>
+      {!connected && (
+        <span id={NEEDS_CONNECTION_ID} className="text-xs text-muted">
+          Connect OpenBower to create one
+        </span>
+      )}
+    </div>
   );
 
   return (
     <>
-      {header(importButton)}
+      {header(actions)}
       {list.items === null && !list.failed && (
         <div className="space-y-3" role="status">
           <span className="sr-only">Loading signals…</span>
@@ -110,9 +153,17 @@ export function SavedSignals({ header }: { header: (importButton: ReactNode) => 
       {/* A first read that failed: said beside Retry, never as an empty list. */}
       {list.items === null && list.failed && <ListFooter shown={0} noun={SIGNAL_NOUN} {...list} />}
       {list.items === null ? null : signals.length === 0 ? (
-        <EmptyState title="No signals yet" subtitle="Import one by its webhook URL.">
-          {importButton}
-        </EmptyState>
+        connected ? (
+          // Both of the header's creates, in its order.
+          <EmptyState title="No signals yet" subtitle="Create one in OpenBower, or import one by its webhook URL.">
+            {importButton}
+            {newButton}
+          </EmptyState>
+        ) : (
+          <EmptyState title="No signals yet" subtitle="Import one by its webhook URL.">
+            {importButton}
+          </EmptyState>
+        )
       ) : (
         <div>
           <Table>
@@ -168,6 +219,16 @@ export function SavedSignals({ header }: { header: (importButton: ReactNode) => 
           </Table>
           <ListFooter shown={signals.length} noun={SIGNAL_NOUN} {...list} />
         </div>
+      )}
+      {newDrawer.mounted && (
+        <NewSignalDrawer
+          key={newDrawer.key}
+          open={newDrawer.open}
+          onClose={newDrawer.close}
+          afterLeave={newDrawer.afterLeave}
+          onSaved={() => list.reload()}
+          onConnectionChanged={onConnectionChanged}
+        />
       )}
       {drawer.mounted && (
         <SignalDrawer

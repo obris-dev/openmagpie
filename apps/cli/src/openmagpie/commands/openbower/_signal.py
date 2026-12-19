@@ -1,21 +1,26 @@
-"""`magpie openbower signal` verbs: import, list, get, edit, refresh, delete
-(as `webhook`'s). A webhook URL holds its signal's token, so it never comes
-from argv or a file: it's read from piped stdin or a hidden prompt, and
-reads back masked. An import, and an edit with a new URL, reads the
-signal's columns from OpenBower: `import` and `edit` check the body here,
-preview (a dry run, the columns read), confirm, then apply. Piped input
-can't confirm, so without --yes (or --dry-run) it's refused before the URL
-is read or anything is sent. A delete leaves the signal in OpenBower."""
+"""`magpie openbower signal` verbs: template, create, import, list, get,
+edit, refresh, delete (as `webhook`'s). `create` makes a signal in
+OpenBower with the account's connection from a YAML config (a file, stdin,
+or the template in $EDITOR); `import` saves an existing one by its webhook
+URL. A webhook URL holds its signal's token, so it never comes from argv or
+a file: it's read from piped stdin or a hidden prompt, and reads back
+masked. Each write checks the body here, previews (a dry run: the name and
+connection checked, or the columns read), confirms, then applies. Piped
+input can't confirm, so without --yes (or --dry-run) it's refused before
+the URL is read or anything is sent. A delete leaves the signal in
+OpenBower."""
 
 from __future__ import annotations
 
 import sys
+from enum import StrEnum
 from typing import Any
 
 import typer
+import yaml
 from pydantic import ValidationError
 
-from openmagpie_schema.openbower import OpenBowerSignalEdit, OpenBowerSignalImport
+from openmagpie_schema.openbower import OpenBowerSignalCreate, OpenBowerSignalEdit, OpenBowerSignalImport
 
 from ... import console
 from ...api.openbower import OpenBowerSignalMutationResponse, OpenBowerSignalWire
@@ -25,23 +30,94 @@ from .._shared import (
     _abort_unexpected,
     _abort_union_validation_error,
     _ask,
+    _check_format,
     _columns_option,
     _emit_columns_paginated,
     _emit_detail,
+    _emit_doc,
     _handle_api_errors,
     _jsonl_rows_option,
     _list_output_option,
+    _open_editor_or_abort,
+    _parse_yaml_or_abort,
     _print_columns_option,
+    _read_file_or_abort,
     _read_secret,
     _read_secret_from,
     _refuse_piped_unconfirmed,
     _transpose_option,
 )
-from ._apps import signal_app
+from ._apps import SIGNAL_TEMPLATE_YAML, signal_app
 from ._render import _SIGNAL_COLUMNS, _print_signal
 
 URL_FLAG = "--webhook-url"
 _URL_PROMPT = "Webhook URL"
+
+
+class _Write(StrEnum):
+    """What a write does: its preview, its prompt and its outcome say so."""
+
+    CREATE = "create"
+    IMPORT = "import"
+    UPDATE = "update"
+
+
+# The starter's own name and columns, to know it when it's sent unchanged.
+_TEMPLATE_BODY = OpenBowerSignalCreate.model_validate(yaml.safe_load(SIGNAL_TEMPLATE_YAML))
+
+_PREVIEW = {
+    _Write.CREATE: "Would create this signal in OpenBower:",
+    _Write.IMPORT: "Would import this signal (its columns read from OpenBower):",
+    _Write.UPDATE: "Would update this signal (its columns read from OpenBower):",
+}
+_DONE = {_Write.CREATE: "Created", _Write.IMPORT: "Imported", _Write.UPDATE: "Updated"}
+
+
+@signal_app.command("template")
+def template(
+    format: str = typer.Option(
+        "yaml",
+        "--format",
+        case_sensitive=False,
+        help="Output format: `yaml` (commented; default) or `json` (structural; no comments).",
+    ),
+    output: str | None = typer.Option(None, "--output", "-o", help="Write to a file instead of stdout."),
+) -> None:
+    """Emit a starter signal config to stdout."""
+    _emit_doc(SIGNAL_TEMPLATE_YAML, format=_check_format(format), output=output)
+
+
+@signal_app.command("create")
+@_handle_api_errors
+def create(
+    file: str | None = typer.Option(
+        None, "--file", "-f", help="YAML config ('-' for stdin). Omit to edit a fresh template in $EDITOR."
+    ),
+    dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Check the name and the connection, then stop."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
+) -> None:
+    """Create a signal in OpenBower from a YAML config, and save it.
+
+    Its name and columns (`magpie openbower signal template`), made with the
+    account's OpenBower connection."""
+    _refuse_piped_unconfirmed("create", yes=yes, dry_run=dry_run)
+    if file is None:
+        body_text = _open_editor_or_abort(SIGNAL_TEMPLATE_YAML)
+    elif file == "-":
+        body_text = sys.stdin.read()
+    else:
+        body_text = _read_file_or_abort(file)
+    parsed = _parse_yaml_or_abort(body_text, OpenBowerSignalCreate)
+    # The starter sent as it is (its YAML, its JSON, its comments cut): what it
+    # says, not its text, so it never makes the template's "my-signal".
+    if parsed == _TEMPLATE_BODY:
+        console.warn(
+            "This is the unmodified template (nothing filled in). Edit it and pass it with "
+            "-f, or run `magpie openbower signal create` (no -f) to fill it in interactively."
+        )
+        raise typer.Exit(code=1)
+    body = parsed.model_dump(mode="json")
+    _run_mutation(app_ctx(), body, write=_Write.CREATE, signal_id=None, dry_run=dry_run, yes=yes)
 
 
 @signal_app.command("import")
@@ -71,7 +147,7 @@ def import_(
     _edit_body({"webhook_url": url})
     if name is None:
         name = _ask("Name")
-    _run_mutation(app_ctx(), _body(name, url), signal_id=None, dry_run=dry_run, yes=yes)
+    _run_mutation(app_ctx(), _body(name, url), write=_Write.IMPORT, signal_id=None, dry_run=dry_run, yes=yes)
 
 
 @signal_app.command("get")
@@ -129,7 +205,7 @@ def edit(
             changes.update(_edit_body({"name": name}))
         if webhook_url:
             changes.update(_edit_body({"webhook_url": _read_secret_from(None, _URL_PROMPT)}))
-    _run_mutation(ac, _edit_body(changes), signal_id=signal_id, dry_run=dry_run, yes=yes)
+    _run_mutation(ac, _edit_body(changes), write=_Write.UPDATE, signal_id=signal_id, dry_run=dry_run, yes=yes)
 
 
 @signal_app.command("refresh")
@@ -193,7 +269,10 @@ def list_(
         print_columns=print_columns,
         jsonl=jsonl,
         output=output,
-        empty_msg="No saved signals yet. Try `magpie openbower signal import`.",
+        empty_msg=(
+            "No saved signals yet. Try `magpie openbower signal template` to create one in OpenBower, "
+            "or `magpie openbower signal import` for one already there."
+        ),
     )
 
 
@@ -216,31 +295,39 @@ def _edit_body(changes: dict[str, str]) -> dict[str, Any]:
     return checked.model_dump(mode="json", exclude_none=True)
 
 
-def _run_mutation(ac: AppContext, body: dict[str, Any], *, signal_id: str | None, dry_run: bool, yes: bool) -> None:
-    """Preview (the columns read) -> confirm -> apply, as `webhook create`."""
-    is_edit = signal_id is not None
-    noun = "update" if is_edit else "import"
-    preview = _mutate(ac, body, signal_id=signal_id, dry_run=True)
-    if not preview.dry_run or (preview.id and not is_edit):
+def _run_mutation(
+    ac: AppContext, body: dict[str, Any], *, write: _Write, signal_id: str | None, dry_run: bool, yes: bool
+) -> None:
+    """Preview -> confirm -> apply, as `webhook create`."""
+    preview = _mutate(ac, body, write=write, signal_id=signal_id, dry_run=True)
+    if not preview.dry_run or (preview.id and write is not _Write.UPDATE):
         raise _abort_unexpected("asked for a dry run but the server reported a saved signal", preview.id, noun="signal")
-    _print_signal(preview, f"Would {noun} this signal (its columns read from OpenBower):")
+    _print_signal(preview, _PREVIEW[write])
     if dry_run:
         console.warn("Dry run only. Nothing was changed.")
         return
     # Piped input without --yes was refused before anything was read or sent
     # (`_refuse_piped_unconfirmed`), so a prompt here always has a terminal.
-    if not yes and not typer.confirm(f"{noun.capitalize()} this signal?"):
+    if not yes and not typer.confirm(f"{write.value.capitalize()} this signal?"):
         console.warn("Aborted.")
         raise typer.Exit(code=1)
-    result = _mutate(ac, body, signal_id=signal_id, dry_run=False)
+    result = _mutate(ac, body, write=write, signal_id=signal_id, dry_run=False)
     if result.dry_run or not result.id:
-        raise _abort_unexpected(f"{noun} did not confirm it saved", result.id, noun="signal")
-    console.success(f"{'Updated' if is_edit else 'Imported'} signal {result.name} ({result.id})")
+        raise _abort_unexpected(f"{write.value} did not confirm it saved", result.id, noun="signal")
+    console.success(f"{_DONE[write]} signal {result.name} ({result.id})")
+    if write is _Write.CREATE and result.name != body.get("name"):
+        # Its name was taken meanwhile: saved as the next free one.
+        console.warn(f"Saved as {result.name}: another signal took {body.get('name')} meanwhile.")
 
 
 def _mutate(
-    ac: AppContext, body: dict[str, Any], *, signal_id: str | None, dry_run: bool
+    ac: AppContext, body: dict[str, Any], *, write: _Write, signal_id: str | None, dry_run: bool
 ) -> OpenBowerSignalMutationResponse:
-    if signal_id is None:
-        return ac.api.openbower_signal.import_signal(body, dry_run=dry_run)
-    return ac.api.openbower_signal.update(signal_id, body, dry_run=dry_run)
+    api = ac.api.openbower_signal
+    if write is _Write.CREATE:
+        return api.create(body, dry_run=dry_run)
+    if write is _Write.IMPORT:
+        return api.import_signal(body, dry_run=dry_run)
+    if write is _Write.UPDATE and signal_id is not None:
+        return api.update(signal_id, body, dry_run=dry_run)
+    raise ValueError(f"no signal write for {write!r} (signal {signal_id!r})")

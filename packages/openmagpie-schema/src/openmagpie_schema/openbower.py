@@ -1,6 +1,7 @@
 """Pure wire schemas for an account's saved OpenBower signals (Settings |
-OpenBower, `magpie openbower signal`): a signal saved by its webhook URL,
-named, with the columns OpenBower lists for it.
+OpenBower, `magpie openbower signal`): a signal created in OpenBower with
+the account's connection, or imported by its webhook URL, named, with the
+columns OpenBower lists for it.
 
 A webhook URL's path holds the signal's token, so every read masks it
 (`scheme://host/***`); an edit leaves the URL out to keep it (sent back
@@ -23,10 +24,14 @@ OPENBOWER_SIGNAL_NAME_MAX = 255
 OPENBOWER_SIGNAL_URL_MAX = 2048
 # The longest id of OpenBower's a signal keeps (OpenBower's own are 26).
 OPENBOWER_EXTERNAL_ID_MAX = 128
+# How many columns a signal keeps, and how long each one's key, label and
+# type may be: a create asks for no more, a read takes no more.
+OPENBOWER_SIGNAL_COLUMNS_MAX = 200
+OPENBOWER_COLUMN_TEXT_MAX = 255
 # Each setting of a saved signal as a person reads it: a refusal said away
 # from its box (`watch connect-bower`'s one line) is led by these, never by
 # the code name (`webhook_url`); every setting has words (a test holds it).
-OPENBOWER_SIGNAL_FIELD_WORDS: dict[str, str] = {"name": "Name", "webhook_url": "Webhook URL"}
+OPENBOWER_SIGNAL_FIELD_WORDS: dict[str, str] = {"name": "Name", "webhook_url": "Webhook URL", "columns": "Columns"}
 
 
 class OpenBowerSignalColumn(BaseModel):
@@ -51,9 +56,54 @@ def _check_url(v: str) -> str:
     return check_delivery_url(v.strip(), what="the webhook URL")
 
 
+class OpenBowerSignalColumnSpec(BaseModel):
+    """A column a create asks OpenBower for: its label and its type
+    (OpenBower makes its key)."""
+
+    label: StoredStr = Field(max_length=OPENBOWER_COLUMN_TEXT_MAX)
+    type: BowerColumnType
+
+    model_config = {"extra": "ignore"}
+
+    @field_validator("label")
+    @classmethod
+    def _labelled(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Enter the column's name.")
+        return v
+
+
+class OpenBowerSignalCreate(BaseModel):
+    """The body of a create (`POST /v1/openbower/signals`): its name (the
+    signal's label in OpenBower too) and its columns, made in OpenBower with
+    the account's connection."""
+
+    FIELD_WORDS: ClassVar[dict[str, str]] = OPENBOWER_SIGNAL_FIELD_WORDS
+
+    name: StoredStr = Field(max_length=OPENBOWER_SIGNAL_NAME_MAX)
+    columns: list[OpenBowerSignalColumnSpec] = Field(max_length=OPENBOWER_SIGNAL_COLUMNS_MAX)
+
+    model_config = {"extra": "ignore"}
+
+    _name = field_validator("name")(_check_name)
+
+    @field_validator("columns")
+    @classmethod
+    def _columns(cls, v: list[OpenBowerSignalColumnSpec]) -> list[OpenBowerSignalColumnSpec]:
+        if not v:
+            raise ValueError("Add a column.")
+        seen: set[str] = set()
+        for column in v:
+            if (folded := column.label.casefold()) in seen:
+                raise ValueError(f"Two columns are named {column.label}.")
+            seen.add(folded)
+        return v
+
+
 class OpenBowerSignalImport(BaseModel):
-    """The body of an import (`POST /v1/openbower/signals`): its name and its
-    webhook URL, copied from the signal in OpenBower."""
+    """The body of an import (`POST /v1/openbower/signals/import`): its name
+    and its webhook URL, copied from the signal in OpenBower."""
 
     FIELD_WORDS: ClassVar[dict[str, str]] = OPENBOWER_SIGNAL_FIELD_WORDS
 
@@ -122,8 +172,13 @@ class OpenBowerSignalListResponse(BaseModel):
 
 
 class OpenBowerSignalMutationResponse(OpenBowerSignalWire):
-    """Import / edit / refresh response (real and `?dry_run=true`). `id` is
-    null on an import's dry run; `dry_run` is true for a preview."""
+    """Create / import / edit / refresh response (real and `?dry_run=true`).
+    `id` is null on a create's or an import's dry run; a create's dry run
+    makes nothing in OpenBower, so its `external_id` and `webhook_url` are
+    null and its columns are the ones asked for (`key` empty: OpenBower
+    makes it); `dry_run` is true for a preview."""
 
     id: str | None = None
+    external_id: str | None = None  # type: ignore[assignment]
+    webhook_url: str | None = None  # type: ignore[assignment]
     dry_run: bool

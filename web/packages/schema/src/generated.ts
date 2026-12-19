@@ -119,13 +119,19 @@ export type OpenBowerSettings = z.infer<typeof OpenBowerSettingsSchema>;
 export const OpenBowerSignalColumnSchema = z.object({ "key": z.string(), "label": z.string(), "type": z.union([BowerColumnTypeSchema, z.string()]) }).describe("A column of the signal, as OpenBower lists it: its key (what a push\nnames), its label, its type (OpenBower's vocabulary; one this server\ndoesn't know still reads).");
 export type OpenBowerSignalColumn = z.infer<typeof OpenBowerSignalColumnSchema>;
 
+export const OpenBowerSignalColumnSpecSchema = z.object({ "label": z.string().max(255), "type": BowerColumnTypeSchema }).describe("A column a create asks OpenBower for: its label and its type\n(OpenBower makes its key).");
+export type OpenBowerSignalColumnSpec = z.infer<typeof OpenBowerSignalColumnSpecSchema>;
+
+export const OpenBowerSignalCreateSchema = z.object({ "columns": z.array(OpenBowerSignalColumnSpecSchema).max(200), "name": z.string().max(255) }).describe("The body of a create (`POST /v1/openbower/signals`): its name (the\nsignal's label in OpenBower too) and its columns, made in OpenBower with\nthe account's connection.");
+export type OpenBowerSignalCreate = z.infer<typeof OpenBowerSignalCreateSchema>;
+
 export const OpenBowerSignalEditSchema = z.object({ "name": z.union([z.string().max(255), z.null()]).default(null), "webhook_url": z.union([z.string().max(2048), z.null()]).default(null) }).describe("The body of an edit (`PATCH /v1/openbower/signals/<id>`): only what\nchanges; what's left out stays. A new `webhook_url` must be the same\nsignal's (a rotated token), and its columns are read again; the URL is\nnever sent back masked to keep it, it's left out.");
 export type OpenBowerSignalEdit = z.infer<typeof OpenBowerSignalEditSchema>;
 
-export const OpenBowerSignalImportSchema = z.object({ "name": z.string().max(255), "webhook_url": z.string().max(2048) }).describe("The body of an import (`POST /v1/openbower/signals`): its name and its\nwebhook URL, copied from the signal in OpenBower.");
+export const OpenBowerSignalImportSchema = z.object({ "name": z.string().max(255), "webhook_url": z.string().max(2048) }).describe("The body of an import (`POST /v1/openbower/signals/import`): its name\nand its webhook URL, copied from the signal in OpenBower.");
 export type OpenBowerSignalImport = z.infer<typeof OpenBowerSignalImportSchema>;
 
-export const OpenBowerSignalMutationResponseSchema = z.object({ "columns": z.array(OpenBowerSignalColumnSchema).optional(), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "dry_run": z.boolean(), "external_id": z.string(), "id": z.union([z.string(), z.null()]).default(null), "name": z.string(), "user_id": z.string(), "webhook_url": z.string() }).describe("Import / edit / refresh response (real and `?dry_run=true`). `id` is\nnull on an import's dry run; `dry_run` is true for a preview.");
+export const OpenBowerSignalMutationResponseSchema = z.object({ "columns": z.array(OpenBowerSignalColumnSchema).optional(), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "dry_run": z.boolean(), "external_id": z.union([z.string(), z.null()]).default(null), "id": z.union([z.string(), z.null()]).default(null), "name": z.string(), "user_id": z.string(), "webhook_url": z.union([z.string(), z.null()]).default(null) }).describe("Create / import / edit / refresh response (real and `?dry_run=true`).\n`id` is null on a create's or an import's dry run; a create's dry run\nmakes nothing in OpenBower, so its `external_id` and `webhook_url` are\nnull and its columns are the ones asked for (`key` empty: OpenBower\nmakes it); `dry_run` is true for a preview.");
 export type OpenBowerSignalMutationResponse = z.infer<typeof OpenBowerSignalMutationResponseSchema>;
 
 export const OpenBowerSignalWireSchema = z.object({ "columns": z.array(OpenBowerSignalColumnSchema).optional(), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "external_id": z.string(), "id": z.string(), "name": z.string(), "user_id": z.string(), "webhook_url": z.string() }).describe("A saved signal on every read: its webhook URL masked\n(`scheme://host/***`), OpenBower's id for it (`external_id`, from the URL's\npath), and its columns as OpenBower listed them when it was imported or\nlast refreshed.");

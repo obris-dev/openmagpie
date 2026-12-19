@@ -4,7 +4,11 @@ export type { ConnectionCheck, ConnectionWrite } from "./connections";
 export { engineActions } from "./engines";
 export { feedActions } from "./feeds";
 export { openbowerSignalActions } from "./openbower-signals";
-export type { SignalEdit, SignalWrite } from "./openbower-signals";
+export type {
+  OpenBowerSignalCreateWrite,
+  OpenBowerSignalEditWrite,
+  OpenBowerSignalImportWrite,
+} from "./openbower-signals";
 export { watchActions } from "./watches";
 export { webhookActions } from "./webhooks";
 export type { WebhookTest, WebhookWrite } from "./webhooks";
