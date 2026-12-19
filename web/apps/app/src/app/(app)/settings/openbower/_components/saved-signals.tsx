@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
-import { IMPORT_PARAM, openbowerSignalActions, webRoutes } from "@magpie/api-utils";
+import { openbowerSignalActions } from "@magpie/api-utils";
 import type { OpenBowerSignalWire } from "@magpie/schema";
 import {
   Button,
@@ -29,7 +29,7 @@ import { HEADER_BUTTON_CLASS } from "../../../_components/page-header";
 import { DeleteInUseDialog, useDeleteTarget } from "../../_components/delete-in-use-dialog";
 import { useOpenAsked } from "../../_lib/use-open-asked";
 import { NO_COLUMNS } from "@/app/_lib/signal-columns";
-import { SIGNAL_RESOURCE } from "../_lib/signal-resource";
+import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
 import { NewSignalDrawer } from "./new-signal-drawer";
 import { SignalDrawer } from "./signal-drawer";
 
@@ -83,15 +83,7 @@ export function SavedSignals({
   }
 
   // Opened from an OpenBower step's Import signal or Edit in Settings, in a new tab.
-  useOpenAsked({
-    home: webRoutes.settingsOpenBower,
-    makeParam: IMPORT_PARAM,
-    make: importSignal,
-    listed: signals,
-    get: openbowerSignalActions.get,
-    edit,
-    noun: SIGNAL_RESOURCE.noun.one,
-  });
+  useOpenAsked({ kind: SIGNAL_RESOURCE, make: importSignal, listed: signals, edit });
 
   const importButton = (
     // Outline always: New signal is the page's one primary action, on or off.

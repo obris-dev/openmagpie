@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { FAILURE, RESULT, type ApiResult } from "@magpie/api-utils";
+import { FAILURE, RESULT } from "@magpie/api-utils";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import type { ResourceKind } from "@/app/_lib/resource-kind";
 import { NewSavedPick } from "./send-to-pick";
 
 /** How many pages of saved things Send to reads (a page is the list's). */
@@ -15,14 +16,18 @@ const MAX_PAGES = 10;
 export const UNREAD = { LIST: "list", PICKED: "picked" } as const;
 export type Unread = (typeof UNREAD)[keyof typeof UNREAD];
 
-/** Where a Send to's saved things come from (saved webhooks, saved signals):
- * a page of them, one by id, and word of one saved in another tab. Module
- * functions, so the list's read never changes. */
-export type SavedSource<T extends { id: string }> = {
-  list: (after: string | null) => Promise<ApiResult<{ items?: T[] | null; next_cursor?: string | null }>>;
-  get: (id: string) => Promise<ApiResult<T>>;
-  onSaved: (heard: (saved: { id: string; created: boolean }) => void) => () => void;
-};
+/** What a Send to reads of a kind (`ResourceKind`): a page of them, one by
+ * id, and word of one saved in another tab. */
+export type SavedSource<T extends { id: string }> = Pick<ResourceKind<T>, "list" | "get" | "channel">;
+
+/** What a Send to says, beside Retry, when its kind's list couldn't be read
+ * (made from Settings still works), or only the one the step sends to, past
+ * the pages read (the list still shows). */
+export function unreadWords(noun: ResourceKind["noun"], unread: Unread): string {
+  return unread === UNREAD.LIST
+    ? `Couldn't load your saved ${noun.many}.`
+    : `Couldn't load the saved ${noun.one} this step sends to.`;
+}
 
 /** Every saved one, newest first (up to `MAX_PAGES`); null when a page of it
  * couldn't be read (a part would hide the rest). */
@@ -102,7 +107,7 @@ export function useSavedList<T extends { id: string }>(
       if (document.visibilityState === "visible") void refresh();
     };
     document.addEventListener("visibilitychange", shown);
-    const stop = source.onSaved(({ id, created }) => {
+    const stop = source.channel.on(({ id, created }) => {
       newPick.current.heard(id, created);
       void refresh();
     });

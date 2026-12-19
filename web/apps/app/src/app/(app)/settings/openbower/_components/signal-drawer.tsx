@@ -15,7 +15,7 @@ import { REQUIRED } from "@/app/_lib/form-copy";
 import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
 import { OPENBOWER_AREA, SETTINGS_TITLE } from "../../_lib/settings-areas";
 import { REFRESHED, refreshSignalColumns } from "@/app/_lib/signal-refresh";
-import { SIGNAL_RESOURCE } from "../_lib/signal-resource";
+import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
 import {
   SIGNAL_FIELD,
   SIGNAL_NAME_MAX,

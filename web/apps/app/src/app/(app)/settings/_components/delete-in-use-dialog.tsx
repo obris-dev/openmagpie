@@ -7,7 +7,7 @@ import { Button, DeleteQuestion, Dialog, Skeleton, formatCount, useNotification 
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
-import type { ResourceKind } from "../_lib/resource-kind";
+import type { ResourceKind } from "@/app/_lib/resource-kind";
 import { UsedByList, useUsedBy } from "./used-by";
 
 /** Which record a list's in-use delete is for. `ask` opens the dialog on one;

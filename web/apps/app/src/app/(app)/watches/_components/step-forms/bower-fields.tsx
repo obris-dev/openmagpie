@@ -1,22 +1,12 @@
 "use client";
 
-import { openbowerSignalActions, webRoutes } from "@magpie/api-utils";
-import type { OpenBowerSignalWire } from "@magpie/schema";
-
-import { onSignalSaved } from "@/app/_lib/signal-channel";
+import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
 import { BOWER_FIELD, withSignal, type BowerValues } from "../../_lib/step-forms";
 import { CadenceFields } from "./cadence-fields";
 import { ColumnsField } from "./columns-field";
 import { SignalSendToField } from "./signal-send-to-field";
-import { useSavedList, type SavedSource } from "./use-saved-list";
+import { useSavedList } from "./use-saved-list";
 import type { FieldsProps } from "./view";
-
-/** Where saved signals come from. */
-const SIGNALS: SavedSource<OpenBowerSignalWire> = {
-  list: openbowerSignalActions.list,
-  get: openbowerSignalActions.get,
-  onSaved: onSignalSaved,
-};
 
 /** An OpenBower step's fields: the saved signal it sends to, then (once one
  * is picked) the signal's columns it fills, and when (`CadenceFields`). */
@@ -24,14 +14,14 @@ export function BowerFields({ values, onChange, errors, idPrefix, autoFocus, wat
   const id = (field: string) => `${idPrefix}-${field}`;
   // One made in Settings (Import) comes from the read that holds it, so its
   // columns are known here even before `saved` shows it.
-  const { saved, unread, retry, openedNew, choseOther, replace } = useSavedList(SIGNALS, values.signalId, (signal) =>
+  const { saved, unread, retry, openedNew, choseOther, replace } = useSavedList(SIGNAL_RESOURCE, values.signalId, (signal) =>
     onChange(withSignal(values, signal)),
   );
   const signal = saved.find((one) => one.id === values.signalId) ?? null;
 
   function openImport() {
     openedNew();
-    window.open(webRoutes.settingsOpenBowerImport, "_blank", "noopener");
+    window.open(SIGNAL_RESOURCE.routes.make, "_blank", "noopener");
   }
 
   return (

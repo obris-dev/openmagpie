@@ -1,24 +1,16 @@
 "use client";
 
 import { ArrowTopRightOnSquareIcon } from "@heroicons/react/20/solid";
-import { webRoutes } from "@magpie/api-utils";
 import type { OpenBowerSignalWire } from "@magpie/schema";
 import { Button, FormField, MetaLine, Select, formatCount, type SelectOption } from "@magpie/ui";
 
+import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
 import { OutboundLink } from "../../../_components/outbound-link";
 import { SEND_TO } from "./send-to-field";
-import { UNREAD, type Unread } from "./use-saved-list";
+import { unreadWords, type Unread } from "./use-saved-list";
 
 /** The Send to choice that opens Import signal rather than picking one. */
 const IMPORT_SIGNAL = "import";
-
-/** What Send to says, beside Retry, when the list couldn't be read (Import
- * signal still works), or when only the step's own signal, past the pages
- * read, couldn't (the list still shows). */
-const UNREAD_WORDS = {
-  [UNREAD.LIST]: "Couldn't load your saved signals.",
-  [UNREAD.PICKED]: "Couldn't load the saved signal this step sends to.",
-} as const;
 
 /** A signal's columns, counted ("1 column", "5 columns"). */
 export function columnCount(signal: OpenBowerSignalWire): string {
@@ -88,7 +80,7 @@ export function SignalSendToField({
         // As a list's failed page reads (ListFooter): what's wrong, and Retry.
         <div className="-mt-4 flex items-center justify-between gap-3 text-xs">
           <p role="alert" className="text-danger">
-            {UNREAD_WORDS[unread]}
+            {unreadWords(SIGNAL_RESOURCE.noun, unread)}
           </p>
           <Button type="button" variant="outline" size="sm" onClick={onRetry}>
             Retry
@@ -103,7 +95,7 @@ export function SignalSendToField({
             {
               key: "edit",
               content: (
-                <OutboundLink href={webRoutes.settingsOpenBowerSignalEdit(picked.id)} className="text-accent">
+                <OutboundLink href={SIGNAL_RESOURCE.routes.edit(picked.id)} className="text-accent">
                   Edit in Settings
                 </OutboundLink>
               ),

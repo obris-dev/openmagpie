@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
-import { NEW_PARAM, webRoutes, webhookActions } from "@magpie/api-utils";
+import { webhookActions } from "@magpie/api-utils";
 import type { WebhookListResponse, WebhookWire } from "@magpie/schema";
 import {
   Button,
@@ -30,7 +30,7 @@ import { PageHeader } from "../../../_components/page-header";
 import { DeleteInUseDialog, useDeleteTarget } from "../../_components/delete-in-use-dialog";
 import { WEBHOOKS_AREA } from "../../_lib/settings-areas";
 import { useOpenAsked } from "../../_lib/use-open-asked";
-import { WEBHOOK_RESOURCE } from "../_lib/webhook-resource";
+import { WEBHOOK_RESOURCE } from "@/app/_lib/resource-kinds";
 import { WebhookDrawer } from "./webhook-drawer";
 
 
@@ -52,15 +52,7 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
   }
 
   // Opened from a step's New webhook or Edit in Settings, in a new tab.
-  useOpenAsked({
-    home: webRoutes.settingsWebhooks,
-    makeParam: NEW_PARAM,
-    make: create,
-    listed: webhooks,
-    get: webhookActions.get,
-    edit,
-    noun: WEBHOOK_RESOURCE.noun.one,
-  });
+  useOpenAsked({ kind: WEBHOOK_RESOURCE, make: create, listed: webhooks, edit });
 
   function edit(webhook: WebhookWire) {
     setEditing(webhook);

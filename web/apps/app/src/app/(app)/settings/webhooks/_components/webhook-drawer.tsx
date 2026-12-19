@@ -36,7 +36,7 @@ import {
 import { TestResult } from "../../../_components/webhook-target/test-result";
 import { SETTINGS_TITLE, WEBHOOKS_AREA } from "../../_lib/settings-areas";
 import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
-import { WEBHOOK_RESOURCE } from "../_lib/webhook-resource";
+import { WEBHOOK_RESOURCE } from "@/app/_lib/resource-kinds";
 
 const FORM_ID = "webhook-form";
 
