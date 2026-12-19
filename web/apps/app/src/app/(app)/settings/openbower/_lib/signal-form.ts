@@ -1,4 +1,4 @@
-import { fieldErrors, type SignalEdit, type SignalWrite } from "@magpie/api-utils";
+import { fieldErrors, type OpenBowerSignalEditWrite, type OpenBowerSignalImportWrite } from "@magpie/api-utils";
 import {
   BowerColumnTypeSchema,
   OpenBowerSignalImportSchema,
@@ -24,17 +24,17 @@ export function signalFormOf(signal?: OpenBowerSignalWire): SignalFormValues {
 }
 
 /** What an import sends: the name and URL as typed. */
-export function signalWriteOf(values: SignalFormValues): SignalWrite {
+export function signalWriteOf(values: SignalFormValues): OpenBowerSignalImportWrite {
   return { name: values.name.trim(), webhook_url: values.webhookUrl.trim() };
 }
 
 /** What an edit sends: only what changed. The URL only when it was
  * replaced (the masked stand-in is never sent back); null when nothing
  * changed. */
-export function signalEditOf(values: SignalFormValues, signal: OpenBowerSignalWire): SignalEdit | null {
+export function signalEditOf(values: SignalFormValues, signal: OpenBowerSignalWire): OpenBowerSignalEditWrite | null {
   const name = values.name.trim();
   const url = values.webhookUrl.trim();
-  const edit: SignalEdit = {
+  const edit: OpenBowerSignalEditWrite = {
     ...(name !== signal.name ? { name } : {}),
     ...(url !== signal.webhook_url ? { webhook_url: url } : {}),
   };
@@ -73,7 +73,7 @@ export const NO_COLUMNS = "No columns";
 
 /** Each column type this server knows (the schema's enum) as the page names
  * it: a type added there fails the typecheck until it's named here. */
-const COLUMN_TYPE: Record<BowerColumnType, string> = {
+export const COLUMN_TYPE: Record<BowerColumnType, string> = {
   text: "Text",
   number: "Number",
   url: "URL",

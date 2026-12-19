@@ -3343,6 +3343,49 @@
       "title": "OpenBowerSignalColumn",
       "type": "object"
     },
+    "OpenBowerSignalColumnSpec": {
+      "description": "A column a create asks OpenBower for: its label and its type\n(OpenBower makes its key).",
+      "properties": {
+        "label": {
+          "maxLength": 255,
+          "title": "Label",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/BowerColumnType"
+        }
+      },
+      "required": [
+        "label",
+        "type"
+      ],
+      "title": "OpenBowerSignalColumnSpec",
+      "type": "object"
+    },
+    "OpenBowerSignalCreate": {
+      "description": "The body of a create (`POST /v1/openbower/signals`): its name (the\nsignal's label in OpenBower too) and its columns, made in OpenBower with\nthe account's connection.",
+      "properties": {
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/OpenBowerSignalColumnSpec"
+          },
+          "maxItems": 200,
+          "title": "Columns",
+          "type": "array"
+        },
+        "name": {
+          "maxLength": 255,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "columns"
+      ],
+      "title": "OpenBowerSignalCreate",
+      "type": "object"
+    },
     "OpenBowerSignalEdit": {
       "description": "The body of an edit (`PATCH /v1/openbower/signals/<id>`): only what\nchanges; what's left out stays. A new `webhook_url` must be the same\nsignal's (a rotated token), and its columns are read again; the URL is\nnever sent back masked to keep it, it's left out.",
       "properties": {
@@ -3377,7 +3420,7 @@
       "type": "object"
     },
     "OpenBowerSignalImport": {
-      "description": "The body of an import (`POST /v1/openbower/signals`): its name and its\nwebhook URL, copied from the signal in OpenBower.",
+      "description": "The body of an import (`POST /v1/openbower/signals/import`): its name\nand its webhook URL, copied from the signal in OpenBower.",
       "properties": {
         "name": {
           "maxLength": 255,
@@ -3424,7 +3467,7 @@
       "type": "object"
     },
     "OpenBowerSignalMutationResponse": {
-      "description": "Import / edit / refresh response (real and `?dry_run=true`). `id` is\nnull on an import's dry run; `dry_run` is true for a preview.",
+      "description": "Create / import / edit / refresh response (real and `?dry_run=true`).\n`id` is null on a create's or an import's dry run; a create's dry run\nmakes nothing in OpenBower, so its `external_id` and `webhook_url` are\nnull and its columns are the ones asked for (`key` empty: OpenBower\nmakes it); `dry_run` is true for a preview.",
       "properties": {
         "columns": {
           "items": {
@@ -3451,8 +3494,16 @@
           "type": "boolean"
         },
         "external_id": {
-          "title": "External Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Id"
         },
         "id": {
           "anyOf": [
@@ -3475,14 +3526,20 @@
           "type": "string"
         },
         "webhook_url": {
-          "title": "Webhook Url",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Webhook Url"
         }
       },
       "required": [
         "name",
-        "external_id",
-        "webhook_url",
         "user_id",
         "dry_run"
       ],
@@ -7296,6 +7353,9 @@
     },
     {
       "$ref": "#/$defs/OpenBowerSignalMutationResponse"
+    },
+    {
+      "$ref": "#/$defs/OpenBowerSignalCreate"
     },
     {
       "$ref": "#/$defs/OpenBowerSignalImport"

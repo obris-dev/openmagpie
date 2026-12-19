@@ -13,16 +13,23 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import cached_property
 
+from common.delivery_policy import delivery_url_block_reason
 from integrations.services import ConnectionNeeded, ConnectionService
 from openmagpie_schema.connections import ConnectionKind, OpenBowerSettings
 from openmagpie_schema.openbower import OPENBOWER_EXTERNAL_ID_MAX
 
 from ... import exceptions
 from ...columns import DerivedColumn, FilledColumn, SignalMatch, keyed_columns, match
-from ...exceptions import SignalAnsweredOddly, SignalError, SignalUnreachable
+from ...exceptions import SignalAnsweredOddly, SignalCreatedOddly, SignalError, SignalUnreachable
 from ..client import CreatedSignal, OpenBowerClient, SignalColumn
 
 _OPENBOWER = ConnectionKind.OPENBOWER
+# What the one create call says happened; each caller adds its own next
+# step (Settings: import it; `connect-bower`: connect it with its webhook URL).
+# A create OpenBower didn't answer may still have made the signal there.
+CHECK_BEFORE_RETRY = "It may have made the signal anyway: check OpenBower before trying again."
+# A create OpenBower answered with something this server can't read.
+MADE_UNREAD = "OpenBower made the signal but didn't send back what's needed to use it."
 NOT_A_SIGNAL_URL = "This isn't a signal's webhook URL. Copy it from the signal's Webhook tab in OpenBower."
 # The setting a refusal of an existing signal names (its words: the schema's
 # OPENBOWER_SIGNAL_FIELD_WORDS); a message never starts with it.
@@ -66,12 +73,12 @@ class RemoteSignalsMixin:
             raise TypeError(f"connection {connection_id} is {settings.KIND}, not an OpenBower one")
         return connection_id, settings
 
-    def create(self, *, label: str, columns: list[DerivedColumn]) -> NewSignal:
+    def create_for_fields(self, *, label: str, columns: list[DerivedColumn]) -> NewSignal:
         """A new signal with a column per `columns`, created with the
         account's OpenBower connection, its columns keyed back to their item
         fields. An answer lacking a column is `SignalCreatedOddly` (the
         signal exists in OpenBower)."""
-        created = self._created(label=label, columns=columns)
+        created = self.create_in_openbower(label=label, columns=[(column.label, column.type) for column in columns])
         keyed, column_map = keyed_columns(created, columns)
         return NewSignal(
             external_id=created.sheet.id,
@@ -81,12 +88,19 @@ class RemoteSignalsMixin:
             column_map=column_map,
         )
 
-    def _created(self, *, label: str, columns: list[DerivedColumn]) -> CreatedSignal:
+    def create_in_openbower(self, *, label: str, columns: list[tuple[str, str]]) -> CreatedSignal:
+        """A new signal in OpenBower with these `(label, type)` columns, made
+        with the account's connection, its answer checked as an import checks
+        a URL: the webhook URL is that signal's, and one this server may send
+        to (else `SignalCreatedOddly`, the signal made). Every refusal
+        translated: a connection that can't be used as `ConnectionNeeded`; no
+        answer, or one this server can't read, as a 502 saying the signal may
+        exist there. Each says what happened; the caller adds what to do."""
         connection_id, openbower = self.usable()  # its address checked there
         server = openbower.server_url
         try:
-            return OpenBowerClient(server_url=server, api_key=openbower.api_key).create_signal(
-                label=label, columns=[(column.label, column.type) for column in columns]
+            created = OpenBowerClient(server_url=server, api_key=openbower.api_key).create_signal(
+                label=label, columns=columns
             )
         except exceptions.InvalidAddress as exc:
             # A saved address the HTTP client won't call: the row needs entering again.
@@ -100,15 +114,22 @@ class RemoteSignalsMixin:
             # to create signals.
             raise ConnectionNeeded.key_not_accepted(_OPENBOWER, connection_id, doing="create signals") from exc
         except exceptions.Unreachable as exc:
-            if exc.status is None:
-                raise SignalUnreachable(f"OpenBower did not answer at {server} ({exc.reason})") from exc
-            raise SignalUnreachable(
-                f"OpenBower could not create the signal now ({exc.status}); try again later"
-            ) from exc
+            # No answer, or a failure, may still have made it: a retry could
+            # make a second one, so the person is sent to look first.
+            said = "didn't answer" if exc.status is None else f"answered with an error ({exc.status})"
+            raise SignalUnreachable(f"OpenBower {said}. {CHECK_BEFORE_RETRY}") from exc
         except exceptions.Refused as exc:
             raise SignalError(f"OpenBower refused the signal ({exc.status}): {exc.detail}") from exc
         except exceptions.AnsweredOddly as exc:
-            raise SignalAnsweredOddly("OpenBower's answer to the create was not a signal") from exc
+            raise SignalAnsweredOddly(MADE_UNREAD) from exc
+        sheet = created.sheet
+        if OpenBowerClient.Global.external_id_of(created.webhook_url) != sheet.id:
+            raise SignalCreatedOddly("its webhook URL isn't that signal's", external_id=sheet.id, label=sheet.label)
+        if reason := delivery_url_block_reason(created.webhook_url):
+            raise SignalCreatedOddly(
+                f"this server can't send to its webhook URL: {reason}", external_id=sheet.id, label=sheet.label
+            )
+        return created
 
     def external_id_of(self, webhook_url: str) -> str:
         """The signal a webhook URL pushes to, from its path. One longer than

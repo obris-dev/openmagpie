@@ -28,6 +28,12 @@ from django.conf import settings
 from pydantic import BaseModel, Field, ValidationError
 
 from common.safe_http import RETRY_LATER_4XX, SsrfBlocked, guarded_request, outbound_block_reason
+from openmagpie_schema.openbower import (
+    OPENBOWER_COLUMN_TEXT_MAX,
+    OPENBOWER_EXTERNAL_ID_MAX,
+    OPENBOWER_SIGNAL_COLUMNS_MAX,
+    OPENBOWER_SIGNAL_URL_MAX,
+)
 
 from ..exceptions import AddressBlocked, AnsweredOddly, InvalidAddress, KeyRefused, Refused, Unreachable
 from ..push import url_gone
@@ -46,6 +52,10 @@ CHECK_TIMEOUT_SECONDS = 5
 # (`guarded_request`), so it's over before the web gives up (10s) and never
 # saves after the person was told it failed.
 READ_COLUMNS_TIMEOUT_SECONDS = 4
+# A create (Settings' New signal, `watch connect-bower --new`) is waited on
+# the same way; one that outlasts it may still be made in OpenBower, which
+# the refusal says.
+CREATE_TIMEOUT_SECONDS = 4
 CUSTOM_SIGNAL_TYPE = "custom"
 # The most of OpenBower's own refusal relayed to a caller.
 RELAYED_DETAIL_MAX_LENGTH = 300
@@ -59,28 +69,29 @@ def _is_outage(status: int) -> bool:
 
 
 # What a signal's columns may be to be kept (each saved signal stores them):
-# more, or longer, is an answer that isn't a signal's.
-SIGNAL_COLUMNS_MAX = 200
-SIGNAL_COLUMN_TEXT_MAX = 255
+# more, or longer, is an answer that isn't a signal's (the schema's bounds,
+# which a create asks for no more than).
+SIGNAL_COLUMNS_MAX = OPENBOWER_SIGNAL_COLUMNS_MAX
 
 
 class SignalColumn(BaseModel):
-    key: str = Field(max_length=SIGNAL_COLUMN_TEXT_MAX)
-    label: str = Field(max_length=SIGNAL_COLUMN_TEXT_MAX)
-    type: str = Field(max_length=SIGNAL_COLUMN_TEXT_MAX)
+    key: str = Field(max_length=OPENBOWER_COLUMN_TEXT_MAX)
+    label: str = Field(max_length=OPENBOWER_COLUMN_TEXT_MAX)
+    type: str = Field(max_length=OPENBOWER_COLUMN_TEXT_MAX)
 
 
 class CreatedSheet(BaseModel):
-    id: str
+    # As long as a saved signal keeps (more is an answer that isn't one).
+    id: str = Field(max_length=OPENBOWER_EXTERNAL_ID_MAX)
     label: str
-    columns: list[SignalColumn]
+    columns: list[SignalColumn] = Field(max_length=SIGNAL_COLUMNS_MAX)
 
 
 class CreatedSignal(BaseModel):
     """The part of OpenBower's create answer OpenMagpie reads."""
 
     sheet: CreatedSheet
-    webhook_url: str
+    webhook_url: str = Field(max_length=OPENBOWER_SIGNAL_URL_MAX)
 
 
 class _SignalSchema(BaseModel):
@@ -181,7 +192,9 @@ class OpenBowerClient:
             "columns": [{"label": column_label, "type": column_type} for column_label, column_type in columns],
         }
         try:
-            response = _post(self.server_url + SIGNALS_PATH, json=body, headers=self._bearer())
+            response = _post(
+                self.server_url + SIGNALS_PATH, json=body, headers=self._bearer(), timeout=CREATE_TIMEOUT_SECONDS
+            )
         except httpx.HTTPError as exc:
             logger.warning("openbower: create failed %s", type(exc).__name__)
             raise Unreachable(type(exc).__name__) from exc

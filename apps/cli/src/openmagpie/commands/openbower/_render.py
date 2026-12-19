@@ -31,10 +31,12 @@ def _print_signal(signal: OpenBowerSignalWire | OpenBowerSignalMutationResponse,
     its columns in one row, each with its type (as `webhook`'s headers)."""
     console.header(title)
     column_line = ", ".join(f"{column.label} ({column.type})" for column in signal.columns)
+    # A create's preview has no id or URL yet (nothing is made in OpenBower):
+    # those rows are left out, so it shows only what's about to be made.
+    made = [("external_id", signal.external_id), ("webhook_url", signal.webhook_url)]
     rows: list[tuple[str, str]] = [
         ("name", signal.name),
-        ("external_id", signal.external_id),
-        ("webhook_url", signal.webhook_url),
+        *[(field, value) for field, value in made if value is not None],
         ("columns", column_line or console.EMPTY),
     ]
     columns: list[console.Column[tuple[str, str]]] = [

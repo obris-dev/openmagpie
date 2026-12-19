@@ -187,7 +187,19 @@ Below the status line, what the account saved there (Settings | OpenBower's
 signals) is a list like any other (name, then its columns, a "⋯" with Edit
 and Delete; the columns fold under the name below `md`), read in the browser
 so a list that can't load never takes the connection with it, and again when
-its tab is shown. Its create sits in the page header ("Import signal"). The
+its tab is shown. Its two creates sit in the page header: New signal
+(primary, on or off: made in OpenBower), which needs the connection, so
+until then it stays in its place, off, with "Connect OpenBower to create
+one" right under it; and Import signal (outline, always on: an existing one
+by its URL). The
+empty list offers both, as the header does, when connected, and Import signal
+when not. New
+signal's drawer is a name and its columns (Column | Type, a row each, "+ Add
+a column" its last row); Create signal ("Creating…") makes it, and when
+OpenBower doesn't answer the footer says the signal may have been made and
+to check before trying again, never a plain "try again". A name taken
+meanwhile (another tab) is saved as the next free one, and a toast says so
+("Saved as Hiring leads 2"). Import's
 drawer asks for the webhook URL first, then the name, and Import signal (its
 button named as the header's, "Importing…" while it saves) reads
 the signal's columns as it saves (no separate read step); a URL that isn't a

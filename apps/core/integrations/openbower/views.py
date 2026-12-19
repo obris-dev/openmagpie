@@ -1,9 +1,11 @@
 """`/v1/openbower/signals`: an account's saved OpenBower signals (list,
-import, read, edit, refresh columns, delete). A body is checked as the
-shared models say (`OpenBowerSignalImport`, `OpenBowerSignalEdit`); a refusal names its field, and
-OpenBower not answering is a 502. Every import, edit and refresh asks
-OpenBower, so they're throttled per user (`openbower_signal`); reads and
-deletes aren't."""
+create in OpenBower, import an existing one, read, edit, refresh columns,
+delete). A body is checked as the shared models say
+(`OpenBowerSignalCreate`, `OpenBowerSignalImport`, `OpenBowerSignalEdit`);
+a refusal names its field, a connection a create can't use is the coded
+409, and OpenBower not answering is a 502. Every create, import, edit and
+refresh asks OpenBower, so they're throttled per user (`openbower_signal`);
+reads and deletes aren't."""
 
 from __future__ import annotations
 
@@ -14,9 +16,15 @@ from rest_framework.response import Response
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_after, parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
-from openmagpie_schema.openbower import OpenBowerSignalEdit, OpenBowerSignalImport, OpenBowerSignalListResponse
+from openmagpie_schema.openbower import (
+    OpenBowerSignalCreate,
+    OpenBowerSignalEdit,
+    OpenBowerSignalImport,
+    OpenBowerSignalListResponse,
+)
 
-from ..api import CallsOutThrottled
+from ..api import CallsOutThrottled, connection_needed
+from ..services import ConnectionNeeded
 from .api import SignalNotFound, SignalScopedAPIView, SignalSvcMixin, signal_refused_by_field
 from .exceptions import SignalError
 from .serializers import signal_mutation, signal_wire
@@ -28,16 +36,17 @@ def _invalid(exc: PydanticValidationError) -> Response:
 
 
 class _CallsOutThrottled(CallsOutThrottled):
-    """Imports, edits and refreshes ask OpenBower: the `openbower_signal`
-    throttle (an edit that only renames counts too)."""
+    """Creates, imports, edits and refreshes ask OpenBower: the
+    `openbower_signal` throttle (an edit that only renames counts too)."""
 
     throttle_scope = "openbower_signal"
     calls_out = ("POST", "PATCH")
 
 
-class SignalListImportView(_CallsOutThrottled, SignalSvcMixin, AccountScopedAPIView):
-    """GET /v1/openbower/signals (newest first), POST (import one by its
-    webhook URL; `?dry_run` reads its columns and saves nothing)."""
+class SignalListCreateView(_CallsOutThrottled, SignalSvcMixin, AccountScopedAPIView):
+    """GET /v1/openbower/signals (newest first), POST (create one in
+    OpenBower with the account's connection; `?dry_run` checks the name and
+    the connection and makes nothing)."""
 
     def get(self, request):
         limit = parse_limit(request)
@@ -48,6 +57,27 @@ class SignalListImportView(_CallsOutThrottled, SignalSvcMixin, AccountScopedAPIV
         next_cursor = str(page[-1].id) if len(rows) > limit and page else None
         body = OpenBowerSignalListResponse(items=[signal_wire(row) for row in page], next_cursor=next_cursor)
         return Response(body.model_dump(mode="json"))
+
+    def post(self, request):
+        try:
+            data = OpenBowerSignalCreate.model_validate(request.data)
+        except PydanticValidationError as exc:
+            return _invalid(exc)
+        dry_run = wants_dry_run(request)
+        try:
+            signal = self.signal_svc.create(user_id=str(request.user.id), data=data, dry_run=dry_run)
+        except ConnectionNeeded as exc:
+            return connection_needed(exc)
+        except SignalError as exc:
+            return signal_refused_by_field(exc)
+        body = signal_mutation(signal, dry_run=dry_run).model_dump(mode="json")
+        return Response(body, status=status.HTTP_200_OK if dry_run else status.HTTP_201_CREATED)
+
+
+class SignalImportView(_CallsOutThrottled, SignalSvcMixin, AccountScopedAPIView):
+    """POST /v1/openbower/signals/import: an existing signal saved by its
+    webhook URL, no connection needed (`?dry_run` reads its columns and
+    saves nothing)."""
 
     def post(self, request):
         try:

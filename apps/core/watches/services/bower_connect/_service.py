@@ -20,7 +20,7 @@ from functools import cached_property
 from pydantic import ValidationError
 
 from integrations.openbower.columns import DerivedColumn, cell_columns
-from integrations.openbower.exceptions import SignalCreatedOddly
+from integrations.openbower.exceptions import SignalAnsweredOddly, SignalCreatedOddly, SignalUnreachable
 from integrations.openbower.services.signals import OpenBowerSignalService
 from openmagpie_schema.watch import (
     BowerConnectColumn,
@@ -63,6 +63,12 @@ class BowerConnection:
     unmatched_fields: list[str]
     left_out_fields: list[str]
     action: WatchAction
+
+
+# connect-bower's next step for a signal that may be, or is, in OpenBower
+# (the shared create says what happened).
+CONNECT_IF_THERE = "If it's there, connect it with its webhook URL, copied from OpenBower."
+CONNECT_FROM_OPENBOWER = "Connect it with its webhook URL, copied from OpenBower."
 
 
 class BowerConnectService:
@@ -141,10 +147,15 @@ class BowerConnectService:
     def _created(self, request: BowerConnectNew, *, label: str, chosen: ChosenColumns) -> ResolvedSignal:
         """A new signal with a column per chosen field, its keys read back."""
         try:
-            new = self.signals.create(label=label, columns=chosen.columns)
+            new = self.signals.create_for_fields(label=label, columns=chosen.columns)
         except SignalCreatedOddly as exc:
             made = ResolvedSignal.made(external_id=exc.external_id, label=exc.label)
             raise CreatedNotAdded(made.not_added(exc.reason)) from exc
+        except SignalUnreachable as exc:
+            # The shared create says what happened; connect-bower's next step.
+            raise SignalUnreachable(f"{exc} {CONNECT_IF_THERE}") from exc
+        except SignalAnsweredOddly as exc:
+            raise SignalAnsweredOddly(f"{exc} {CONNECT_FROM_OPENBOWER}") from exc
         return replace(
             ResolvedSignal.made(external_id=new.external_id, label=new.label, url=new.webhook_url),
             columns=connect_columns(new.columns),

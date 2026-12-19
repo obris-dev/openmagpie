@@ -50,7 +50,17 @@ describe("openbowerSignalActions", () => {
       webhook_url: "https://api.openbower.example.com/v1/signals/01SIGNAL/ingest/t",
     };
     await openbowerSignalActions.importSignal(body);
+    expect(fetchMock.mock.calls[0]![0]).toBe("http://api.test/v1/openbower/signals/import");
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual(body);
+  });
+
+  it("creates with a POST of its name and columns to the collection", async () => {
+    const fetchMock = answering({ ...WIRE, dry_run: false });
+    const { openbowerSignalActions } = await import("./openbower-signals");
+    const body = { name: "Hiring leads", columns: [{ label: "Company", type: "text" as const }] };
+    await openbowerSignalActions.create(body);
     expect(fetchMock.mock.calls[0]![0]).toBe("http://api.test/v1/openbower/signals");
+    expect(fetchMock.mock.calls[0]![1]!.method).toBe("POST");
     expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual(body);
   });
 

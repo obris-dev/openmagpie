@@ -59,6 +59,7 @@ export const apiRoutes = {
   },
   openbowerSignals: {
     index: `/${VERSION}/openbower/signals`,
+    import: `/${VERSION}/openbower/signals/import`,
     detail: (id: string) => `/${VERSION}/openbower/signals/${encodeURIComponent(id)}`,
     refresh: (id: string) => `/${VERSION}/openbower/signals/${encodeURIComponent(id)}/refresh`,
   },
