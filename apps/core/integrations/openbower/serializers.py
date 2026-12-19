@@ -16,8 +16,9 @@ def _wire_fields(signal: OpenBowerSignal) -> dict[str, Any]:
     return {
         "id": str(signal.id) if signal.id else None,
         "name": signal.name,
-        "external_id": signal.external_id,
-        "webhook_url": redact_url(signal.origin),
+        # Empty only on a create's dry run: nothing is made in OpenBower yet.
+        "external_id": signal.external_id or None,
+        "webhook_url": redact_url(signal.origin) if signal.origin else None,
         "columns": signal.columns,
         "user_id": signal.user_id,
         "created_at": signal.created_at,

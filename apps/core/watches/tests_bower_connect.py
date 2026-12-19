@@ -31,6 +31,15 @@ WEBHOOK_URL = "https://api.example.io/v1/signals/01SIG/ingest/tok_secret"
 type Answer = httpx.Response | Exception | Callable[[dict], httpx.Response]
 
 
+def _answer(body: dict) -> httpx.Response:
+    return httpx.Response(201, json=body, request=httpx.Request("POST", "x"))
+
+
+def _made(sent: dict) -> httpx.Response:
+    """OpenBower's create answer for what was sent."""
+    return _answer(_created(sent["json"]["columns"]))
+
+
 def _created(columns: list[dict]) -> dict:
     """OpenBower's create answer: keys derived from the labels sent, unlike
     Magpie's field names, so a map keyed on the wrong side shows."""
@@ -113,12 +122,9 @@ class BowerConnectTests(_WatchWithSources):
         return resp, sent
 
     def test_connect_creates_the_signal_from_the_item_fields_and_adds_the_action(self) -> None:
-        def created(sent: dict) -> httpx.Response:
-            return httpx.Response(201, json=_created(sent["json"]["columns"]), request=httpx.Request("POST", "x"))
-
         # A trailing slash on the saved address isn't doubled.
         Connection.objects.filter(id=self.openbower.id).update(settings={"server_url": API_URL + "/"})
-        resp, sent = self._connect(created)
+        resp, sent = self._connect(_made)
         self.assertEqual(resp.status_code, 201, resp.content)
 
         self.assertEqual(sent["url"], "https://api.example.io/v1/signals")
@@ -163,10 +169,7 @@ class BowerConnectTests(_WatchWithSources):
         )
         self.assertEqual(resp.status_code, 201, resp.content)
 
-        def created(sent: dict) -> httpx.Response:
-            return httpx.Response(201, json=_created(sent["json"]["columns"]), request=httpx.Request("POST", "x"))
-
-        resp, _sent = self._connect(created, rank=0)
+        resp, _sent = self._connect(_made, rank=0)
         self.assertEqual(resp.status_code, 201, resp.content)
         # FAILS if rank is dropped and the action appends after the log.
         chain = list(
@@ -190,12 +193,15 @@ class BowerConnectTests(_WatchWithSources):
                 resp, _sent = self._connect(answer)
                 # FAILS if OpenBower's own outage is reported as the request's fault.
                 self.assertEqual(resp.status_code, 502, resp.content)
-                self.assertIn("try again later", resp.json()["detail"])
+                self.assertIn("check OpenBower before trying again", resp.json()["detail"])
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())
 
     def test_openbower_down_is_a_502(self) -> None:
         resp, sent = self._connect(httpx.ConnectError("refused"))
         self.assertEqual(resp.status_code, 502, resp.content)
+        # connect-bower's own next step, never Settings' "import it".
+        self.assertIn("connect it with its webhook URL", resp.json()["detail"])
+        self.assertNotIn("import", resp.json()["detail"])
         # The capture hears the failure's log line (FAILS if it listens to the wrong logger), and no key in it.
         self.assertIn("create failed ConnectError", sent["logs"])
         self.assertNotIn(KEY, sent["logs"])
@@ -240,10 +246,7 @@ class BowerConnectTests(_WatchWithSources):
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())
 
     def test_fields_choose_the_columns_and_their_order(self) -> None:
-        def created(sent: dict) -> httpx.Response:
-            return httpx.Response(201, json=_created(sent["json"]["columns"]), request=httpx.Request("POST", "x"))
-
-        resp, sent = self._connect(created, fields=["url", "title"])
+        resp, sent = self._connect(_made, fields=["url", "title"])
         self.assertEqual(resp.status_code, 201, resp.content)
         # FAILS if fields is ignored or the columns keep the derived order.
         self.assertEqual([c["label"] for c in sent["json"]["columns"]], ["Url", "Title"])
@@ -308,25 +311,26 @@ class BowerConnectTests(_WatchWithSources):
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())
 
     def test_an_action_not_added_after_a_create_names_the_signal(self) -> None:
-        def created(sent: dict) -> httpx.Response:
-            return httpx.Response(201, json=_created(sent["json"]["columns"]), request=httpx.Request("POST", "x"))
-
         with mock.patch(
             "watches.services.bower_connect.BowerConnectService._add_action", side_effect=PolicyError("chain is full")
         ):
-            resp, _sent = self._connect(created)
+            resp, _sent = self._connect(_made)
         self.assertEqual(resp.status_code, 409, resp.content)
         detail = resp.json()["detail"]
         self.assertIn("01SIG", detail)
         self.assertIn("chain is full", detail)
         self.assertIn("webhook URL", detail)
 
-    def test_a_create_answer_missing_a_column_names_the_signal(self) -> None:
-        def created(sent: dict) -> httpx.Response:
-            body = _created(sent["json"]["columns"][1:])
-            return httpx.Response(201, json=body, request=httpx.Request("POST", "x"))
+    def test_a_create_answer_with_another_signal_s_url_is_never_connected(self) -> None:
+        other = WEBHOOK_URL.replace("01SIG", "01OTHER")
+        resp, _sent = self._connect(lambda sent: _answer({**_created(sent["json"]["columns"]), "webhook_url": other}))
+        # FAILS (a step sending to another signal) if only Settings checks the answer.
+        self.assertEqual(resp.status_code, 502, resp.content)
+        self.assertIn("its webhook URL isn't that signal's", resp.json()["detail"])
+        self.assertFalse(WatchAction.objects.filter(kind="bower").exists())
 
-        resp, sent = self._connect(created)
+    def test_a_create_answer_missing_a_column_names_the_signal(self) -> None:
+        resp, sent = self._connect(lambda sent: _answer(_created(sent["json"]["columns"][1:])))
         self.assertEqual(resp.status_code, 502, resp.content)
         missing = sent["json"]["columns"][0]["label"]
         self.assertEqual(

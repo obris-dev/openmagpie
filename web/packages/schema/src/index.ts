@@ -185,10 +185,13 @@ export type {
 } from "./generated";
 
 // An account's saved OpenBower signals (Settings | OpenBower): read with the
-// webhook URL masked, imported by name and URL, edited by what changes.
+// webhook URL masked, created in OpenBower by name and columns, imported by
+// name and URL, edited by what changes.
 export {
   BowerColumnTypeSchema,
   OpenBowerSignalColumnSchema,
+  OpenBowerSignalColumnSpecSchema,
+  OpenBowerSignalCreateSchema,
   OpenBowerSignalEditSchema,
   OpenBowerSignalImportSchema,
   OpenBowerSignalListResponseSchema,
@@ -198,6 +201,8 @@ export {
 export type {
   BowerColumnType,
   OpenBowerSignalColumn,
+  OpenBowerSignalColumnSpec,
+  OpenBowerSignalCreate,
   OpenBowerSignalEdit,
   OpenBowerSignalImport,
   OpenBowerSignalListResponse,

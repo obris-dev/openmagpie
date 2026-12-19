@@ -1,7 +1,8 @@
-"""`/v1/openbower/signals`: a signal saved by its webhook URL (no connection
-needed), its columns read from OpenBower, its URL sealed in the vault and
+"""`/v1/openbower/signals/import`: a signal saved by its webhook URL (no
+connection needed), its columns read from OpenBower, its URL sealed in the vault and
 never shown or logged; reads list and show it masked. Edits, refresh and
-delete are `tests_signal_edits.py`."""
+delete are `tests_signal_edits.py`; a create in OpenBower is
+`tests_signal_create.py`."""
 
 import io
 import logging
@@ -71,7 +72,7 @@ class SignalApiCase(TestCase):
     def post(self, body: dict[str, Any], *, dry_run: bool = False, answer: Any = None):
         query = "?dry_run=true" if dry_run else ""
         with self.openbower(answer) as get:
-            resp = self.client.post(f"/v1/openbower/signals{query}", body, format="json")
+            resp = self.client.post(f"/v1/openbower/signals/import{query}", body, format="json")
         self.assertNotIn(TOKEN, resp.content.decode())
         return resp, get
 

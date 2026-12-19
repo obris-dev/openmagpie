@@ -57,6 +57,7 @@ from openmagpie_schema.feed_sources import (
 )
 from openmagpie_schema.instance import InstanceInfo
 from openmagpie_schema.openbower import (
+    OpenBowerSignalCreate,
     OpenBowerSignalEdit,
     OpenBowerSignalImport,
     OpenBowerSignalListResponse,
@@ -159,10 +160,11 @@ CONTRACT_MODELS = [
     ConnectionNeededResponse,
     OpenBowerSettings,
     # Saved OpenBower signals (Settings | OpenBower, `magpie openbower
-    # signal`): read, import or edit (the webhook URL masked on read)
+    # signal`): read, create, import or edit (the webhook URL masked on read)
     OpenBowerSignalWire,
     OpenBowerSignalListResponse,
     OpenBowerSignalMutationResponse,
+    OpenBowerSignalCreate,
     OpenBowerSignalImport,
     OpenBowerSignalEdit,
     # Which source kinds this server can poll, and which need setup

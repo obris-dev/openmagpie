@@ -18,15 +18,23 @@ import logging
 from collections.abc import Sequence
 from functools import cached_property
 
+from django.db import DatabaseError
+
 from common.delivery_policy import delivery_url_block_reason
 from openmagpie_schema.masking import REDACTED, looks_redacted_url, redact_url
-from openmagpie_schema.openbower import OpenBowerSignalEdit, OpenBowerSignalImport
+from openmagpie_schema.openbower import (
+    OPENBOWER_SIGNAL_NAME_MAX,
+    OpenBowerSignalCreate,
+    OpenBowerSignalEdit,
+    OpenBowerSignalImport,
+)
 from vault.box import SecretsUnreadable
 from vault.models import Secret
 from vault.owners import SecretOwnerKind
 from vault.services import SecretOwner, SecretOwnerWrites, SecretService
 
 from ....models import OpenBowerSignal
+from ...exceptions import SignalAnsweredOddly, SignalCreatedOddly, SignalError, SignalUnreachable
 from ..client import SignalColumn
 from ._errors import SignalChanged, SignalGone, SignalRefused
 from ._remote import WEBHOOK_URL_FIELD, RemoteSignalsMixin
@@ -34,6 +42,13 @@ from ._remote import WEBHOOK_URL_FIELD, RemoteSignalsMixin
 logger = logging.getLogger("integrations.openbower")
 
 _NAME = "name"
+# How many numbered names a made signal tries when its name was taken.
+_FREE_NAME_TRIES = 20
+# Settings' next step for a signal that may be, or is, in OpenBower.
+IMPORT_IF_THERE = "If it's there, import it."
+IMPORT_FROM_OPENBOWER = "Import it from OpenBower."
+# A signal made in OpenBower that couldn't be saved here.
+MADE_NOT_SAVED = "The signal was made in OpenBower but couldn't be saved here: import it from OpenBower."
 # What the vault holds for a saved signal: a JSON object of its secret
 # fields (the webhook URL alone today).
 _URL_KEY = "webhook_url"
@@ -113,6 +128,60 @@ class OpenBowerSignalService(RemoteSignalsMixin):
         return url if isinstance(url, str) and url else None
 
     # ── writes ─────────────────────────────────────────────────────────
+
+    def create(self, *, user_id: str, data: OpenBowerSignalCreate, dry_run: bool) -> OpenBowerSignal:
+        """A new signal made in OpenBower with the account's connection (its
+        label the name), then saved here with the columns OpenBower made.
+        Refused before anything is made for a name taken (`SignalRefused`) or
+        a connection that can't be used (`ConnectionNeeded`); a dry run checks
+        both and makes nothing, its columns the ones asked for, unkeyed. Once
+        made, it's always saved (`_save_made`): a name taken meanwhile gives
+        the next free one, and the returned name says so."""
+        self._refuse_taken(name=data.name, external_id=None, keep=None)
+        self.usable()
+        asked = [(column.label, column.type.value) for column in data.columns]
+        signal = OpenBowerSignal(user_id=user_id, account_id=self.account_id, name=data.name)
+        if dry_run:
+            signal.columns = [{"key": "", "label": label, "type": kind} for label, kind in asked]
+            return signal
+        try:
+            created = self.create_in_openbower(label=data.name, columns=asked)
+        except SignalCreatedOddly as exc:
+            raise SignalCreatedOddly(
+                f"OpenBower made the signal, but {exc.reason}.", external_id=exc.external_id, label=exc.label
+            ) from exc
+        except SignalUnreachable as exc:
+            raise SignalUnreachable(f"{exc} {IMPORT_IF_THERE}") from exc
+        except SignalAnsweredOddly as exc:
+            raise SignalAnsweredOddly(f"{exc} {IMPORT_FROM_OPENBOWER}") from exc
+        url = created.webhook_url
+        signal.external_id = created.sheet.id
+        signal.origin = origin_of(url)
+        signal.columns = _dumped(created.sheet.columns)
+        self._save_made(signal, url)
+        return signal
+
+    def _save_made(self, signal: OpenBowerSignal, url: str) -> None:
+        """A signal already made in OpenBower, saved here. Its name taken
+        since the check (another tab, the CLI): saved under the next free
+        one ("Hiring leads 2"), never left made but unsaved, where a retry
+        would make a second. Anything else that refuses the save is said as
+        made, its OpenBower id logged."""
+        typed = signal.name
+        for number in range(2, _FREE_NAME_TRIES + 2):
+            try:
+                self.writes.create(signal, _secret(url))
+                return
+            except SignalRefused as exc:
+                if exc.field != _NAME:
+                    logger.warning("openbower: signal %s made, not saved (%s)", signal.external_id, exc.field)
+                    raise SignalError(f"{exc} {MADE_NOT_SAVED}") from exc
+                signal.name = _numbered(typed, number)
+            except DatabaseError as exc:
+                logger.warning("openbower: signal %s made, not saved (%s)", signal.external_id, type(exc).__name__)
+                raise SignalError(MADE_NOT_SAVED) from exc
+        logger.warning("openbower: signal %s made, not saved (no free name)", signal.external_id)
+        raise SignalError(MADE_NOT_SAVED)
 
     def import_signal(self, *, user_id: str, data: OpenBowerSignalImport, dry_run: bool) -> OpenBowerSignal:
         """A signal saved by its webhook URL: its id from the URL's path, its
@@ -219,6 +288,12 @@ class OpenBowerSignalService(RemoteSignalsMixin):
     def _assert_scope(self, signal: OpenBowerSignal) -> None:
         if signal.account_id != self.account_id:
             raise ValueError(f"signal {signal.id} is not in account {self.account_id}")
+
+
+def _numbered(name: str, number: int) -> str:
+    """`name` with ` <number>` after it, cut to fit the name's limit."""
+    suffix = f" {number}"
+    return name[: OPENBOWER_SIGNAL_NAME_MAX - len(suffix)].rstrip() + suffix
 
 
 def _dumped(columns: builtins.list[SignalColumn]) -> builtins.list[dict[str, str]]:
