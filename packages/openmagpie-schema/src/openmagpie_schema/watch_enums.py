@@ -227,8 +227,7 @@ class ActionResourceKind(StrEnum):
     step's destination, what its Send to picks: a saved webhook, or a saved
     OpenBower signal; another kind of step could point at another kind
     later. Recorded beside the step so the steps using one are one lookup
-    (its Used by, its delete refused: a saved webhook's today, a saved
-    signal's with its in-use refusal, next)."""
+    (its Used by, its delete refused while any do)."""
 
     WEBHOOK = "webhook"
     OPENBOWER_SIGNAL = "openbower_signal"

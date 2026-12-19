@@ -21,7 +21,6 @@ from openmagpie_schema.feed_sources import FeedInUseResponse
 from ... import console
 from ...api.feed import FeedInput, FeedMutationResponse, FeedView
 from ...context import AppContext, app_ctx
-from ...http import ApiError
 from .._shared import (
     _abort_unexpected,
     _active_flip_note,
@@ -37,6 +36,7 @@ from .._shared import (
     _parse_yaml_or_abort,
     _print_columns_option,
     _read_file_or_abort,
+    _refused_while_in_use,
     _transpose_option,
 )
 from ._apps import FEED_TEMPLATE_YAML, feed_app
@@ -207,15 +207,8 @@ def delete(
         if not typer.confirm("Delete?"):
             console.warn("Aborted.")
             raise typer.Exit(code=1)
-    try:
+    with _refused_while_in_use(code=FEED_IN_USE, list_command=f"magpie watch list --feed {feed_id}"):
         ac.api.feed.delete(feed_id)
-    except ApiError as e:
-        if e.status != 409 or not isinstance(e.body, dict) or e.body.get("error") != FEED_IN_USE:
-            raise
-        # The server's message names the newest few; point at the full list.
-        console.error(str(e.body.get("detail") or "The feed is in use."))
-        console.hint(f"List them: magpie watch list --feed {feed_id}")
-        raise typer.Exit(code=1) from e
     console.success(f"Deleted feed {detail.name} ({detail.id})")
 
 

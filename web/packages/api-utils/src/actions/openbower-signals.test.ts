@@ -79,4 +79,15 @@ describe("openbowerSignalActions", () => {
       name: "Renamed",
     });
   });
+
+  it("reads the watches that use one, the rest a page at a time", async () => {
+    const fetchMock = answering({ watch_count: 0, watches: [] });
+    const { openbowerSignalActions } = await import("./openbower-signals");
+    await openbowerSignalActions.usedBy("s1");
+    await openbowerSignalActions.usedBy("s1", "w9");
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "http://api.test/v1/openbower/signals/s1/used-by",
+      "http://api.test/v1/openbower/signals/s1/used-by?limit=100&after=w9",
+    ]);
+  });
 });

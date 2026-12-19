@@ -159,9 +159,9 @@ opens its first area, so the menu's link always lands on a real page. Each
 area is titled by its name ("Webhooks"): a list page for what the account
 keeps several of, a status page for a connection (see A connection's page
 below). A record that is
-mostly its form (a saved webhook) has no page of its own: its name opens its
-Edit drawer, and the one thing it has beside the form (a webhook's Used by)
-is a tab of that drawer (see Forms and drawers).
+mostly its form (a saved webhook, a saved signal) has no page of its own: its
+name opens its Edit drawer, and the one thing it has beside the form (its
+Used by) is a tab of that drawer (see Forms and drawers).
 
 **A connection's page** (Settings | OpenBower) says whether the account is
 connected in a status line under its title, a `StatusDot` and `MetaLine`
@@ -208,8 +208,11 @@ signal's is refused under its box, OpenBower not answering in the footer
 what changed: the URL through `SavedOr` (Replace), the columns read-only with
 Refresh columns at the list's heading, what it found in the hint's place
 ("Columns are up to date.", "2 columns changed."). One deleted elsewhere closes the drawer with a
-toast. Its delete says what stays ("The signal stays in OpenBower; only the
-copy saved here is deleted.").
+toast. An edit's drawer has tabs, Settings and its Used by (the watches with
+a step that sends to it), as a saved webhook's. Its delete says what stays
+("The signal stays in OpenBower; only the copy saved here is deleted."), and
+checks when it opens, as a webhook's: one a step sends to lands on "This
+signal is in use" with the watches in the way and Close.
 
 **Acting on rows.** A record's own actions (Edit, Delete) sit in a "⋯" menu
 at the end of its row (`Dropdown`), so a list never needs a detail page to
@@ -223,9 +226,10 @@ what brings it back ("Resume the feed to resync"), tied to the button with
 `aria-describedby`. Never a disabled button with no visible reason (a
 tooltip doesn't reach phones or keyboards), and never a button that just
 disappears. The exception is an action whose answer can change behind the
-page (another tab edits a watch): deleting a feed watches read stays
-enabled, and its dialog checks when it opens, landing on the refusal
-when the feed is still in use (see Forms and drawers).
+page (another tab edits a watch): deleting a feed watches read, or a saved
+webhook or signal a step sends to, stays enabled, and its dialog checks when
+it opens, landing on the refusal when it's still in use (see Forms and
+drawers).
 
 **Detail** (a feed, a watch): `PageHeader` with the parent as a link above
 the title ("Feeds", sentence case, accent) and actions on the right (a time
@@ -243,8 +247,8 @@ shared layout, e.g. a feed's Items, Sources and Watches), and the Details
 column links counts to them; a small related list stays a section. A drawer
 is for inspecting one row without leaving its list, or for a form (see Forms
 and drawers), never for browsing a list of its own; a short list beside a
-form (a webhook's Used by, its rest read in place) is a tab of the form's
-drawer. Then two columns: the main column
+form (a saved webhook's or signal's Used by, its rest read in place) is a tab
+of the form's drawer. Then two columns: the main column
 holds the tabs or `Section`s (16px semibold heading with an optional count
 and action, a hairline under it, its rows divided by hairlines), separated
 by space, never boxed; the right column is "Details", a `DescriptionList` of
@@ -481,8 +485,8 @@ link, like a step's row: it tints while hovered, the title doesn't).
 delivery sent): show the first few where they are, say how many more, and open
 the rest in place ("Show all 8", "+4 more", "Show fewer"). Never a scroll box
 inside the page: nothing shows it holds more, and on a phone it fights the
-page's own scroll. A list the server pages (a saved webhook's Used by, in its
-drawer's tab and its in-use delete) names the first few, and "Show all N" reads
+page's own scroll. A list the server pages (a saved webhook's or signal's
+Used by, in its drawer's tab and its in-use delete) names the first few, and "Show all N" reads
 the rest there, never a link to somewhere else. Used by is a row per watch,
 with how many of its steps when more than one ("Hiring watch | 2 steps"): the
 watch is what you open to change them. Long text in a drawer (the line a log step wrote) is the
@@ -576,12 +580,13 @@ chart or number.
   so the drawer shows what will change ("3 to add | 2 to remove"). Wide
   (`4xl`) when the body has two columns, `md` for a short form (resyncing
   sources from a time); full width on a phone.
-- **A drawer with something to show beside its form** (a saved webhook's
-  Used by) has tabs under its title (`PanelTabs`): the form's tab first,
+- **A drawer with something to show beside its form** (a saved webhook's or
+  signal's Used by) has tabs under its title (`PanelTabs`): the form's tab first,
   named for what it holds ("Settings", never "Edit", which the drawer already
   is), and the other with its count ("Used by 3", the watches it lists). The title is the record's
   name. Save and Send a test show only on the form's tab; what was typed is
-  kept across a switch. A drawer that creates the record has no tabs:
+  kept across a switch. One deleted elsewhere (its save or its Used by finds
+  it gone) closes the drawer, and the list says "… was deleted". A drawer that creates the record has no tabs:
   nothing uses it yet.
 - **Actions end a form** in `FormActions` (the drawer's footer): a note on
   the left when one is needed (why the main action is off, what will change,
@@ -606,7 +611,7 @@ chart or number.
   verb ("Delete", busy: "Deleting…"). Taking one part out of a record (a
   step, a feed from a watch) uses `RemoveDialog`, worded the same way: "Remove
   step", then "Remove **Step 3: Filter**?" and what goes with it. A confirm
-  keeps its words while it fades out, never going blank on the way out. When the server refuses, it says why
+  keeps its words while it fades out, never going blank on the way out. A delete that finds the record already gone (another tab deleted it) is what was asked: it says "Deleted" and the list reads again, never an error. When the server refuses, it says why
   and what to do instead of a toast: a refusal the user can act on stays in
   `ConfirmDialog`'s body; one that leaves nothing to confirm (a feed in use)
   says how many are in the way, with Close and a link to them where they

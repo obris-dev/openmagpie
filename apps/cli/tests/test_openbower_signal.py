@@ -15,7 +15,9 @@ from unittest import mock
 import typer
 
 from openmagpie import routes
+from openmagpie.commands._shared import in_use
 from openmagpie.commands.openbower import _signal
+from openmagpie.http import ApiError
 from openmagpie_schema.openbower import OpenBowerSignalMutationResponse, OpenBowerSignalWire
 
 URL = "https://api.openbower.example.com/v1/signals/01SIGNAL/ingest/tok_secret"
@@ -249,6 +251,28 @@ class SignalCommandTests(SignalCommandCase):
         ):
             _signal.import_.__wrapped__(name="Hiring leads", dry_run=False, yes=True)
         self.api.import_signal.assert_not_called()
+
+    def test_a_delete_refused_while_in_use_says_why_and_where_to_list_them(self) -> None:
+        detail = "Used in 1 watch (Hiring watch). Point the steps that send to it at another signal or a URL of their own first."
+        refusal = {
+            "error": "openbower_signal_in_use",
+            "detail": detail,
+            "watch_count": 1,
+            "watches": [],
+            "next_cursor": None,
+        }
+        self.api.delete.side_effect = ApiError(409, refusal)
+        with mock.patch.object(in_use, "console", new=self.console), self.assertRaises(typer.Exit):
+            _signal.delete.__wrapped__("s1", yes=True)
+        self.console.error.assert_called_once_with(detail)
+        self.console.hint.assert_called_once_with("List them: magpie watch list --signal s1")
+        self.console.success.assert_not_called()
+        # Any other refusal is the shared handler's, not this one: uncoded, or
+        # coded as something else.
+        for other in ({"detail": "changed"}, {"error": "webhook_in_use", "detail": "Used in 1 watch."}):
+            self.api.delete.side_effect = ApiError(409, other)
+            with self.subTest(body=other), self.assertRaises(ApiError):
+                _signal.delete.__wrapped__("s1", yes=True)
 
     def test_delete_says_it_stays_in_openbower(self) -> None:
         with (

@@ -42,8 +42,7 @@ class WatchAction(BaseModel):
     # The resource the step points at (its config's `resource()`: a
     # saved webhook or a saved OpenBower signal), copied here on every save
     # (`WatchActionService`, `ResourcesMixin`) so the steps using one
-    # are one indexed lookup: its Used by, its delete refused while any do
-    # (a saved webhook's today; a saved signal's comes with its in-use refusal).
+    # are one indexed lookup: its Used by, its delete refused while any do.
     # Both "" when it points at none (as the other optional char pointers,
     # `WatchActionRun.prior_run_id`). One per step: a step needing several
     # would move these to a mapping table.

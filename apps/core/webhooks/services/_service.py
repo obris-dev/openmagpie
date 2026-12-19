@@ -16,11 +16,12 @@ from __future__ import annotations
 import builtins
 import json
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from functools import cached_property
 from typing import Any
 
 from common.delivery_policy import delivery_url_refusal
+from common.resource_rows import ResourceRowsMixin
 from openmagpie_schema.masking import URL_MASKED_REFUSAL, SecretNotKeptError, looks_redacted_url
 from openmagpie_schema.watch_actions import WebhookTarget
 from openmagpie_schema.webhooks import WebhookInput
@@ -46,8 +47,11 @@ SECRET_OWNER_KIND = SecretOwnerKind.WEBHOOK
 KEPT_WHEN_OMITTED = tuple(name for name, field in WebhookTarget.model_fields.items() if not field.is_required())
 
 
-class WebhookService:
-    """Saved webhooks of one account."""
+class WebhookService(ResourceRowsMixin[Webhook]):
+    """Saved webhooks of one account. Their rows by id, and the locks a step
+    pointing at one takes, are `ResourceRowsMixin`'s."""
+
+    model = Webhook
 
     class Global:
         """Across accounts: what the vault's sweep asks."""
@@ -93,30 +97,6 @@ class WebhookService:
         """The account's webhook `webhook_id`; raises `Webhook.DoesNotExist`."""
         return Webhook.objects.get(id=webhook_id, account_id=self.account_id)
 
-    def find_by_id(self, webhook_id: str) -> Webhook | None:
-        """The account's webhook `webhook_id`, or None."""
-        return Webhook.objects.filter(id=webhook_id, account_id=self.account_id).first()
-
-    def existing_ids(self, webhook_ids: Iterable[str], /) -> set[str]:
-        """Of `webhook_ids`, the ones that are webhooks in this account. One
-        query (as `FeedService.existing_ids`)."""
-        return {
-            str(i)
-            for i in Webhook.objects.filter(account_id=self.account_id, id__in=set(webhook_ids)).values_list(
-                "id", flat=True
-            )
-        }
-
-    def names(self, webhook_ids: Iterable[str]) -> dict[str, str]:
-        """Each of these webhooks' name, by id, in one query (one another
-        account's, or gone, has no key). Unpaged: callers pass a chain's
-        pointers, at most `PATH_MAX_ACTIONS`."""
-        wanted = {webhook_id for webhook_id in webhook_ids if webhook_id}
-        if not wanted:
-            return {}
-        rows = Webhook.objects.filter(account_id=self.account_id, id__in=wanted).values_list("id", "name")
-        return {str(webhook_id): name for webhook_id, name in rows}
-
     def sendable_target_by_id(self, webhook_id: str) -> WebhookTarget:
         """Webhook `webhook_id`'s saved target, checked in full, as a send
         needs it, read through `read_owned_secret`: raises `SecretOwnerGone`
@@ -132,36 +112,6 @@ class WebhookService:
         key doesn't open it, and pydantic's `ValidationError` for one today's
         checks refuse."""
         return WebhookTarget.model_validate(self._stored(webhook))
-
-    # ── locks (in the caller's transaction) ────────────────────────────
-
-    def lock_for_delete(self, webhook_id: str) -> Webhook | None:
-        """The webhook, locked for its delete (`FOR UPDATE`), or None when
-        it's gone (a delete that got here first)."""
-        return Webhook.objects.select_for_update().filter(id=webhook_id, account_id=self.account_id).first()
-
-    def lock_existing(self, webhook_ids: Iterable[str]) -> set[str]:
-        """Lock these webhooks while a step pointing at them is written (`FOR
-        NO KEY UPDATE`, which waits on a delete's `FOR UPDATE`) and return
-        the ids still there, in a fixed order so two writers can't deadlock.
-
-        Stronger than the guard needs, on purpose: `FOR NO KEY UPDATE` also
-        conflicts with itself and with an edit of the webhook, so step saves
-        pointing at one webhook, and its edit in Settings, take turns for the
-        length of each save's transaction (short: a chain write). `FOR KEY
-        SHARE`, what Postgres's own foreign keys take, would block only the
-        delete, but Django can't ask for it without raw SQL; worth it only if
-        saves on one webhook ever queue noticeably."""
-        wanted = sorted({webhook_id for webhook_id in webhook_ids if webhook_id})
-        if not wanted:
-            return set()
-        rows = (
-            Webhook.objects.select_for_update(no_key=True)
-            .filter(account_id=self.account_id, id__in=wanted)
-            .order_by("id")
-            .values_list("id", flat=True)
-        )
-        return {str(webhook_id) for webhook_id in rows}
 
     def target_of(self, webhook: Webhook) -> WebhookTarget | None:
         """The saved target, typed, for an edit or a test to keep its masked
@@ -252,7 +202,7 @@ class WebhookService:
 
     def delete(self, webhook: Webhook) -> None:
         """Delete the row and its secret, with no check. Deleting a webhook
-        goes through `watches.operations.webhook_steps.WebhookDeleteOperation`,
+        goes through `watches.operations.resource_steps.ResourceDeleteOperation`,
         which locks it and refuses while a step sends to it (as a feed's
         delete goes through `FeedDeleteOperation`); called directly, a step
         still pointing at it would fail every send."""

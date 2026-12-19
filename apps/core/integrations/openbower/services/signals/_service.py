@@ -246,7 +246,10 @@ class OpenBowerSignalService(OpenBowerAPIMixin, SignalResourceMixin):
 
     def delete(self, signal: OpenBowerSignal) -> None:
         """The row, then its URL once the delete commits. It stays in
-        OpenBower."""
+        OpenBower. With no check: deleting a saved signal goes through
+        `watches.operations.resource_steps.ResourceDeleteOperation`, which
+        locks it and refuses while a step sends to it; called directly, a
+        step still pointing at it would fail every send."""
         self._assert_scope(signal)
         self.writes.delete(signal)
 

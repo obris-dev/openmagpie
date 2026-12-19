@@ -4,7 +4,9 @@ one (`common.api_params.parse_after`): read here, above the apps it calls."""
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
+from integrations.testing import stored_signal
 
 
 class ListCursorTests(TestCase):
@@ -20,6 +22,10 @@ class ListCursorTests(TestCase):
         webhook_id = client.post(
             "/v1/webhooks", {"name": "W", "url": "https://hooks.example.com/in"}, format="json"
         ).json()["id"]
+        account_id = str(AccountService.Global.primary_account_id_for(user_id=str(user.id)))
+        signal_id = stored_signal(
+            account_id=account_id, name="S", url="https://bower.example.com/v1/signals/a/ingest/t"
+        ).id
         step = {"kind": "log", "config": {"delivery": "instant"}}
         made = client.post("/v1/watches", {"name": "W", "feed_ids": [], "actions": [step]}, format="json")
         action_id = made.json()["actions"][0]["id"]
@@ -31,6 +37,8 @@ class ListCursorTests(TestCase):
             "/v1/webhooks",
             f"/v1/webhooks/{webhook_id}/watches",
             f"/v1/webhooks/{webhook_id}/used-by",
+            f"/v1/openbower/signals/{signal_id}/watches",
+            f"/v1/openbower/signals/{signal_id}/used-by",
             "/v1/action-backfills",
             f"/v1/actions/{action_id}/activity",
             f"/v1/actions/{action_id}/deliveries",

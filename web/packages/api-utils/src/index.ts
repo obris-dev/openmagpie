@@ -50,7 +50,18 @@ export type {
   DeviceSessionPollResponse,
   StepRunsFilter,
 } from "./types";
-export { http, request, fetchJson, refreshSession, FAILURE, REFRESH, GENERIC_FAILURE, UNREACHABLE_FAILURE } from "./request";
+export {
+  http,
+  request,
+  fetchJson,
+  refreshSession,
+  isGone,
+  FAILURE,
+  REFRESH,
+  GENERIC_FAILURE,
+  NOT_FOUND_CODE,
+  UNREACHABLE_FAILURE,
+} from "./request";
 export type { ApiResult, Failure, RefreshOutcome } from "./request";
 export { buildApiFetchUrl, loginUrl, pageAfter, returnPath } from "./routes";
 export type { StepView, RangeView } from "./routes";

@@ -10,10 +10,11 @@ account's.
 """
 
 from datetime import datetime
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from .resources import ResourceUsedByResponse
 from .text import StoredStr
 from .urls import check_delivery_url
 from .watch_enums import BowerColumnType
@@ -182,3 +183,13 @@ class OpenBowerSignalMutationResponse(OpenBowerSignalWire):
     external_id: str | None = None  # type: ignore[assignment]
     webhook_url: str | None = None  # type: ignore[assignment]
     dry_run: bool
+
+
+class OpenBowerSignalInUseResponse(ResourceUsedByResponse):
+    """`DELETE /v1/openbower/signals/{id}` refused (409) while steps send to
+    it: the newest few watches they're in (`next_cursor` reads the rest from
+    `GET /v1/openbower/signals/{id}/used-by`); point their steps at another
+    signal, or a URL of their own, first."""
+
+    error: Literal["openbower_signal_in_use"] = "openbower_signal_in_use"
+    detail: str

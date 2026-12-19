@@ -5,11 +5,12 @@ import {
   OpenBowerSignalListResponseSchema,
   OpenBowerSignalMutationResponseSchema,
   OpenBowerSignalWireSchema,
+  ResourceUsedByResponseSchema,
 } from "@magpie/schema";
 import type { z } from "zod";
 
 import { http } from "../request";
-import { LIST_PAGE, apiRoutes, pageAfter } from "../routes";
+import { LIST_PAGE, USED_BY_PAGE, apiRoutes, pageAfter } from "../routes";
 
 /** A create: its name and columns, made in OpenBower. The contract's input shape. */
 export type OpenBowerSignalCreateWrite = z.input<typeof OpenBowerSignalCreateSchema>;
@@ -40,5 +41,16 @@ export const openbowerSignalActions = {
     http.patch(apiRoutes.openbowerSignals.detail(id), OpenBowerSignalMutationResponseSchema, edit),
   /** Its columns read again from OpenBower. */
   refresh: (id: string) => http.post(apiRoutes.openbowerSignals.refresh(id), OpenBowerSignalMutationResponseSchema, {}),
+  /** Delete the copy saved here (it stays in OpenBower); refused (409
+   * `openbower_signal_in_use`) while a step sends to it, the refusal's body on the error. */
   remove: (id: string) => http.delete(apiRoutes.openbowerSignals.detail(id)),
+  /** The watches with a step that sends to it, newest first, each with how
+   * many of its steps do: how many in all and the first few; with `after` (a
+   * page's `next_cursor`), the next page of the rest, at the server's largest
+   * page. */
+  usedBy: (id: string, after?: string | null) =>
+    http.get(
+      pageAfter(apiRoutes.openbowerSignals.usedBy(id), after, after ? USED_BY_PAGE : {}),
+      ResourceUsedByResponseSchema,
+    ),
 };

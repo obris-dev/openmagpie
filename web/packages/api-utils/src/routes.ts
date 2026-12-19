@@ -62,6 +62,8 @@ export const apiRoutes = {
     import: `/${VERSION}/openbower/signals/import`,
     detail: (id: string) => `/${VERSION}/openbower/signals/${encodeURIComponent(id)}`,
     refresh: (id: string) => `/${VERSION}/openbower/signals/${encodeURIComponent(id)}/refresh`,
+    /** The watches with a step that sends to a saved signal (its Used by). */
+    usedBy: (id: string) => `/${VERSION}/openbower/signals/${encodeURIComponent(id)}/used-by`,
   },
   webhooks: {
     index: `/${VERSION}/webhooks`,
@@ -259,10 +261,15 @@ export function safeNext(
 
 // How many rows a list page shows (feeds, a feed's items, its sources, watches).
 export const LIST_PAGE_SIZE = 50;
+
 /** The query every list read sends, the server's first page and the client's
  * next ones alike. (Without a limit the sources endpoint answers every
  * source, which export / set rely on, so the web always asks for a page.) */
 export const LIST_PAGE = { limit: String(LIST_PAGE_SIZE) };
+
+/** A page of a resource's Used by past the first: the most the server gives
+ * in one (`MAX_WATCHES_PAGE`), for a saved webhook's and a saved signal's. */
+export const USED_BY_PAGE = { limit: "100" };
 
 /** The query that reads an account's connection of a kind: it has at most
  * one, so a page of one. */

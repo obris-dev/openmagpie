@@ -2,11 +2,10 @@
 
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
-import { FAILURE, RESULT, openbowerSignalActions } from "@magpie/api-utils";
+import { openbowerSignalActions } from "@magpie/api-utils";
 import type { OpenBowerSignalWire } from "@magpie/schema";
 import {
   Button,
-  DeleteDialog,
   Dropdown,
   DropdownButton,
   DropdownItem,
@@ -22,17 +21,17 @@ import {
   useNotification,
 } from "@magpie/ui";
 
-import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../../_components/list-footer";
 import { HEADER_BUTTON_CLASS } from "../../../_components/page-header";
+import { DeleteInUseDialog, useDeleteTarget } from "../../_components/delete-in-use-dialog";
 import { NO_COLUMNS } from "../_lib/signal-form";
+import { SIGNAL_RESOURCE } from "../_lib/signal-resource";
 import { NewSignalDrawer } from "./new-signal-drawer";
 import { SignalDrawer } from "./signal-drawer";
 
-const SIGNAL_NOUN = { one: "signal", many: "signals" };
 const NEEDS_CONNECTION_ID = "openbower-new-signal-needs-connection";
 
 /** The account's saved signals on Settings | OpenBower, newest first, each
@@ -70,11 +69,7 @@ export function SavedSignals({
   const newDrawer = useDrawer();
   const notify = useNotification();
   const [editing, setEditing] = useState<OpenBowerSignalWire | null>(null);
-  const [deleting, setDeleting] = useState<OpenBowerSignalWire | null>(null);
-  // The one the confirm names: kept while it fades out, so it never goes blank.
-  const [named, setNamed] = useState<OpenBowerSignalWire | null>(null);
-  if (deleting && deleting !== named) setNamed(deleting);
-  const [removing, setRemoving] = useState(false);
+  const deleting = useDeleteTarget<OpenBowerSignalWire>();
 
   function importSignal() {
     setEditing(null);
@@ -84,26 +79,6 @@ export function SavedSignals({
   function edit(signal: OpenBowerSignalWire) {
     setEditing(signal);
     drawer.show();
-  }
-
-  async function remove() {
-    if (!deleting) return;
-    setRemoving(true);
-    const res = await openbowerSignalActions.remove(deleting.id);
-    setRemoving(false);
-    if (redirectIfUnauthenticated(res)) return;
-    // Gone already (another tab) is the same outcome.
-    if (res.status !== RESULT.OK && res.reason !== FAILURE.MISSING) {
-      notify({
-        title: "Couldn't delete the signal",
-        body: res.message,
-        isError: true,
-      });
-      return;
-    }
-    notify({ title: `Deleted ${deleting.name}` });
-    setDeleting(null);
-    list.reload();
   }
 
   const importButton = (
@@ -151,7 +126,7 @@ export function SavedSignals({
         </div>
       )}
       {/* A first read that failed: said beside Retry, never as an empty list. */}
-      {list.items === null && list.failed && <ListFooter shown={0} noun={SIGNAL_NOUN} {...list} />}
+      {list.items === null && list.failed && <ListFooter shown={0} noun={SIGNAL_RESOURCE.noun} {...list} />}
       {list.items === null ? null : signals.length === 0 ? (
         connected ? (
           // Both of the header's creates, in its order.
@@ -206,7 +181,7 @@ export function SavedSignals({
                         </DropdownButton>
                         <DropdownMenu className="w-40">
                           <DropdownItem onClick={() => edit(signal)}>Edit</DropdownItem>
-                          <DropdownItem onClick={() => setDeleting(signal)} className="text-danger">
+                          <DropdownItem onClick={() => deleting.ask(signal)} className="text-danger">
                             Delete
                           </DropdownItem>
                         </DropdownMenu>
@@ -217,7 +192,7 @@ export function SavedSignals({
               })}
             </TableBody>
           </Table>
-          <ListFooter shown={signals.length} noun={SIGNAL_NOUN} {...list} />
+          <ListFooter shown={signals.length} noun={SIGNAL_RESOURCE.noun} {...list} />
         </div>
       )}
       {newDrawer.mounted && (
@@ -245,15 +220,18 @@ export function SavedSignals({
           }}
         />
       )}
-      <DeleteDialog
-        open={deleting !== null}
-        onClose={() => setDeleting(null)}
-        noun="signal"
-        name={named?.name ?? ""}
-        outcome="The signal stays in OpenBower; only the copy saved here is deleted."
-        busy={removing}
-        onConfirm={() => void remove()}
-      />
+      {deleting.target && (
+        // Checks when it opens: one a step sends to lands on the refusal.
+        <DeleteInUseDialog
+          key={deleting.target.opening}
+          kind={SIGNAL_RESOURCE}
+          id={deleting.target.record.id}
+          name={deleting.target.record.name}
+          open={deleting.open}
+          onClose={deleting.close}
+          onDeleted={() => list.reload()}
+        />
+      )}
     </>
   );
 }

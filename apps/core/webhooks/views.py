@@ -12,18 +12,20 @@ from rest_framework.throttling import ScopedRateThrottle
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_after, parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
+from openmagpie_schema.watch_actions import ActionResource
+from openmagpie_schema.watch_enums import ActionResourceKind
 from openmagpie_schema.webhooks import (
     WebhookInput,
     WebhookInUseResponse,
     WebhookListResponse,
     WebhookTestInput,
 )
-from watches.operations.webhook_steps import (
+from watches.operations.resource_steps import (
     MAX_WATCHES_PAGE,
     NAMED_WATCHES,
-    WebhookDeleteOperation,
-    WebhookInUseError,
-    WebhookUsedBy,
+    ResourceDeleteOperation,
+    ResourceInUseError,
+    ResourceUsedBy,
 )
 from watches.operations.webhook_test import WebhookTestOperation
 
@@ -97,8 +99,8 @@ class WebhookDetailView(WebhookScopedAPIView):
 
     def delete(self, request, webhook_id: str):
         try:
-            WebhookDeleteOperation(self.webhook).run()
-        except WebhookInUseError as exc:
+            ResourceDeleteOperation(request.account_id, _webhook_resource(self.webhook.id)).run()
+        except ResourceInUseError as exc:
             refusal = WebhookInUseResponse(detail=str(exc), **exc.used.model_dump())
             return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -112,7 +114,9 @@ class WebhookUsedByView(WebhookScopedAPIView):
 
     def get(self, request, webhook_id: str):
         limit = parse_limit(request, default=NAMED_WATCHES, maximum=MAX_WATCHES_PAGE)
-        used = WebhookUsedBy(request.account_id, str(self.webhook.id)).page(limit, after=parse_after(request))
+        used = ResourceUsedBy(request.account_id, _webhook_resource(self.webhook.id)).page(
+            limit, after=parse_after(request)
+        )
         return Response(used.model_dump(mode="json"))
 
 
@@ -150,5 +154,12 @@ class WebhookWatchesView(WebhookScopedAPIView):
 
     def get(self, request, webhook_id: str):
         after = parse_after(request)
-        page = WebhookUsedBy(request.account_id, str(self.webhook.id)).watches(after=after, limit=parse_limit(request))
+        page = ResourceUsedBy(request.account_id, _webhook_resource(self.webhook.id)).watches(
+            after=after, limit=parse_limit(request)
+        )
         return Response(page.model_dump(mode="json"))
+
+
+def _webhook_resource(webhook_id: object) -> ActionResource:
+    """The saved webhook as a step points at it, for what uses it."""
+    return ActionResource(ActionResourceKind.WEBHOOK, str(webhook_id))

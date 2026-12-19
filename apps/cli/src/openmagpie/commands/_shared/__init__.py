@@ -11,6 +11,7 @@ keeps it internal to the commands package, not a public surface.
   choices   - client-side StrEnum filter validation
   authoring - `--format` + documented-template + dry-run-contract plumbing
   secrets   - piped-stdin or hidden-prompt reads of a token or key
+  in_use    - a delete refused while watches use it, and where to list them
   timeflags - the export no-window default + client-side validation of the
               `--*-since`/`--*-until` flags (server resolves; see run_windows)
 """
@@ -50,6 +51,7 @@ from .errors import (
     _unreachable_message,
 )
 from .files import _maybe_to_file, _open_editor_or_abort, _read_file_or_abort
+from .in_use import _refused_while_in_use
 from .output import (
     _emit_detail,
     _emit_list,
@@ -108,6 +110,7 @@ __all__ = [
     "_read_secret",
     "_read_secret_from",
     "_refuse_piped_unconfirmed",
+    "_refused_while_in_use",
     "_transpose_option",
     "_ts",
     "_union_error_lines",

@@ -15,7 +15,7 @@ from unittest import mock
 import typer
 from pydantic import ValidationError
 
-from openmagpie.commands._shared import errors
+from openmagpie.commands._shared import errors, in_use
 from openmagpie.commands._shared.webhook_auth import AuthChoice, apply_auth, auth_option_problem
 from openmagpie.commands.webhook import _auth, _crud, _render, _send_test
 from openmagpie.http import ApiError
@@ -231,6 +231,7 @@ class WebhookReadEditDeleteTests(unittest.TestCase):
         with (
             mock.patch.object(_crud, "app_ctx", return_value=mock.Mock(api=api)),
             mock.patch.object(_crud, "console") as console,
+            mock.patch.object(in_use, "console", new=console),
             self.assertRaises(typer.Exit),
         ):
             _crud.delete.__wrapped__("wh1", yes=True)

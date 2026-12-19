@@ -149,6 +149,12 @@ export type ProductHuntLaunchesSourceSpec = z.infer<typeof ProductHuntLaunchesSo
 export const RedditSubredditSourceSpecSchema = z.object({ "kind": z.literal("reddit_subreddit").default("reddit_subreddit"), "subreddit": z.string() }).describe("Identity of one subreddit source. Bound to RedditSubRedditConnector.");
 export type RedditSubredditSourceSpec = z.infer<typeof RedditSubredditSourceSpecSchema>;
 
+export const ResourceUseSchema = z.object({ "step_count": z.number().int().gte(1), "watch_id": z.string(), "watch_name": z.string() }).describe("A watch with a step that points at the resource: the watch, and how\nmany of its steps do.");
+export type ResourceUse = z.infer<typeof ResourceUseSchema>;
+
+export const ResourceUsedByResponseSchema = z.object({ "next_cursor": z.union([z.string(), z.null()]).default(null), "watch_count": z.number().int().default(0), "watches": z.array(ResourceUseSchema).optional() }).describe("`GET .../{id}/used-by` (`/v1/webhooks`, `/v1/openbower/signals`): the\nwatches with a step that points at it, newest first, a page at a time\n(`?after=<next_cursor>`, `?limit=`). `watch_count` is how many in all;\n`next_cursor` is null when the page holds the last of them.");
+export type ResourceUsedByResponse = z.infer<typeof ResourceUsedByResponseSchema>;
+
 export const RssEntryPayloadSchema = z.object({ "author": z.string().default(""), "categories": z.array(z.string()).optional(), "content": z.string().default(""), "external_id": z.string().default(""), "external_url": z.string().default(""), "feed_url": z.string().default(""), "kind": z.literal("rss_entry"), "occurred_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "parent_external_id": z.string().default(""), "source": z.string().default(""), "title": z.string().default(""), "url": z.string().default("") }).catchall(z.any()).describe("`rss_entry`: one RSS/Atom entry (RssEntryConnector).");
 export type RssEntryPayload = z.infer<typeof RssEntryPayloadSchema>;
 
@@ -239,6 +245,9 @@ export type WatchStepRunCounts = z.infer<typeof WatchStepRunCountsSchema>;
 export const WatchWireSchema = z.object({ "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "feed_ids": z.array(z.string()).optional(), "id": z.string(), "is_active": z.boolean(), "name": z.string(), "user_id": z.string() }).describe("The envelope every `/v1/watches` response item carries. List-item\nshape and base for the detail / mutation responses.\n\n`feed_ids` is the watch's subscription set (the WatchFeed rows,\nminus the internal per-feed watermark which never crosses the wire).\nDatetimes are real `datetime` (None pre-save); JSON encoding is the\nrenderer's job. `user_id` is creator/audit only (account-scoped\nreads, not an ownership filter).");
 export type WatchWire = z.infer<typeof WatchWireSchema>;
 
+export const WebhookInUseResponseSchema = z.object({ "detail": z.string(), "error": z.literal("webhook_in_use").default("webhook_in_use"), "next_cursor": z.union([z.string(), z.null()]).default(null), "watch_count": z.number().int().default(0), "watches": z.array(ResourceUseSchema).optional() }).describe("`DELETE /v1/webhooks/{id}` refused (409) while steps send to it: the\nnewest few watches they're in (`next_cursor` reads the rest from\n`GET /v1/webhooks/{id}/used-by`); point their steps at another webhook,\nor a URL of their own, first.");
+export type WebhookInUseResponse = z.infer<typeof WebhookInUseResponseSchema>;
+
 export const WebhookMethodSchema = z.enum(["POST","PUT","PATCH"]).describe("HTTP verb a webhook action delivers with. Body-bearing verbs only:\nGET (no body) is deferred (it would map item fields to query params, a\nseparate shape). PUT / PATCH are idempotent, which pairs with the\ndelivery dedup.");
 export type WebhookMethod = z.infer<typeof WebhookMethodSchema>;
 
@@ -252,12 +261,6 @@ export type WebhookTestInput = z.infer<typeof WebhookTestInputSchema>;
 
 export const WebhookTestResponseSchema = z.object({ "duration_ms": z.number().int().default(0), "error": z.union([z.string(), z.null()]).default(null), "http_status": z.union([z.number().int(), z.null()]).default(null), "ok": z.boolean() }).describe("What the test send got back: `ok` for a 2xx; else the status (when\none came back) and `error`, what went wrong in a few words. `duration_ms`\nis how long the call took.");
 export type WebhookTestResponse = z.infer<typeof WebhookTestResponseSchema>;
-
-export const WebhookUseSchema = z.object({ "step_count": z.number().int().gte(1), "watch_id": z.string(), "watch_name": z.string() }).describe("A watch with a step that sends to a saved webhook: the watch, and how\nmany of its steps do.");
-export type WebhookUse = z.infer<typeof WebhookUseSchema>;
-
-export const WebhookUsedByResponseSchema = z.object({ "next_cursor": z.union([z.string(), z.null()]).default(null), "watch_count": z.number().int().default(0), "watches": z.array(WebhookUseSchema).optional() }).describe("`GET /v1/webhooks/{id}/used-by`: the watches with a step that sends to\nit, newest first, a page at a time (`?after=<next_cursor>`, `?limit=`).\n`watch_count` is how many in all; `next_cursor` is null when the page\nholds the last of them.");
-export type WebhookUsedByResponse = z.infer<typeof WebhookUsedByResponseSchema>;
 
 export const WebhookWireSchema = z.object({ "auth": z.union([z.discriminatedUnion("kind", [BearerAuthSchema, BasicAuthSchema, ApiKeyAuthSchema]), z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "headers": z.record(z.string(), z.string()).optional(), "id": z.string(), "method": WebhookMethodSchema, "name": z.string(), "url": z.string(), "user_id": z.string() }).describe("A saved webhook on every read, its secrets masked: the URL as\n`scheme://host/***`, each header value and the auth's secret as `***`.\nPlain fields (no URL check), so a masked or older value always reads.");
 export type WebhookWire = z.infer<typeof WebhookWireSchema>;
@@ -315,6 +318,9 @@ export type LogConfig = z.infer<typeof LogConfigSchema>;
 
 export const MissingInputSchema = z.object({ "field": z.string(), "key": z.string(), "reason": z.union([MissingReasonSchema, z.string()]), "step": z.string() }).describe("An input from another step that a run's item went without (it was sent\nas None): its `key`, where it comes from, and why. Each run keeps its own.");
 export type MissingInput = z.infer<typeof MissingInputSchema>;
+
+export const OpenBowerSignalInUseResponseSchema = z.object({ "detail": z.string(), "error": z.literal("openbower_signal_in_use").default("openbower_signal_in_use"), "next_cursor": z.union([z.string(), z.null()]).default(null), "watch_count": z.number().int().default(0), "watches": z.array(ResourceUseSchema).optional() }).describe("`DELETE /v1/openbower/signals/{id}` refused (409) while steps send to\nit: the newest few watches they're in (`next_cursor` reads the rest from\n`GET /v1/openbower/signals/{id}/used-by`); point their steps at another\nsignal, or a URL of their own, first.");
+export type OpenBowerSignalInUseResponse = z.infer<typeof OpenBowerSignalInUseResponseSchema>;
 
 export const OpenBowerSignalListResponseSchema = z.object({ "items": z.array(OpenBowerSignalWireSchema).optional(), "next_cursor": z.union([z.string(), z.null()]).default(null) }).describe("`GET /v1/openbower/signals` -> `{\"items\": [...], \"next_cursor\": ...}`,\nnewest first. `next_cursor` is opaque: send it back verbatim as\n`?after=`; null exactly when no more rows exist.");
 export type OpenBowerSignalListResponse = z.infer<typeof OpenBowerSignalListResponseSchema>;
@@ -390,9 +396,6 @@ export const WebhookConfigSchema = z.object({
 /**A saved webhook to send to (`magpie webhook list`), in place of `url`, `method`, `headers` and `auth`, which it takes from that webhook. A step has exactly one of `url` and `webhook_id`.*/
 "webhook_id": z.union([z.string(), z.null()]).describe("A saved webhook to send to (`magpie webhook list`), in place of `url`, `method`, `headers` and `auth`, which it takes from that webhook. A step has exactly one of `url` and `webhook_id`.").default(null) }).describe("Config for a WatchAction with kind == 'webhook'.\n\nWhere it sends is one of two: its own target (`url`, `method`,\n`headers`, `auth`: `own_target`), or a saved webhook (`webhook_id`),\nwhose target the server reads at send time. `fields` maps each key it\nsends to its input (`_inputs`: an item field, or another step's output by\n`{\"step\", \"field\"}`); set, it is exactly what's sent; empty, the item as\nit is (`DeliveryItemFields`, which refuses the older `include_fields`).\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched delivery.\n\nSecret-bearing: its own target's secrets are masked by `redacted_dump`\nand carried forward by `merge_preserving` when the operator leaves them\nmasked on an edit (`target_redacted` / `target_restored`). A saved\nwebhook's secrets are never in a step's config.");
 export type WebhookConfig = z.infer<typeof WebhookConfigSchema>;
-
-export const WebhookInUseResponseSchema = z.object({ "detail": z.string(), "error": z.literal("webhook_in_use").default("webhook_in_use"), "next_cursor": z.union([z.string(), z.null()]).default(null), "watch_count": z.number().int().default(0), "watches": z.array(WebhookUseSchema).optional() }).describe("`DELETE /v1/webhooks/{id}` refused (409) while steps send to it: the\nnewest few watches they're in (`next_cursor` reads the rest from\n`GET /v1/webhooks/{id}/used-by`); point their steps at another webhook,\nor a URL of their own, first.");
-export type WebhookInUseResponse = z.infer<typeof WebhookInUseResponseSchema>;
 
 export const WebhookInputSchema = z.object({
 /**How it signs in to the receiver: a Bearer token, Basic username and password, or a key in a named header; the server builds the header. Its token, password or key reads back as `***`, and `***` sent back keeps the saved one.*/

@@ -8,7 +8,8 @@ masked. Each write checks the body here, previews (a dry run: the name and
 connection checked, or the columns read), confirms, then applies. Piped
 input can't confirm, so without --yes (or --dry-run) it's refused before
 the URL is read or anything is sent. A delete leaves the signal in
-OpenBower."""
+OpenBower, and is refused while a step sends to it (`watch list --signal`
+lists them)."""
 
 from __future__ import annotations
 
@@ -20,7 +21,12 @@ import typer
 import yaml
 from pydantic import ValidationError
 
-from openmagpie_schema.openbower import OpenBowerSignalCreate, OpenBowerSignalEdit, OpenBowerSignalImport
+from openmagpie_schema.openbower import (
+    OpenBowerSignalCreate,
+    OpenBowerSignalEdit,
+    OpenBowerSignalImport,
+    OpenBowerSignalInUseResponse,
+)
 
 from ... import console
 from ...api.openbower import OpenBowerSignalMutationResponse, OpenBowerSignalWire
@@ -45,6 +51,7 @@ from .._shared import (
     _read_secret,
     _read_secret_from,
     _refuse_piped_unconfirmed,
+    _refused_while_in_use,
     _transpose_option,
 )
 from ._apps import SIGNAL_TEMPLATE_YAML, signal_app
@@ -52,6 +59,9 @@ from ._render import _SIGNAL_COLUMNS, _print_signal
 
 URL_FLAG = "--webhook-url"
 _URL_PROMPT = "Webhook URL"
+
+# The refused delete's code, from the contract (as `webhook delete`'s).
+SIGNAL_IN_USE = OpenBowerSignalInUseResponse.model_fields["error"].default
 
 
 class _Write(StrEnum):
@@ -224,7 +234,9 @@ def delete(
     signal_id: str = typer.Argument(..., help="Signal id."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
 ) -> None:
-    """Delete a saved signal here. It stays in OpenBower."""
+    """Delete a saved signal here. It stays in OpenBower. Refused while a
+    step sends to it: point those steps elsewhere first (`watch list
+    --signal <id>` lists them)."""
     ac = app_ctx()
     signal = ac.api.openbower_signal.get(signal_id)
     if not yes:
@@ -235,7 +247,8 @@ def delete(
         if not typer.confirm("Delete?"):
             console.warn("Aborted.")
             raise typer.Exit(code=1)
-    ac.api.openbower_signal.delete(signal_id)
+    with _refused_while_in_use(code=SIGNAL_IN_USE, list_command=f"magpie watch list --signal {signal_id}"):
+        ac.api.openbower_signal.delete(signal_id)
     console.success(f"Deleted signal {signal.name} ({signal.id})")
 
 
