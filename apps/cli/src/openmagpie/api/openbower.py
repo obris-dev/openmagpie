@@ -42,9 +42,15 @@ class OpenBowerSignalApi:
     def get(self, signal_id: str) -> OpenBowerSignalWire:
         return OpenBowerSignalWire.model_validate(self._http.get(routes.openbower_signals.detail(signal_id)))
 
-    def import_signal(self, body: dict[str, Any], *, dry_run: bool = False) -> OpenBowerSignalMutationResponse:
-        """Save a signal by its webhook URL; a dry run reads its columns."""
+    def create(self, body: dict[str, Any], *, dry_run: bool = False) -> OpenBowerSignalMutationResponse:
+        """Make a signal in OpenBower with the account's connection and save
+        it; a dry run checks the name and the connection, making nothing."""
         raw = self._http.post(routes.openbower_signals.collection, json_body=body, params=_dry(dry_run))
+        return OpenBowerSignalMutationResponse.model_validate(raw)
+
+    def import_signal(self, body: dict[str, Any], *, dry_run: bool = False) -> OpenBowerSignalMutationResponse:
+        """Save an existing signal by its webhook URL; a dry run reads its columns."""
+        raw = self._http.post(routes.openbower_signals.import_, json_body=body, params=_dry(dry_run))
         return OpenBowerSignalMutationResponse.model_validate(raw)
 
     def update(self, signal_id: str, body: dict[str, Any], *, dry_run: bool = False) -> OpenBowerSignalMutationResponse:

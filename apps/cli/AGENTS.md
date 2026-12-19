@@ -82,8 +82,10 @@ The paginated views render a human table by default. **Paging follows the termin
 Today `activity` and `delivery` are **action-scoped only** (`--action` / `-a`): the runs and deliveries endpoints are addressed by the action's own id in the path, with no watch-level rollup or `?watch=` filter. A watch-scoped observability view (`--watch` on `activity` / `delivery`) needs a new aggregate endpoint and is deferred to Phase 2; until then `-w` is a scope flag for the config commands (`watch action list --watch`) only.
 
 What an account saves for an outside service nests under the service's name,
-as its API does (`/v1/openbower/signals`): `magpie openbower signal list | get |
-import | edit | refresh | delete`. The service's connection stays `magpie
+as its API does (`/v1/openbower/signals`): `magpie openbower signal template |
+create | import | list | get | edit | refresh | delete` (`create` from a YAML
+file or `$EDITOR`, as `feed`, `watch` and `webhook` do). An operation beyond the noun's CRUD
+is its own verb, as its route is (`import`: `/v1/openbower/signals/import`). The service's connection stays `magpie
 connection` (one per service, any kind).
 
 Every noun now follows this shape; new commands MUST too. The one exception is
@@ -223,7 +225,7 @@ A secret (an API key, a token) never comes from argv. It's read from the first l
 
 ## File-driven config commands
 
-Commands that create / edit server-side resources from operator-authored config (`magpie feed create`, `magpie watch create`, `magpie webhook create`, and their `edit` / `feed source set` siblings) accept YAML on disk or stdin, plus a no-argument variant that opens `$EDITOR` on a template:
+Commands that create / edit server-side resources from operator-authored config (`magpie feed create`, `magpie watch create`, `magpie webhook create`, `magpie openbower signal create`, and their `edit` / `feed source set` siblings; a write whose input is a secret, `openbower signal import` and `edit`'s URL, reads it from stdin or a hidden prompt instead) accept YAML on disk or stdin, plus a no-argument variant that opens `$EDITOR` on a template:
 
 - `magpie watch create -f watch.yaml`
 - `magpie watch create -f -` (stdin)

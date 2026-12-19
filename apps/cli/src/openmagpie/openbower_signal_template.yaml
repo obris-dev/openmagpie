@@ -1,0 +1,23 @@
+# Magpie saved OpenBower signal, made in OpenBower.
+#
+# Creates a signal in your OpenBower with the account's connection
+# (`magpie connection create --kind openbower`), then saves it here. Save
+# and run:
+#   magpie openbower signal create -f signal.yaml
+#
+# Or, once filled in, through stdin (--yes required, no TTY to confirm on):
+#   magpie openbower signal create -f - --yes < signal.yaml
+#
+# A signal that already exists in OpenBower is imported by its webhook URL
+# instead: `magpie openbower signal import`.
+
+# Its name, here and in OpenBower.
+name: my-signal
+
+# Its columns, in order: what each row holds.
+# type: text | number | url | datetime | date
+columns:
+  - label: Company
+    type: text
+  - label: Link
+    type: url

@@ -21,7 +21,7 @@ import { SavedSignals } from "./saved-signals";
  * status line under the title ("Not connected | Connect" / "Connected |
  * <host> | Manage"), whose action opens the Connect or Manage drawer on the
  * connection as it was then; and its saved signals below (`SavedSignals`,
- * Import signal in the header). The page reads it again from the server after a
+ * Import signal and New signal in the header). The page reads it again from the server after a
  * save or a disconnect here, when another tab says it changed, and when its
  * tab is shown again (a change from the CLI or another browser). */
 export function OpenBowerConnectionPage({ connection }: { connection: ConnectionWire | null }) {
@@ -104,9 +104,9 @@ export function OpenBowerConnectionPage({ connection }: { connection: Connection
   return (
     <PageFrame width={PAGE_WIDTH.LIST}>
       <SavedSignals
-        header={(importButton) => (
-          <PageHeader title={OPENBOWER_AREA.name} description={status} actions={importButton} />
-        )}
+        connected={connection !== null}
+        onConnectionChanged={() => router.refresh()}
+        header={(actions) => <PageHeader title={OPENBOWER_AREA.name} description={status} actions={actions} />}
       />
       {drawer.mounted && (
         <ConnectionDrawer

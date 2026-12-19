@@ -235,6 +235,9 @@ class openbower_signals:
     """`/v1/openbower/signals/*` routes the CLI consumes."""
 
     collection = _OPENBOWER_SIGNALS
+    # An existing signal saved by its webhook URL (the collection's POST
+    # creates one in OpenBower).
+    import_ = f"{_OPENBOWER_SIGNALS}/import"
 
     @staticmethod
     def detail(signal_id: str) -> str:
