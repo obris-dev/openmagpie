@@ -7,8 +7,8 @@ output (`{"step": <id>, "field": "company"}`, one of that step's
 
 - `options_for`: what a step of a kind on a watch can name (the item's
   fields, every step's outputs), before it exists, for a form adding one
-  (`GET /v1/watches/<id>/inputs?kind=`); `options`, the same for a saved
-  step, itself left out (`GET /v1/actions/<id>/inputs`);
+  (`GET /v1/watches/<id>/fields?kind=`); `options`, the same for a saved
+  step, itself left out (`GET /v1/actions/<id>/fields`);
 - `for_run`: each item's inputs when a step runs, by feed item id. ONE query
   for the runs of the steps the map names, on the run's items, none when it
   names none; an output with no finished run for the item is None, with the
@@ -28,19 +28,19 @@ from typing import Any, NamedTuple
 from pydantic import ValidationError
 
 from feeds.models import FeedItem
-from integrations.openbower.columns import cell_columns
-from openmagpie_schema.watch import ItemFieldOption, StepInputsResponse, StepOutputsOption
+from integrations.openbower.columns import OUTPUT_COLUMN_TYPE, cell_columns
+from openmagpie_schema.watch import FieldOption, ItemFieldOption, StepInputsResponse, StepOutputsOption
 from openmagpie_schema.watch_actions import (
     InputRef,
     MissingInput,
     MissingReason,
     step_outputs,
 )
-from openmagpie_schema.watch_enums import FAILED_STATES, WatchActionKind, WatchActionRunState
+from openmagpie_schema.watch_enums import FAILED_STATES, BowerColumnType, WatchActionKind, WatchActionRunState
 from watches.models import Watch, WatchAction, WatchActionRun
 from watches.registry import get_config_class, known_kinds
 
-from .item_fields import WatchItemFieldsService
+from .item_fields import WatchItemFieldsService, field_label
 from .runs import WatchActionRunService
 from .watches import WatchActionService, WatchService
 from .watches._step_input_checks import chain_steps, step_config
@@ -112,28 +112,67 @@ class StepInputsService:
         return self.options_for(watch, str(step.kind), path_id=str(step.path_id), step_id=str(step.id))
 
     def options_for(
-        self, watch: Watch, kind: str, /, *, path_id: str | None = None, step_id: str | None = None
+        self,
+        watch: Watch,
+        kind: str,
+        /,
+        *,
+        path_id: str | None = None,
+        step_id: str | None = None,
+        rank: int | None = None,
     ) -> StepInputsResponse:
         """What a step of `kind` on `watch`'s path (its first, unless
         `path_id`) can take, before or after it exists: the item's fields
         (every field the watch's items have; for an OpenBower step, the ones a
-        cell can hold) and every step of the path with outputs but `step_id`,
-        in chain order. Reads configs, never runs."""
+        cell can hold, each with its column type) and every step of the path
+        with outputs but `step_id`, in chain order, each output with its label
+        (and its column type, text, for an OpenBower step). A step that runs
+        after the one asking is marked (`runs_after`): that's `step_id`'s
+        place, or a new one's going in at `rank` (none when it's added last).
+        Reads configs, never runs."""
         item_fields = self.item_fields_svc.fields(watch)  # none when its feeds have no sources yet
-        if kind == WatchActionKind.BOWER:  # a cell holds no list or object: offer what it can
-            cells = {column.field for column in cell_columns(item_fields)}
-            item_fields = [field for field in item_fields if field.name in cells]
+        # An OpenBower step: only what a cell can hold (no list or object),
+        # each with the type a new signal's column for it has.
+        column_types = (
+            {column.field: BowerColumnType(column.type) for column in cell_columns(item_fields)}
+            if kind == WatchActionKind.BOWER
+            else None
+        )
+        if column_types is not None:
+            item_fields = [field for field in item_fields if field.name in column_types]
         chain = chain_steps(self.action_svc.list_for_path(path_id or watch.initial_path_id))
+        # The first place in the chain that runs after the step asking (None: none does).
+        places = [place for place, other in enumerate(chain) if other.id == step_id]
+        after = places[0] + 1 if places else rank
+        output_type = OUTPUT_COLUMN_TYPE if column_types is not None else None
         steps = [
-            StepOutputsOption(step=other.id, rank=rank, kind=other.kind, fields=other.config.output_fields())
-            for rank, other in enumerate(chain)
+            StepOutputsOption(
+                step=other.id,
+                rank=place,
+                kind=other.kind,
+                fields=other.config.output_fields(),
+                outputs=[
+                    FieldOption(field=name, label=field_label(name), column_type=output_type)
+                    for name in other.config.output_fields()
+                ],
+                runs_after=after is not None and place >= after,
+            )
+            for place, other in enumerate(chain)
             if other.id is not None
             and other.id != step_id
             and other.config is not None
             and other.config.output_fields()
         ]
         return StepInputsResponse(
-            item=[ItemFieldOption(field=field.name, label=field.label) for field in item_fields], steps=steps
+            item=[
+                ItemFieldOption(
+                    field=field.name,
+                    label=field.label,
+                    column_type=column_types.get(field.name) if column_types is not None else None,
+                )
+                for field in item_fields
+            ],
+            steps=steps,
         )
 
     # ── When a step runs ───────────────────────────────────────────────

@@ -4,8 +4,8 @@ Every field the source kinds in the watch's feeds declare on their payload
 class (the shared `SourcePayload` fields first, in `LEADING_FIELDS` order,
 then each kind's own), less the item's plumbing. What a step can take from
 the item (`StepInputsService.options`), and what OpenBower's columns are
-picked from (`BowerConnectService.columns_for`, which keeps the ones a cell
-can hold). Reads the watch's feeds and their sources, never an item.
+picked from (the bower connect's `columns_for`, given the ones a cell can
+hold). Reads the watch's feeds and their sources, never an item.
 """
 
 from __future__ import annotations
@@ -88,13 +88,11 @@ class WatchItemFieldsService:
     def source_kinds(self, watch: Watch) -> list[str]:
         """The source kinds in the watch's feeds, in order. A deleted feed's
         subscription can outlive it (the trigger skips it too), so only the
-        feeds still there count."""
-        kinds: list[str] = []
-        for feed in self.feed_svc.get_many(self.watch_svc.feed_ids(watch)).values():
-            for source in self.source_svc.list(feed):
-                if source.kind not in kinds:
-                    kinds.append(source.kind)
-        return kinds
+        feeds still there count. Three queries whatever the watch holds: its
+        feeds, those still there, and their kinds grouped."""
+        feed_ids = self.watch_svc.feed_ids(watch)
+        there = self.feed_svc.get_many(feed_ids)
+        return self.source_svc.kinds(feed_id for feed_id in feed_ids if feed_id in there)
 
     def fields(self, watch: Watch) -> list[ItemField]:
         """Every field the watch's items have; none when its feeds have no

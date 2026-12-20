@@ -1,7 +1,6 @@
 """OpenBower's DRF pieces: what a refusal from talking to OpenBower answers,
-for any view whose request calls it (`signal_refused`: the bower connect's
-`{"detail"}`; `signal_refused_by_field`: a saved signal's form, the message
-under its field), as `integrations.api.connection_needed` is for a
+for any view whose request calls it (`signal_refused_by_field`: the message
+under its field, a 502 when OpenBower is at fault), as `integrations.api.connection_needed` is for a
 connection that can't be used; and, for `/v1/openbower/signals/<id>`, the
 404 and the view base (as `webhooks/api.py`)."""
 
@@ -15,7 +14,6 @@ from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView, AccountScopedRequest
 from common.fields import is_valid_ulid
-from openmagpie_schema.openbower import OPENBOWER_SIGNAL_FIELD_WORDS
 
 from ..models import OpenBowerSignal
 from .exceptions import SignalAnsweredOddly, SignalError, SignalUnreachable
@@ -29,17 +27,10 @@ def _status_of(exc: SignalError) -> int:
     return status.HTTP_502_BAD_GATEWAY if isinstance(exc, _OPENBOWERS_FAULT) else status.HTTP_400_BAD_REQUEST
 
 
-def signal_refused(exc: SignalError) -> Response:
-    """`{"detail": ...}`: a 502 when OpenBower is at fault, else a 400 (the
-    request's to fix). Said away from any box, a refusal about a setting is
-    led by its words ("Webhook URL: ...")."""
-    words = OPENBOWER_SIGNAL_FIELD_WORDS.get(exc.field) if exc.field else None
-    return Response({"detail": f"{words}: {exc}" if words else str(exc)}, status=_status_of(exc))
-
-
 def signal_refused_by_field(exc: SignalError) -> Response:
-    """As `signal_refused`, but a 400 about a setting goes under it
-    (`{"webhook_url": [...]}`), as every form's refusal does."""
+    """A 502 when OpenBower is at fault, else a 400 (the request's to fix),
+    a refusal about a setting under it (`{"webhook_url": [...]}`), as every
+    form's refusal does."""
     code = _status_of(exc)
     if code == status.HTTP_400_BAD_REQUEST and exc.field:
         return Response({exc.field: [str(exc)]}, status=code)

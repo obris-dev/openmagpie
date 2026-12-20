@@ -187,7 +187,7 @@ Delivery is **instant** (per item) or **digest** (a window of items batched into
 }
 ```
 
-`item` is what the action's `fields` map names, each key filled from the item (`title: title`) or from another step's output (`company: {step: <extract step id>, field: company}`); with an empty map, it's all of the feed item. (`include_fields: [title, url]`, the older way to write `fields: {title: title, url: url}`, is refused with that hint.) Another step's output the item doesn't have (its step hasn't run for it, failed, or gave no value) is sent as `null`, and the run's result lists it under `missing` with why. An item field the item doesn't have is left out. `magpie watch action inputs <id>` lists what a step can take. Each item's `key` is `source:external_id`; delivery is at-least-once, so receivers dedup on it. Every call is recorded as a `WatchActionDelivery` you can inspect:
+`item` is what the action's `fields` map names, each key filled from the item (`title: title`) or from another step's output (`company: {step: <extract step id>, field: company}`); with an empty map, it's all of the feed item. (`include_fields: [title, url]`, the older way to write `fields: {title: title, url: url}`, is refused with that hint.) Another step's output the item doesn't have (its step hasn't run for it, failed, or gave no value) is sent as `null`, and the run's result lists it under `missing` with why. An item field the item doesn't have is left out. `magpie watch action fields <id>` lists the fields a step can send (`--watch <id> --kind <kind>` for one not added yet). Each item's `key` is `source:external_id`; delivery is at-least-once, so receivers dedup on it. Every call is recorded as a `WatchActionDelivery` you can inspect:
 
 ```bash
 make local-cli ARGS="delivery list --action <webhook_action_id>"    # the list: state / HTTP / host / items / attempt
@@ -196,7 +196,7 @@ make local-cli ARGS="delivery get <delivery_id>"                    # one call i
 
 ### Send matches to OpenBower
 
-A `bower` action delivers each item as a row to an OpenBower custom signal, where its columns can be enriched. One command adds the action, to a signal you already have or to a new one:
+A `bower` action delivers each item as a row to an OpenBower custom signal, where its columns can be enriched. One command saves the signal (in Settings | OpenBower, and `magpie openbower signal list`, named `--name` (refused if another signal has it), else the watch's name, numbered when another signal has that; a signal already saved keeps its name) and adds the action sending to it, for a signal you already have or a new one:
 
 ```bash
 # An existing signal: paste its webhook URL from OpenBower at the hidden prompt; columns are matched to item fields by name
@@ -205,16 +205,33 @@ magpie watch connect-bower <watch_id> --webhook-url
 pbpaste | magpie watch connect-bower <watch_id> --webhook-url --dry-run
 pbpaste | magpie watch connect-bower <watch_id> --webhook-url --yes
 
-# A new signal, with a column per item field the watch's sources produce. First
-# connect OpenBower once: its address and an API key (from OpenBower's Settings |
-# API keys), checked with OpenBower and saved encrypted. The key comes from the
-# piped stdin, its env var, or a hidden prompt, never an argument.
+# A new signal. First connect OpenBower once: its address and an API key (from
+# OpenBower's Settings | API keys), checked with OpenBower and saved encrypted. The
+# key comes from the piped stdin, its env var, or a hidden prompt, never an argument.
 export OPENBOWER_API_KEY=...
 magpie connection create --kind openbower --url https://openbower.example.com
+# Its name and columns open in $EDITOR, starting with the outputs of the actions
+# before it (an Extract's fields), then the post's title and url: rename, remove, add
 magpie watch connect-bower <watch_id> --new
+# Or start from that file, edit it, and give it with -f (-f - reads it piped)
+magpie watch connect-bower <watch_id> --new --template > signal.yaml
+magpie watch connect-bower <watch_id> --new -f signal.yaml --yes
+# In a script (no terminal), it takes the starting columns as they are
+magpie watch connect-bower <watch_id> --new --yes < /dev/null
 ```
 
-`--dry-run` shows the columns first, and every item field you can send. `--fields title,url,occurred_at` sends only those (a new signal gets those columns, in that order), and `--rank` places the action in the watch's chain (it appends otherwise).
+A column's `source` is a post field (`title`) or another action's output (`{step: <action_id>, field: company}`, as `magpie watch action fields` lists them); the server gives each column its type from its source:
+
+```yaml
+name: Hiring leads
+columns:
+  - label: Company
+    source: {step: 01ABC..., field: company}
+  - label: Role
+    source: title
+```
+
+`--dry-run` shows the columns it would make, and the post fields you could add (for `--new` on a terminal, after you edit them; `-f`, `--fields` or no terminal skip the editor). `--fields title,url,occurred_at` sends only those post fields (a new signal gets those columns, in that order), `--rank` places the action in the watch's chain (it appends otherwise), and `--action <action_id>` sends one of the watch's OpenBower actions to the signal instead of adding one.
 
 OpenBower skips a cell for a column the signal no longer has; to keep the action tidy after deleting a column there, take its key out of the action's `columns`:
 

@@ -51,6 +51,25 @@ def parse_limit(request: Request, *, default: int = DEFAULT_LIMIT, maximum: int 
         return default
 
 
+NOT_A_RANK = "Enter a whole number from 0."
+
+
+def parse_rank(request: Request) -> int | None:
+    """Read `?rank=`, a place in a chain (0 is first); None when absent.
+    Anything else is a 400 under `rank`, never a 500 (`int` refuses "²",
+    which `str.isdigit` lets through)."""
+    raw = request.query_params.get("rank")
+    if raw is None:
+        return None
+    try:
+        rank = int(raw)
+    except ValueError:
+        raise ValidationError({"rank": [NOT_A_RANK]}) from None
+    if rank < 0:
+        raise ValidationError({"rank": [NOT_A_RANK]})
+    return rank
+
+
 def parse_after(request: Request) -> str | None:
     """Read `?after=`, a list's id cursor (the last row's id, as a page's
     `next_cursor` gave it); None when absent. Anything that isn't an id is a

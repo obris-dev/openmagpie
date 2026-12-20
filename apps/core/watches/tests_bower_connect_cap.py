@@ -28,7 +28,8 @@ class BowerConnectCapTests(_WatchWithSources):
                         NEW,
                         format="json",
                     )
-                    self.assertEqual(resp.status_code, 400, resp.content)
+                    # The code a step added to a full chain answers, so a client tells it from a refused setting.
+                    self.assertEqual((resp.status_code, resp.json()["error"]), (400, "chain_full"), resp.content)
                     self.assertIn(f"at most {PATH_MAX_ACTIONS} steps", resp.json()["detail"])
         post.assert_not_called()
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())

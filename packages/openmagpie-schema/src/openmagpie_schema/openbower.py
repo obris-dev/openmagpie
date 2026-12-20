@@ -9,6 +9,7 @@ masked, it's refused). OpenBower's own name for the signal isn't read: the name 
 account's.
 """
 
+from collections.abc import Iterable
 from datetime import datetime
 from typing import ClassVar, Literal
 
@@ -30,8 +31,8 @@ OPENBOWER_EXTERNAL_ID_MAX = 128
 OPENBOWER_SIGNAL_COLUMNS_MAX = 200
 OPENBOWER_COLUMN_TEXT_MAX = 255
 # Each setting of a saved signal as a person reads it: a refusal said away
-# from its box (`watch connect-bower`'s one line) is led by these, never by
-# the code name (`webhook_url`); every setting has words (a test holds it).
+# from its box (a CLI line) is led by these, never by the code name
+# (`webhook_url`); every setting has words (a test holds it).
 OPENBOWER_SIGNAL_FIELD_WORDS: dict[str, str] = {"name": "Name", "webhook_url": "Webhook URL", "columns": "Columns"}
 
 
@@ -57,6 +58,24 @@ def _check_url(v: str) -> str:
     return check_delivery_url(v.strip(), what="the webhook URL")
 
 
+def check_column_label(v: str) -> str:
+    """A column's name, trimmed; a blank one refused."""
+    v = v.strip()
+    if not v:
+        raise ValueError("Enter the column's name.")
+    return v
+
+
+def refuse_repeated_labels(labels: Iterable[str]) -> None:
+    """Refuse two columns named alike (case aside): a signal's columns are
+    told apart by name."""
+    seen: set[str] = set()
+    for label in labels:
+        if (folded := label.casefold()) in seen:
+            raise ValueError(f"Two columns are named {label}.")
+        seen.add(folded)
+
+
 class OpenBowerSignalColumnSpec(BaseModel):
     """A column a create asks OpenBower for: its label and its type
     (OpenBower makes its key)."""
@@ -66,13 +85,7 @@ class OpenBowerSignalColumnSpec(BaseModel):
 
     model_config = {"extra": "ignore"}
 
-    @field_validator("label")
-    @classmethod
-    def _labelled(cls, v: str) -> str:
-        v = v.strip()
-        if not v:
-            raise ValueError("Enter the column's name.")
-        return v
+    _label = field_validator("label")(check_column_label)
 
 
 class OpenBowerSignalCreate(BaseModel):
@@ -94,11 +107,7 @@ class OpenBowerSignalCreate(BaseModel):
     def _columns(cls, v: list[OpenBowerSignalColumnSpec]) -> list[OpenBowerSignalColumnSpec]:
         if not v:
             raise ValueError("Add a column.")
-        seen: set[str] = set()
-        for column in v:
-            if (folded := column.label.casefold()) in seen:
-                raise ValueError(f"Two columns are named {column.label}.")
-            seen.add(folded)
+        refuse_repeated_labels(column.label for column in v)
         return v
 
 

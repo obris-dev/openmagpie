@@ -98,7 +98,7 @@ export const apiRoutes = {
     /** What a step of `kind` added to the watch could take: the item's fields
      * and every step's outputs. */
     inputs: (id: string, kind: string) =>
-      withView(`/${VERSION}/watches/${encodeURIComponent(id)}/inputs`, { kind }),
+      withView(`/${VERSION}/watches/${encodeURIComponent(id)}/fields`, { kind }),
   },
   // A watch step (an action), addressed by its own id.
   actions: {
@@ -110,7 +110,7 @@ export const apiRoutes = {
     run: (id: string) => `/${VERSION}/action-activity/${encodeURIComponent(id)}`,
     /** What the saved step can take, its own outputs left out (its form's
      * choices when editing). */
-    inputs: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/inputs`,
+    inputs: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/fields`,
   },
   // Checking a batch of sources before it is saved.
   feedSources: {

@@ -29,14 +29,14 @@ const CONTRACT = new URL(`${REPO}packages/openmagpie-schema/schema.json`, import
 
 const EXTRACT = "01JEXTRACT0000000000000000";
 const INPUTS = {
-  item: [{ field: "title", label: "Title" }],
-  steps: [{ step: EXTRACT, rank: 0, kind: "extract", fields: ["company", "role"] }],
+  item: [{ field: "title", label: "Title", column_type: null }],
+  steps: [{ step: EXTRACT, rank: 0, kind: "extract", fields: ["company", "role"], runs_after: false }],
 };
 
 describe("what a delivery step can add", () => {
   it("lists the post's fields, then each step's outputs, leaving out what rows take", () => {
     const rows = [inputRow("title"), inputRow({ step: EXTRACT, field: "company" })];
-    expect(inputGroups({ ...INPUTS, item: [...INPUTS.item, { field: "url", label: "Url" }] }, rows, null)).toEqual([
+    expect(inputGroups({ ...INPUTS, item: [...INPUTS.item, { field: "url", label: "Url", column_type: null }] }, rows, null)).toEqual([
       { heading: "The post", items: ["url"] },
       { heading: "Step 1: Extract", items: [{ step: EXTRACT, field: "role" }] },
     ]);

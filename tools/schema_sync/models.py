@@ -74,6 +74,7 @@ from openmagpie_schema.watch import (
     BowerConnectExisting,
     BowerConnectNew,
     BowerConnectResponse,
+    BowerConnectStepNotSavedResponse,
     ExtractActionInput,
     LogActionInput,
     PluginActionInput,
@@ -191,6 +192,7 @@ CONTRACT_MODELS = [
     WatchRunSummary,
     BowerConnectExisting,
     BowerConnectNew,
+    BowerConnectStepNotSavedResponse,
     BowerConnectResponse,
     # What a step's input map can name (the item's fields, other steps' outputs)
     StepInputsResponse,

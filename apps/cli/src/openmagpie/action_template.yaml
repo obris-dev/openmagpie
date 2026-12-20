@@ -41,7 +41,7 @@ config:
 #   company: {step: <extract step id>, field: company}
 # An output is null when that step hasn't run for the item, failed, or lacks
 # the field; an item field the item doesn't have is left out.
-# `magpie watch action inputs <id>` lists what a step can take, as the map
+# `magpie watch action fields <id>` lists the fields a step can send, as the map
 # writes it. A step made in the same `watch create` has no id yet: create the
 # watch, then edit the step that takes from it.
 #

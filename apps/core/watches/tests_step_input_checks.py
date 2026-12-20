@@ -250,19 +250,24 @@ class StepInputsEndpointTests(TestCase):
         self.watch_id = resp.json()["id"]
         self.ids = [action["id"] for action in resp.json()["actions"]]
 
-    def test_lists_every_other_step_with_outputs_wherever_it_sits(self) -> None:
-        resp = self.client.get(f"/v1/actions/{self.ids[1]}/inputs")
-        self.assertEqual(resp.status_code, 200, resp.content)
+    def test_its_older_path_still_answers(self) -> None:
+        # A CLI installed before the rename asks `/inputs`.
+        older = self.client.get(f"/v1/actions/{self.ids[1]}/inputs")
         self.assertEqual(
-            resp.json(),
-            {
-                "item": [],  # no feeds yet: no item fields
-                "steps": [
-                    {"step": self.ids[0], "rank": 0, "kind": "extract", "fields": ["company", "role"]},
-                    {"step": self.ids[2], "rank": 2, "kind": "extract", "fields": ["pay"]},
-                ],
-            },
+            (older.status_code, older.json()), (200, self.client.get(f"/v1/actions/{self.ids[1]}/fields").json())
         )
+
+    def test_lists_every_other_step_with_outputs_wherever_it_sits(self) -> None:
+        resp = self.client.get(f"/v1/actions/{self.ids[1]}/fields")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        body = resp.json()
+        self.assertEqual(body["item"], [])  # no feeds yet: no item fields
+        # Step 2 (the one asking) runs before the last Extract: that one runs after it.
+        self.assertEqual(
+            [(step["step"], step["rank"], step["kind"], step["fields"], step["runs_after"]) for step in body["steps"]],
+            [(self.ids[0], 0, "extract", ["company", "role"], False), (self.ids[2], 2, "extract", ["pay"], True)],
+        )
+        self.assertEqual(body["steps"][1]["outputs"], [{"field": "pay", "label": "Pay", "column_type": None}])
 
     def test_lists_every_item_field_the_watchs_sources_declare_not_only_cell_ones(self) -> None:
         # An RSS source's items carry `categories` (a list): a webhook can send
@@ -278,14 +283,14 @@ class StepInputsEndpointTests(TestCase):
         )
         resp = self.client.patch(f"/v1/watches/{self.watch_id}", {"feed_ids": [str(feed.id)]}, format="json")
         self.assertEqual(resp.status_code, 200, resp.content)
-        fields = [option["field"] for option in self.client.get(f"/v1/actions/{self.ids[1]}/inputs").json()["item"]]
+        fields = [option["field"] for option in self.client.get(f"/v1/actions/{self.ids[1]}/fields").json()["item"]]
         self.assertEqual(fields[:3], ["title", "content", "url"])  # the shared ones lead
         self.assertIn("categories", fields)
         self.assertNotIn("external_id", fields)  # plumbing, not content
         # An OpenBower step is offered only what a cell can hold.
         bower = {"kind": "bower", "config": {"url": URL, "columns": {"c_title": "title"}}}
         bower_id = self.client.post(f"/v1/watches/{self.watch_id}/actions", bower, format="json").json()["action"]["id"]
-        cells = [option["field"] for option in self.client.get(f"/v1/actions/{bower_id}/inputs").json()["item"]]
+        cells = [option["field"] for option in self.client.get(f"/v1/actions/{bower_id}/fields").json()["item"]]
         self.assertIn("title", cells)
         self.assertNotIn("categories", cells)
 
@@ -296,7 +301,7 @@ class StepInputsEndpointTests(TestCase):
         other = SignupOperation(email="stepinputsother@example.com", password="Str0ng-Passw0rd!").run()
         client = APIClient()
         client.force_authenticate(user=other)
-        self.assertEqual(client.get(f"/v1/actions/{self.ids[1]}/inputs").status_code, 404)
+        self.assertEqual(client.get(f"/v1/actions/{self.ids[1]}/fields").status_code, 404)
 
 
 class CheckEditServiceTests(TestCase):

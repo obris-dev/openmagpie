@@ -3,9 +3,9 @@
 The complement to the whole-watch YAML on `watch create`/`edit`: inspect, add,
 edit, or drop one action without round-tripping the full config. `list`/`add`
 take `--watch` (no action id yet); `get`/`edit`/`delete` take the action's own
-id (as does `inputs`, in `_action_inputs.py`). `template` emits the starter file `add`/`edit` consume. All wrap
+id (as does `fields`, in `_action_fields.py`). `template` emits the starter file `add`/`edit` consume. All wrap
 the server's `/v1/watches/<id>/actions` (chain list/add), `/v1/actions/<id>`
-(per-action get/edit/delete) and `/v1/actions/<id>/inputs` (what its input map
+(per-action get/edit/delete) and `/v1/actions/<id>/fields` (what its input map
 can name) endpoints.
 
 The run / delivery AUDIT for an action is not here: it lives under the flat
@@ -151,7 +151,9 @@ def action_add(
     file: str | None = typer.Option(
         None, "--file", "-f", help="YAML/JSON action ('-' for stdin). Omit to fill in a template in $EDITOR."
     ),
-    rank: int | None = typer.Option(None, "--rank", "-r", help="Insert position (0-based). Appends when omitted."),
+    rank: int | None = typer.Option(
+        None, "--rank", "-r", help="Where it goes in the chain (0-based). If not given, it goes last."
+    ),
     dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Validate server-side and show the result, then stop."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
 ) -> None:

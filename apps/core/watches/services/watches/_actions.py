@@ -28,8 +28,10 @@ from watches.registry import known_kinds, load_config, merge_config
 
 from ._chain_errors import ChainFullError, ConcurrentChainError
 from ._chain_inputs import resolve_prior
+from ._chain_place import StepLookupMixin
 from ._resources import ResourcesMixin
-from ._step_input_checks import ChainStep, chain_steps, check_add, check_edit, problem, refuse_removal
+from ._step_checks import check_new_step, check_step_edit
+from ._step_input_checks import ChainStep, chain_steps, problem, refuse_removal
 
 
 class WatchActionGlobal:
@@ -42,7 +44,7 @@ class WatchActionGlobal:
         return {row["kind"]: row["n"] for row in rows}
 
 
-class WatchActionService(ResourcesMixin):
+class WatchActionService(ResourcesMixin, StepLookupMixin):
     """Account-scoped service for a path's WatchAction chain."""
 
     Global = WatchActionGlobal
@@ -61,17 +63,6 @@ class WatchActionService(ResourcesMixin):
     def list_for_path(self, path_id: str, /) -> builtins.list[WatchAction]:
         """The path's actions, dense rank order (the chain)."""
         return builtins.list(self.chain_for_path(path_id))
-
-    def count_for_path(self, path_id: str, /) -> int:
-        """How many actions the chain has: a COUNT, no rows (a dry-run add places its rank)."""
-        return self.chain_for_path(path_id).count()
-
-    def assert_room(self, path_id: str, /) -> int:
-        """The chain's length, or `ChainFullError` when it can't take another step: the
-        unlocked preflight a dry run or a side-effecting caller runs first (`add` checks again in the lock)."""
-        if (count := self.count_for_path(path_id)) >= PATH_MAX_ACTIONS:
-            raise ChainFullError()
-        return count
 
     def in_watch(self, watch_id: str, action_ids: Iterable[str], /) -> dict[str, WatchAction]:
         """Those of `action_ids` that are steps of `watch_id`, on any of its paths, by id: one query."""
@@ -244,10 +235,7 @@ class WatchActionService(ResourcesMixin):
             self.assert_resources([resource])
             # The would-be row, built here (no lock/save) so the preview shares
             # watch_action_wire with the whole-watch dry run (redaction + summary).
-            chain_len = self.assert_room(path_id)
-            insert_at = chain_len if rank is None else max(0, min(rank, chain_len))
-            check_add(self.list_for_path(path_id), action.kind, config, insert_at)
-            row.rank = insert_at
+            row.rank = check_new_step(self.list_for_path(path_id), action.kind, config, rank)
             return row
         with path_chain_lock(path_id) as acquired:
             if not acquired:
@@ -255,10 +243,7 @@ class WatchActionService(ResourcesMixin):
             with transaction.atomic():
                 self.lock_resources([resource])
                 chain = self.list_for_path(path_id)
-                if len(chain) >= PATH_MAX_ACTIONS:
-                    raise ChainFullError()
-                insert_at = len(chain) if rank is None else max(0, min(rank, len(chain)))
-                check_add(chain, action.kind, config, insert_at)
+                insert_at = check_new_step(chain, action.kind, config, rank)
                 # Save the new row at a temporary rank past the end so it
                 # can't collide with an existing rank; _renumber then
                 # assigns every row its final dense rank.
@@ -293,9 +278,7 @@ class WatchActionService(ResourcesMixin):
         row WITHOUT saving or clearing windows - nothing is persisted."""
         if str(action.account_id) != self.account_id:
             raise ValueError(f"action account_id mismatch: {action.account_id!r} not in scope {self.account_id!r}")
-        enforce_kind_unchanged(str(action.id), str(action.kind), spec.kind)
-        merged = merge_config(spec.kind, spec.config.model_dump(mode="json"), load_config(action))
-        check_edit(self.list_for_path(str(action.path_id)), action, merged)
+        merged = check_step_edit(self.list_for_path(str(action.path_id)), action, spec)
         self.apply_config(action, merged)
         if dry_run:  # validated + merged in memory; persist nothing, touch no window
             self.assert_resources([action.resource])

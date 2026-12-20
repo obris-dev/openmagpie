@@ -9,6 +9,9 @@ from typing import Annotated
 
 from pydantic import AfterValidator
 
+# An id this server makes (a ULID): its length, the most an id field takes.
+ID_MAX = 26
+
 NUL = "\x00"
 NUL_REFUSED = "Null characters are not allowed."
 
@@ -22,4 +25,4 @@ def refuse_nul(value: str) -> str:
 # A string that may be stored or queried: no NUL.
 StoredStr = Annotated[str, AfterValidator(refuse_nul)]
 
-__all__ = ["NUL", "NUL_REFUSED", "StoredStr", "refuse_nul"]
+__all__ = ["ID_MAX", "NUL", "NUL_REFUSED", "StoredStr", "refuse_nul"]

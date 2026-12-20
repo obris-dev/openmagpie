@@ -33,7 +33,7 @@ from collections.abc import Iterable, Iterator
 from datetime import datetime
 
 from django.db import transaction
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, Min, Q, QuerySet
 
 from feeds.configs import CuratedFeedConfig
 from feeds.models import Feed, Source
@@ -112,6 +112,24 @@ class SourceService(SourceBatchMixin, SourcePageMixin, SourceSeekMixin, SourceSe
             .values_list("feed_id", "n")
         )
         return builtins.dict(rows)
+
+    def kinds(self, feed_ids: Iterable[str]) -> builtins.list[str]:
+        """The source kinds of these feeds, each once, in feed order and then
+        the order each first appeared in its feed: one grouped query, a row
+        per feed and kind, never the sources themselves. Takes ids, as
+        `counts` does: account-scoped, so another account's id has none."""
+        order = {feed_id: index for index, feed_id in enumerate(feed_ids)}
+        rows = (
+            Source.objects.filter(account_id=self.account_id, feed_id__in=builtins.list(order))
+            .values("feed_id", "kind")
+            .annotate(first=Min("id"))
+            .values_list("feed_id", "kind", "first")
+        )
+        kinds: builtins.list[str] = []
+        for _feed_id, kind, _first in sorted(rows, key=lambda row: (order[str(row[0])], row[2])):
+            if kind not in kinds:
+                kinds.append(kind)
+        return kinds
 
     def iter_for_poll(self, feed: Feed, *, exclude_kinds: tuple[str, ...] = ()) -> Iterator[Source]:
         """Stream this feed's sources in RANDOM order for one poll cycle,

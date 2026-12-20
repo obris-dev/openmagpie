@@ -1,6 +1,6 @@
-"""`POST /v1/watches/<id>/connect-bower`: connect the watch to an OpenBower
-custom signal, a new one or an existing one, by adding the `bower` action
-(services.bower_connect). `?dry_run=true` answers what it would do, adding
+"""`POST /v1/watches/<id>/connect-bower`: send a watch's step to an OpenBower
+custom signal, a new one or an existing one, saved in Settings | OpenBower
+(services.bower_connect). `?dry_run=true` answers what it would do, saving
 nothing."""
 
 from __future__ import annotations
@@ -12,22 +12,26 @@ from rest_framework.response import Response
 from common.api_params import wants_dry_run
 from common.pydantic_errors import ROOT_KEY, pydantic_errors_to_drf
 from integrations.api import connection_needed
-from integrations.openbower.api import signal_refused
+from integrations.openbower.api import signal_refused_by_field
 from integrations.openbower.exceptions import SignalError
 from integrations.services import ConnectionNeeded
-from openmagpie_schema.watch import BOWER_CONNECT_ROUTES, BowerConnectResponse, bower_connect_input_adapter
+from openmagpie_schema.watch import (
+    BOWER_CONNECT_ROUTES,
+    BowerConnectResponse,
+    BowerConnectStepNotSavedResponse,
+    bower_connect_input_adapter,
+)
 
-from ..api import WatchScopedAPIView
+from ..api import WatchScopedAPIView, chain_full, step_settings_unreadable
 from ..serializers.steps import watch_action_wire
-from ..services.bower_connect import ActionNotAdded, BowerConnectError, BowerConnectService, CreatedNotAdded
-
-# The status each of the connect's own refusals answers with: the request's
-# fault (400) unless it's one of these (none of which comes from another, so
-# the order doesn't matter). OpenBower's refusals are `signal_refused`'s.
-_STATUS: dict[type[BowerConnectError], int] = {
-    ActionNotAdded: status.HTTP_409_CONFLICT,
-    CreatedNotAdded: status.HTTP_502_BAD_GATEWAY,
-}
+from ..services.bower_connect import (
+    BowerConnectError,
+    BowerConnectService,
+    ResolvedSignal,
+    StepNotSaved,
+    StepSettingsUnreadable,
+)
+from ..services.watches._actions import ChainFullError
 
 
 class WatchBowerConnectView(WatchScopedAPIView):
@@ -39,36 +43,49 @@ class WatchBowerConnectView(WatchScopedAPIView):
         service = BowerConnectService(account_id=request.account_id)
         try:
             if wants_dry_run(request):
-                plan = service.preview(self.watch, body)
-                preview = BowerConnectResponse(
-                    dry_run=True,
-                    external_id=plan.external_id,
-                    signal_label=plan.signal_label,
-                    columns=plan.columns,
-                    unmatched_fields=plan.unmatched_fields,
-                    left_out_fields=plan.left_out_fields,
-                )
+                plan = service.preview(self.watch, body, user_id=str(request.user.id))
+                preview = _answer(plan.signal, plan.left_out_fields, dry_run=True)
                 return Response(preview.model_dump(mode="json"), status=status.HTTP_200_OK)
-            connection = service.connect(self.watch, body)
+            connection = service.connect(self.watch, body, user_id=str(request.user.id))
         except ConnectionNeeded as exc:
             return connection_needed(exc)
         except SignalError as exc:
-            return signal_refused(exc)
+            return signal_refused_by_field(exc)
+        except ChainFullError as exc:
+            return chain_full(str(exc))
+        except StepSettingsUnreadable as exc:
+            return step_settings_unreadable(str(exc))
+        except StepNotSaved as exc:
+            # The signal is saved: the client points the step at it, never making another.
+            refusal = BowerConnectStepNotSavedResponse(
+                detail=str(exc),
+                signal_id=exc.signal_id,
+                signal_name=exc.signal.label,
+                column_map=exc.signal.column_map,
+            )
+            return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         except BowerConnectError as exc:
-            return Response({"detail": str(exc)}, status=_status_of(exc))
+            # Under the body's fields when it's about them, as a form shows it; else the whole connect's.
+            return Response(exc.errors or {"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         wire = watch_action_wire(connection.action)
         if wire is None:
-            raise RuntimeError(f"the bower action {connection.action.id} added just now does not render")
-        answer = BowerConnectResponse(
-            dry_run=False,
-            external_id=connection.external_id,
-            signal_label=connection.signal_label,
-            columns=connection.columns,
-            unmatched_fields=connection.unmatched_fields,
-            left_out_fields=connection.left_out_fields,
-            action=wire,
+            raise RuntimeError(f"the bower step {connection.action.id} saved just now does not render")
+        answer = _answer(connection.signal, connection.left_out_fields, dry_run=False).model_copy(
+            update={"action": wire}
         )
         return Response(answer.model_dump(mode="json"), status=status.HTTP_201_CREATED)
+
+
+def _answer(signal: ResolvedSignal, left_out_fields: list[str], *, dry_run: bool) -> BowerConnectResponse:
+    return BowerConnectResponse(
+        dry_run=dry_run,
+        external_id=signal.external_id,
+        signal_id=signal.signal_id,
+        signal_name=signal.label,
+        columns=signal.columns,
+        unmatched_fields=signal.unmatched_fields,
+        left_out_fields=left_out_fields,
+    )
 
 
 def _untagged(errors: dict[str, list[str]]) -> dict[str, list[str]]:
@@ -82,10 +99,3 @@ def _untagged(errors: dict[str, list[str]]) -> dict[str, list[str]]:
         key = (rest or ROOT_KEY) if route in BOWER_CONNECT_ROUTES else path
         out.setdefault(key, []).extend(messages)
     return out
-
-
-def _status_of(exc: BowerConnectError) -> int:
-    for cls, code in _STATUS.items():
-        if isinstance(exc, cls):
-            return code
-    return status.HTTP_400_BAD_REQUEST

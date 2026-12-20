@@ -19,13 +19,30 @@ from openmagpie_schema.connections import ConnectionKind, OpenBowerSettings
 from openmagpie_schema.openbower import OPENBOWER_EXTERNAL_ID_MAX
 
 from ... import exceptions
-from ...columns import DerivedColumn, FilledColumn, SignalMatch, keyed_columns, match
+from ...columns import DerivedColumn, SignalMatch, match
 from ...exceptions import SignalAnsweredOddly, SignalCreatedOddly, SignalError, SignalUnreachable
 from ..client import CreatedSignal, OpenBowerClient, SignalColumn
 
 _OPENBOWER = ConnectionKind.OPENBOWER
 # What the one create call says happened; each caller adds its own next
-# step (Settings: import it; `connect-bower`: connect it with its webhook URL).
+# step (`create`: if it's there, import it).
+# Settings' next step for a signal that may be, or is, in OpenBower.
+IMPORT_IF_THERE = "If it's there, import it."
+IMPORT_FROM_OPENBOWER = "Import it from OpenBower."
+
+
+@dataclass(frozen=True)
+class NextStep:
+    """What a create's caller says to do with a signal OpenBower may have
+    made: when it didn't answer (`if_there`), and when it answered with
+    something this server can't read (`from_openbower`)."""
+
+    if_there: str
+    from_openbower: str
+
+
+# Settings' next step: import the signal by its URL.
+IMPORT_NEXT = NextStep(if_there=IMPORT_IF_THERE, from_openbower=IMPORT_FROM_OPENBOWER)
 # A create OpenBower didn't answer may still have made the signal there.
 CHECK_BEFORE_RETRY = "It may have made the signal anyway: check OpenBower before trying again."
 # A create OpenBower answered with something this server can't read.
@@ -34,19 +51,6 @@ NOT_A_SIGNAL_URL = "This isn't a signal's webhook URL. Copy it from the signal's
 # The setting a refusal of an existing signal names (its words: the schema's
 # OPENBOWER_SIGNAL_FIELD_WORDS); a message never starts with it.
 WEBHOOK_URL_FIELD = "webhook_url"
-
-
-@dataclass(frozen=True)
-class NewSignal:
-    """A signal `create` made: OpenBower's id and label for it, the webhook
-    URL a push goes to, and its columns keyed back to the item fields they
-    were made for (`column_map`: column key -> item field)."""
-
-    external_id: str
-    label: str
-    webhook_url: str
-    columns: list[FilledColumn]
-    column_map: dict[str, str]
 
 
 class OpenBowerAPIMixin:
@@ -72,21 +76,6 @@ class OpenBowerAPIMixin:
         if not isinstance(settings, OpenBowerSettings):
             raise TypeError(f"connection {connection_id} is {settings.KIND}, not an OpenBower one")
         return connection_id, settings
-
-    def create_for_fields(self, *, label: str, columns: list[DerivedColumn]) -> NewSignal:
-        """A new signal with a column per `columns`, created with the
-        account's OpenBower connection, its columns keyed back to their item
-        fields. An answer lacking a column is `SignalCreatedOddly` (the
-        signal exists in OpenBower)."""
-        created = self.create_in_openbower(label=label, columns=[(column.label, column.type) for column in columns])
-        keyed, column_map = keyed_columns(created, columns)
-        return NewSignal(
-            external_id=created.sheet.id,
-            label=created.sheet.label,
-            webhook_url=created.webhook_url,
-            columns=keyed,
-            column_map=column_map,
-        )
 
     def create_in_openbower(self, *, label: str, columns: list[tuple[str, str]]) -> CreatedSignal:
         """A new signal in OpenBower with these `(label, type)` columns, made
@@ -168,15 +157,12 @@ class OpenBowerAPIMixin:
             # it's said under its box; retrying wouldn't help.
             raise SignalError(NOT_A_SIGNAL_URL, field=WEBHOOK_URL_FIELD) from exc
 
-    def matched(self, webhook_url: str, columns: list[DerivedColumn], *, every_field: bool) -> SignalMatch:
-        """The existing signal's columns, matched to `columns`' item
-        fields; refused when no column takes any field, or, when
-        `every_field` (the request named them outright), when a field has
-        no column to take it (it would never be sent)."""
-        matched = match(
-            self.read_columns(webhook_url),
-            [(c.field, c.label, c.type) for c in columns],
-        )
+    def matched(self, read: list[SignalColumn], columns: list[DerivedColumn], *, every_field: bool) -> SignalMatch:
+        """An existing signal's columns (`read`, `read_columns`'), matched to
+        `columns`' item fields; refused when no column takes any field, or,
+        when `every_field` (the request named them outright), when a field
+        has no column to take it (it would never be sent)."""
+        matched = match(read, [(c.field, c.label, c.type) for c in columns])
         if not matched.column_map:
             raise SignalError(
                 "none of the signal's columns matches an item field by name, so no row would carry a value"

@@ -13,13 +13,13 @@ from typing import Any, ClassVar, NamedTuple
 
 from pydantic import BaseModel
 
+from openmagpie_schema.text import ID_MAX
 from openmagpie_schema.watch_enums import ActionResourceKind
 
 from ._inputs import InputRef
 
-# A resource's id, whatever its kind: a ULID (the `WatchAction.resource_id`
-# column's length).
-RESOURCE_ID_MAX = 26
+# A resource's id, whatever its kind (the `WatchAction.resource_id` column's length).
+RESOURCE_ID_MAX = ID_MAX
 
 
 class ActionResource(NamedTuple):

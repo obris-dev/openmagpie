@@ -161,21 +161,26 @@ class ConnectionFixTests(unittest.TestCase):
 class ConnectBowerCopyTests(unittest.TestCase):
     def test_every_hint_names_a_command_that_runs_as_typed(self) -> None:
         self.assertIn("magpie connection create --kind openbower --url <address>", _bower._API_URL_GONE)
-        with mock.patch.object(_bower, "console") as console, self.assertRaises(typer.Exit):
+        with self.assertRaises(typer.BadParameter) as refused:
             _bower.connect_bower.__wrapped__(
                 "w1",
                 webhook_url=False,
                 new=False,
                 api_url="",
+                name="",
                 label="",
                 fields="",
                 digest=None,
                 rank=None,
+                file=None,
+                template=False,
+                output=None,
+                action="",
                 dry_run=False,
                 yes=True,
             )
         # FAILS ("Missing option '--url'" when typed) if the hint drops --url.
-        self.assertIn("--kind openbower --url <address>", console.error.call_args.args[0])
+        self.assertIn("--kind openbower --url <address>", str(refused.exception))
 
 
 class WiringTests(unittest.TestCase):
