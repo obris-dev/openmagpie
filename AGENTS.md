@@ -10,6 +10,8 @@ This file is cross-cutting only. Each top-level app owns its own conventions:
 
 When working in `apps/core/`, `apps/cli/`, or `web/`, load the matching `AGENTS.md` alongside this one.
 
+[ARCHITECTURE.md](ARCHITECTURE.md) holds the design principles every change follows (one truth per fact, one table per kind, which way dependencies point, ...); load it with this file.
+
 ## What is OpenMagpie
 
 An open-source semantic listener. Tell it what to listen for; it picks out what matters from any stream and learns over time.
