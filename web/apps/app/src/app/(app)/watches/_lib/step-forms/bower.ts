@@ -2,6 +2,7 @@ import {
   BowerColumnTypeSchema,
   InputRefSchema,
   type BowerConfig,
+  type BowerConnectStepNotSavedResponse,
   type InputRef,
   type OpenBowerSignalColumn,
   type StepInputsResponse,
@@ -10,6 +11,7 @@ import {
 import { newCheck } from "@/app/_lib/form-check";
 import { nextRowKey } from "@/app/_lib/row-key";
 import {
+  COLUMNS_FULL,
   DELIVERY_FIELD,
   DELIVERY_MAP,
   DELIVERY_MAX_FIELDS,
@@ -20,6 +22,16 @@ import {
   unreadableDelivery,
   type Cadence,
 } from "./delivery";
+import {
+  NEEDS_A_COLUMN,
+  STEP_SIGNAL_FIELD,
+  TEST_ONCE_MADE,
+  SIGNAL_MADE_ID,
+  checkNewSignal,
+  withConnectionProblem,
+  startingSignal,
+  type NewSignal,
+} from "./new-signal";
 import type { StepConfig, StepForm } from "./view";
 
 /** An OpenBower step's settings as the form sends them, keyed as the contract
@@ -35,9 +47,7 @@ export const BOWER_FIELD = {
 /** What the list of columns is headed. */
 export const BOWER_LIST_HEADING = "Columns";
 
-/** Under Columns when Save is pressed with none (DESIGN.md, "A record needs
- * its parts"). */
-export const NEEDS_A_COLUMN = "Add at least one column.";
+export { NEEDS_A_COLUMN } from "./new-signal";
 
 /** One row: the signal's column it fills (`column`, its key in the
  * signal, never typed) and what fills it (`source`, null until picked).
@@ -45,8 +55,9 @@ export const NEEDS_A_COLUMN = "Add at least one column.";
 export type ColumnFill = { key: string; column: string; source: InputRef | null };
 
 /** An OpenBower step's form: the saved signal (null until one is picked, and
- * for a step that sends to its own URL), its rows, and when. */
-export type BowerValues = Cadence & { signalId: string | null; rows: ColumnFill[] };
+ * for a step that sends to its own URL) and its rows, or a new signal made
+ * from the step when it's saved (`newSignal`; the two never both), and when. */
+export type BowerValues = Cadence & { signalId: string | null; rows: ColumnFill[]; newSignal: NewSignal | null };
 
 /** Where row `index`'s From sits: `columns[2].source`. */
 export function columnSourcePath(index: number): string {
@@ -90,7 +101,31 @@ export function rowsForSignal(rows: readonly ColumnFill[], columns: readonly Ope
 /** The step's values once `signal` is picked, from the menu or after Import:
  * its id, and the rows for columns it has. */
 export function withSignal(values: BowerValues, signal: { id: string; columns?: OpenBowerSignalColumn[] }): BowerValues {
-  return { ...values, signalId: signal.id, rows: rowsForSignal(values.rows, signal.columns ?? []) };
+  return { ...values, signalId: signal.id, rows: rowsForSignal(values.rows, signal.columns ?? []), newSignal: null };
+}
+
+/** New signal picked in Send to: no saved signal, its columns to be read. */
+export function withNewSignal(values: BowerValues): BowerValues {
+  return { ...values, signalId: null, rows: [], newSignal: startingSignal() };
+}
+
+/** The signal was made and saved but the step wasn't (a 409
+ * `step_not_saved`): the step now sends to that saved signal, each of its
+ * columns filled as the new signal's were, so saving again saves the step
+ * and makes nothing. */
+export function withSavedSignal(values: BowerValues, refusal: BowerConnectStepNotSavedResponse): BowerValues {
+  const rows = Object.entries(refusal.column_map ?? {}).map(([column, source]) => columnFill(column, source));
+  return { ...values, signalId: refusal.signal_id, rows, newSignal: null };
+}
+
+/** The account's OpenBower connection can't make the new signal (said by
+ * the connect when the step was saved): which problem, the name and columns
+ * kept. */
+export function withNotConnected(values: BowerValues, failure: { code?: string; message: string }): BowerValues {
+  if (!values.newSignal) throw new Error("withNotConnected: the step has no new signal");
+  const newSignal = withConnectionProblem(values.newSignal, failure);
+  if (!newSignal) throw new Error(`withNotConnected: ${failure.code ?? "no code"} isn't a connection problem`);
+  return { ...values, newSignal };
 }
 
 /** A name as compared for a match: lower case, letters and digits only
@@ -144,15 +179,17 @@ export const BOWER_FORM: StepForm<BowerValues, BowerConfig> = {
   fieldOf: {
     signalId: BOWER_FIELD.SIGNAL_ID,
     rows: BOWER_FIELD.COLUMNS,
+    newSignal: STEP_SIGNAL_FIELD.LINE,
     delivery: BOWER_FIELD.DELIVERY,
     every: BOWER_FIELD.EVERY,
   },
   // As each post comes: a row a post fills lands in the sheet when it's matched.
-  empty: () => ({ signalId: null, rows: [], ...cadenceOf({}) }),
+  empty: () => ({ signalId: null, rows: [], newSignal: null, ...cadenceOf({}) }),
   fromConfig: (config) => ({
     // A step that sends to its own URL opens with no signal: picking one moves it.
     signalId: typeof config[BOWER_FIELD.SIGNAL_ID] === "string" ? (config[BOWER_FIELD.SIGNAL_ID] as string) : null,
     rows: savedRows(config),
+    newSignal: null,
     ...cadenceOf(config),
   }),
   toConfig: (values, prior: StepConfig = {}) => ({
@@ -169,13 +206,18 @@ export const BOWER_FORM: StepForm<BowerValues, BowerConfig> = {
   changed: () => [],
   check: (values) => {
     const check = newCheck();
+    if (values.newSignal) {
+      checkNewSignal(values.newSignal, check);
+      checkCadence(values, check);
+      return check;
+    }
     if (!values.signalId) check.required.push(BOWER_FIELD.SIGNAL_ID);
     if (values.rows.length === 0) {
       check.required.push(BOWER_FIELD.COLUMNS);
       check.said = { [BOWER_FIELD.COLUMNS]: NEEDS_A_COLUMN };
     }
     if (values.rows.length > DELIVERY_MAX_FIELDS) {
-      check.problems[BOWER_FIELD.COLUMNS] = `At most ${DELIVERY_MAX_FIELDS} columns.`;
+      check.problems[BOWER_FIELD.COLUMNS] = `${COLUMNS_FULL}.`;
     }
     values.rows.forEach((row, index) => {
       if (row.source === null) check.required.push(columnSourcePath(index));
@@ -183,4 +225,6 @@ export const BOWER_FORM: StepForm<BowerValues, BowerConfig> = {
     checkCadence(values, check);
     return check;
   },
+  // The line under Send to says why: there's nothing to send to yet.
+  testOff: (values) => (values.newSignal ? { reason: TEST_ONCE_MADE, describedBy: SIGNAL_MADE_ID } : null),
 };

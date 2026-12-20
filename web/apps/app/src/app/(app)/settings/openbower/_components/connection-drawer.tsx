@@ -154,27 +154,16 @@ export function ConnectionDrawer({
   const busy = saving || checking;
   const serverError = errors[OPENBOWER_FIELD.SERVER];
   const keyError = errors[OPENBOWER_FIELD.KEY];
-  const note = (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      {connection && (
-        <Button
-          type="button"
-          variant="outline"
-          className="max-sm:w-full"
-          onClick={() => void check()}
-          loading={checking}
-          disabled={saving}
-        >
-          {checking ? "Checking…" : "Check key"}
-        </Button>
-      )}
-      {formError && (
-        <p role="alert" className="text-danger">
-          {formError}
-        </p>
-      )}
-    </div>
-  );
+  const note = formError ? (
+    <p role="alert" className="text-danger">
+      {formError}
+    </p>
+  ) : null;
+  const secondary = connection ? (
+    <Button type="button" variant="outline" onClick={() => void check()} loading={checking} disabled={saving}>
+      {checking ? "Checking…" : "Check key"}
+    </Button>
+  ) : null;
 
   return (
     <Drawer
@@ -192,7 +181,7 @@ export function ConnectionDrawer({
       }
       title={connection ? "Connection" : "Connect OpenBower"}
       footer={
-        <FormActions note={note}>
+        <FormActions note={note} secondary={secondary}>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>

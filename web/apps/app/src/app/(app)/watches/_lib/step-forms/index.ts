@@ -3,7 +3,8 @@ import { formatCount } from "@magpie/ui";
 
 import type { StepConfig, StepForm } from "./view";
 
-export type { StepConfig, StepForm } from "./view";
+export type { StepConfig, StepForm, TestOff } from "./view";
+export { STEP_SAVE, stepSaveOf, type StepSave } from "./save-words";
 export { engineOf, engineValue } from "./engine";
 export { FILTER_FIELD, FILTER_FORM, type FilterValues } from "./filter";
 export {
@@ -20,6 +21,35 @@ export {
 } from "./extract";
 export { FIELD_NAME_MAX, checkNames, fieldKey, rowKey, type NamedRow } from "./keys";
 export {
+  CONNECT_MAYBE_MADE,
+  CONNECT_OUTCOME,
+  NEW_COLUMN_NAME_MAX,
+  NEW_SIGNAL_NAME_MAX,
+  NEW_SIGNAL_START,
+  NOT_CONNECTED,
+  NOT_READ,
+  SIGNAL_MADE_ID,
+  STEP_SIGNAL_FIELD,
+  TEST_ONCE_MADE,
+  connectOutcome,
+  connectPlace,
+  madeWhen,
+  newColumnPath,
+  newSignalRefusal,
+  newSignalWrite,
+  notSavedWords,
+  readyAgain,
+  startedFrom,
+  startingWrite,
+  withColumns,
+  withConnectionProblem,
+  type ConnectOutcome,
+  type NewColumn,
+  type NewSignal,
+  type NewSignalWrite,
+} from "./new-signal";
+export {
+  COLUMNS_FULL,
   DELIVERY_FIELD,
   DELIVERY_MAP,
   DIGEST_MAX_SECONDS,
@@ -28,6 +58,7 @@ export {
   DELIVERY_MAX_FIELDS,
   START_EVERY,
   START_FIELDS,
+  addAllColumns,
   inputGroups,
   inputRow,
   mapRowPath,
@@ -58,6 +89,9 @@ export {
   goneColumns,
   presetSource,
   rowsForSignal,
+  withNewSignal,
+  withNotConnected,
+  withSavedSignal,
   withSignal,
   sourceText,
   unfilledColumns,

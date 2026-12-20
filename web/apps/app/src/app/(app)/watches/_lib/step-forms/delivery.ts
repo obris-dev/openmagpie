@@ -1,5 +1,5 @@
 import { DeliveryCadenceSchema, InputRefSchema, WatchActionKindSchema, type DeliveryCadence, type InputRef, type StepInputsResponse } from "@magpie/schema";
-import type { SearchGroup } from "@magpie/ui";
+import { formatCount, type SearchGroup } from "@magpie/ui";
 
 import { INTERVAL_UNIT, intervalAmountOf, secondsOf, type IntervalAmount } from "@/app/_lib/interval";
 
@@ -33,6 +33,18 @@ export const DELIVERY_FIELD = {
 
 /** The contract's bound on an input map (`fields`; a test holds it to it). */
 export const DELIVERY_MAX_FIELDS = 128;
+
+/** Where a step's columns are full (the list's last line), and the check's
+ * problem past that. */
+export const COLUMNS_FULL = `At most ${DELIVERY_MAX_FIELDS} columns`;
+
+/** "+ Add a column"'s Add all: what the menu shows (what the search left),
+ * up to the room the step has left. */
+export function addAllColumns(shown: number, room: number): string {
+  return shown <= room
+    ? `Add all ${formatCount(shown)} ${shown === 1 ? "column" : "columns"}`
+    : `Add ${formatCount(room)} (a step holds at most ${DELIVERY_MAX_FIELDS} columns)`;
+}
 
 /** What a new delivery step sends before anything is picked, and when: the
  * item's `title` and `url` (every item has them), in batches every 15
@@ -102,7 +114,7 @@ export function stepHeading(step: { rank: number; kind: string }, insertAt: numb
  * under its heading, leaving out what a row already takes. */
 export function inputGroups(
   inputs: StepInputsResponse,
-  rows: readonly InputRow[],
+  rows: readonly { source: InputRef }[],
   insertAt: number | null,
 ): SearchGroup<InputRef>[] {
   const unused = (source: InputRef) => !rows.some((row) => sameSource(row.source, source));

@@ -19,8 +19,8 @@ export interface DialogProps {
   /** The actions, right-aligned under the content (cancel first, the main
    * action last); stacked on a phone, the main action on top. */
   footer?: ReactNode;
-  /** Beside the actions (above them on a phone): why the main action is off,
-   * or what went wrong. */
+  /** On its own line above the actions: why the main action is off, or what
+   * went wrong. */
   footerNote?: ReactNode;
   size?: keyof typeof WIDTH;
 }

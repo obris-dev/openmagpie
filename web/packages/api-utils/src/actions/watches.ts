@@ -1,4 +1,6 @@
 import {
+  BowerConnectNewSchema,
+  BowerConnectResponseSchema,
   WatchActionMutationResponseSchema,
   WatchChangeInputSchema,
   WatchActionRunListResponseSchema,
@@ -34,6 +36,11 @@ type BuiltInStep = Extract<StepInput, { kind?: WatchActionKind }>;
 type WithoutPlace<T> = T extends unknown ? Omit<T, "id" | "rank"> : never;
 export type StepWrite = WithoutPlace<BuiltInStep>;
 
+/** A new signal for an OpenBower step, made from its columns: its name, each
+ * column's name and what fills it, the step's timing, and the step it's for
+ * (`step_id`) or where a new one goes (`rank`). The contract's input. */
+export type BowerConnectNewWrite = z.input<typeof BowerConnectNewSchema>;
+
 /** One function per watch endpoint, on the request funnel. Lists are keyset
  * pages: pass the previous page's `next_cursor` as `after`. */
 export const watchActions = {
@@ -64,6 +71,16 @@ export const watchActions = {
    * false, with its status or what went wrong, and what the receiver said). */
   testStep: (id: string, step: StepWrite, stepId?: string) =>
     http.post(apiRoutes.watches.stepTest(id), StepTestResponseSchema, { ...step, id: stepId ?? "" }),
+
+  /** Make a new signal from an OpenBower step's columns, save it in
+   * Settings, then add the step (or point `step_id` at it). A dry run makes
+   * nothing and answers what it would: with no columns named, the starting
+   * ones (the earlier steps' outputs, then the post's title and url) and the
+   * name it would be saved as. A step not saved after the signal is a 409
+   * `step_not_saved` carrying the saved signal; no usable connection, the
+   * coded 409 `ConnectionNeededResponse`. */
+  connectBower: (id: string, signal: BowerConnectNewWrite, { dryRun = false }: { dryRun?: boolean } = {}) =>
+    http.post(apiRoutes.watches.connectBower(id, { dryRun }), BowerConnectResponseSchema, signal),
 
   /** Replace one step's settings; it keeps its id, place and run history. */
   editStep: (stepId: string, step: StepWrite) =>

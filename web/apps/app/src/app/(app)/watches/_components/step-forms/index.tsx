@@ -15,13 +15,14 @@ import {
   type StepForm,
 } from "../../_lib/step-forms";
 import { BowerFields } from "./bower-fields";
+import { bowerSave } from "./bower-save";
 import { ExtractFields } from "./extract-fields";
 import { FilterFields } from "./filter-fields";
 import { LogFields } from "./log-fields";
 import { WebhookFields } from "./webhook-fields";
-import type { FieldsProps, FormState, StepEditorProps } from "./view";
+import type { FieldsProps, FormState, OwnSave, SaveContext, StepEditorProps } from "./view";
 
-export type { FormState, StepEditorProps } from "./view";
+export type { FormState, SaveOutcome, StepEditorProps } from "./view";
 
 /** A kind's form for the step drawer: where it stands before anything is
  * typed (`start`), and its fields (`Fields`), which hold their own values
@@ -40,6 +41,11 @@ export type StepEditor = {
   Fields: ComponentType<StepEditorProps>;
 };
 
+/** What an editor adds to its form: whether its drawer has Send a test, and
+ * its own save (`save`: for values that save some other way than as a step,
+ * an OpenBower step's new signal), run in place of the step save. */
+type EditorOptions<D> = { sendsTest: boolean; save?: OwnSave<D> };
+
 /** A kind's pure form and its fields as one editor: its values stay typed in
  * here, and the drawer sees only where the form stands. `write` makes the
  * step the contract takes from the kind's settings, its kind written in, so a
@@ -48,23 +54,36 @@ function editor<D, C>(
   form: StepForm<D, C>,
   Fields: ComponentType<FieldsProps<D>>,
   write: (config: C) => StepWrite,
-  { sendsTest }: { sendsTest: boolean },
+  { sendsTest, save }: EditorOptions<D>,
 ): StepEditor {
-  const state = (values: D, prior?: StepConfig): FormState => {
+  /** Where the form stands at `values`: its step to save, or its own save
+   * ready to run with `context` (the drawn fields' watch, place and values). */
+  const state = (values: D, prior?: StepConfig, context?: SaveContext<D>): FormState => {
     const check = form.check(values);
     const ready = check.required.length === 0 && Object.keys(check.problems).length === 0;
-    return { body: ready ? write(form.toConfig(values, prior)) : null, check };
+    const own = save?.(values) ?? null;
+    // Before the fields are drawn there's no context: a form starts as a plain step.
+    if (own && !context) throw new Error("A step form can't start on its own save");
+    return {
+      body: ready && !own ? write(form.toConfig(values, prior)) : null,
+      save: ready && own && context ? () => own(context) : null,
+      check,
+      testOff: form.testOff?.(values) ?? null,
+    };
   };
   const initial = (prior?: StepConfig) => (prior ? form.fromConfig(prior) : form.empty());
   function StepFields({ watchId, place, prior, errors, idPrefix, autoFocus, onState, onEdited }: StepEditorProps) {
     const [values, setValues] = useState<D>(() => initial(prior));
+    function apply(next: D) {
+      setValues(next);
+      onState(state(next, prior, { watchId, place, apply }));
+    }
     return (
       <Fields
         values={values}
         onChange={(next) => {
           const edited = editedFields(form, values, next);
-          setValues(next);
-          onState(state(next, prior));
+          apply(next);
           if (edited.length) onEdited(edited);
         }}
         errors={{ ...form.check(values).problems, ...errors }}
@@ -94,7 +113,7 @@ export const STEP_EDITORS: Record<WatchActionKind, StepEditor | null> = {
   }),
   extract: editor(EXTRACT_FORM, ExtractFields, (config) => ({ kind: "extract", config }), { sendsTest: false }),
   webhook: editor(WEBHOOK_FORM, WebhookFields, (config) => ({ kind: "webhook", config }), { sendsTest: true }),
-  bower: editor(BOWER_FORM, BowerFields, (config) => ({ kind: "bower", config }), { sendsTest: true }),
+  bower: editor(BOWER_FORM, BowerFields, (config) => ({ kind: "bower", config }), { sendsTest: true, save: bowerSave }),
   log: editor(LOG_FORM, LogFields, (config) => ({ kind: "log", config }), { sendsTest: false }),
 };
 

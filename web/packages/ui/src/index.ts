@@ -10,6 +10,7 @@ export { Checkbox } from "./checkbox";
 export type { CheckboxProps } from "./checkbox";
 export { Dialog, ConfirmDialog, DeleteDialog, DeleteQuestion, RemoveDialog } from "./dialog";
 export { FormActions } from "./form-actions";
+export { Tooltip } from "./tooltip";
 export { MetaLine } from "./meta-line";
 export type { MetaLineItem } from "./meta-line";
 export { Drawer } from "./drawer";

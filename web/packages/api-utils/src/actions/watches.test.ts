@@ -1,7 +1,7 @@
 // Watch actions: the URL each one sends.
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
-import type { StepWrite, WatchChange } from "./watches";
+import type { BowerConnectNewWrite, StepWrite, WatchChange } from "./watches";
 
 const PAGE = {
   items: [
@@ -86,6 +86,57 @@ describe("watchActions", () => {
     expect(sent()).toEqual(["http://api.test/v1/watches/w1/actions/test", "POST", { ...hook, id: "s1" }]);
     await watchActions.testStep("w1", hook).catch(() => undefined);
     expect(sent()).toEqual(["http://api.test/v1/watches/w1/actions/test", "POST", { ...hook, id: "" }]);
+  });
+
+  it("makes a new signal from an OpenBower step, or a dry run of it", async () => {
+    const made = { dry_run: false, signal_id: "sg1", signal_name: "Leads", columns: [] };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(made), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { watchActions } = await import("./watches");
+    const sent = () => {
+      const [url, init] = fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit];
+      return [url, init.method, JSON.parse(String(init.body))];
+    };
+    const signal: BowerConnectNewWrite = {
+      new_signal: true,
+      name: "Leads",
+      columns: [{ label: "Role", source: "title" }],
+      delivery: "instant",
+      rank: 2,
+    };
+
+    const result = await watchActions.connectBower("w1", signal);
+    expect(sent()).toEqual(["http://api.test/v1/watches/w1/connect-bower", "POST", signal]);
+    expect(result.status === "ok" && result.data.signal_id).toBe("sg1");
+    const starting: BowerConnectNewWrite = { new_signal: true, step_id: "s1", delivery: "digest", digest_interval_seconds: 3600 };
+    await watchActions.connectBower("w1", starting, { dryRun: true });
+    expect(sent()).toEqual(["http://api.test/v1/watches/w1/connect-bower?dry_run=true", "POST", starting]);
+  });
+
+  it("reads a dry run's starting columns, and a signal saved without its step", async () => {
+    const dryRun = {
+      dry_run: true,
+      external_id: null,
+      signal_id: null,
+      action: null,
+      signal_name: "Leads 2",
+      columns: [{ key: "", label: "Title", type: "text", field: "title", source: "title" }],
+      unmatched_fields: [],
+      left_out_fields: [],
+    };
+    const notSaved = { error: "step_not_saved", detail: "Saved, the step not.", signal_id: "sg1", signal_name: "Leads", column_map: { f_title: "title" } };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(dryRun), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(notSaved), { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { watchActions } = await import("./watches");
+    const starting: BowerConnectNewWrite = { new_signal: true, delivery: "instant" };
+
+    const read = await watchActions.connectBower("w1", starting, { dryRun: true });
+    expect(read.status === "ok" && read.data).toMatchObject({ dry_run: true, signal_name: "Leads 2", columns: [{ label: "Title", source: "title" }] });
+    const saved = await watchActions.connectBower("w1", { ...starting, name: "Leads", columns: [{ label: "Title", source: "title" }] });
+    expect(saved).toMatchObject({ status: "error", httpStatus: 409, code: "step_not_saved", body: { signal_id: "sg1", column_map: { f_title: "title" } } });
   });
 
   it("asks what a step of a kind could take", async () => {

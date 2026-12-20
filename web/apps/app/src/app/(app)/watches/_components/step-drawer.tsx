@@ -4,15 +4,15 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { RESULT, fieldErrors, watchActions } from "@magpie/api-utils";
 import type { WatchActionKind } from "@magpie/schema";
-import { Button, Drawer, FormActions, MetaLine, useNotification } from "@magpie/ui";
+import { Button, Drawer, FormActions, MetaLine, Tooltip, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
 import { testNotice } from "@/app/_lib/test-notice";
-import { STEP_KINDS, editRefusal, stepFieldErrors } from "../_lib/step-forms";
+import { STEP_KINDS, editRefusal, stepFieldErrors, stepSaveOf } from "../_lib/step-forms";
 import type { StepWire } from "../_lib/steps";
-import { STEP_EDITORS, type FormState } from "./step-forms";
+import { STEP_EDITORS, type FormState, type SaveOutcome } from "./step-forms";
 
 const FORM_ID = "step-form";
 
@@ -48,6 +48,9 @@ export function StepDrawer({
   const [form, setForm] = useState<FormState | null>(() => editor?.start(prior) ?? null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
+  // Where a save left the form, above the buttons and not an error (the
+  // signal made and saved, the step not yet).
+  const [formStatus, setFormStatus] = useState("");
   const [saving, setSaving] = useState(false);
   // Send a test (a step that sends somewhere): while it's out. What came
   // back is a notification.
@@ -58,6 +61,7 @@ export function StepDrawer({
   const [tried, setTried] = useState(false);
   const { noun, one } = STEP_KINDS[target.kind];
   const editing = target.step !== undefined;
+  const saveWords = stepSaveOf(editing);
   // Settings that didn't come, or one the form can't show (a value newer
   // than this app): the step isn't edited here, since a guess would change
   // or drop them on save.
@@ -74,18 +78,22 @@ export function StepDrawer({
   }, [focusFlagged]);
   const refusal = editRefusal(editing, prior, (saved) => editor?.unreadable(saved) ?? []);
 
-  /** The step as it would save, or null after flagging what's still to fill in. */
-  function ready() {
-    if (form?.body) return form.body;
+  /** The form as it would save (a step, or its kind's own save), or null
+   * after flagging what's still to fill in. */
+  function ready(): FormState | null {
+    if (form?.body || form?.save) return form;
     setTried(true);
-    flaggedIds.current = new Set(
-      [...(form?.check.required ?? []), ...Object.keys(form?.check.problems ?? {})].map((field) => `${FORM_ID}-${field}`),
-    );
-    // Focused once the form has drawn with its "Required" messages, which
-    // can open a closed Advanced to show one: before then the box isn't
-    // there to take the focus.
-    setFocusFlagged((count) => count + 1);
+    focusFirst([...(form?.check.required ?? []), ...Object.keys(form?.check.problems ?? {})]);
     return null;
+  }
+
+  /** Move the focus to the first of `fields` in the form's order, once the
+   * form has drawn with their messages, which can open a closed Advanced to
+   * show one (or put a line where a save said to look): before then the box
+   * isn't there to take the focus. */
+  function focusFirst(fields: string[]) {
+    flaggedIds.current = new Set(fields.map((field) => `${FORM_ID}-${field}`));
+    setFocusFlagged((count) => count + 1);
   }
 
   /** A refusal's messages: under their fields, the rest above the buttons. */
@@ -97,7 +105,20 @@ export function StepDrawer({
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const body = ready();
+    const state = ready();
+    if (!state) return;
+    // What the last save said was about what was sent then.
+    setErrors({});
+    setFormError("");
+    setFormStatus("");
+    if (state.save) {
+      setSaving(true);
+      const outcome = await state.save();
+      setSaving(false);
+      showOutcome(outcome);
+      return;
+    }
+    const body = state.body;
     if (!body) return;
     setSaving(true);
     const res = target.step
@@ -114,11 +135,27 @@ export function StepDrawer({
     router.refresh();
   }
 
+  /** What a kind's own save came back with: saved, the page read again; or
+   * its messages under their fields and above the buttons. */
+  function showOutcome(outcome: SaveOutcome) {
+    if (outcome.saved) {
+      onClose();
+      router.refresh();
+      return;
+    }
+    setErrors(outcome.fields ?? {});
+    setFormError(outcome.error ?? "");
+    setFormStatus(outcome.status ?? "");
+    if (outcome.focus) focusFirst([outcome.focus]);
+    if (outcome.refresh) router.refresh();
+  }
+
   /** Send what the step would send, as typed (a saved one's masked
    * secrets kept by its id), and say what came back. */
   async function sendTest() {
+    if (form?.testOff) return;
     setFormError("");
-    const body = ready();
+    const body = ready()?.body;
     if (!body) return;
     setTesting(true);
     const res = await watchActions.testStep(watchId, body, target.step?.id);
@@ -132,29 +169,37 @@ export function StepDrawer({
   }
 
   const busy = saving || testing;
-  // The footer says only what no field can: a refusal of the whole step,
-  // beside Send a test; a test's result is a notification.
-  const refusalNote = formError ? (
+  // The footer says only what no field can, above the buttons: a refusal of
+  // the whole step, or a status its save left it in; a test's result is a
+  // notification.
+  const note = formError ? (
     <p role="alert" className="text-danger">
       {formError}
     </p>
+  ) : formStatus ? (
+    // Read out by the note's own line, which is always there.
+    <p className="text-muted">{formStatus}</p>
   ) : null;
-  const note =
+  const testOff = form?.testOff ?? null;
+  const secondary =
     testable && !refusal ? (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      // Off but reachable: its tooltip says why to a mouse and a keyboard, and
+      // the form's own line saying it describes it (read out, and on a phone).
+      <Tooltip content={testOff?.reason}>
         <Button
-        type="button"
-        variant="outline"
-        // Full width on a phone, stacked with the form's buttons.
-        className="max-sm:w-full"
-        onClick={() => void sendTest()} loading={testing} disabled={saving}>
+          type="button"
+          variant="outline"
+          onClick={() => void sendTest()}
+          loading={testing}
+          disabled={saving}
+          aria-disabled={testOff ? true : undefined}
+          aria-describedby={testOff ? `${FORM_ID}-${testOff.describedBy}` : undefined}
+          className={testOff ? "opacity-50" : undefined}
+        >
           {testing ? "Sending…" : "Send a test"}
         </Button>
-        {refusalNote}
-      </div>
-    ) : (
-      refusalNote
-    );
+      </Tooltip>
+    ) : null;
   const required = tried
     ? Object.fromEntries((form?.check.required ?? []).map((field) => [field, form?.check.said?.[field] ?? REQUIRED]))
     : {};
@@ -176,13 +221,13 @@ export function StepDrawer({
       }
       title={editing ? `Edit ${noun}` : `Add ${one}`}
       footer={
-        <FormActions note={note}>
+        <FormActions note={note} secondary={secondary}>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           {!refusal && (
             <Button type="submit" form={FORM_ID} loading={saving} disabled={testing}>
-              {editing ? (saving ? "Saving…" : "Save step") : saving ? "Adding…" : "Add step"}
+              {saving ? saveWords.busy : saveWords.label}
             </Button>
           )}
         </FormActions>
@@ -196,7 +241,11 @@ export function StepDrawer({
           ) : editor && (
             <editor.Fields
               watchId={watchId}
-              place={target.step ? { stepId: target.step.id, rank: target.number - 1 } : { insertAt: target.number - 1 }}
+              place={
+                target.step
+                  ? { stepId: target.step.id, rank: target.number - 1 }
+                  : { insertAt: target.number - 1, atEnd: target.rank === undefined }
+              }
               prior={prior}
               errors={{ ...required, ...errors }}
               idPrefix={FORM_ID}
@@ -206,6 +255,7 @@ export function StepDrawer({
                 setErrors((current) => withoutEdited(current, fields));
                 // A refusal is for what was sent, as Settings' drawer clears it.
                 setFormError("");
+                setFormStatus("");
               }}
             />
           )}

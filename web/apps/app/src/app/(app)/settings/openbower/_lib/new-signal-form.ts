@@ -1,8 +1,8 @@
-import { FAILURE, type OpenBowerSignalCreateWrite } from "@magpie/api-utils";
+import type { OpenBowerSignalCreateWrite } from "@magpie/api-utils";
 import { BowerColumnTypeSchema, ConnectionProblemSchema, type BowerColumnType } from "@magpie/schema";
 
 import { newCheck, splitRefusalBy, type FormCheck } from "@/app/_lib/form-check";
-import { COLUMN_TYPE } from "@/app/_lib/signal-columns";
+import { COLUMN_TYPE, checkColumnLabels, mayHaveMade } from "@/app/_lib/signal-columns";
 
 /** A new signal's settings, by the names the server files a refusal under
  * (a column's label is `columns[<n>].label`). */
@@ -51,18 +51,11 @@ export const COLUMN_TYPE_OPTIONS = BowerColumnTypeSchema.options.map((type) => (
 export function checkNewSignalForm(values: NewSignalValues): FormCheck {
   const check = newCheck();
   if (!values.name.trim()) check.required.push(NEW_SIGNAL_FIELD.NAME);
-  const seen = new Map<string, string>();
-  values.columns.forEach((row, index) => {
-    const label = row.label.trim();
-    if (!label) {
-      check.required.push(columnLabelPath(index));
-      return;
-    }
-    const folded = label.toLowerCase();
-    const earlier = seen.get(folded);
-    if (earlier) check.problems[columnLabelPath(index)] = `Another column is named ${earlier}.`;
-    else seen.set(folded, label);
-  });
+  checkColumnLabels(
+    values.columns.map((row) => row.label),
+    columnLabelPath,
+    check,
+  );
   return check;
 }
 
@@ -113,6 +106,5 @@ export const MAYBE_MADE =
  * answer in time) said as possibly made; anything else as the request said
  * it. */
 export function createFooterOf(failure: { httpStatus?: number; reason?: string }, said: string): string {
-  const mayHaveGone = (failure.httpStatus ?? 0) >= 500 || failure.reason === FAILURE.UNREACHABLE;
-  return mayHaveGone ? MAYBE_MADE : said;
+  return mayHaveMade(failure) ? MAYBE_MADE : said;
 }
