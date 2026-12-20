@@ -29,14 +29,18 @@ export type FieldsProps<D> = {
    * it from there). */
   watchId: string;
   place: StepPlace;
+  /** The step (or its watch) was deleted elsewhere, as a read the fields make
+   * found: the drawer closes and says so. */
+  onGone: () => void;
 };
 
 /** What a kind's own save came back with: saved (the drawer closes and
  * the page reads again), or not, with what to show: messages under its fields
  * (`fields`), above the buttons an error (`error`) or a status the form is in
  * (`status`, not an error), the field that takes the focus (`focus`, where
- * the save put something to look at), and whether the page behind should
- * read again (`refresh`: something may have been saved). */
+ * the save put something to look at), whether the page behind should read
+ * again (`refresh`: something may have been saved), and whether the step (or
+ * its watch) was deleted elsewhere (`gone`: the drawer closes and says so). */
 export type SaveOutcome =
   | { saved: true }
   | {
@@ -46,6 +50,7 @@ export type SaveOutcome =
       status?: string;
       focus?: string;
       refresh?: boolean;
+      gone?: boolean;
     };
 
 /** What a kind's own save runs with: the watch, the step's place, and a way
@@ -83,4 +88,6 @@ export type StepEditorProps = {
   /** The fields an edit changed, so the drawer drops the server's message
    * under each (it was about the old value). */
   onEdited: (fields: string[]) => void;
+  /** As `FieldsProps.onGone`. */
+  onGone: () => void;
 };

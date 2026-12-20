@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RESULT, feedActions, type NewSource } from "@magpie/api-utils";
+import { FAILURE, RESULT, feedActions, type NewSource } from "@magpie/api-utils";
 import type { SourceCheckRow, SourceWire } from "@magpie/schema";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
@@ -29,6 +29,9 @@ export { GROUP, VERDICT, canSave, groupOf, type BatchRow, type Group } from "./s
 
 // How long typing pauses before the server checks what's new.
 const CHECK_DELAY_MS = 400;
+
+/** When the sources' check didn't answer (with Retry). */
+const SOURCES_UNCHECKED = "Couldn't check the sources.";
 
 /** What the person has written: the kinds in use (in order), each box's
  * text, and the entries read from them (plus Hacker News's, which have no
@@ -81,7 +84,9 @@ export function useSourceBatch() {
     const res = await feedActions.checkSources(sources);
     if (redirectIfUnauthenticated(res)) return null;
     if (res.status !== RESULT.OK) {
-      setFailed({ signature: forSignature, message: res.message });
+      // What the server refused, in its words; else that the check didn't answer.
+      const refused = res.reason === FAILURE.REFUSED && (res.httpStatus ?? 500) < 500;
+      setFailed({ signature: forSignature, message: refused ? res.message : SOURCES_UNCHECKED });
       return null;
     }
     const answered = new Map<string, SourceCheckRow>();

@@ -6,7 +6,8 @@ import type { FeedListItem } from "@magpie/schema";
 import { SearchMenu, formatCount, type ButtonVariant } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
-import { feedSearchLine } from "../_lib/add-feed-menu";
+import { ReadFailed } from "../../_components/read-failed";
+import { FEEDS_UNREAD, FEED_SEARCH, feedSearchLine, type FeedSearchStatus } from "../_lib/add-feed-menu";
 
 /** How long typing pauses before the search runs. */
 const SEARCH_DELAY_MS = 200;
@@ -34,7 +35,9 @@ export function AddFeedMenu({
   const [open, setOpen] = useState(false);
   const [found, setFound] = useState<FeedListItem[]>([]);
   const [more, setMore] = useState(false);
-  const [status, setStatus] = useState<"loading" | "ok" | "error">("loading");
+  const [status, setStatus] = useState<FeedSearchStatus>(FEED_SEARCH.LOADING);
+  // Bumped by Retry: the same search again.
+  const [attempt, setAttempt] = useState(0);
 
   // Search while the menu is open, as typing pauses; the last search wins.
   useEffect(() => {
@@ -42,16 +45,16 @@ export function AddFeedMenu({
     const controller = new AbortController();
     const timer = setTimeout(() => {
       async function search() {
-        setStatus("loading");
+        setStatus(FEED_SEARCH.LOADING);
         const res = await feedActions.search(query.trim(), null, controller.signal);
         if (controller.signal.aborted || redirectIfUnauthenticated(res)) return;
         if (res.status !== RESULT.OK) {
-          setStatus("error");
+          setStatus(FEED_SEARCH.ERROR);
           return;
         }
         setFound(res.data.items ?? []);
         setMore(Boolean(res.data.next_cursor));
-        setStatus("ok");
+        setStatus(FEED_SEARCH.OK);
       }
       void search();
     }, SEARCH_DELAY_MS);
@@ -59,7 +62,7 @@ export function AddFeedMenu({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, open]);
+  }, [query, open, attempt]);
 
   const taken = new Set(picked.map((feed) => feed.id));
   const choices = found
@@ -82,11 +85,17 @@ export function AddFeedMenu({
       id={id}
       label="Add a feed"
       placeholder="Search feeds"
-      noMatch={feedSearchLine(
-        status === "ok"
-          ? { status, query: query.trim(), found: found.length, left: choices.length, more }
-          : { status },
-      )}
+      noMatch={
+        status === FEED_SEARCH.ERROR ? (
+          <ReadFailed words={FEEDS_UNREAD} onRetry={() => setAttempt((count) => count + 1)} />
+        ) : (
+          feedSearchLine(
+            status === FEED_SEARCH.OK
+              ? { status, query: query.trim(), found: found.length, left: choices.length, more }
+              : { status },
+          )
+        )
+      }
       onOpenChange={setOpen}
       variant={variant}
       query={query}

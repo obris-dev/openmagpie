@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { FAILURE, RESULT, openbowerSignalActions } from "@magpie/api-utils";
+import { RESULT, isGone, openbowerSignalActions } from "@magpie/api-utils";
 import type { OpenBowerSignalColumn, OpenBowerSignalWire } from "@magpie/schema";
 import { Button, Drawer, FormActions, FormField, Input, MetaLine, cn, fieldMessageId } from "@magpie/ui";
 
@@ -113,7 +113,7 @@ export function SignalDrawer({
     setSaving(false);
     if (redirectIfUnauthenticated(res)) return;
     if (res.status !== RESULT.OK) {
-      if (signal && res.reason === FAILURE.MISSING) return onGone();
+      if (signal && isGone(res)) return onGone();
       refused(res);
       return;
     }

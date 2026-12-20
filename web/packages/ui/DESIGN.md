@@ -453,7 +453,7 @@ OpenBower. "Refresh columns" sits
 at the list's heading, what it found in the hint's place ("Columns are up
 to date.", "2 columns changed."), a failure there in red. A row whose
 column the signal no longer has shows the key struck through and "Not in
-<signal> anymore" on its row, and still saves (OpenBower skips a column it
+<signal> anymore" on its row, muted (not an error), and still saves (OpenBower skips a column it
 doesn't have). Picking another signal keeps the rows for columns it
 shares by key. Its drawer has "Send a test" too: one row, the post through
 the step's columns, pushed to the signal (a real row each time); the
@@ -648,8 +648,7 @@ chart or number.
   named for what it holds ("Settings", never "Edit", which the drawer already
   is), and the other with its count ("Used by 3", the watches it lists). The title is the record's
   name. Save and Send a test show only on the form's tab; what was typed is
-  kept across a switch. One deleted elsewhere (its save or its Used by finds
-  it gone) closes the drawer, and the list says "… was deleted". A drawer that creates the record has no tabs:
+  kept across a switch. A drawer that creates the record has no tabs:
   nothing uses it yet.
 - **Actions end a form** in `FormActions` (the drawer's footer). Its words
   (`note`) sit on their own line above the buttons, never beside one: a
@@ -773,7 +772,7 @@ chart or number.
   feed." under Feeds and focuses "+ Add a feed" (the server takes a watch
   with none, as the CLI may create one, and its Feeds tab can remove the
   last). The feed drawer still turns its button off with "Add at least one
-  source." above the buttons (and says "Give the feed a name."); it moves to this
+  source." above the buttons; it moves to this
   when it's next reworked, with its "Add a source" box (Fields). Removing from a list is different: the Sources tab can remove
   every source, and its empty state then offers "Add sources".
 - **Batches** (sources) go a kind at a time: a section per kind in use, each
@@ -831,7 +830,9 @@ chart or number.
 delete that leaves the page), what something the user ran found ("Send a
 test", "Check key"), or an error with nowhere better to go. When the
 change is visible where it was made (a step appearing in the list, a feed's
-row, a new name in the title), that is the confirmation: no toast. A confirmation stays 4
+row, a new name in the title), that is the confirmation: no toast. A delete
+says "<name> was deleted" (`deletedTitle`), whether the person deleted it
+or a drawer found it deleted elsewhere: one outcome, one sentence. A confirmation stays 4
 seconds, an error 8; hover, focus and an unfocused window pause the
 countdown. What's wrong with what was typed (a field, or a save the server
 refused) stays in the form (under the field, or on the line above the buttons), never
@@ -852,6 +853,28 @@ form, as a save's does.
   state is just the line: one place to add, not two. A page header's action
   ("New watch") is the page's, so an empty list may still offer it.
 - **A whole page:** `PageState` (icon, title, one sentence, one action).
+
+## Deleted elsewhere
+
+A drawer whose record (or the record it belongs to: a step's watch) is
+deleted in another tab or by the CLI, found by its save, its test or a read
+it makes, closes and says so in a toast ("Hiring leads was deleted", "Step 3
+was deleted"), never a "Something went wrong" with a save that can't work. A
+list behind it reads again; a record's own page goes to its parent (a feed's
+page to Feeds, a step's page to its watch). The one test for it is the
+API's own coded 404 (`isGone`), never any 404 (an older API's missing route
+is one too).
+
+## A read that fails
+
+What couldn't be read is said where its answer would be, in red ("Couldn't
+load the fields.", "Couldn't load your saved webhooks."), with an outline
+Retry beside it (`ReadFailed`): in a form, a menu, a list's footer and a
+dialog alike, never grey, never an underlined "Try again", never a "close
+and try again". A refusal of the read says what the server refused instead,
+in its words. A read whose failure changes nothing on screen (the source
+kinds: every kind stays offered, and the batch check refuses one that isn't
+set up) says nothing.
 
 ## Loading
 

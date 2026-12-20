@@ -70,6 +70,7 @@ export function StepHeader({
           open={drawer.open}
           onClose={drawer.close}
           afterLeave={drawer.afterLeave}
+          onGone={() => router.replace(parent.href)}
         />
       )}
       <RemoveStepDialog

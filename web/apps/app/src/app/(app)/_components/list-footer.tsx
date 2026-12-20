@@ -3,6 +3,8 @@
 import type { ReactNode } from "react";
 import { Button, formatCount } from "@magpie/ui";
 
+import { ReadFailed } from "./read-failed";
+
 export type Noun = { one: string; many: string };
 
 function counted(count: number, noun: Noun): string {
@@ -36,12 +38,12 @@ export function ListFooter({
 }) {
   if (failed) {
     return (
-      <div className="flex items-center justify-between gap-3 border-t border-hairline py-3 text-sm">
-        <p className="text-danger">The {noun.many} couldn&apos;t be loaded.</p>
-        <Button variant="outline" size="sm" loading={loading} onClick={retry}>
-          Retry
-        </Button>
-      </div>
+      <ReadFailed
+        words={shown ? `Couldn't load more ${noun.many}.` : `Couldn't load the ${noun.many}.`}
+        onRetry={retry}
+        retrying={loading}
+        className="border-t border-hairline py-3"
+      />
     );
   }
   if (shown === 0) return null;

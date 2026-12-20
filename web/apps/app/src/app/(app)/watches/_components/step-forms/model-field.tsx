@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import { RESULT, engineActions } from "@magpie/api-utils";
 import { FormField, Select } from "@magpie/ui";
 
-import { modelOptions, type EngineRead } from "../../_lib/step-forms/model-options";
+import { ReadFailed } from "../../../_components/read-failed";
+import { MODELS_UNREAD, modelOptions, type EngineRead } from "../../_lib/step-forms/model-options";
 
 /** A step's Model: "Server default" (naming the default engine's model once
  * the server says it), then each reachable engine's models, read when the
  * drawer opens; a saved choice the server doesn't list stays as itself
- * (`modelOptions`). `value` is an `engineValue`. */
+ * (`modelOptions`); a failed read says so under it, with Retry. `value` is
+ * an `engineValue`. */
 export function ModelField({
   id,
   value,
@@ -22,6 +24,8 @@ export function ModelField({
   onChange: (value: string) => void;
 }) {
   const [engines, setEngines] = useState<EngineRead>({ status: "loading" });
+  // Bumped by Retry: the list read again.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,11 +42,11 @@ export function ModelField({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const model = modelOptions(engines, value);
   return (
-    <FormField label="Model" htmlFor={id} hint={model.note ?? undefined} error={error}>
+    <FormField label="Model" htmlFor={id} error={error}>
       <Select
         id={id}
         label="Model"
@@ -52,6 +56,16 @@ export function ModelField({
         onChange={onChange}
         options={model.options}
       />
+      {engines.status === "error" && (
+        <ReadFailed
+          words={MODELS_UNREAD}
+          onRetry={() => {
+            setEngines({ status: "loading" });
+            setAttempt((count) => count + 1);
+          }}
+          className="mt-2"
+        />
+      )}
     </FormField>
   );
 }

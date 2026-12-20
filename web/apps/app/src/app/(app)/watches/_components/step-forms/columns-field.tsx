@@ -45,7 +45,8 @@ import {
   unfilledColumns,
   type ColumnFill,
 } from "../../_lib/step-forms";
-import { STEP_INPUTS_READ, useStepInputs } from "../../_lib/use-step-inputs";
+import { STEP_INPUTS_READ, STEP_INPUTS_UNREAD, useStepInputs } from "../../_lib/use-step-inputs";
+import { ReadFailed } from "../../../_components/read-failed";
 import type { StepPlace } from "./view";
 
 /** What a row is, said once above the list. */
@@ -317,17 +318,7 @@ function ColumnRowEditor({
           noMatch={
             !inputs ? (
               unread ? (
-                // As the Log and Webhook lists say it (`InputMapField`).
-                <span className="flex flex-wrap items-center gap-x-2">
-                  Couldn&apos;t load the fields.
-                  <button
-                    type="button"
-                    onClick={onRetry}
-                    className="text-foreground underline underline-offset-2 hover:no-underline"
-                  >
-                    Try again
-                  </button>
-                </span>
+                <ReadFailed words={STEP_INPUTS_UNREAD} onRetry={onRetry} />
               ) : (
                 "Loading…"
               )
@@ -347,7 +338,8 @@ function ColumnRowEditor({
       <div className={cn(SECOND_CELL, "px-3 py-2")}>
         <p className={cn("text-sm", gone ? "text-muted line-through" : "font-medium text-foreground")}>{name}</p>
         {column && <p className="text-xs text-muted">{columnTypeLabel(column.type)}</p>}
-        {gone && <p className="text-xs text-danger">Not in {gone} anymore</p>}
+        {/* Not an error: the row saves, and OpenBower skips a column it doesn't have. */}
+        {gone && <p className="text-xs text-muted">Not in {gone} anymore</p>}
       </div>
       <RemoveCell label={`Remove column ${number}, ${name}`} onRemove={onRemove} className="sm:pt-2" />
     </li>

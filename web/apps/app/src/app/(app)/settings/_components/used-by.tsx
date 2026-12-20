@@ -3,12 +3,13 @@
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 import { RESULT, isGone, webRoutes } from "@magpie/api-utils";
 import type { ResourceUse, ResourceUsedByResponse } from "@magpie/schema";
-import { Button, EmptyState, MetaLine, PanelTabs, Skeleton, cn, formatCount } from "@magpie/ui";
+import { EmptyState, MetaLine, PanelTabs, Skeleton, cn, formatCount } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { LIST_FRAME } from "@/app/_lib/row-list";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { OutboundLink } from "../../_components/outbound-link";
+import { ReadFailed } from "../../_components/read-failed";
 import { ShowAllToggle } from "../../_components/show-all-toggle";
 import type { ResourceKind, UsedByReader } from "@/app/_lib/resource-kind";
 
@@ -171,14 +172,7 @@ function UsedByPanel({
   }
   if (used === null) {
     return (
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <p role="alert" className="text-danger">
-          Couldn&apos;t load the watches that use this {noun}.
-        </p>
-        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-          Retry
-        </Button>
-      </div>
+      <ReadFailed words={`Couldn't load the watches that use this ${noun}.`} onRetry={onRetry} />
     );
   }
   if (!used.watch_count) return <EmptyState title={`No watch sends to this ${noun}`} />;

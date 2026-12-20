@@ -1,4 +1,4 @@
-import { FAILURE, fieldErrors } from "@magpie/api-utils";
+import { RESULT, fieldErrors, isGone, type ApiResult } from "@magpie/api-utils";
 import { ConnectionKindSchema, type ConnectionWire } from "@magpie/schema";
 
 import { newCheck, splitRefusalBy, type FormCheck } from "@/app/_lib/form-check";
@@ -76,7 +76,7 @@ const KIND_FIELD = "kind";
 
 /** Whether a failed save or check means the page is out of date, and how;
  * null for a refusal the form shows itself. */
-export function staleOf(failure: { reason: string; body?: unknown }): Stale | null {
-  if (failure.reason === FAILURE.MISSING) return STALE.DISCONNECTED;
+export function staleOf(failure: Extract<ApiResult<unknown>, { status: typeof RESULT.ERROR }>): Stale | null {
+  if (isGone(failure)) return STALE.DISCONNECTED;
   return KIND_FIELD in fieldErrors(failure.body) ? STALE.CONNECTED : null;
 }

@@ -18,7 +18,8 @@ import {
   type InputRow,
 } from "../../_lib/step-forms";
 import { WHOLE_ITEM } from "../../_lib/steps";
-import { useStepInputs } from "../../_lib/use-step-inputs";
+import { STEP_INPUTS_READ, STEP_INPUTS_UNREAD, useStepInputs } from "../../_lib/use-step-inputs";
+import { ReadFailed } from "../../../_components/read-failed";
 import type { StepPlace } from "./view";
 import { LIST_FRAME, rowClass } from "@/app/_lib/row-list";
 import { useListFocus } from "@/app/_lib/use-list-focus";
@@ -61,7 +62,7 @@ export function InputMapField({
 }) {
   const insertAt = place.insertAt ?? null;
   const read = useStepInputs(watchId, kind, place.stepId ?? null);
-  const inputs = read.status === "ok" ? read.inputs : null;
+  const inputs = read.status === STEP_INPUTS_READ.OK ? read.inputs : null;
 
   const [query, setQuery] = useState("");
   const id = (part: string) => `${idPrefix}-${part}`;
@@ -94,15 +95,10 @@ export function InputMapField({
       )
     : [];
   const noMatch =
-    read.status === "loading" ? (
+    read.status === STEP_INPUTS_READ.LOADING ? (
       "Loading…"
-    ) : read.status === "error" ? (
-      <span className="flex flex-wrap items-center gap-x-2">
-        Couldn&apos;t load the fields.
-        <button type="button" onClick={read.retry} className="text-foreground underline underline-offset-2 hover:no-underline">
-          Try again
-        </button>
-      </span>
+    ) : read.status === STEP_INPUTS_READ.ERROR ? (
+      <ReadFailed words={STEP_INPUTS_UNREAD} onRetry={read.retry} />
     ) : query.trim() ? (
       "Nothing matches"
     ) : inputGroups(read.inputs, [], insertAt).length === 0 ? (

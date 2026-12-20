@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FAILURE, RESULT } from "@magpie/api-utils";
+import { RESULT, isGone } from "@magpie/api-utils";
 import { ResourceUsedByResponseSchema, type ResourceUsedByResponse } from "@magpie/schema";
 import { Button, DeleteQuestion, Dialog, Skeleton, formatCount, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import type { ResourceKind } from "@/app/_lib/resource-kind";
+import { ReadFailed } from "../../_components/read-failed";
 import { UsedByList, useUsedBy } from "./used-by";
+import { deletedTitle } from "@/app/_lib/form-copy";
 
 /** Which record a list's in-use delete is for. `ask` opens the dialog on one;
  * the record stays named while the dialog fades out (never blank on the way
@@ -30,7 +32,9 @@ export function useDeleteTarget<T extends { id: string; name: string }>() {
 
 /** Delete `id` (`name`), one of `kind` (a webhook, a signal), after a yes or
  * no. One a step sends to can't be deleted: the dialog says so with the
- * steps to change, read when it opens (and from a refusal, coded the kind's
+ * steps to change, read when it opens (a failed read says so, with Retry,
+ * above the question: Delete still sends, and the server refuses one in use)
+ * (and from a refusal, coded the kind's
  * `inUseCode`, should a step have picked it since). The question says what
  * happens (the kind's `outcome`). One deleted meanwhile (another tab) is the
  * same outcome: said as deleted, and the list reads again. */
@@ -52,7 +56,7 @@ export function DeleteInUseDialog({
   const noun = kind.noun.one;
   const notify = useNotification();
   const [busy, setBusy] = useState(false);
-  const { read } = useUsedBy(kind, id, open);
+  const { read, retry } = useUsedBy(kind, id, open);
   const [refused, setRefused] = useState<ResourceUsedByResponse | null>(null);
   const used = refused ?? (read && (read.watch_count ?? 0) > 0 ? read : null);
   // The read has taken long enough that the dialog opens without it (DESIGN.md:
@@ -69,8 +73,8 @@ export function DeleteInUseDialog({
     const res = await kind.remove(id);
     setBusy(false);
     if (redirectIfUnauthenticated(res)) return;
-    if (res.status === RESULT.OK || res.reason === FAILURE.MISSING) {
-      notify({ title: `Deleted ${name}` });
+    if (res.status === RESULT.OK || isGone(res)) {
+      notify({ title: deletedTitle(name) });
       onClose();
       onDeleted();
       return;
@@ -134,7 +138,10 @@ export function DeleteInUseDialog({
             <UsedByList kind={kind} id={id} used={used} />
           </div>
         ) : (
-          <DeleteQuestion name={name} outcome={kind.outcome} />
+          <div className="space-y-3">
+            {read === null && <ReadFailed words={`Couldn't check whether steps use this ${noun}.`} onRetry={retry} />}
+            <DeleteQuestion name={name} outcome={kind.outcome} />
+          </div>
         )}
       </div>
     </Dialog>

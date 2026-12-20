@@ -105,6 +105,7 @@ export function WatchDrawer({
               onChange={(event) => {
                 setName(event.target.value);
                 setErrors((current) => ({ ...current, [FIELD.NAME]: "" }));
+                setFormError("");
               }}
             />
           </FormField>
@@ -115,6 +116,7 @@ export function WatchDrawer({
               onPick={(feed) => {
                 setFeeds((current) => [...current, feed]);
                 setErrors((current) => ({ ...current, [FIELD.FEEDS]: "" }));
+                setFormError("");
               }}
             />
             {feeds.length > 0 && (
@@ -130,7 +132,10 @@ export function WatchDrawer({
                     <button
                       type="button"
                       aria-label={`Remove ${feed.name}`}
-                      onClick={() => setFeeds((current) => current.filter((f) => f.id !== feed.id))}
+                      onClick={() => {
+                        setFeeds((current) => current.filter((f) => f.id !== feed.id));
+                        setFormError("");
+                      }}
                       className={REMOVE_ICON_BUTTON}
                     >
                       <XMarkIcon aria-hidden className="size-4" />

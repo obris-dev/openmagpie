@@ -37,6 +37,7 @@ export {
   newColumnPath,
   newSignalRefusal,
   newSignalWrite,
+  notReadWords,
   notSavedWords,
   readyAgain,
   startedFrom,

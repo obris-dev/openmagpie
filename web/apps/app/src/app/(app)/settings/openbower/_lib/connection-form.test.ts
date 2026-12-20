@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FAILURE } from "@magpie/api-utils";
+import { FAILURE, NOT_FOUND_CODE, RESULT } from "@magpie/api-utils";
 
 import {
   STALE,
@@ -42,15 +42,15 @@ describe("the OpenBower connection's form", () => {
 
 describe("a refusal that means the page is out of date", () => {
   it("is disconnected for a 404 and connected for the kind already taken", () => {
-    expect(staleOf({ reason: FAILURE.MISSING })).toBe(STALE.DISCONNECTED);
-    expect(staleOf({ reason: FAILURE.REFUSED, body: { kind: ["OpenBower is already connected"] } })).toBe(
+    expect(staleOf({ status: RESULT.ERROR, reason: FAILURE.MISSING, code: NOT_FOUND_CODE, message: "" })).toBe(STALE.DISCONNECTED);
+    expect(staleOf({ status: RESULT.ERROR, reason: FAILURE.REFUSED, message: "", body: { kind: ["OpenBower is already connected"] } })).toBe(
       STALE.CONNECTED,
     );
   });
 
   it("is nothing for a refusal the form shows itself", () => {
-    expect(staleOf({ reason: FAILURE.REFUSED, body: { api_key: ["OpenBower didn't accept this key."] } })).toBeNull();
-    expect(staleOf({ reason: FAILURE.REFUSED, body: { detail: "changed meanwhile" } })).toBeNull();
+    expect(staleOf({ status: RESULT.ERROR, reason: FAILURE.REFUSED, message: "", body: { api_key: ["OpenBower didn't accept this key."] } })).toBeNull();
+    expect(staleOf({ status: RESULT.ERROR, reason: FAILURE.REFUSED, message: "", body: { detail: "changed meanwhile" } })).toBeNull();
   });
 });
 

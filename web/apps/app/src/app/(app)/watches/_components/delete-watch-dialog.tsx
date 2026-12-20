@@ -7,6 +7,7 @@ import type { WatchWire } from "@magpie/schema";
 import { DeleteDialog, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { deletedTitle } from "@/app/_lib/form-copy";
 
 /** Delete a watch, after a yes or no (`DeleteDialog`). */
 export function DeleteWatchDialog({
@@ -34,7 +35,7 @@ export function DeleteWatchDialog({
       notify({ title: "Couldn't delete the watch", body: res.message, isError: true });
       return;
     }
-    notify({ title: `Deleted ${watch.name}` });
+    notify({ title: deletedTitle(watch.name) });
     if (onDeleted) {
       onClose();
       onDeleted();

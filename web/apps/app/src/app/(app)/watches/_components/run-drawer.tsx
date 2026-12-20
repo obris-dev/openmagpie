@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FAILURE, RESULT, watchActions, webRoutes } from "@magpie/api-utils";
+import { RESULT, isGone, watchActions, webRoutes } from "@magpie/api-utils";
 import type { WatchActionRunView } from "@magpie/schema";
 import {
-  Button,
   DescriptionList,
   Drawer,
   LocalTime,
@@ -20,6 +19,7 @@ import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { ClampedText } from "../../_components/clamped-text";
 import { OutboundLink } from "../../_components/outbound-link";
+import { ReadFailed } from "../../_components/read-failed";
 import { carriedLabel, deliveryFacts } from "../_lib/run-delivery";
 import { rangeOf } from "../_lib/range";
 import { runTime, runTitle, type RunRow } from "../_lib/run-rows";
@@ -85,7 +85,7 @@ export function RunDrawer({
       clearTimeout(slow);
       if (cancelled || redirectIfUnauthenticated(res)) return;
       if (res.status !== RESULT.OK) {
-        setRead(res.status === RESULT.ERROR && res.reason === FAILURE.MISSING ? READ.MISSING : READ.FAILED);
+        setRead(isGone(res) ? READ.MISSING : READ.FAILED);
         return;
       }
       // A run of another step (a hand-edited link): open it on its own step's
@@ -137,22 +137,13 @@ export function RunDrawer({
         // Gone (deleted, or a wrong link): asking again won't bring it back.
         <p className="text-sm text-foreground">This run is no longer here.</p>
       ) : read === READ.FAILED ? (
-        // As a list's failed page reads (ListFooter): the error, and Retry.
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <p role="alert" className="text-danger">
-            The run couldn&apos;t be loaded.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setRead(READ.LOADING);
-              setTries((n) => n + 1);
-            }}
-          >
-            Retry
-          </Button>
-        </div>
+        <ReadFailed
+          words="Couldn't load the run."
+          onRetry={() => {
+            setRead(READ.LOADING);
+            setTries((n) => n + 1);
+          }}
+        />
       ) : read === READ.SLOW ? (
         <div className="space-y-3" role="status">
           <span className="sr-only">Loading the run…</span>

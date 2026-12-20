@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { RESULT, feedActions, fieldErrors, webRoutes } from "@magpie/api-utils";
+import { RESULT, feedActions, fieldErrors, isGone, webRoutes } from "@magpie/api-utils";
 import type { FeedListItem } from "@magpie/schema";
-import { Button, Drawer, FormActions, Spinner, formatCount } from "@magpie/ui";
+import { Button, Drawer, FormActions, Skeleton, formatCount, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { withoutEdited } from "@/app/_lib/form-check";
+import { SLOW_READ_MS } from "@/app/_lib/slow-read";
+import { ReadFailed } from "../../_components/read-failed";
 import { pollIntervalOf } from "../_lib/poll-interval";
 import { GROUP, canSave, groupOf, useSourceBatch } from "../_lib/use-source-batch";
 import { pendingNote } from "../_lib/source-batch";
@@ -16,11 +19,13 @@ import {
   DEFAULT_RETENTION_DAYS,
   EMPTY_FEED_FIELDS,
   checkFeedFields,
+  editedFeedFields,
   feedFieldErrors,
   feedWriteOf,
   formLevelError,
   type FeedFieldValues,
 } from "../_lib/feed-form";
+import { deletedTitle } from "@/app/_lib/form-copy";
 
 const FORM_ID = "feed-form";
 // A feed polls its sources; one without any collects nothing.
@@ -46,14 +51,16 @@ function changesOf(added: number, dropped: number): string {
  * kind). Without `feed` it creates one, then opens it; with `feed` it edits
  * one, starting from every source it has, and saving replaces its settings
  * and its set of sources (kept ones carry on where they are, removed
- * ones lose theirs). Mount it only while it's wanted, and unmount on
- * `afterLeave`, so each opening starts fresh. */
+ * ones lose theirs). A feed deleted elsewhere closes it, saying so. Mount it
+ * only while it's wanted, and unmount on `afterLeave`, so each opening
+ * starts fresh. */
 export function FeedDrawer<F extends FeedListItem>({
   open,
   onClose,
   afterLeave,
   feed,
   onSaved,
+  onGone,
 }: {
   open: boolean;
   onClose: () => void;
@@ -61,8 +68,12 @@ export function FeedDrawer<F extends FeedListItem>({
   /** The feed to edit (a list row or the full feed); none creates one. */
   feed?: F;
   onSaved?: (feed: F) => void;
+  /** Where the page goes once the feed is found deleted elsewhere (the
+   * drawer has closed and said so). */
+  onGone: () => void;
 }) {
   const router = useRouter();
+  const notify = useNotification();
   const batch = useSourceBatch();
   const [values, setValues] = useState<FeedFieldValues>(() => (feed ? valuesOf(feed) : EMPTY_FEED_FIELDS));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -70,8 +81,21 @@ export function FeedDrawer<F extends FeedListItem>({
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(!feed);
   const [loadFailed, setLoadFailed] = useState(false);
+  // Bumped by Retry: the sources read again.
+  const [attempt, setAttempt] = useState(0);
+  // The sources' read has taken long enough to show a skeleton.
+  const [slow, setSlow] = useState(false);
   const { load } = batch;
   const feedId = feed?.id;
+
+  /** The feed was deleted elsewhere: nothing here can save, so the drawer
+   * closes, says so, and the page moves on (`onGone`). */
+  function gone() {
+    onClose();
+    notify({ title: deletedTitle(feed?.name ?? "The feed") });
+    onGone();
+  }
+  const goneEvent = useEffectEvent(gone);
 
   // Editing starts from every source the feed has.
   useEffect(() => {
@@ -80,6 +104,7 @@ export function FeedDrawer<F extends FeedListItem>({
     async function read(id: string) {
       const res = await feedActions.allSources(id);
       if (cancelled || redirectIfUnauthenticated(res)) return;
+      if (isGone(res)) return goneEvent();
       if (res.status !== RESULT.OK) {
         setLoadFailed(true);
         return;
@@ -91,7 +116,24 @@ export function FeedDrawer<F extends FeedListItem>({
     return () => {
       cancelled = true;
     };
-  }, [feedId, load]);
+  }, [feedId, load, attempt]);
+
+  // Nothing for a quick read, then a skeleton (DESIGN.md, Loading).
+  useEffect(() => {
+    if (loaded || loadFailed) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_READ_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [loaded, loadFailed, attempt]);
+
+  function changed(next: FeedFieldValues) {
+    // What the last save said was about the values sent then.
+    setErrors((current) => withoutEdited(current, editedFeedFields(values, next)));
+    setFormError("");
+    setValues(next);
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -142,6 +184,7 @@ export function FeedDrawer<F extends FeedListItem>({
       sources,
     });
     if (redirectIfUnauthenticated(res)) return;
+    if (isGone(res)) return gone();
     if (res.status !== RESULT.OK) {
       const fields = fieldErrors(res.body);
       const sourcesProblem = Object.entries(fields).find(([key]) => key.startsWith("sources"))?.[1];
@@ -202,7 +245,7 @@ export function FeedDrawer<F extends FeedListItem>({
             anything typed after it would be dropped when the drawer closes. */}
         <fieldset disabled={saving} className="min-w-0 space-y-8">
           <div className="max-w-3xl">
-            <FeedFields values={values} errors={errors} onChange={setValues} idPrefix={FORM_ID} />
+            <FeedFields values={values} errors={errors} onChange={changed} idPrefix={FORM_ID} />
           </div>
           <section aria-labelledby={`${FORM_ID}-sources`}>
             <h3 id={`${FORM_ID}-sources`} className="border-b border-hairline pb-2 text-base font-semibold text-foreground">
@@ -210,15 +253,25 @@ export function FeedDrawer<F extends FeedListItem>({
             </h3>
             <div className="pt-4">
               {loadFailed ? (
-                <p role="alert" className="text-sm text-danger">
-                  Couldn&apos;t load this feed&apos;s sources. Close and try again.
-                </p>
+                <ReadFailed
+                  words="Couldn't load this feed's sources."
+                  onRetry={() => {
+                    setLoadFailed(false);
+                    setAttempt((count) => count + 1);
+                  }}
+                />
               ) : loaded ? (
                 <AddSourcesPanel batch={batch} />
               ) : (
-                <p className="flex items-center gap-2 text-sm text-muted">
-                  <Spinner className="size-4" /> Loading sources
-                </p>
+                <div className="space-y-2" role="status">
+                  <span className="sr-only">Loading this feed&apos;s sources…</span>
+                  {slow && (
+                    <>
+                      <Skeleton className="h-9 w-full" />
+                      <Skeleton className="h-24 w-full" />
+                    </>
+                  )}
+                </div>
               )}
             </div>
           </section>

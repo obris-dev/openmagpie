@@ -32,6 +32,7 @@ import { NO_COLUMNS } from "@/app/_lib/signal-columns";
 import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
 import { NewSignalDrawer } from "./new-signal-drawer";
 import { SignalDrawer } from "./signal-drawer";
+import { deletedTitle } from "@/app/_lib/form-copy";
 
 const NEEDS_CONNECTION_ID = "openbower-new-signal-needs-connection";
 
@@ -220,7 +221,7 @@ export function SavedSignals({
           onGone={() => {
             drawer.close();
             list.reload();
-            if (editing) notify({ title: `${editing.name} was deleted` });
+            if (editing) notify({ title: deletedTitle(editing.name) });
           }}
         />
       )}

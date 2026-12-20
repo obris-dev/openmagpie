@@ -1,13 +1,14 @@
 "use client";
 
 import { ArrowTopRightOnSquareIcon } from "@heroicons/react/20/solid";
-import { Button, FormField, MetaLine, Select, type SelectOption } from "@magpie/ui";
+import { FormField, MetaLine, Select, type SelectOption } from "@magpie/ui";
 
 import { WEBHOOK_RESOURCE } from "@/app/_lib/resource-kinds";
 import { shownHost } from "@/app/_lib/webhook-target";
 import { OutboundLink } from "../../../_components/outbound-link";
+import { ReadFailed } from "../../../_components/read-failed";
 import { OWN_URL } from "../../_lib/step-forms";
-import { unreadWords, useSavedList } from "./use-saved-list";
+import { UNREAD, unreadWords, useSavedList } from "./use-saved-list";
 
 /** The Send to choice that opens New webhook rather than picking one. */
 const NEW_WEBHOOK = "new";
@@ -76,16 +77,12 @@ export function SendToField({
           }}
         />
       </FormField>
-      {unread && (
-        // As a list's failed page reads (ListFooter): what's wrong, and Retry.
-        <div className="-mt-4 flex items-center justify-between gap-3 text-xs">
-          <p role="alert" className="text-danger">
-            {unreadWords(WEBHOOK_RESOURCE.noun, unread)}
-          </p>
-          <Button type="button" variant="outline" size="sm" onClick={retry}>
-            Retry
-          </Button>
-        </div>
+      {unread === UNREAD.GONE ? (
+        <p role="alert" className="-mt-4 text-sm text-danger">
+          {unreadWords(WEBHOOK_RESOURCE.noun, unread)}
+        </p>
+      ) : (
+        unread && <ReadFailed words={unreadWords(WEBHOOK_RESOURCE.noun, unread)} onRetry={retry} className="-mt-4" />
       )}
       {picked && (
         <MetaLine

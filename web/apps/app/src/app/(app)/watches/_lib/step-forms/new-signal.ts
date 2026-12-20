@@ -1,4 +1,4 @@
-import { FAILURE, RESULT, fieldErrors, type ApiResult, type BowerConnectNewWrite } from "@magpie/api-utils";
+import { FAILURE, RESULT, fieldErrors, isGone, type ApiResult, type BowerConnectNewWrite } from "@magpie/api-utils";
 import {
   BowerColumnTypeSchema,
   BowerConnectNewSchema,
@@ -228,8 +228,10 @@ export function withConnectionProblem(signal: NewSignal, failure: { code?: strin
  * a real save naming no signal: everything was saved all the same), maybe
  * made (a failure after the request went out: retrying could make a second
  * signal), the signal saved and the step not (`refusal`), the connection
- * can't make it (`failure`), or refused as asked (nothing made: its messages
- * under the body's fields, the rest whole). */
+ * can't make it (`failure`), the step or its watch deleted elsewhere (`gone`:
+ * the watch 404s, or the step it's for isn't on it, refused under `step_id`),
+ * or refused as asked (nothing made: its messages under the body's fields,
+ * the rest whole). */
 export const CONNECT_OUTCOME = {
   STARTING: "starting",
   SAVED: "saved",
@@ -237,6 +239,7 @@ export const CONNECT_OUTCOME = {
   MAYBE_MADE: "maybe_made",
   NOT_SAVED: "not_saved",
   NOT_CONNECTED: "not_connected",
+  GONE: "gone",
   REFUSED: "refused",
 } as const;
 export type ConnectOutcome =
@@ -246,6 +249,7 @@ export type ConnectOutcome =
   | { kind: typeof CONNECT_OUTCOME.MAYBE_MADE }
   | { kind: typeof CONNECT_OUTCOME.NOT_SAVED; refusal: BowerConnectStepNotSavedResponse }
   | { kind: typeof CONNECT_OUTCOME.NOT_CONNECTED; failure: { code?: string; message: string } }
+  | { kind: typeof CONNECT_OUTCOME.GONE }
   | { kind: typeof CONNECT_OUTCOME.REFUSED; fields: Record<string, string>; other: string | null };
 
 /** A connect's answer, as `CONNECT_OUTCOME` sorts it (a sign-in lost is
@@ -262,7 +266,9 @@ export function connectOutcome(res: ApiResult<BowerConnectResponse>): ConnectOut
   const notSaved = BowerConnectStepNotSavedResponseSchema.safeParse(res.body);
   if (notSaved.success) return { kind: CONNECT_OUTCOME.NOT_SAVED, refusal: notSaved.data };
   if (ConnectionProblemSchema.safeParse(res.code).success) return { kind: CONNECT_OUTCOME.NOT_CONNECTED, failure: res };
-  const found = newSignalRefusal(fieldErrors(res.body));
+  const fields = fieldErrors(res.body);
+  if (isGone(res) || fields[STEP_ID] !== undefined) return { kind: CONNECT_OUTCOME.GONE };
+  const found = newSignalRefusal(fields);
   return {
     kind: CONNECT_OUTCOME.REFUSED,
     fields: found.fields,
@@ -285,5 +291,16 @@ export function connectPlace(place: { stepId?: string; insertAt?: number; atEnd?
 export const CONNECT_MAYBE_MADE =
   "OpenBower may have made the signal, and the step may have been saved. Check this watch's steps and Settings | OpenBower before trying again.";
 
+/** The connect's field for the saved step it's for. */
+const STEP_ID = "step_id";
+
 /** What stands for the columns when their read failed. */
-export const NOT_READ = "Couldn't read the starting columns.";
+export const NOT_READ = "Couldn't load the starting columns.";
+
+/** What the line says, beside Retry, when the starting columns' read didn't
+ * answer them (`outcome`, a failure other than not connected or gone): what
+ * the server refused in its own words, else that they couldn't be loaded
+ * (it didn't answer, or answered off the contract). */
+export function notReadWords(outcome: ConnectOutcome): string {
+  return outcome.kind === CONNECT_OUTCOME.REFUSED ? (outcome.other ?? NOT_READ) : NOT_READ;
+}

@@ -7,7 +7,6 @@ describe("the Add a feed menu's line", () => {
 
   it("says only what's true", () => {
     expect(feedSearchLine({ status: "loading" })).toBe("Searching…");
-    expect(feedSearchLine({ status: "error" })).toBe("Couldn't load your feeds");
     expect(feedSearchLine({ ...ok, found: 0 })).toBe("No feeds yet");
     expect(feedSearchLine({ ...ok, query: "zzz", found: 0 })).toBe("No feeds match");
     expect(feedSearchLine(ok)).toBe("Every feed is already here");

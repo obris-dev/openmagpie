@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState } from "react";
-import { RESULT, watchActions, webRoutes } from "@magpie/api-utils";
+import { watchActions, webRoutes } from "@magpie/api-utils";
 import {
   ConnectionKindSchema,
   ConnectionProblemSchema,
@@ -45,6 +45,7 @@ import {
   addAllColumns,
   connectOutcome,
   connectPlace,
+  notReadWords,
   inputGroups,
   newColumnPath,
   sourceField,
@@ -56,7 +57,8 @@ import {
   type NewColumn,
   type NewSignal,
 } from "../../_lib/step-forms";
-import { STEP_INPUTS_READ, useStepInputs } from "../../_lib/use-step-inputs";
+import { STEP_INPUTS_READ, STEP_INPUTS_UNREAD, useStepInputs } from "../../_lib/use-step-inputs";
+import { ReadFailed } from "../../../_components/read-failed";
 import type { StepPlace } from "./view";
 
 /** The list's columns from `sm`: what fills the column, its name and type,
@@ -72,10 +74,12 @@ const ROW_GRID = "sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_2rem]";
  * checks again (the same dry run, which checks the connection) when its tab is
  * shown again, when another tab says the connection changed, or on Check
  * again: once it can, the name and columns come back as they were typed, or,
- * never read, as the server starts them. */
+ * never read, as the server starts them. The step deleted elsewhere (its read
+ * refused for the step it names) is `onGone`'s. */
 export function NewSignalFields({
   signal,
   onChange,
+  onGone,
   errors,
   idPrefix,
   watchId,
@@ -83,6 +87,7 @@ export function NewSignalFields({
 }: {
   signal: NewSignal;
   onChange: (signal: NewSignal) => void;
+  onGone: () => void;
   errors: Partial<Record<string, string>>;
   idPrefix: string;
   watchId: string;
@@ -90,6 +95,7 @@ export function NewSignalFields({
 }) {
   const id = (part: string) => `${idPrefix}-${part}`;
   const started = useEffectEvent((next: NewSignal) => onChange(next));
+  const gone = useEffectEvent(() => onGone());
   const read = useEffectEvent(() =>
     watchActions.connectBower(watchId, { ...startingWrite(), ...connectPlace(place) }, { dryRun: true }),
   );
@@ -102,11 +108,12 @@ export function NewSignalFields({
       if (dropped || redirectIfUnauthenticated(res)) return;
       const outcome = connectOutcome(res);
       if (outcome.kind === CONNECT_OUTCOME.STARTING) return started(readyAgain(signal, outcome.answer));
+      if (outcome.kind === CONNECT_OUTCOME.GONE) return gone();
       if (outcome.kind === CONNECT_OUTCOME.NOT_CONNECTED) {
         const unconnected = withConnectionProblem(signal, outcome.failure);
         if (unconnected) return started(unconnected);
       }
-      started({ ...signal, start: NEW_SIGNAL_START.FAILED, said: (res.status === RESULT.ERROR && res.message) || NOT_READ });
+      started({ ...signal, start: NEW_SIGNAL_START.FAILED, said: notReadWords(outcome) });
     })();
     return () => {
       dropped = true;
@@ -146,14 +153,19 @@ export function NewSignalFields({
   }, [signal.start]);
 
   if (signal.start === NEW_SIGNAL_START.LOADING) {
-    // Nothing for a quick read, then a skeleton (DESIGN.md, Loading).
-    return slow ? (
-      <div className="space-y-2" role="status">
+    // Nothing to see for a quick read, then a skeleton (DESIGN.md, Loading).
+    // A Save meanwhile moves the focus here, where the read is said.
+    return (
+      <div id={id(STEP_SIGNAL_FIELD.LINE)} tabIndex={-1} className="space-y-2 outline-none" role="status">
         <span className="sr-only">Reading the signal&apos;s starting columns…</span>
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-24 w-full" />
+        {slow && (
+          <>
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </>
+        )}
       </div>
-    ) : null;
+    );
   }
   if (signal.start !== NEW_SIGNAL_START.READY) {
     // Save moves the focus here (the drawer focuses a required field by its id).
@@ -323,16 +335,7 @@ function NewSignalColumns({
                 read.status === STEP_INPUTS_READ.LOADING ? (
                   "Loading…"
                 ) : read.status === STEP_INPUTS_READ.ERROR ? (
-                  <span className="flex flex-wrap items-center gap-x-2">
-                    Couldn&apos;t load the fields.
-                    <button
-                      type="button"
-                      onClick={read.retry}
-                      className="text-foreground underline underline-offset-2 hover:no-underline"
-                    >
-                      Try again
-                    </button>
-                  </span>
+                  <ReadFailed words={STEP_INPUTS_UNREAD} onRetry={read.retry} />
                 ) : query.trim() ? (
                   "Nothing matches"
                 ) : (

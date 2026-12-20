@@ -49,6 +49,5 @@ describe("the Model menu", () => {
     expect(modelOptions({ status: "loading" }, gone).options.at(-1)?.label).toBe("retired-model");
     const failed = modelOptions({ status: "error" }, gone);
     expect(failed.options.at(-1)?.label).toBe("retired-model");
-    expect(failed.note).toBe("Couldn't load the models.");
   });
 });

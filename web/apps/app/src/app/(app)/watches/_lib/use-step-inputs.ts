@@ -15,6 +15,9 @@ export type StepInputsRead = Loaded & { retry: () => void };
 /** Where the read stands. */
 export const STEP_INPUTS_READ = { LOADING: "loading", OK: "ok", ERROR: "error" } as const;
 
+/** Where the fields would be listed, when the read failed (with Retry). */
+export const STEP_INPUTS_UNREAD = "Couldn't load the fields.";
+
 type Loaded =
   | { status: typeof STEP_INPUTS_READ.LOADING }
   | { status: typeof STEP_INPUTS_READ.OK; inputs: StepInputsResponse }
