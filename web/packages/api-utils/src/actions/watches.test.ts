@@ -97,7 +97,7 @@ describe("watchActions", () => {
     const result = await watchActions.stepInputs("w1", "log");
 
     const [url] = fetchMock.mock.calls[0] as unknown as [string];
-    expect(url).toBe("http://api.test/v1/watches/w1/inputs?kind=log");
+    expect(url).toBe("http://api.test/v1/watches/w1/fields?kind=log");
     expect(result.status).toBe("ok");
     if (result.status === "ok") expect(result.data.item?.[0]?.field).toBe("title");
   });
@@ -111,7 +111,7 @@ describe("watchActions", () => {
     const result = await watchActions.savedStepInputs("s1");
 
     const [url] = fetchMock.mock.calls[0] as unknown as [string];
-    expect(url).toBe("http://api.test/v1/actions/s1/inputs");
+    expect(url).toBe("http://api.test/v1/actions/s1/fields");
     expect(result.status).toBe("ok");
   });
 

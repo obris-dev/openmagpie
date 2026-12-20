@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from common.pydantic_errors import loc_to_path
-from openmagpie_schema.watch_actions import WatchActionConfigBase, step_outputs
+from openmagpie_schema.watch_actions import StepOutput, WatchActionConfigBase, step_outputs
 from watches.models import WatchAction
 from watches.policy import PolicyError
 from watches.registry import load_config
@@ -78,9 +78,9 @@ def step_config(row: WatchAction) -> WatchActionConfigBase | None:
         return None
 
 
-def chain_steps(rows: Sequence[WatchAction]) -> list[ChainStep]:
-    """Saved rows as the checks see them."""
-    return [ChainStep(id=str(row.id), kind=str(row.kind), config=step_config(row)) for row in rows]
+def chain_steps(steps: Sequence[WatchAction]) -> list[ChainStep]:
+    """Saved steps as the checks see them: the chain."""
+    return [ChainStep(id=str(step.id), kind=str(step.kind), config=step_config(step)) for step in steps]
 
 
 def step_label(index: int, kind: str) -> str:
@@ -98,37 +98,47 @@ def problem(chain: Sequence[ChainStep]) -> StepInputError | None:
 
 
 def _step_problem(chain: Sequence[ChainStep], index: int) -> StepInputError | None:
-    """The first output `chain[index]` takes that no step of `chain` gives."""
+    """The first output of another step that `chain[index]` takes and can't
+    have (`_taken_output_problem`), refused at that entry of its map. Any
+    step of the watch may give it, wherever it sits: one later in the chain
+    gives None until it runs."""
     step = chain[index]
     if step.config is None:
-        return None
-    givers = {other.id: (i, other) for i, other in enumerate(chain) if other.id is not None}
+        return None  # settings this server can't read: nothing here to judge
+    # Every step that could give an output, by id, with its place in the chain.
+    givers = {other.id: (place, other) for place, other in enumerate(chain) if other.id is not None}
     for key, ref in step_outputs(step.config.input_map()).items():
-        path = loc_to_path((step.config.INPUT_MAP_FIELD, key))  # the grammar Pydantic's errors use
-        if step.id is not None and ref.step == step.id:
-            return StepInputError("a step can't take its own output", index=index, path=path)
-        giver = givers.get(ref.step)
-        if giver is None:
-            return StepInputError(f"takes {ref.field!r} from a step that isn't in this watch", index=index, path=path)
-        giver_index, giver_step = giver
-        fields = giver_step.config.output_fields() if giver_step.config is not None else []
-        if ref.field not in fields:
-            label = step_label(giver_index, giver_step.kind)
-            return StepInputError(f"{label} has no field {ref.field!r}", index=index, path=path)
+        if problem := _taken_output_problem(step, ref, givers):
+            path = loc_to_path((step.config.INPUT_MAP_FIELD, key))  # the grammar Pydantic's errors use
+            return StepInputError(problem, index=index, path=path)
     return None
 
 
-def check_add(rows: Sequence[WatchAction], kind: str, config: WatchActionConfigBase, insert_at: int) -> None:
-    """Refuse a new step (`config`, going in at `insert_at` among `rows`) that
+def _taken_output_problem(step: ChainStep, ref: StepOutput, givers: dict[str, tuple[int, ChainStep]]) -> str | None:
+    """What's wrong with `step` taking `ref`, or None: its own output, a step
+    that isn't in the watch, or a field that step doesn't give."""
+    if ref.step == step.id:
+        return "a step can't take its own output"
+    if ref.step not in givers:
+        return f"takes {ref.field!r} from a step that isn't in this watch"
+    place, giver = givers[ref.step]
+    gives = giver.config.output_fields() if giver.config is not None else []
+    if ref.field not in gives:
+        return f"{step_label(place, giver.kind)} has no field {ref.field!r}"
+    return None
+
+
+def check_add(steps: Sequence[WatchAction], kind: str, config: WatchActionConfigBase, insert_at: int) -> None:
+    """Refuse a new step (`config`, going in at `insert_at` among `steps`) that
     takes an output no step of the chain gives (StepInputError). Only the new
     step is judged: a problem elsewhere isn't this change's."""
-    chain = chain_steps(rows)
+    chain = chain_steps(steps)
     chain.insert(insert_at, ChainStep(id=None, kind=kind, config=config))
     if (found := _step_problem(chain, insert_at)) is not None:
         raise found
 
 
-def check_edit(rows: Sequence[WatchAction], step: WatchAction, config: WatchActionConfigBase) -> None:
+def check_edit(steps: Sequence[WatchAction], step: WatchAction, config: WatchActionConfigBase) -> None:
     """Refuse an edit of `step` (to `config`) that takes an output no step
     gives (StepInputError, at its own input), or drops an output another step
     takes (PolicyError naming the steps that take it). Only what this edit
@@ -137,7 +147,7 @@ def check_edit(rows: Sequence[WatchAction], step: WatchAction, config: WatchActi
     step_id = str(step.id)
     chain = [
         ChainStep(id=step_id, kind=str(step.kind), config=config) if one.id == step_id else one
-        for one in chain_steps(rows)
+        for one in chain_steps(steps)
     ]
     index = next((i for i, one in enumerate(chain) if one.id == step_id), None)
     if index is None:

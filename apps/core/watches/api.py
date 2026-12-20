@@ -207,10 +207,16 @@ def step_not_testable(detail: str) -> Response:
     return Response({"error": STEP_NOT_TESTABLE, "detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
 
-def step_settings_unreadable() -> Response:
-    """The refusal of a test from a saved step whose settings this server
-    can't read: 400 `step_settings_unreadable`, saying what to do."""
-    detail = "This step's saved settings don't pass this server's checks, so it can't send a test. Save the step again."
+# What a test from a saved step whose settings don't read is told.
+_UNREADABLE_FOR_A_TEST = (
+    "This step's saved settings don't pass this server's checks, so it can't send a test. Save the step again."
+)
+
+
+def step_settings_unreadable(detail: str = _UNREADABLE_FOR_A_TEST) -> Response:
+    """The refusal of a saved step whose settings this server can't read
+    (a test from it, or pointing it at a signal): 400
+    `step_settings_unreadable`, saying what to do."""
     return Response({"error": STEP_SETTINGS_UNREADABLE, "detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
 

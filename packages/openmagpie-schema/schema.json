@@ -521,7 +521,7 @@
       "type": "object"
     },
     "BowerConnectColumn": {
-      "description": "One column of the signal: its label, type, the item field that fills\nit (empty for an existing signal's column no field matches, left blank),\nand its OpenBower key (empty on a dry run that creates).",
+      "description": "One column of the signal: its label, type, what fills it (`source`,\nas a step's map names it: an item field, or another step's output; None\nfor an existing signal's column no field matches, left blank), and its\nOpenBower key (empty on a dry run that creates). `field` is the name\nalone (\"\" when left blank): an item field's, or a step output's, which\nonly `source` tells apart.",
       "properties": {
         "field": {
           "title": "Field",
@@ -535,6 +535,17 @@
         "label": {
           "title": "Label",
           "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InputRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "type": {
           "title": "Type",
@@ -564,10 +575,18 @@
         },
         "fields": {
           "items": {
+            "maxLength": 64,
             "type": "string"
           },
+          "maxItems": 128,
           "title": "Fields",
           "type": "array"
+        },
+        "name": {
+          "default": "",
+          "maxLength": 255,
+          "title": "Name",
+          "type": "string"
         },
         "rank": {
           "anyOf": [
@@ -582,7 +601,14 @@
           "default": null,
           "title": "Rank"
         },
+        "step_id": {
+          "default": "",
+          "maxLength": 26,
+          "title": "Step Id",
+          "type": "string"
+        },
         "webhook_url": {
+          "maxLength": 2048,
           "title": "Webhook Url",
           "type": "string"
         }
@@ -594,8 +620,16 @@
       "type": "object"
     },
     "BowerConnectNew": {
-      "description": "Create a new signal in the account's OpenBower, with its saved\nconnection (the server and API key, set up once), named `label` (empty =\nthe watch's name). With no usable connection: 409\n`ConnectionNeededResponse`.",
+      "description": "Create a new signal in the account's OpenBower, with its saved\nconnection (the server and API key, set up once), and save it. Its\ncolumns are `columns` (each named, with what fills it), a column per\nitem field `fields` names, or, with neither, the outputs of the steps\nbefore it, then the item's title and url. With no usable connection:\n409 `ConnectionNeededResponse`.",
       "properties": {
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/NewSignalColumn"
+          },
+          "maxItems": 128,
+          "title": "Columns",
+          "type": "array"
+        },
         "delivery": {
           "$ref": "#/$defs/DeliveryCadence",
           "default": "instant"
@@ -608,14 +642,17 @@
         },
         "fields": {
           "items": {
+            "maxLength": 64,
             "type": "string"
           },
+          "maxItems": 128,
           "title": "Fields",
           "type": "array"
         },
-        "label": {
+        "name": {
           "default": "",
-          "title": "Label",
+          "maxLength": 255,
+          "title": "Name",
           "type": "string"
         },
         "new_signal": {
@@ -635,6 +672,12 @@
           ],
           "default": null,
           "title": "Rank"
+        },
+        "step_id": {
+          "default": "",
+          "maxLength": 26,
+          "title": "Step Id",
+          "type": "string"
         }
       },
       "required": [
@@ -644,7 +687,7 @@
       "type": "object"
     },
     "BowerConnectResponse": {
-      "description": "The connect's answer (real and `?dry_run=true`). A dry run adds\nnothing: one that creates names the signal and the columns it would\nmake, calling OpenBower not at all; one for an existing signal reads its\ncolumns and shows how the fields match. A real one carries the action\nadded to the watch (its URL masked). `signal_label` is empty for an\nexisting signal (its webhook URL does not name it); `unmatched_fields`\nare the chosen item fields no column takes, and `left_out_fields` the\nones `fields` left out.",
+      "description": "The connect's answer (real and `?dry_run=true`). A dry run adds\nnothing: one that creates names the signal and the columns it would\nmake, calling OpenBower not at all; one for an existing signal reads its\ncolumns and shows how the fields match. A real one carries the signal\nsaved in Settings | OpenBower (`signal_id`, `signal_name` its name\nthere) and the step as saved, pointing at it. A dry run's `signal_name`\nis the name it would be saved as, and its `signal_id` is null unless the\nsignal is already saved; `unmatched_fields` are the chosen item\nfields no column takes, and `left_out_fields` the item fields not sent\n(the ones `fields` left out, or, for a new signal's starting columns,\nthe ones it doesn't start with).",
       "properties": {
         "action": {
           "anyOf": [
@@ -717,8 +760,20 @@
           "title": "Left Out Fields",
           "type": "array"
         },
-        "signal_label": {
-          "title": "Signal Label",
+        "signal_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signal Id"
+        },
+        "signal_name": {
+          "title": "Signal Name",
           "type": "string"
         },
         "unmatched_fields": {
@@ -731,9 +786,46 @@
       },
       "required": [
         "dry_run",
-        "signal_label"
+        "signal_name"
       ],
       "title": "BowerConnectResponse",
+      "type": "object"
+    },
+    "BowerConnectStepNotSavedResponse": {
+      "description": "409 `step_not_saved`: the signal was made (or found) and saved in\nSettings | OpenBower, but the step wasn't saved (`detail` says why). The\nsignal and the step's map it would have taken (`column_map`: each column\nkey and what fills it, as a step's `columns` names them), so a client\npoints a step at it rather than making another.",
+      "properties": {
+        "column_map": {
+          "additionalProperties": {
+            "$ref": "#/$defs/InputRef"
+          },
+          "title": "Column Map",
+          "type": "object"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "error": {
+          "const": "step_not_saved",
+          "default": "step_not_saved",
+          "title": "Error",
+          "type": "string"
+        },
+        "signal_id": {
+          "title": "Signal Id",
+          "type": "string"
+        },
+        "signal_name": {
+          "title": "Signal Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "detail",
+        "signal_id",
+        "signal_name"
+      ],
+      "title": "BowerConnectStepNotSavedResponse",
       "type": "object"
     },
     "BowerResult": {
@@ -2326,6 +2418,40 @@
       "title": "FeedWire",
       "type": "object"
     },
+    "FieldOption": {
+      "description": "A value a step's map can name: its field (what the map names), a\nlabel to show, and, for an OpenBower step, `column_type`: the type a new\nsignal's column for it has. A type a newer server added reads as its\nstring here.",
+      "properties": {
+        "column_type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BowerColumnType"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column Type"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "label"
+      ],
+      "title": "FieldOption",
+      "type": "object"
+    },
     "HackerNewsCommentPayload": {
       "additionalProperties": true,
       "description": "`hn_comment`: one Hacker News comment (HackerNewsCommentConnector).\n\n`title` carries the parent story's headline (the relevance engine scores\nonly title+content, so a bare comment is unjudgeable without it); `content`\nis the comment body; `parent_external_id` is the root story id.",
@@ -2582,8 +2708,23 @@
       "type": "object"
     },
     "ItemFieldOption": {
-      "description": "An item field a step can take: its name (what its map names) and a\nlabel to show.",
+      "description": "An item field a step can take.",
       "properties": {
+        "column_type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BowerColumnType"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column Type"
+        },
         "field": {
           "title": "Field",
           "type": "string"
@@ -3071,6 +3212,25 @@
         "kind"
       ],
       "title": "NewRedditPostPayload",
+      "type": "object"
+    },
+    "NewSignalColumn": {
+      "description": "A column of a new signal: its name, and what fills it (`source`: an\nitem field, or another step's output). Its type is the server's, from\nthe source (an item field's own type; another step's output is text).",
+      "properties": {
+        "label": {
+          "maxLength": 255,
+          "title": "Label",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/InputRef"
+        }
+      },
+      "required": [
+        "label",
+        "source"
+      ],
+      "title": "NewSignalColumn",
       "type": "object"
     },
     "NewTweetPayload": {
@@ -5145,7 +5305,7 @@
       "type": "object"
     },
     "StepOutputsOption": {
-      "description": "A step with outputs: its id (the `step` a map names), place in the\nchain (`rank`, 0-based), kind, and output fields.",
+      "description": "A step with outputs: its id (the `step` a map names), place in the\nchain (`rank`, 0-based), kind, its output fields (`outputs`: each with\nits label and column type; `fields`, their names alone, for a client\nthat reads no `outputs`), and whether it runs after the step asking\n(`runs_after`: its values are empty when that step sends; any step of\nthe watch may still be named).",
       "properties": {
         "fields": {
           "items": {
@@ -5158,9 +5318,21 @@
           "title": "Kind",
           "type": "string"
         },
+        "outputs": {
+          "items": {
+            "$ref": "#/$defs/FieldOption"
+          },
+          "title": "Outputs",
+          "type": "array"
+        },
         "rank": {
           "title": "Rank",
           "type": "integer"
+        },
+        "runs_after": {
+          "default": false,
+          "title": "Runs After",
+          "type": "boolean"
         },
         "step": {
           "title": "Step",
@@ -7599,6 +7771,9 @@
     },
     {
       "$ref": "#/$defs/BowerConnectNew"
+    },
+    {
+      "$ref": "#/$defs/BowerConnectStepNotSavedResponse"
     },
     {
       "$ref": "#/$defs/BowerConnectResponse"

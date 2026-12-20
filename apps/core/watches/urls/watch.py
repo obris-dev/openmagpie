@@ -24,6 +24,12 @@ urlpatterns = [
         name="watch_step_test",
     ),
     api_path(
+        "<str:watch_id>/fields",
+        actions.WatchInputsView.as_view(),
+        name="watch_fields",
+    ),
+    # Its older path, for a web page loaded before the rename.
+    api_path(
         "<str:watch_id>/inputs",
         actions.WatchInputsView.as_view(),
         name="watch_inputs",

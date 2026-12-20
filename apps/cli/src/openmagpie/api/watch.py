@@ -139,7 +139,15 @@ class WatchApi:
     def get_action_inputs(self, action_id: str) -> StepInputsResponse:
         """GET what a step's input map can name: the item's fields and every
         other step's outputs, each as its map writes it."""
-        raw = self._http.get(routes.actions.inputs(action_id))
+        raw = self._http.get(routes.actions.fields(action_id))
+        return StepInputsResponse.model_validate(raw)
+
+    def get_watch_inputs(self, watch_id: str, kind: str, *, rank: int | None = None) -> StepInputsResponse:
+        """GET what a step of `kind` added to the watch could take: the same
+        answer as a saved step's, before it exists; going in at `rank`, the
+        steps after it are marked (last, when None)."""
+        params = {"kind": kind, **({"rank": str(rank)} if rank is not None else {})}
+        raw = self._http.get(routes.watches.fields(watch_id), params=params)
         return StepInputsResponse.model_validate(raw)
 
     def test_action(self, action_id: str) -> StepTestResponse:
@@ -168,12 +176,16 @@ class WatchApi:
         self._http.delete(routes.actions.detail(action_id))
 
     def connect_bower(self, watch_id: str, body: BowerConnectInput, *, dry_run: bool = False) -> BowerConnectResponse:
-        """Add the bower action delivering to an OpenBower custom signal, an
-        existing one or a new one (by the body's type); a dry run names what
-        it would connect or create."""
+        """Connect a watch to an OpenBower custom signal, an existing one or
+        a new one (by the body's type), saved as the account's, and a bower
+        action sending to it: a new one, or the watch's own (`step_id`). Only what the body was given
+        is sent, so a setting left out (an action's delivery timing) is the
+        server's to keep. A dry run names what it would connect or create."""
         params = {"dry_run": "true"} if dry_run else None
         raw = self._http.post(
-            routes.watches.connect_bower(watch_id), json_body=body.model_dump(mode="json"), params=params
+            routes.watches.connect_bower(watch_id),
+            json_body=body.model_dump(mode="json", exclude_unset=True),
+            params=params,
         )
         return BowerConnectResponse.model_validate(raw)
 

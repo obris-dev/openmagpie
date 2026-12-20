@@ -30,11 +30,11 @@ const COLUMNS: OpenBowerSignalColumn[] = [
 
 const INPUTS: StepInputsResponse = {
   item: [
-    { field: "title", label: "title" },
-    { field: "url", label: "url" },
-    { field: "job_title", label: "job_title" },
+    { field: "title", label: "title", column_type: null },
+    { field: "url", label: "url", column_type: null },
+    { field: "job_title", label: "job_title", column_type: null },
   ],
-  steps: [{ step: EXTRACT, rank: 0, kind: "extract", fields: ["company", "salary"] }],
+  steps: [{ step: EXTRACT, rank: 0, kind: "extract", fields: ["company", "salary"], runs_after: false }],
 };
 
 /** A step's values with a signal and rows. */

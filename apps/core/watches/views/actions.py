@@ -2,8 +2,8 @@
 `/v1/watches/<id>/actions` (list + add at a rank), and `ActionDetailView`
 (read / edit / remove) at `/v1/actions/<action_id>`, addressed by the step's
 own id, and what a step's input map can name: `ActionInputsView` at
-`/v1/actions/<action_id>/inputs` for a saved step, `WatchInputsView` at
-`/v1/watches/<id>/inputs?kind=` for one not added yet. Split from `views/watch.py` (the watch's own routes) to keep each under the
+`/v1/actions/<action_id>/fields` for a saved step, `WatchInputsView` at
+`/v1/watches/<id>/fields?kind=` for one not added yet. Split from `views/watch.py` (the watch's own routes) to keep each under the
 length cap."""
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pydantic import ValidationError as PydanticValidationError
 from rest_framework import status
 from rest_framework.response import Response
 
-from common.api_params import wants_dry_run
+from common.api_params import parse_rank, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import build_watch_action_input
 
@@ -187,7 +187,7 @@ class ActionDetailView(ActionScopedAPIView):
 
 
 class ActionInputsView(ActionScopedAPIView):
-    """`GET /v1/actions/<id>/inputs`: what the step's input map can name, the
+    """`GET /v1/actions/<id>/fields` (and its older `/inputs`): what the step's input map can name, the
     item's fields and other steps' outputs (`StepInputsService.options`)."""
 
     def get(self, request, action_id: str):
@@ -196,14 +196,16 @@ class ActionInputsView(ActionScopedAPIView):
 
 
 class WatchInputsView(WatchScopedAPIView):
-    """`GET /v1/watches/<id>/inputs?kind=<kind>`: what a step of `kind` added
-    to the watch could take, before it exists (a form adding one lists its
-    choices from here), the item's fields and every step's outputs
-    (`StepInputsService.options_for`). 400 for a kind missing or not known."""
+    """`GET /v1/watches/<id>/fields?kind=<kind>[&rank=<n>]`: what a step of
+    `kind` added to the watch could take, before it exists (a form adding one
+    lists its choices from here), the item's fields and every step's
+    outputs, the steps that run after it marked when it goes in at `rank`
+    (`StepInputsService.options_for`). 400 for a kind missing or not known,
+    or a rank that isn't a whole number from 0."""
 
     def get(self, request, watch_id: str):
         kind = request.query_params.get("kind")
         if (refused := _validate_kind(kind)) is not None:
             return refused
-        options = self.step_inputs_svc.options_for(self.watch, str(kind))
+        options = self.step_inputs_svc.options_for(self.watch, str(kind), rank=parse_rank(request))
         return Response(options.model_dump(mode="json"))

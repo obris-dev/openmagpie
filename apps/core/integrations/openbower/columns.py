@@ -1,8 +1,7 @@
 """Our item fields in OpenBower's terms, and back: the column type a
 field's values fit, a column for each field a cell can hold, which column
-types take a field's values, a signal's columns matched to item fields by
-label, and a created signal's columns keyed back to the fields they were
-made for."""
+types take a field's values, and a signal's columns matched to item fields
+by label."""
 
 from __future__ import annotations
 
@@ -15,8 +14,7 @@ from typing import Any, Protocol
 
 from openmagpie_schema.watch_enums import BowerColumnType
 
-from .exceptions import SignalCreatedOddly
-from .services.client import CreatedSignal, SignalColumn
+from .services.client import SignalColumn
 
 # String fields holding an absolute link, so OpenBower renders them as one.
 # Reddit's `permalink` is a path (`/r/.../comments/...`), so it stays text;
@@ -79,6 +77,11 @@ class SignalMatch:
     unmatched_fields: list[str]
 
 
+# The column type for another step's output: its values' type isn't declared
+# (an Extract's are whatever the model wrote), so its column is text.
+OUTPUT_COLUMN_TYPE = BowerColumnType.TEXT
+
+
 def cell_columns(fields: Sequence[NamedField]) -> list[DerivedColumn]:
     """A column for each of `fields` a cell can hold (`column_type`), in
     their order: lists and objects are left out."""
@@ -131,23 +134,3 @@ def match(columns: list[SignalColumn], item_fields: list[tuple[str, str, str]]) 
     used = set(column_map.values())
     unmatched = [field for field, _label, _type in item_fields if field not in used]
     return SignalMatch(columns=answered, column_map=column_map, unmatched_fields=unmatched)
-
-
-def keyed_columns(created: CreatedSignal, derived: list[DerivedColumn]) -> tuple[list[FilledColumn], dict[str, str]]:
-    """The created signal's columns, keyed back to the item fields they were
-    made for (by label), and the column key -> field map. A column the answer
-    lacks is `SignalCreatedOddly`, naming the signal it made."""
-    by_label = {column.label: column for column in created.sheet.columns}
-    column_map: dict[str, str] = {}
-    answered: list[FilledColumn] = []
-    for column in derived:
-        made = by_label.get(column.label)
-        if made is None:
-            raise SignalCreatedOddly(
-                f"OpenBower created the signal without a {column.label!r} column",
-                external_id=created.sheet.id,
-                label=created.sheet.label,
-            )
-        column_map[made.key] = column.field
-        answered.append(FilledColumn(key=made.key, label=made.label, type=made.type, field=column.field))
-    return answered, column_map

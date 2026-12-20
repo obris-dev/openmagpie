@@ -17,7 +17,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from ..text import StoredStr
+from ..text import ID_MAX, StoredStr
 
 # The action-node discriminated unions live in `_nodes`, the audit read-path
 # shapes in `_runs`, and one run's full detail in `_run_view` (kept each module
@@ -30,6 +30,8 @@ from ._bower_connect import (
     BowerConnectInput,
     BowerConnectNew,
     BowerConnectResponse,
+    BowerConnectStepNotSavedResponse,
+    NewSignalColumn,
     bower_connect_input_adapter,
 )
 from ._nodes import (
@@ -83,6 +85,7 @@ from ._runs import (
     watch_action_run_wire_adapter,
 )
 from ._step_inputs import (
+    FieldOption,
     ItemFieldOption,
     StepInputsResponse,
     StepInUseResponse,
@@ -118,14 +121,17 @@ __all__ = [
     "BowerConnectInput",
     "BowerConnectNew",
     "BowerConnectResponse",
+    "BowerConnectStepNotSavedResponse",
     "BowerRunWire",
     "ExtractActionInput",
     "ExtractActionWire",
     "ExtractRunWire",
+    "FieldOption",
     "ItemFieldOption",
     "LogActionInput",
     "LogActionWire",
     "LogRunWire",
+    "NewSignalColumn",
     "PluginActionInput",
     "PluginActionWire",
     "PluginConfigBlob",
@@ -290,7 +296,9 @@ class WatchChangeInput(BaseModel):
     # StoredStr: a NUL is refused (400 under the field), as DRF's CharField
     # refuses it on create and the full edit; Postgres can't store one.
     name: StoredStr | None = Field(default=None, max_length=255)
-    feed_ids: list[Annotated[StoredStr, Field(max_length=26)]] | None = Field(default=None, max_length=WATCH_MAX_FEEDS)
+    feed_ids: list[Annotated[StoredStr, Field(max_length=ID_MAX)]] | None = Field(
+        default=None, max_length=WATCH_MAX_FEEDS
+    )
 
     model_config = {"extra": "ignore"}
 

@@ -78,7 +78,8 @@ def enforce_digest_interval(config: DeliveryCadenceFields) -> None:
     lo, hi = settings.DIGEST_MIN_INTERVAL_SECONDS, settings.DIGEST_MAX_INTERVAL_SECONDS
     if not (lo <= config.digest_interval_seconds <= hi):
         raise PolicyError(
-            f"digest_interval_seconds must be between {lo} and {hi} (got {config.digest_interval_seconds})"
+            f"digest_interval_seconds must be between {lo} and {hi} (got {config.digest_interval_seconds})",
+            field="digest_interval_seconds",
         )
 
 

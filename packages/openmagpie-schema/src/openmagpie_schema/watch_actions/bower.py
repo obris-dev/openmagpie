@@ -3,9 +3,9 @@
 An HTTP delivery like the webhook, with OpenBower's push body instead of the
 generic one: each item becomes a row whose cells are the item fields its
 `columns` map names. Where it sends is a saved signal (`signal_id`, its URL
-read from the vault at send time) or its own webhook URL (a step made before
-saved signals, or one `connect-bower` writes), which carries the signal's
-token: the one secret, masked and restored as the webhook's is.
+read from the vault at send time) or its own webhook URL (`url`), which
+carries the signal's token: the one secret, masked and restored as the
+webhook's is.
 """
 
 from __future__ import annotations

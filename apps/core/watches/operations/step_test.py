@@ -25,7 +25,6 @@ import ulid
 from django.utils import timezone
 from pydantic import ValidationError
 
-from common.fields import is_valid_ulid
 from feeds.models import FeedItem
 from feeds.services import FeedItemService
 from openmagpie_schema.watch import StepTestResponse
@@ -74,11 +73,8 @@ def step_test_config(watch: Watch, kind: str, config: dict[str, Any], *, step_id
     `NoSuchStepError`), refused for a step not added yet."""
     prior = None
     if step_id:
-        try:
-            step = WatchActionService(account_id=str(watch.account_id)).get(step_id) if is_valid_ulid(step_id) else None
-        except WatchAction.DoesNotExist:
-            step = None
-        if step is None or step.path_id != watch.initial_path_id or step.kind != kind:
+        step = WatchActionService(account_id=str(watch.account_id)).find_watch_step(watch, kind, step_id)
+        if step is None:
             raise NoSuchStepError(kind, step_id)
         try:
             prior = load_config(step)

@@ -29,6 +29,12 @@ urlpatterns = [
         name="action_test",
     ),
     api_path(
+        "<str:action_id>/fields",
+        actions.ActionInputsView.as_view(),
+        name="action_fields",
+    ),
+    # Its older path, for a web page loaded before the rename.
+    api_path(
         "<str:action_id>/inputs",
         actions.ActionInputsView.as_view(),
         name="action_inputs",

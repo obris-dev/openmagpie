@@ -128,6 +128,11 @@ class watches:
     def connect_bower(watch_id: str) -> str:
         return f"{_WATCHES}/{watch_id}/connect-bower"
 
+    @staticmethod
+    def fields(watch_id: str) -> str:
+        # The fields a step of a kind added to the watch could send (`?kind=`).
+        return f"{_WATCHES}/{watch_id}/fields"
+
 
 class actions:
     """`/v1/actions/*` — per-action ops keyed on the action's own ULID. The
@@ -150,9 +155,9 @@ class actions:
         return f"{_ACTIONS}/{action_id}/deliveries"
 
     @staticmethod
-    def inputs(action_id: str) -> str:
-        # What a step's input map can name: the item's fields, other steps' outputs.
-        return f"{_ACTIONS}/{action_id}/inputs"
+    def fields(action_id: str) -> str:
+        # The fields a step's map can name: the post's, other steps' outputs.
+        return f"{_ACTIONS}/{action_id}/fields"
 
     @staticmethod
     def test(action_id: str) -> str:

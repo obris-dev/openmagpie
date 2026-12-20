@@ -10,16 +10,16 @@ from unittest import mock
 
 import httpx
 import ulid
+from django.db import DatabaseError
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, Source
-from integrations.models import Connection
+from integrations.models import Connection, OpenBowerSignal
 from integrations.testing import stored_connection
 from watches.models import WatchAction, WatchFeed
-from watches.policy import PolicyError
 
 API_URL = "https://api.example.io"
 KEY = "ob_live_secretkey"
@@ -27,6 +27,8 @@ NEW = {"new_signal": True}
 # The loggers a connect writes through: its own, and its calls to OpenBower's.
 LOGGED_BY = ("watches", "integrations.openbower")
 WEBHOOK_URL = "https://api.example.io/v1/signals/01SIG/ingest/tok_secret"
+# Every field a reddit source's items have that a cell can hold, in order.
+REDDIT_FIELDS = ["title", "content", "url", "external_url", "author", "occurred_at", "permalink", "subreddit"]
 
 type Answer = httpx.Response | Exception | Callable[[dict], httpx.Response]
 
@@ -107,14 +109,8 @@ class BowerConnectTests(_WatchWithSources):
         for logger in loggers:
             logger.addHandler(handler)
         try:
-            with (
-                mock.patch("integrations.openbower.services.client._post", side_effect=fake_post),
-            ):
-                resp = self.client.post(
-                    f"/v1/watches/{self.watch_id}/connect-bower",
-                    {**NEW, **extra},
-                    format="json",
-                )
+            with mock.patch("integrations.openbower.services.client._post", side_effect=fake_post):
+                resp = self.client.post(f"/v1/watches/{self.watch_id}/connect-bower", {**NEW, **extra}, format="json")
         finally:
             for logger in loggers:
                 logger.removeHandler(handler)
@@ -124,7 +120,7 @@ class BowerConnectTests(_WatchWithSources):
     def test_connect_creates_the_signal_from_the_item_fields_and_adds_the_action(self) -> None:
         # A trailing slash on the saved address isn't doubled.
         Connection.objects.filter(id=self.openbower.id).update(settings={"server_url": API_URL + "/"})
-        resp, sent = self._connect(_made)
+        resp, sent = self._connect(_made, fields=REDDIT_FIELDS)
         self.assertEqual(resp.status_code, 201, resp.content)
 
         self.assertEqual(sent["url"], "https://api.example.io/v1/signals")
@@ -145,17 +141,24 @@ class BowerConnectTests(_WatchWithSources):
         for plumbing in ("Kind", "External id", "Source", "Parent external id"):
             self.assertNotIn(plumbing, columns)
 
+        # The signal is saved in Settings, and the step points at it (never its URL).
+        saved = OpenBowerSignal.objects.get(account_id=self.account_id)
+        self.assertEqual((saved.name, saved.external_id), ("Mentions", "01SIG"))
         action = WatchAction.objects.get(id=resp.json()["action"]["id"])
         self.assertEqual(action.kind, "bower")
-        self.assertEqual(action.config["url"], WEBHOOK_URL)
+        self.assertEqual(action.config["signal_id"], str(saved.id))
+        self.assertIsNone(action.config["url"])
         self.assertEqual(action.config["columns"]["f_subreddit"], "subreddit")
         self.assertEqual(action.config["columns"]["f_occurred_at"], "occurred_at")
 
         body = resp.json()
         self.assertFalse(body["dry_run"])
-        self.assertEqual(body["external_id"], "01SIG")
+        self.assertEqual(
+            (body["external_id"], body["signal_id"], body["signal_name"]), ("01SIG", str(saved.id), "Mentions")
+        )
         self.assertIn(
-            {"key": "f_subreddit", "label": "Subreddit", "type": "text", "field": "subreddit"}, body["columns"]
+            {"key": "f_subreddit", "label": "Subreddit", "type": "text", "field": "subreddit", "source": "subreddit"},
+            body["columns"],
         )
         # FAILS if the key is stored or answered, or the answer shows the token.
         self.assertNotIn(KEY, json.dumps(action.config))
@@ -199,8 +202,8 @@ class BowerConnectTests(_WatchWithSources):
     def test_openbower_down_is_a_502(self) -> None:
         resp, sent = self._connect(httpx.ConnectError("refused"))
         self.assertEqual(resp.status_code, 502, resp.content)
-        # connect-bower's own next step, never Settings' "import it".
-        self.assertIn("connect it with its webhook URL", resp.json()["detail"])
+        # connect-bower's own next step (connecting it saves it and points the step), never Settings' "import it".
+        self.assertIn("If it's there, connect it with its webhook URL", resp.json()["detail"])
         self.assertNotIn("import", resp.json()["detail"])
         # The capture hears the failure's log line (FAILS if it listens to the wrong logger), and no key in it.
         self.assertIn("create failed ConnectError", sent["logs"])
@@ -225,14 +228,14 @@ class BowerConnectTests(_WatchWithSources):
             format="json",
         )
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertIn("subreddit", [c["field"] for c in resp.json()["columns"]])
+        self.assertIn("subreddit", resp.json()["left_out_fields"])
 
     def test_a_dry_run_names_the_columns_and_calls_openbower_not_at_all(self) -> None:
         # FAILS if the preview reaches OpenBower or adds the action.
         with mock.patch("integrations.openbower.services.client._post") as post:
             resp = self.client.post(
                 f"/v1/watches/{self.watch_id}/connect-bower?dry_run=true",
-                {**NEW, "label": "Forum mentions"},
+                {**NEW, "name": "Forum mentions"},
                 format="json",
             )
         self.assertEqual(resp.status_code, 200, resp.content)
@@ -241,8 +244,13 @@ class BowerConnectTests(_WatchWithSources):
         self.assertTrue(body["dry_run"])
         self.assertIsNone(body["external_id"])
         self.assertIsNone(body["action"])
-        self.assertEqual(body["signal_label"], "Forum mentions")
-        self.assertIn({"key": "", "label": "Subreddit", "type": "text", "field": "subreddit"}, body["columns"])
+        self.assertEqual(body["signal_name"], "Forum mentions")
+        self.assertIsNone(body["signal_id"])
+        # Named no columns: it starts with the post's title and url, the rest left out to add.
+        self.assertEqual([c["label"] for c in body["columns"]], ["Title", "Url"])
+        self.assertIn("subreddit", body["left_out_fields"])
+        for plumbing in ("kind", "external_id", "source", "parent_external_id"):
+            self.assertNotIn(plumbing, body["left_out_fields"])
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())
 
     def test_fields_choose_the_columns_and_their_order(self) -> None:
@@ -265,7 +273,9 @@ class BowerConnectTests(_WatchWithSources):
             )
         self.assertEqual(resp.status_code, 400, resp.content)
         post.assert_not_called()
-        detail = resp.json()["detail"]
+        # Under the field it's about, as a form shows it.
+        self.assertEqual(list(resp.json()), ["fields[1]"])
+        detail = resp.content.decode()
         self.assertIn("no field likes", detail)
         self.assertIn("subreddit", detail)
 
@@ -310,16 +320,11 @@ class BowerConnectTests(_WatchWithSources):
                     post.assert_not_called()
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())
 
-    def test_an_action_not_added_after_a_create_names_the_signal(self) -> None:
-        with mock.patch(
-            "watches.services.bower_connect.BowerConnectService._add_action", side_effect=PolicyError("chain is full")
-        ):
+    def test_a_signal_made_but_not_saved_says_to_connect_it_not_import_it(self) -> None:
+        with mock.patch("vault.services.SecretOwnerWrites.create", side_effect=DatabaseError("down")):
             resp, _sent = self._connect(_made)
-        self.assertEqual(resp.status_code, 409, resp.content)
-        detail = resp.json()["detail"]
-        self.assertIn("01SIG", detail)
-        self.assertIn("chain is full", detail)
-        self.assertIn("webhook URL", detail)
+        # FAILS (Settings' "import it") if the save's refusal doesn't take the connect's next step.
+        self.assertIn("couldn't be saved here. Connect it with its webhook URL", resp.json()["detail"])
 
     def test_a_create_answer_with_another_signal_s_url_is_never_connected(self) -> None:
         other = WEBHOOK_URL.replace("01SIG", "01OTHER")
@@ -329,14 +334,14 @@ class BowerConnectTests(_WatchWithSources):
         self.assertIn("its webhook URL isn't that signal's", resp.json()["detail"])
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())
 
-    def test_a_create_answer_missing_a_column_names_the_signal(self) -> None:
+    def test_a_create_answer_missing_a_column_saves_the_signal_and_not_the_step(self) -> None:
         resp, sent = self._connect(lambda sent: _answer(_created(sent["json"]["columns"][1:])))
-        self.assertEqual(resp.status_code, 502, resp.content)
+        self.assertEqual(resp.status_code, 409, resp.content)
         missing = sent["json"]["columns"][0]["label"]
         self.assertEqual(
             resp.json()["detail"],
-            f"The signal 'Mentions' (01SIG) was created in OpenBower, but the action was not added "
-            f"(OpenBower created the signal without a {missing!r} column). "
-            "Connect it with its webhook URL, copied from OpenBower.",
+            f"The signal Mentions was saved, but the step wasn't (OpenBower made it without {missing}). "
+            "Point a step at Mentions rather than making another signal.",
         )
+        self.assertTrue(OpenBowerSignal.objects.filter(account_id=self.account_id).exists())
         self.assertFalse(WatchAction.objects.filter(kind="bower").exists())

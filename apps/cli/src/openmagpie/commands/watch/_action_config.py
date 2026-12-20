@@ -9,7 +9,7 @@ stops a mistake but never decides on its own. Any other value takes the type
 of the one it replaces, so `300` stays a number where the config holds a
 number and text where it holds text. An entry of the step's input map
 (`fields.<key>` / `columns.<key>`) is another step's output when it reads as
-a JSON object (as `watch action inputs` prints it), else an item field by
+a JSON object (as `watch action fields` prints it), else an item field by
 name, whatever it held before. A step sends to its own URL or to a saved
 webhook or signal, never both: setting one side's key clears the other (the
 schema's `RESOURCE_FIELD` / `OWN_TARGET_FIELDS`), so a step moves between
@@ -197,7 +197,7 @@ def _is_input(action: WatchActionWire, key: str) -> bool:
 
 def _input_typed(text: str) -> str | dict[str, Any]:
     """An input as text: another step's output when it reads as a JSON object
-    (`{"step": ..., "field": ...}`, as `watch action inputs` prints it), else
+    (`{"step": ..., "field": ...}`, as `watch action fields` prints it), else
     an item field by name. Either way round, whatever the entry held before."""
     parsed = _json(text)
     return parsed if isinstance(parsed, dict) else text

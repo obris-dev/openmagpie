@@ -37,7 +37,12 @@ from ....models import OpenBowerSignal
 from ...exceptions import SignalAnsweredOddly, SignalCreatedOddly, SignalError, SignalUnreachable
 from ..client import SignalColumn
 from ._errors import SignalChanged, SignalGone, SignalRefused
-from ._openbower_api import WEBHOOK_URL_FIELD, OpenBowerAPIMixin
+from ._openbower_api import (
+    IMPORT_NEXT,
+    WEBHOOK_URL_FIELD,
+    NextStep,
+    OpenBowerAPIMixin,
+)
 from ._resource import SignalResourceMixin
 from ._secret import SECRET_OWNER_KIND, URL_KEY, signal_secret
 
@@ -46,11 +51,8 @@ logger = logging.getLogger("integrations.openbower")
 _NAME = "name"
 # How many numbered names a made signal tries when its name was taken.
 _FREE_NAME_TRIES = 20
-# Settings' next step for a signal that may be, or is, in OpenBower.
-IMPORT_IF_THERE = "If it's there, import it."
-IMPORT_FROM_OPENBOWER = "Import it from OpenBower."
 # A signal made in OpenBower that couldn't be saved here.
-MADE_NOT_SAVED = "The signal was made in OpenBower but couldn't be saved here: import it from OpenBower."
+MADE_NOT_SAVED = "The signal was made in OpenBower but couldn't be saved here."
 
 URL_UNREADABLE = "The saved webhook URL can't be used anymore. Enter it again."
 URL_MASKED = f"Enter the webhook URL, not {REDACTED}."
@@ -112,6 +114,10 @@ class OpenBowerSignalService(OpenBowerAPIMixin, SignalResourceMixin):
         OpenBower's); raises `OpenBowerSignal.DoesNotExist`."""
         return OpenBowerSignal.objects.get(id=signal_id, account_id=self.account_id)
 
+    def find_by_external_id(self, external_id: str) -> OpenBowerSignal | None:
+        """The account's saved signal for OpenBower's `external_id`, if it's saved."""
+        return OpenBowerSignal.objects.filter(account_id=self.account_id, external_id=external_id).first()
+
     def webhook_url_of(self, signal: OpenBowerSignal) -> str | None:
         """The saved webhook URL, opened from the vault; None when the key
         doesn't open it, or it's gone (it's entered again)."""
@@ -126,7 +132,9 @@ class OpenBowerSignalService(OpenBowerAPIMixin, SignalResourceMixin):
 
     # ── writes ─────────────────────────────────────────────────────────
 
-    def create(self, *, user_id: str, data: OpenBowerSignalCreate, dry_run: bool) -> OpenBowerSignal:
+    def create(
+        self, *, user_id: str, data: OpenBowerSignalCreate, dry_run: bool, next_step: NextStep = IMPORT_NEXT
+    ) -> OpenBowerSignal:
         """A new signal made in OpenBower with the account's connection (its
         label the name), then saved here with the columns OpenBower made.
         Refused before anything is made for a name taken (`SignalRefused`) or
@@ -148,22 +156,24 @@ class OpenBowerSignalService(OpenBowerAPIMixin, SignalResourceMixin):
                 f"OpenBower made the signal, but {exc.reason}.", external_id=exc.external_id, label=exc.label
             ) from exc
         except SignalUnreachable as exc:
-            raise SignalUnreachable(f"{exc} {IMPORT_IF_THERE}") from exc
+            raise SignalUnreachable(f"{exc} {next_step.if_there}") from exc
         except SignalAnsweredOddly as exc:
-            raise SignalAnsweredOddly(f"{exc} {IMPORT_FROM_OPENBOWER}") from exc
+            raise SignalAnsweredOddly(f"{exc} {next_step.from_openbower}") from exc
         url = created.webhook_url
         signal.external_id = created.sheet.id
         signal.origin = origin_of(url)
         signal.columns = _dumped(created.sheet.columns)
-        self._save_made(signal, url)
+        self._save_made(signal, url, next_step)
         return signal
 
-    def _save_made(self, signal: OpenBowerSignal, url: str) -> None:
+    def _save_made(self, signal: OpenBowerSignal, url: str, next_step: NextStep) -> None:
         """A signal already made in OpenBower, saved here. Its name taken
         since the check (another tab, the CLI): saved under the next free
         one ("Hiring leads 2"), never left made but unsaved, where a retry
         would make a second. Anything else that refuses the save is said as
-        made, its OpenBower id logged."""
+        made, with the caller's next step for a signal that's in OpenBower,
+        its OpenBower id logged."""
+        not_saved = f"{MADE_NOT_SAVED} {next_step.from_openbower}"
         typed = signal.name
         for number in range(2, _FREE_NAME_TRIES + 2):
             try:
@@ -172,23 +182,29 @@ class OpenBowerSignalService(OpenBowerAPIMixin, SignalResourceMixin):
             except SignalRefused as exc:
                 if exc.field != _NAME:
                     logger.warning("openbower: signal %s made, not saved (%s)", signal.external_id, exc.field)
-                    raise SignalError(f"{exc} {MADE_NOT_SAVED}") from exc
+                    raise SignalError(f"{exc} {not_saved}") from exc
                 signal.name = _numbered(typed, number)
             except DatabaseError as exc:
                 logger.warning("openbower: signal %s made, not saved (%s)", signal.external_id, type(exc).__name__)
-                raise SignalError(MADE_NOT_SAVED) from exc
+                raise SignalError(not_saved) from exc
         logger.warning("openbower: signal %s made, not saved (no free name)", signal.external_id)
-        raise SignalError(MADE_NOT_SAVED)
+        raise SignalError(not_saved)
 
-    def import_signal(self, *, user_id: str, data: OpenBowerSignalImport, dry_run: bool) -> OpenBowerSignal:
+    def import_signal(
+        self,
+        *,
+        user_id: str,
+        data: OpenBowerSignalImport,
+        dry_run: bool,
+        read: builtins.list[SignalColumn] | None = None,
+    ) -> OpenBowerSignal:
         """A signal saved by its webhook URL: its id from the URL's path, its
-        columns read from OpenBower. A dry run reads them and saves nothing.
+        columns read from OpenBower (or `read`, when the caller just read
+        them). A dry run reads them and saves nothing.
         Refused (`SignalRefused`, naming the field) for a name taken, a signal
         already saved, a URL the policy refuses or OpenBower doesn't know."""
-        url = self._checked_url(data.webhook_url)
-        external_id = self.external_id_of(url)
-        self._refuse_taken(name=data.name, external_id=external_id, keep=None)
-        columns = self.read_columns(url)
+        url, external_id = self.check_import(data)
+        columns = read if read is not None else self.read_columns(url)
         signal = OpenBowerSignal(
             user_id=user_id,
             account_id=self.account_id,
@@ -200,6 +216,33 @@ class OpenBowerSignalService(OpenBowerAPIMixin, SignalResourceMixin):
         if not dry_run:
             self.writes.create(signal, signal_secret(url))
         return signal
+
+    def check_import(self, data: OpenBowerSignalImport) -> tuple[str, str]:
+        """An import's checks, OpenBower not asked: the URL (never masked, one
+        the policy takes, a signal's), its name not taken, the signal not
+        saved already. The URL and the signal's OpenBower id."""
+        url = self._checked_url(data.webhook_url)
+        external_id = self.external_id_of(url)
+        self._refuse_taken(name=data.name, external_id=external_id, keep=None)
+        return url, external_id
+
+    def saved_for(self, webhook_url: str) -> OpenBowerSignal | None:
+        """The saved signal a webhook URL pushes to (by OpenBower's id, from
+        the URL's path), or None when it isn't saved. The URL is checked as
+        an import checks it."""
+        return self.find_by_external_id(self.external_id_of(self._checked_url(webhook_url)))
+
+    def free_name(self, name: str) -> str:
+        """`name`, or the first numbered one no saved signal has (`Hiring
+        leads 2`), so a name given by default never collides. All taken:
+        `name`, which the save then refuses."""
+        taken = set(
+            OpenBowerSignal.objects.filter(account_id=self.account_id, name__startswith=name).values_list(
+                "name", flat=True
+            )
+        )
+        candidates = [name, *(_numbered(name, number) for number in range(2, _FREE_NAME_TRIES + 2))]
+        return next((candidate for candidate in candidates if candidate not in taken), name)
 
     def update(self, signal: OpenBowerSignal, data: OpenBowerSignalEdit, *, dry_run: bool) -> OpenBowerSignal:
         """Rename it, or give it a new webhook URL for the same signal (a
@@ -268,11 +311,11 @@ class OpenBowerSignalService(OpenBowerAPIMixin, SignalResourceMixin):
     def _refuse_taken(self, *, name: str, external_id: str | None, keep: str | None) -> None:
         """Refused when another saved signal has this name, or is this
         signal (`external_id`, OpenBower's id)."""
+        if external_id is not None and (saved := self.find_by_external_id(external_id)) and str(saved.id) != keep:
+            raise SignalRefused(f"This signal is already saved as {saved.name}.", WEBHOOK_URL_FIELD)
         others = OpenBowerSignal.objects.filter(account_id=self.account_id)
         if keep is not None:
             others = others.exclude(id=keep)
-        if external_id is not None and (saved := others.filter(external_id=external_id).first()):
-            raise SignalRefused(f"This signal is already saved as {saved.name}.", WEBHOOK_URL_FIELD)
         if others.filter(name=name).exists():
             raise SignalRefused(f"Another signal is named {name}.", _NAME)
 
