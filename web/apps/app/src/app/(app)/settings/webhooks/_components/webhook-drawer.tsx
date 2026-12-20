@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RESULT, fieldErrors, isGone, webhookActions } from "@magpie/api-utils";
-import type { WebhookTestResponse, WebhookWire } from "@magpie/schema";
+import type { WebhookWire } from "@magpie/schema";
 import {
   AdvancedSettings,
   Button,
@@ -12,6 +12,7 @@ import {
   Input,
   MetaLine,
   fieldMessageId,
+  useNotification,
 } from "@magpie/ui";
 
 import { TargetAdvancedFields, TargetFields } from "@/app/(app)/_components/webhook-target/target-fields";
@@ -19,6 +20,7 @@ import { announceWebhookSaved } from "@/app/_lib/webhook-channel";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited, type FormCheck } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
+import { testNotice } from "@/app/_lib/test-notice";
 import { targetAdvancedError, targetChanged } from "@/app/_lib/webhook-target";
 import {
   NAME_FIELD,
@@ -33,7 +35,6 @@ import {
   webhookWriteOf,
   type WebhookFormValues,
 } from "../_lib/webhook-form";
-import { TestResult } from "../../../_components/webhook-target/test-result";
 import { SETTINGS_TITLE, WEBHOOKS_AREA } from "../../_lib/settings-areas";
 import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
 import { WEBHOOK_RESOURCE } from "@/app/_lib/resource-kinds";
@@ -73,8 +74,9 @@ export function WebhookDrawer({
   // What was last pressed and held back (Save needs a name; a test doesn't).
   const [tried, setTried] = useState<"save" | "test" | null>(null);
   const [saving, setSaving] = useState(false);
+  // While a test is out; what came back is a notification.
   const [testing, setTesting] = useState(false);
-  const [tested, setTested] = useState<WebhookTestResponse | null>(null);
+  const notify = useNotification();
 
   const check = checkWebhookForm(values);
   const shownRequired = tried === "save" ? check.required : tried === "test" ? checkWebhookTarget(values).required : [];
@@ -96,7 +98,6 @@ export function WebhookDrawer({
     setValues(next);
     setServerErrors((current) => withoutEdited(current, edited));
     setFormError("");
-    setTested(null);
   }
 
   /** Whether `pressed` can go out, by its `check` (Save's, or the target's
@@ -139,7 +140,6 @@ export function WebhookDrawer({
 
   async function sendTest() {
     setFormError("");
-    setTested(null);
     if (!ready("test", checkWebhookTarget(values))) return;
     setTesting(true);
     const res = await webhookActions.test(webhookTestOf(values, webhook?.id ?? null));
@@ -149,7 +149,7 @@ export function WebhookDrawer({
       refused(res.body, res.message);
       return;
     }
-    setTested(res.data);
+    notify(testNotice(res.data));
   }
 
   const busy = saving || testing;
@@ -168,10 +168,6 @@ export function WebhookDrawer({
           {formError}
         </p>
       )}
-      {/* There from the start, so a screen reader reads the result out when it comes. */}
-      <div role="status" className="text-muted">
-        {tested && !formError && <TestResult result={tested} />}
-      </div>
     </div>
   );
 

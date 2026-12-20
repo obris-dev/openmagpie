@@ -1,6 +1,6 @@
 """`magpie watch action test`: send a test from a webhook or OpenBower step,
 as saved, and say what came back (`report_test`, as `magpie webhook
-test` says it): `Test sent to Hiring leads (sg1) | HTTP 200 | 1 row | 180 ms`."""
+test` says it): `Test sent to Hiring leads (sg1) | HTTP 200 | 1 row added | 180 ms`."""
 
 from __future__ import annotations
 

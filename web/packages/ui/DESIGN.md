@@ -170,8 +170,9 @@ Manage"), whose last item is the one action it needs: Connect or Manage,
 each opening the connection's drawer. The drawer checks the key with the
 service before it saves (a refusal under the box it's about); Manage shows
 the saved key as "Saved" with Replace, offers "Check key" in the footer
-note beside its result line (as "Send a test"; a failed check's words go
-under the box it names, as a refused save's do), and Disconnect at the end of
+note (what it found is a notification, as a test's is: "Key works", "Check
+failed"; a failed check's words go under the box it names, as a refused
+save's do, and the notification only says it failed), and Disconnect at the end of
 the form as red outline text, which asks in a `ConfirmDialog` first, naming
 what's deleted and that the key still works in the service ("The API key
 saved here for OpenBower is deleted. It still works in OpenBower."): not
@@ -386,10 +387,9 @@ card and Details say it the same way ("Logs the whole post"). Delivery is
 "As each post comes" or "In batches", the read view's words, from one
 source.
 A saved webhook's drawer (Settings | Webhooks) is a Webhook step's target
-with a Name above it, and "Send a test" beside the buttons: its result is one
-line in the footer, the outcome as a dot and a word, then the status or what
-went wrong, then how long it took ("Test sent | HTTP 200 | 140 ms", "Test
-failed | HTTP 401 | 9 ms"), never a toast; it clears as the form changes.
+with a Name above it, and "Send a test" beside the buttons: what came back is
+a notification (Toasts), never a line in the footer, where it would crowd
+the buttons.
 A Webhook step starts with **Send to**: the account's saved webhooks (each
 with its host), then "New webhook" and "A URL for this step only", each with
 a line under it. A saved one shows its host and "Edit in Settings" under the
@@ -399,7 +399,7 @@ opens Settings | Webhooks in a new tab with its New drawer open, the step
 staying as typed; saving there picks it in the step (the tabs tell each
 other), and coming back to the step's tab reads the list again. A Webhook
 step's drawer has "Send a test" too, adding or editing: it sends what the
-step would send, its result in the same one footer line.
+step would send, and what came back is the same notification.
 A new OpenBower step starts with no signal and sends as each post comes.
 Its **Send to** lists the account's saved signals (each
 with its column count), then "Import signal", which opens Settings |
@@ -421,7 +421,13 @@ to date.", "2 columns changed."), a failure there in red. A row whose
 column the signal no longer has shows the key struck through and "Not in
 <signal> anymore" on its row, and still saves (OpenBower skips a column it
 doesn't have). Picking another signal keeps the rows for columns it
-shares by key.
+shares by key. Its drawer has "Send a test" too: one row, the post through
+the step's columns, pushed to the signal (a real row each time); the
+notification says how many rows OpenBower took ("Test sent: 1 row added"),
+or that it refused them, in the step's words ("OpenBower refused the
+rows.", never OpenBower's own text for a refused row, which echoes the
+whole value), and names a column that went out empty because it comes from
+another step.
 A Webhook step's own URL comes first under Send to, then Authentication: a select (No auth,
 Bearer token, Basic auth, API key, the words Postman and the webhook
 gateways use) and, indented under it, only the picked kind's boxes: Token;
@@ -612,8 +618,10 @@ chart or number.
   it gone) closes the drawer, and the list says "… was deleted". A drawer that creates the record has no tabs:
   nothing uses it yet.
 - **Actions end a form** in `FormActions` (the drawer's footer): a note on
-  the left when one is needed (why the main action is off, what will change,
-  what went wrong), Cancel then the one primary action on the right, named
+  the left when one is needed, which holds only a secondary action ("Send a
+  test", "Check key"), a refusal of the whole record (a conflict among them),
+  or why the main action is off, never a result (a test's or a check's is a notification); Cancel
+  then the one primary action on the right, named
   for what it does ("Create feed", "Save changes"). Its label stays put while
   the form changes (no live counts in it). On a phone the note sits on its
   own line and the buttons stack full width, the main action on top; a
@@ -720,9 +728,8 @@ chart or number.
   it in its placeholder instead ("Any post", "Required").
 - **A required field left empty** says "Required" under it when Save is
   pressed, and focus moves to it; the button stays on (an empty field at the
-  top of the form needs no sentence beside a greyed button). A form's footer
-  note is only for what no field can show: a refusal of the whole record or a
-  conflict. Never a line narrating the form ("It starts paused, so you can
+  top of the form needs no sentence beside a greyed button). The footer
+  note holds only what "Actions end a form" lists. Never a line narrating the form ("It starts paused, so you can
   add its steps.").
 - **A record needs its parts:** like a required field, a missing part is
   said where the part goes when Save is pressed, with focus moved there, and
@@ -785,12 +792,20 @@ chart or number.
 ## Toasts
 
 `useNotification` for a confirmation the page can't show ("Resyncing", a
-delete that leaves the page) or an error with nowhere better to go. When the
+delete that leaves the page), what something the user ran found ("Send a
+test", "Check key"), or an error with nowhere better to go. When the
 change is visible where it was made (a step appearing in the list, a feed's
 row, a new name in the title), that is the confirmation: no toast. A confirmation stays 4
 seconds, an error 8; hover, focus and an unfocused window pause the
-countdown. A form's own errors stay in the form (beside the button, under
-the field), never only in a toast.
+countdown. What's wrong with what was typed (a field, or a save the server
+refused) stays in the form (under the field, or beside the button), never
+only in a toast. What a test or a check found ("Send a
+test", "Check key") is a notification: a title saying how it went ("Test
+sent", "Test sent: 1 row added", "Test failed", "Key works"), a line per
+reason (the step's words, the receiver's, a column that went out empty),
+then the facts small ("HTTP 400 | 94 ms"); a failure is an error (8
+seconds). A test's refusal before it's sent (a box to fill) stays in the
+form, as a save's does.
 
 ## Empty states
 

@@ -43,6 +43,10 @@ URL_GONE_STATUSES = frozenset({401, 403, 404})
 # `BowerRow.external_id`).
 ROWS = "rows"
 ROW_KEY = "external_id"
+# OpenBower's code for rows that don't fit the signal's columns (a 400). Its
+# words there name a row index and echo the whole cell value, which a person
+# can't act on, so a run keeps the code and not the words.
+ROWS_INVALID = "ingest_invalid"
 
 
 class PushItem(Protocol):
@@ -120,8 +124,9 @@ def run_result(http_status: int, response: httpx.Response | None) -> dict[str, A
 
 
 def _refusal(response: httpx.Response) -> tuple[str, str]:
-    """OpenBower's error code and its words for a refusal (which column,
-    which row), cut to a bound; empty when its body carries neither."""
+    """OpenBower's error code and its words for a refusal, cut to a bound;
+    empty when its body carries neither, and no words for rows that don't fit
+    (`ROWS_INVALID`)."""
     try:
         body = response.json()
     except ValueError:
@@ -131,7 +136,7 @@ def _refusal(response: httpx.Response) -> tuple[str, str]:
     error = body.get("error")
     detail = body.get("detail")
     error_text = error if isinstance(error, str) else ""
-    detail_text = detail if isinstance(detail, str) else ""
+    detail_text = detail if isinstance(detail, str) and error_text != ROWS_INVALID else ""
     return error_text[:BOWER_REFUSAL_MAX_LENGTH], detail_text[:BOWER_REFUSAL_MAX_LENGTH]
 
 

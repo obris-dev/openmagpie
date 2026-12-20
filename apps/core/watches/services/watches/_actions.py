@@ -13,6 +13,7 @@ add-first-action race a row lock would miss. The loser of the race gets
 """
 
 import builtins
+from collections.abc import Iterable
 
 from django.db import transaction
 from django.db.models import Count, QuerySet
@@ -21,7 +22,7 @@ from django.utils import timezone
 from common.locks import path_chain_lock
 from openmagpie_schema.watch import PATH_MAX_ACTIONS, WatchActionInput
 from openmagpie_schema.watch_actions import DeliveryConfigBase
-from watches.models import WatchAction, WatchActionDigestWindow
+from watches.models import WatchAction, WatchActionDigestWindow, WatchPath
 from watches.policy import PolicyError, enforce_kind_unchanged
 from watches.registry import known_kinds, load_config, merge_config
 
@@ -71,6 +72,12 @@ class WatchActionService(ResourcesMixin):
         if (count := self.count_for_path(path_id)) >= PATH_MAX_ACTIONS:
             raise ChainFullError()
         return count
+
+    def in_watch(self, watch_id: str, action_ids: Iterable[str], /) -> dict[str, WatchAction]:
+        """Those of `action_ids` that are steps of `watch_id`, on any of its paths, by id: one query."""
+        paths = WatchPath.objects.filter(account_id=self.account_id, watch_id=watch_id).values("id")
+        rows = WatchAction.objects.filter(account_id=self.account_id, id__in=action_ids, path_id__in=paths)
+        return {str(row.id): row for row in rows}
 
     def get(self, action_id: str, /) -> WatchAction:
         """Raises WatchAction.DoesNotExist if missing / other-account."""

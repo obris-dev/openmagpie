@@ -123,12 +123,15 @@ class BowerRunTests(SimpleTestCase):
         self.assertEqual(result.outbound.request_payload, sent["json"])
 
     def test_a_refusal_errors_and_a_server_failure_retries(self) -> None:
-        refused, _ = self._run(400, {"error": "ingest_invalid", "detail": "row 0: unknown column 'c_x'"})
+        refused, _ = self._run(400, {"error": "ingest_invalid", "detail": 'row 0: c_n: "T" is not a number'})
         self.assertEqual(refused.state, WatchActionRunState.ERRORED)
-        # FAILS if a bower refusal reads as a webhook's, or OpenBower's reason is dropped.
+        # FAILS if a bower refusal reads as a webhook's, or its code is dropped; rows
+        # that don't fit keep the code alone (OpenBower's words echo the cell's value).
         self.assertEqual(refused.error, run_messages.BOWER_REJECTED)
-        self.assertEqual(refused.result["error"], "ingest_invalid")
-        self.assertEqual(refused.result["detail"], "row 0: unknown column 'c_x'")
+        self.assertEqual((refused.result["error"], refused.result["detail"]), ("ingest_invalid", ""))
+        too_big, _ = self._run(413, {"error": "ingest_too_large", "detail": "The push is over 4 MiB."})
+        # FAILS if OpenBower's reason is dropped for any other refusal.
+        self.assertEqual(too_big.result["detail"], "The push is over 4 MiB.")
         gone, _ = self._run(404)
         self.assertEqual(gone.state, WatchActionRunState.ERRORED)
         # FAILS if a rotated URL is not told apart from refused rows.

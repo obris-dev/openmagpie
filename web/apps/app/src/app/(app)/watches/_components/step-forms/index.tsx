@@ -34,6 +34,9 @@ export type StepEditor = {
   maps: readonly string[];
   /** A saved step's settings it can't show (none: it can be edited). */
   unreadable: (prior?: StepConfig) => string[];
+  /** Whether its drawer has Send a test: a step that sends somewhere (the
+   * server tests a step whose kind sends; a webhook and an OpenBower step). */
+  sendsTest: boolean;
   Fields: ComponentType<StepEditorProps>;
 };
 
@@ -45,6 +48,7 @@ function editor<D, C>(
   form: StepForm<D, C>,
   Fields: ComponentType<FieldsProps<D>>,
   write: (config: C) => StepWrite,
+  { sendsTest }: { sendsTest: boolean },
 ): StepEditor {
   const state = (values: D, prior?: StepConfig): FormState => {
     const check = form.check(values);
@@ -76,6 +80,7 @@ function editor<D, C>(
     fields: form.fields,
     maps: form.maps ?? [],
     unreadable: (prior) => (prior && form.unreadable ? form.unreadable(prior) : []),
+    sendsTest,
     Fields: StepFields,
   };
 }
@@ -84,11 +89,13 @@ function editor<D, C>(
  * a step menu, with no Edit on its steps. Typed over the generated kind enum,
  * so a kind added to the contract fails the type check until it's listed. */
 export const STEP_EDITORS: Record<WatchActionKind, StepEditor | null> = {
-  semantic_filter: editor(FILTER_FORM, FilterFields, (config) => ({ kind: "semantic_filter", config })),
-  extract: editor(EXTRACT_FORM, ExtractFields, (config) => ({ kind: "extract", config })),
-  webhook: editor(WEBHOOK_FORM, WebhookFields, (config) => ({ kind: "webhook", config })),
-  bower: editor(BOWER_FORM, BowerFields, (config) => ({ kind: "bower", config })),
-  log: editor(LOG_FORM, LogFields, (config) => ({ kind: "log", config })),
+  semantic_filter: editor(FILTER_FORM, FilterFields, (config) => ({ kind: "semantic_filter", config }), {
+    sendsTest: false,
+  }),
+  extract: editor(EXTRACT_FORM, ExtractFields, (config) => ({ kind: "extract", config }), { sendsTest: false }),
+  webhook: editor(WEBHOOK_FORM, WebhookFields, (config) => ({ kind: "webhook", config }), { sendsTest: true }),
+  bower: editor(BOWER_FORM, BowerFields, (config) => ({ kind: "bower", config }), { sendsTest: true }),
+  log: editor(LOG_FORM, LogFields, (config) => ({ kind: "log", config }), { sendsTest: false }),
 };
 
 /** A step's kind, typed, when it has an editor (so its drawer can open), or

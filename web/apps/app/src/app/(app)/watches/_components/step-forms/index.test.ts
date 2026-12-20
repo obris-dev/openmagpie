@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { editableKind } from ".";
+import { STEP_EDITORS, editableKind } from ".";
 
 describe("a step's kind, when it can be edited", () => {
   it("is the kind with a form, and null for the rest", () => {
@@ -13,5 +13,14 @@ describe("a step's kind, when it can be edited", () => {
     // Names every object has, which a key check (`in`) would take for a kind.
     expect(editableKind("constructor")).toBeNull();
     expect(editableKind("toString")).toBeNull();
+  });
+});
+
+describe("which steps have Send a test", () => {
+  it("is the ones that send somewhere: a webhook and an OpenBower step", () => {
+    const sending = Object.entries(STEP_EDITORS)
+      .filter(([, editor]) => editor?.sendsTest)
+      .map(([kind]) => kind);
+    expect(sending).toEqual(["webhook", "bower"]);
   });
 });

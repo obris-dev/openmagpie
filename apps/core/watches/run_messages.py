@@ -63,7 +63,7 @@ BOWER_SAVED_URL_GONE = (
     "OpenBower no longer takes the saved signal's webhook URL (rotated, or the signal deleted); "
     "enter its current one in Settings | OpenBower."
 )
-# Its reason, OpenBower's own words, is the run's result's `detail` (a test's `detail`).
+# Its reason is the run's result's `error` code and `detail`, OpenBower's words, when it kept them.
 BOWER_REJECTED = "OpenBower refused the rows."
 
 # Transient failures (run state FAILED) ; retried until attempts run out.

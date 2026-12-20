@@ -55,37 +55,38 @@ class ActionTestTests(unittest.TestCase):
         # The step is read first (for its name), then tested.
         self.assertEqual([call[0] for call in api.watch.mock_calls], ["get_action", "test_action"])
         api.watch.test_action.assert_called_once_with("act1")
-        console.success.assert_called_once_with("Test sent to Hiring leads (sg1) | HTTP 200 | 1 row | 180 ms")
+        console.success.assert_called_once_with("Test sent to Hiring leads (sg1) | HTTP 200 | 1 row added | 180 ms")
         self.assertEqual(code, 0)
         _, console, _ = self._run(StepTestResponse(ok=True, http_status=202, accepted=3, duration_ms=90))
-        console.success.assert_called_once_with("Test sent to Hiring leads (sg1) | HTTP 202 | 3 rows | 90 ms")
+        console.success.assert_called_once_with("Test sent to Hiring leads (sg1) | HTTP 202 | 3 rows added | 90 ms")
 
     def test_a_refusal_says_the_steps_words_and_openbowers_and_exits_1(self) -> None:
         refused = StepTestResponse(
             ok=False,
-            http_status=400,
+            http_status=413,
             error="OpenBower refused the rows.",
-            detail="row 0: salary: is not a number",
+            detail="The push is over 4 MiB.",
             duration_ms=90,
         )
         _, console, code = self._run(refused)
         self.assertEqual(
             console.error.call_args_list,
             [
-                mock.call("Test failed for Hiring leads (sg1) | HTTP 400 | 90 ms"),
+                mock.call("Test failed for Hiring leads (sg1) | HTTP 413 | 90 ms"),
                 mock.call("  OpenBower refused the rows."),
-                mock.call("  row 0: salary: is not a number"),
+                mock.call("  The push is over 4 MiB."),
             ],
         )
         self.assertEqual(code, 1)
 
-    def test_an_input_from_another_step_is_said_to_have_gone_out_empty(self) -> None:
+    def test_an_input_from_another_step_is_said_in_the_servers_words(self) -> None:
         missing = MissingInput(key="c_company", step="ext1", field="company", reason="not_run")
-        landed = StepTestResponse(ok=True, http_status=200, accepted=1, duration_ms=80, missing=[missing])
-        _, console, _ = self._run(landed)
-        console.hint.assert_called_once_with(
-            "  c_company went out empty: it's another step's company, and a test runs no other step."
+        said = "c_company went out empty: Step 1 (extract) fills it when the watch runs."
+        landed = StepTestResponse(
+            ok=True, http_status=200, accepted=1, duration_ms=80, missing=[missing], went_empty=[said]
         )
+        _, console, _ = self._run(landed)
+        console.hint.assert_called_once_with(f"  {said}")
 
     def test_a_step_with_its_own_url_is_named_by_itself(self) -> None:
         own = _bower(resource_name=None, url="https://own.example.com/***")

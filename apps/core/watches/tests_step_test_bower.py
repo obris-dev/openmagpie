@@ -1,6 +1,7 @@
 """Send a test from an OpenBower step: one row, built from the step's
 columns, pushed to its signal, and what OpenBower said of it (the rows it
-took, or its refusal in the step's words and its own). And a saved step's
+took, or its refusal in the step's words, with its own when it kept them;
+the inputs it went without, in words). And a saved step's
 test by its own id (`POST /v1/actions/<id>/test`), as `magpie watch action
 test` sends it."""
 
@@ -88,18 +89,48 @@ class BowerStepTestTests(_WatchWithSignal, TestCase):
         self.assertTrue(row["external_id"].startswith("hn_feed:test-"))
 
     def test_a_column_from_another_step_goes_out_empty_and_the_answer_says_so(self) -> None:
-        extract = str(ulid.ulid())
-        columns = {"c_title": "title", "c_company": {"step": extract, "field": "company"}}
+        fields = [{"name": n, "description": f"the {n}"} for n in ("company", "role")]
+        added = self.client.post(
+            f"/v1/watches/{self.watch_id}/actions", {"kind": "extract", "config": {"fields": fields}}, format="json"
+        )
+        extract = added.json()["action"]["id"]
+        columns = {
+            "c_title": "title",
+            "c_company": {"step": extract, "field": "company"},
+            "c_role": {"step": extract, "field": "role"},
+        }
         result, sent = self._test(
             httpx.Response(200, json={"accepted": 1}), signal_id=str(self.signal.id), columns=columns
         )
         self.assertEqual(
-            result.json()["missing"], [{"key": "c_company", "step": extract, "field": "company", "reason": "not_run"}]
+            result.json()["missing"],
+            [
+                {"key": "c_company", "step": extract, "field": "company", "reason": "not_run"},
+                {"key": "c_role", "step": extract, "field": "role", "reason": "not_run"},
+            ],
+        )
+        # One line per step they come from, said by the server for every client.
+        self.assertEqual(
+            result.json()["went_empty"],
+            ["c_company and c_role went out empty: Step 1 (extract) fills them when the watch runs."],
         )
         self.assertNotIn("c_company", sent["body"]["rows"][0]["cells"])
 
-    def test_a_refusal_says_it_in_the_steps_words_and_openbowers(self) -> None:
-        refused = httpx.Response(400, json={"error": "invalid_cell", "detail": "Row 1: c_title is too long"})
+    def test_a_column_from_a_step_not_in_the_watch_names_no_place(self) -> None:
+        gone = {"step": str(ulid.ulid()), "field": "company"}
+        result, _ = self._test(
+            httpx.Response(200, json={"accepted": 1}),
+            signal_id=str(self.signal.id),
+            columns={"c_title": "title", "c_company": gone},
+        )
+        self.assertEqual(
+            result.json()["went_empty"], ["c_company went out empty: Another step fills it when the watch runs."]
+        )
+
+    def test_a_refusal_of_the_rows_says_it_in_the_steps_words_alone(self) -> None:
+        # OpenBower's own text names a row index and echoes the whole value: not shown.
+        detail = 'row 0: c_title: "Show HN: A test from OpenMagpie" is not a number'
+        refused = httpx.Response(400, json={"error": "ingest_invalid", "detail": detail})
         result, _ = self._test(refused, signal_id=str(self.signal.id))
         self.assertEqual(
             {k: result.json()[k] for k in ("ok", "http_status", "error", "detail")},
@@ -107,9 +138,14 @@ class BowerStepTestTests(_WatchWithSignal, TestCase):
                 "ok": False,
                 "http_status": 400,
                 "error": run_messages.BOWER_REJECTED,
-                "detail": "Row 1: c_title is too long",
+                "detail": None,
             },
         )
+
+    def test_another_refusal_keeps_openbowers_words(self) -> None:
+        refused = httpx.Response(413, json={"error": "ingest_too_large", "detail": "The push is over 4 MiB."})
+        result, _ = self._test(refused, signal_id=str(self.signal.id))
+        self.assertEqual((result.json()["http_status"], result.json()["detail"]), (413, "The push is over 4 MiB."))
 
     def test_a_url_openbower_no_longer_takes_says_where_to_fix_it(self) -> None:
         saved, _ = self._test(httpx.Response(404), signal_id=str(self.signal.id))

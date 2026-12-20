@@ -737,7 +737,7 @@
       "type": "object"
     },
     "BowerResult": {
-      "description": "Result a bower run writes to WatchActionRun.result: the HTTP status of\nthe push and how many rows OpenBower accepted (fewer than sent when it\nalready held some, by external_id). A refused push keeps OpenBower's\n`error` code and `detail` (which column, which row), cut to\nBOWER_REFUSAL_MAX_LENGTH, so the run says why. `missing`: the inputs from\nother steps it went without (their cells left out), and why.",
+      "description": "Result a bower run writes to WatchActionRun.result: the HTTP status of\nthe push and how many rows OpenBower accepted (fewer than sent when it\nalready held some, by external_id). A refused push keeps OpenBower's\n`error` code and `detail`, its words, cut to BOWER_REFUSAL_MAX_LENGTH, so\nthe run says why; rows that don't fit its columns keep the code alone\n(its words there echo a whole cell value). `missing`: the inputs from\nother steps it went without (their cells left out), and why.",
       "properties": {
         "accepted": {
           "anyOf": [
@@ -5203,7 +5203,7 @@
       "type": "object"
     },
     "StepTestResponse": {
-      "description": "What a step's test send got back: a test send's answer (`error` in the\nstep's own words) and what the receiver said, when the step's kind reads\nit (OpenBower's): `accepted`, how many rows it took (None when it didn't\nsay, or for a kind that doesn't count them), and `detail`, its own words\non the send, a refusal's reason above all (which column, which row).",
+      "description": "What a step's test send got back: a test send's answer (`error` in the\nstep's own words) and what the receiver said, when the step's kind reads\nit (OpenBower's): `accepted`, how many rows it took (None when it didn't\nsay, or for a kind that doesn't count them), and `detail`, its own words\non the send, as the run would keep them (none for rows that don't fit).",
       "properties": {
         "accepted": {
           "anyOf": [
@@ -5268,6 +5268,13 @@
         "ok": {
           "title": "Ok",
           "type": "boolean"
+        },
+        "went_empty": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Went Empty",
+          "type": "array"
         }
       },
       "required": [
