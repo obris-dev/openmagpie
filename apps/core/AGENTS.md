@@ -47,7 +47,7 @@ watches/
                           pure functions over the chain in services/watches/_step_input_checks.py (`problem`,
                           `check_add`, `check_edit`, `refuse_removal`), never a query into stored configs
     watches/_resources.py  ResourcesMixin on WatchActionService: what a step save checks of the resource it
-                          points at (today a delivery step's destination: a saved webhook or a saved OpenBower signal;
+                          points at (today a delivery step's resource: a saved webhook or a saved OpenBower signal;
                           where a step sends at send time is the action's, `DeliveryAction.target`): apply_config (sets a step's config and
                           what it points at together: every write and the preview's row), resource_of (what a
                           config points at, no query), missing_resources (one read for a whole chain, before
@@ -73,8 +73,8 @@ watches/
                           extract.py / webhook.py / bower.py / log.py) + shared bases (_engine_action.py the LLM kinds'
                           prepare, _delivery_action.py the HTTP delivery kinds' run, _fetch.py / _external.py),
                           _config.py (load_typed). `DeliveryAction` (webhook, bower) loads the config, resolves where
-                          it sends at send time (each kind's `target`: its own URL, or its destination's, read through
-                          that destination's service; `TargetUnavailableError` errors the run), builds the body and
+                          it sends at send time (each kind's `target`: its own URL, or its resource's, read through
+                          that resource's service; `TargetUnavailableError` errors the run), builds the body and
                           delivers; a step's Send a test reads the same resolver (`webhook_target`). Webhook emits one
                           self-describing payload (watch + window + per-item source), supports POST | PUT | PATCH, and
                           returns an OutboundActionResult so the operations layer logs a WatchActionDelivery per

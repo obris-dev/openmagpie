@@ -1,0 +1,145 @@
+# ARCHITECTURE.md
+
+How code in this repo is shaped, across core, the CLI and the web. Each rule
+says what to do and points at code that does it. The per-app mechanics live
+in [apps/core/AGENTS.md](apps/core/AGENTS.md),
+[apps/cli/AGENTS.md](apps/cli/AGENTS.md) and [web/AGENTS.md](web/AGENTS.md);
+the UI's rules live in [web/packages/ui/DESIGN.md](web/packages/ui/DESIGN.md).
+Core paths are under `apps/core/`; the rest are from the repo root. Where the
+code doesn't follow a rule yet, the rule names the gap and the change that
+closes it.
+
+When a review or a conversation settles a new principle, add it here in the
+same change.
+
+## Truth and state
+
+- **One truth per fact.** A fact has one owner, and every decision reads it
+  there: a paused watch is `Watch.is_active`, read where work is picked up
+  (`watches/services/runs/_drain.py`), never a state copied onto each run. A
+  stored copy is allowed when one writer keeps it and it is either a record of
+  a moment (the threshold a run was judged by, a signal's columns as OpenBower
+  last listed them) or a projection written in the same write as its source (a
+  step's `resource_kind` / `resource_id` from its config, a webhook's masked
+  `shown`). A decision never reads a copy in place of its owner.
+- **Separate stores are written as separate databases.** No transaction
+  spans them and the happy path never leans on cleaning up after itself: write
+  the store that can be left over harmlessly first (a secret before the row
+  that points at it), and update in place when only one store changes
+  (`vault/services/_owned.py`, `SecretOwnerWrites`).
+- **Work is bounded by what's due when it starts.** A pass handles the work
+  due at its start and ends; a continuous worker is its own design, never a
+  loop grown inside a pass (`process_due_runs`).
+
+## Kinds
+
+- **Generalize at the second kind.** Code that's generic over kinds (a shared
+  operation, a table of kinds, a protocol) is written when the second kind
+  arrives, and from then on every kind uses it rather than a copy
+  (`ResourceUsedBy` and `ResourceDeleteOperation` in
+  `watches/operations/resource_steps.py`, over the schema's `ActionResource`,
+  shared by saved webhooks and saved signals). Stored and wire shapes name
+  their kind from the first (`Connection.kind`, a `ConnectionKind` of one
+  member), so a second kind is additive and an older client can read around
+  it. Glue that only names its kind stays per kind (`_signal_resource`, each
+  app's Used by view). Nothing else is built for a kind that doesn't exist
+  yet: one connection per kind per account, with no name, until a kind needs
+  several.
+- **All kinds in one table, each entry handed whole.** Everything known about a
+  kind is one entry in one table, and code takes the kind's entry (or its key,
+  to look the entry up) rather than its fields passed one by one, so a new kind
+  is one entry: `_KIND_SPECS` (`watches/services/watches/_resources.py`), the
+  step form registry `STEP_EDITORS`
+  (`web/apps/app/src/app/(app)/watches/_components/step-forms/index.tsx`), the
+  web's resource kinds (`web/apps/app/src/app/_lib/resource-kinds.ts`). Each
+  table is held to its enum: by its type where the language can
+  (`STEP_EDITORS: Record<WatchActionKind, ...>`), else by a test
+  (`test_every_resource_kind_has_a_spec`). The web's resource kinds are two
+  constants (`WEBHOOK_RESOURCE`, `SIGNAL_RESOURCE`) still to become one
+  `Record<ActionResourceKind, ResourceKind>`.
+- **An unexpected kind fails loudly.** Logic or a write over our own kinds or
+  states raises on one it doesn't handle, through the shared preflight check
+  where there is one (`SourceService._assert_curated` in
+  `feeds/services/sources.py`, `_spec` in
+  `watches/services/watches/_resources.py`), never a quiet `if ...: return` or
+  a catch-all `else` that does nothing. A read of something a newer version
+  wrote degrades instead (below).
+- **Different things are different models.** Each kind of thing an account
+  saves, with its own fields and lifecycle, is its own model (`Webhook`,
+  `OpenBowerSignal`, `Connection`), never a row in one table of unrelated
+  things told apart by a kind column. Variants of one thing are one model with
+  a `kind` and a typed blob (`Connection` per service, `WatchAction` per step
+  kind; [apps/core/AGENTS.md](apps/core/AGENTS.md), "Typed-blob pattern").
+
+## Boundaries
+
+- **Dependencies point one way.** An app that owns records never imports the
+  apps that use them from its models, services or operations; only its views
+  call a consumer's operations (`webhooks/views.py` and
+  `integrations/openbower/views.py` call `ResourceDeleteOperation`). When a
+  consumer treats several owners' records alike, it states what it needs as a
+  `Protocol` they meet (`ResourceService[Row]` in
+  `watches/services/watches/_resources.py`); a call into one owner uses that
+  owner's own API and types (`SignalPush` and its `PushTarget`). A guard over
+  what uses a record lives with the consumer
+  (`watches/operations/resource_steps.py`). Feeds' guard and Watches tab
+  (`feeds/operations/delete.py`, `feeds/operations/watches.py`) still import
+  `watches` and move into `watches/operations/`.
+- **An integration owns its outside service.** Its API, shapes, errors and
+  checks live in `integrations/<service>/`; other apps use its normalized
+  shapes ([apps/core/AGENTS.md](apps/core/AGENTS.md), "Integrations").
+- **Trust the receiving service with what it decides.** A save doesn't refuse
+  what the service the data goes to judges of its own data (whether a value
+  fits its column, a column its signal no longer has); a wrong mapping shows
+  as a failed run with that service's reason. Our own checks always stay ours:
+  where we connect (the outbound policy), account scope, our own rows.
+- **Our rules live on our server.** The server enforces each of its rules, and
+  a fix to one lands there, never in one client only. A client checks early
+  only from the shared contract (the web's generated zod) or a subset of the
+  server's rule, never refusing what the server accepts; the CLI checks
+  through the server's dry run.
+- **The server's words name no client's command or page.** A refusal carries
+  a code, the fields it's about, and plain words saying what's wrong and what
+  to do when every client does it the same way; each client adds its own
+  command (the CLI) or link (the web) (`ConnectionNeededResponse`). The step
+  refusals that name a Settings page or a CLI command (`_KIND_SPECS`'s
+  `gone_message`, `BowerConfig`'s `signal_id` check) are still to be
+  reworded.
+- **An older client degrades and says to upgrade; it doesn't negotiate.** The
+  parts of the contract meant to grow, a step's settings and open enums, read
+  what a client can't parse as unreadable (`config_unreadable`) instead of
+  failing; any other shape a client can't parse fails with the upgrade
+  message. A save from a client that would drop a setting it can't see is
+  refused (`client_outdated`). No feature flags between client and server.
+
+## Code shape
+
+- **A class per job, owning its own shape.** Services, operations and
+  outside clients are classes (`OpenBowerClient`), and each owns its shape:
+  `SecretBox` (`vault/box.py`) seals strings and never picks a stored format,
+  which the service that stores them owns.
+- **Pass ids, not objects, when the object isn't read.**
+  `ResourceDeleteOperation(account_id, resource)` takes ids; a helper takes
+  the object only when it reads its fields.
+- **Shared row methods live in one mixin**, not repeated per service
+  (`ResourceRowsMixin`, `common/resource_rows.py`).
+- **Names say what a thing is.** `resource`, not `destination` or "saved
+  resource"; a call site names its kind (`_signal_resource`,
+  `_webhook_resource`); a pointer is `<thing>_id`. Code says item where the UI
+  says post ([apps/core/AGENTS.md](apps/core/AGENTS.md), "Naming in code"),
+  and a fix to UI words never renames a field, type or identifier.
+- **Words a person reads live in one place.** A setting's name in messages is
+  in the schema (`FIELD_WORDS`, `OPENBOWER_SIGNAL_FIELD_WORDS`), the web's
+  shared words in one module (`web/apps/app/src/app/_lib/signal-columns.ts`);
+  a message says what's wrong, never how the feature works (DESIGN.md,
+  "Words").
+
+## Changes
+
+- **Each PR is a slice that works when merged**, end to end, under about a
+  thousand lines; no PR that only prepares for a later one.
+- **Do it right rather than merge an odd pattern.** A shape that needs a
+  workaround to fit is replaced in the PR that finds it, not carried.
+- **A PR's description matches its code** after every change to the PR.
+- **Examples in the repo are generic** (`openmagpie.example.com`), never
+  someone's own setup.
