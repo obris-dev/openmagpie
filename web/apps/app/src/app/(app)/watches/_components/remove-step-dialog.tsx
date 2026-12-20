@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FAILURE, RESULT, watchActions } from "@magpie/api-utils";
+import { isGone, watchActions } from "@magpie/api-utils";
 import { RemoveDialog, useNotification } from "@magpie/ui";
 
 import { ensureOk } from "@/app/_lib/ensure-ok";
@@ -37,7 +37,7 @@ export function RemoveStepDialog({
     setBusy(true);
     const res = await watchActions.removeStep(target.id);
     setBusy(false);
-    const gone = res.status === RESULT.ERROR && res.reason === FAILURE.MISSING;
+    const gone = isGone(res);
     if (!gone && !ensureOk(res, notify, "Couldn't remove the step")) return;
     onClose();
     if (onRemoved) {

@@ -9,8 +9,11 @@ export type EngineRead =
   | { status: "error" }
   | { status: "ok"; engines: EngineStatus[]; defaultKind: string };
 
+/** Under Model when the server's engine list couldn't be read (with Retry). */
+export const MODELS_UNREAD = "Couldn't load the models.";
+
 /** The Model menu for a step's saved choice (`current`, an `engineValue`):
- * its options, the value to show selected, and a note under the field.
+ * its options and the value to show selected.
  *
  * - "Server default" first, naming the default engine's model once known.
  * - Each reachable engine's models. The default engine's are engine-less
@@ -23,7 +26,7 @@ export type EngineRead =
 export function modelOptions(
   read: EngineRead,
   current: string,
-): { options: { value: string; label: string }[]; selected: string; note: string | null } {
+): { options: { value: string; label: string }[]; selected: string } {
   const defaultKind = read.status === "ok" ? read.defaultKind : "";
   const saved = engineOf(current);
   const selected = saved.kind && saved.kind === defaultKind ? engineValue("", saved.model) : current;
@@ -47,5 +50,5 @@ export function modelOptions(
     const name = shown.model || `${shown.kind} default model`;
     options.push({ value: selected, label: read.status === "ok" ? `${name} (not available now)` : name });
   }
-  return { options, selected, note: read.status === "error" ? "Couldn't load the models." : null };
+  return { options, selected };
 }

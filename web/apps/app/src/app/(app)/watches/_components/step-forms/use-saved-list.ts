@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { FAILURE, RESULT } from "@magpie/api-utils";
+import { RESULT, isGone } from "@magpie/api-utils";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import type { ResourceKind } from "@/app/_lib/resource-kind";
@@ -11,22 +11,28 @@ import { NewSavedPick } from "./send-to-pick";
 const MAX_PAGES = 10;
 
 /** What couldn't be read: the list (made from Settings still works), or only
- * the picked one, past the pages read (the list still shows). Each field says
- * it in its own words. */
-export const UNREAD = { LIST: "list", PICKED: "picked" } as const;
+ * the picked one, past the pages read (the list still shows), or the picked
+ * one is gone (deleted elsewhere: no Retry, another is to be picked). Each
+ * field says it in its own words. */
+export const UNREAD = { LIST: "list", PICKED: "picked", GONE: "gone" } as const;
 export type Unread = (typeof UNREAD)[keyof typeof UNREAD];
 
 /** What a Send to reads of a kind (`ResourceKind`): a page of them, one by
  * id, and word of one saved in another tab. */
 export type SavedSource<T extends { id: string }> = Pick<ResourceKind<T>, "list" | "get" | "channel">;
 
-/** What a Send to says, beside Retry, when its kind's list couldn't be read
- * (made from Settings still works), or only the one the step sends to, past
- * the pages read (the list still shows). */
+/** What a Send to says when its kind's list couldn't be read (made from
+ * Settings still works), or only the one the step sends to, past the pages
+ * read (the list still shows), both beside Retry; or that one was deleted. */
 export function unreadWords(noun: ResourceKind["noun"], unread: Unread): string {
-  return unread === UNREAD.LIST
-    ? `Couldn't load your saved ${noun.many}.`
-    : `Couldn't load the saved ${noun.one} this step sends to.`;
+  switch (unread) {
+    case UNREAD.LIST:
+      return `Couldn't load your saved ${noun.many}.`;
+    case UNREAD.PICKED:
+      return `Couldn't load the saved ${noun.one} this step sends to.`;
+    case UNREAD.GONE:
+      return `The ${noun.one} this step sends to was deleted. Pick another.`;
+  }
 }
 
 /** Every saved one, newest first (up to `MAX_PAGES`); null when a page of it
@@ -77,8 +83,8 @@ export function useSavedList<T extends { id: string }>(
   const unlisted = useEffectEvent((found: T[]) =>
     picked !== null && !found.some((one) => one.id === picked) ? picked : null,
   );
-  const landed = useEffectEvent((found: T[] | null, pickedUnread: boolean) => {
-    setUnread(found === null ? UNREAD.LIST : pickedUnread ? UNREAD.PICKED : null);
+  const landed = useEffectEvent((found: T[] | null, pickedUnread: Unread | null) => {
+    setUnread(found === null ? UNREAD.LIST : pickedUnread);
     if (found === null) return;
     setSaved(found);
     const pick = newPick.current.landed(found);
@@ -90,14 +96,14 @@ export function useSavedList<T extends { id: string }>(
     async function refresh() {
       const read = ++latest.current;
       let found = await readAll(source);
-      let pickedUnread = false;
+      let pickedUnread: Unread | null = null;
       const missing = found && unlisted(found);
       if (found && missing) {
         const res = await source.get(missing);
         if (redirectIfUnauthenticated(res)) return;
         if (res.status === RESULT.OK) found = [...found, res.data];
-        // Gone: nothing to show for it. Unread: said, with Retry, the list kept.
-        else pickedUnread = res.reason !== FAILURE.MISSING;
+        // Gone: said, another to pick. Unread: said, with Retry, the list kept.
+        else pickedUnread = isGone(res) ? UNREAD.GONE : UNREAD.PICKED;
       }
       if (live && read === latest.current) landed(found, pickedUnread);
     }

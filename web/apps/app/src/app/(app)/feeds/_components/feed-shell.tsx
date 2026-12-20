@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { feedActions, webRoutes } from "@magpie/api-utils";
 import type { FeedView } from "@magpie/schema";
 import {
@@ -32,6 +33,7 @@ import { FeedDrawer } from "./feed-drawer";
  * feed: the tabs read it through FeedContext (useFeed) instead of reading it
  * again, so Pause / Resume, an edit, and source changes reach every part. */
 export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; children: ReactNode }) {
+  const router = useRouter();
   const notify = useNotification();
   const [feed, setFeed] = useState(initialFeed);
   const [switching, setSwitching] = useState(false);
@@ -134,6 +136,7 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
             setFeed(saved);
             setSourcesVersion((version) => version + 1);
           }}
+          onGone={() => router.replace(webRoutes.feeds)}
         />
       )}
       <DeleteFeedDialog

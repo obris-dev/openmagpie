@@ -96,6 +96,15 @@ describe("an OpenBower step's save with a new signal", () => {
     expect(applied[0]?.newSignal).toMatchObject({ start: NEW_SIGNAL_START.NOT_CONNECTED, name: "Hiring watch" });
   });
 
+  it("the step deleted elsewhere: the drawer closes and says so", async () => {
+    const { outcome, applied } = await saved(failure({ httpStatus: 400, body: { step_id: ["this watch has no OpenBower step s9"] } }), picked(), {
+      stepId: "01JSTEP0000000000000000000",
+      rank: 1,
+    });
+    expect(outcome).toEqual({ saved: false, gone: true });
+    expect(applied).toEqual([]);
+  });
+
   it("refused: under its fields, the rest above the buttons", async () => {
     const { outcome } = await saved(failure({ httpStatus: 400, body: { name: ["Another signal is named Leads."] } }));
     expect(outcome).toEqual({ saved: false, fields: { [STEP_SIGNAL_FIELD.NAME]: "Another signal is named Leads." }, error: undefined });

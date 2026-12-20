@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FAILURE, RESULT, connectionActions } from "@magpie/api-utils";
+import { RESULT, connectionActions, isGone } from "@magpie/api-utils";
 import type { ConnectionWire } from "@magpie/schema";
 import { ConfirmDialog, MetaLine, STATUS_TONE, StatusDot, cn, useNotification } from "@magpie/ui";
 
@@ -92,7 +92,7 @@ export function OpenBowerConnectionPage({ connection }: { connection: Connection
     setDisconnecting(false);
     if (redirectIfUnauthenticated(res)) return;
     // Gone already (another tab) is the same outcome.
-    if (res.status !== RESULT.OK && res.reason !== FAILURE.MISSING) {
+    if (res.status !== RESULT.OK && !isGone(res)) {
       notify({ title: "Couldn't disconnect OpenBower", body: res.message, isError: true });
       return;
     }

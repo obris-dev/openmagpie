@@ -2,18 +2,20 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { RESULT, fieldErrors, watchActions } from "@magpie/api-utils";
+import { RESULT, fieldErrors, isGone, watchActions } from "@magpie/api-utils";
 import type { WatchActionKind } from "@magpie/schema";
 import { Button, Drawer, FormActions, MetaLine, Tooltip, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
-import { REQUIRED } from "@/app/_lib/form-copy";
+import { REQUIRED, deletedTitle } from "@/app/_lib/form-copy";
 import { testNotice } from "@/app/_lib/test-notice";
 import { STEP_KINDS, editRefusal, stepFieldErrors, stepSaveOf } from "../_lib/step-forms";
 import type { StepWire } from "../_lib/steps";
 import { STEP_EDITORS, type FormState, type SaveOutcome } from "./step-forms";
 
+/** A test's field for the saved step it sends as. */
+const TESTED_STEP = "id";
 const FORM_ID = "step-form";
 
 /** Which step the drawer is for: a new one of `kind` at `rank` (none: the
@@ -25,8 +27,9 @@ export type StepTarget =
 /** One step's settings, for adding and editing alike (DESIGN.md, "Editing a
  * watch's steps"): its kind's form from the form registry, empty for a new
  * step, filled from a saved one, which keeps its id (and so its runs and
- * counts). Saving re-reads the page. Mount it only while it's wanted, and
- * unmount on `afterLeave`, so each opening starts fresh. */
+ * counts). Saving re-reads the page. A step (or watch) deleted elsewhere
+ * closes it, saying so, as Settings' drawers do. Mount it only while it's
+ * wanted, and unmount on `afterLeave`, so each opening starts fresh. */
 export function StepDrawer({
   watchId,
   watchName,
@@ -34,6 +37,7 @@ export function StepDrawer({
   open,
   onClose,
   afterLeave,
+  onGone,
 }: {
   watchId: string;
   watchName: string;
@@ -41,6 +45,9 @@ export function StepDrawer({
   open: boolean;
   onClose: () => void;
   afterLeave: () => void;
+  /** Where the page goes once the step is found deleted elsewhere (the
+   * drawer has closed and said so); without it, the page reads again. */
+  onGone?: () => void;
 }) {
   const router = useRouter();
   const editor = STEP_EDITORS[target.kind];
@@ -96,6 +103,15 @@ export function StepDrawer({
     setFocusFlagged((count) => count + 1);
   }
 
+  /** The step, or the watch it's added to, was deleted elsewhere: nothing
+   * here can save, so the drawer closes, says so, and the page moves on. */
+  function gone() {
+    onClose();
+    notify({ title: deletedTitle(target.step ? `Step ${target.number}` : watchName) });
+    if (onGone) onGone();
+    else router.refresh();
+  }
+
   /** A refusal's messages: under their fields, the rest above the buttons. */
   function refused(body: unknown, message: string) {
     const found = stepFieldErrors(fieldErrors(body), editor?.fields ?? [], editor?.maps ?? []);
@@ -126,6 +142,7 @@ export function StepDrawer({
       : await watchActions.addStep(watchId, body, target.rank);
     setSaving(false);
     if (redirectIfUnauthenticated(res)) return;
+    if (isGone(res)) return gone();
     if (res.status !== RESULT.OK) {
       refused(res.body, res.message);
       return;
@@ -143,6 +160,7 @@ export function StepDrawer({
       router.refresh();
       return;
     }
+    if (outcome.gone) return gone();
     setErrors(outcome.fields ?? {});
     setFormError(outcome.error ?? "");
     setFormStatus(outcome.status ?? "");
@@ -161,6 +179,8 @@ export function StepDrawer({
     const res = await watchActions.testStep(watchId, body, target.step?.id);
     setTesting(false);
     if (redirectIfUnauthenticated(res)) return;
+    // The step it names isn't on the watch any more (refused under its `id`).
+    if (isGone(res) || (res.status === RESULT.ERROR && target.step && fieldErrors(res.body)[TESTED_STEP] !== undefined)) return gone();
     if (res.status !== RESULT.OK) {
       refused(res.body, res.message);
       return;
@@ -251,6 +271,7 @@ export function StepDrawer({
               idPrefix={FORM_ID}
               autoFocus={!editing}
               onState={setForm}
+              onGone={gone}
               onEdited={(fields) => {
                 setErrors((current) => withoutEdited(current, fields));
                 // A refusal is for what was sent, as Settings' drawer clears it.

@@ -22,7 +22,7 @@ import type { FieldsProps } from "./view";
  * is picked) the signal's columns it fills, and when (`CadenceFields`); or a
  * new signal made from the step when it's saved, its name and columns, and
  * when (shown once its starting columns are read: nothing to time before). */
-export function BowerFields({ values, onChange, errors, idPrefix, autoFocus, watchId, place }: FieldsProps<BowerValues>) {
+export function BowerFields({ values, onChange, errors, idPrefix, autoFocus, watchId, place, onGone }: FieldsProps<BowerValues>) {
   const id = (field: string) => `${idPrefix}-${field}`;
   // One made in Settings (Import) comes from the read that holds it, so its
   // columns are known here even before `saved` shows it.
@@ -79,6 +79,7 @@ export function BowerFields({ values, onChange, errors, idPrefix, autoFocus, wat
         <NewSignalFields
           signal={values.newSignal}
           onChange={(newSignal) => onChange({ ...values, newSignal })}
+          onGone={onGone}
           errors={errors}
           idPrefix={idPrefix}
           watchId={watchId}

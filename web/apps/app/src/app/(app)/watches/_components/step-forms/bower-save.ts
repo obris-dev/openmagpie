@@ -24,7 +24,8 @@ import type { OwnSave } from "./view";
  * read again); maybe made (said, the page read again, as a step may have
  * landed); the signal saved and the step not (the form now points at that
  * signal, so saving again saves only the step); the connection can't make
- * it (said in the columns' place); refused (under the fields it's about). */
+ * it (said in the columns' place); the step or its watch deleted elsewhere
+ * (the drawer closes and says so); refused (under the fields it's about). */
 export const bowerSave: OwnSave<BowerValues> = (values) => {
   const signal = values.newSignal;
   if (!signal) return null;
@@ -47,6 +48,8 @@ export const bowerSave: OwnSave<BowerValues> = (values) => {
         apply(withSavedSignal(values, outcome.refusal));
         announceSignalSaved({ id: outcome.refusal.signal_id, created: true });
         return { saved: false, status: notSavedWords(outcome.refusal, stepSaveOf(place.stepId !== undefined)) };
+      case CONNECT_OUTCOME.GONE:
+        return { saved: false, gone: true };
       case CONNECT_OUTCOME.NOT_CONNECTED:
         apply(withNotConnected(values, outcome.failure));
         // The line that says so stands in for the name and columns.

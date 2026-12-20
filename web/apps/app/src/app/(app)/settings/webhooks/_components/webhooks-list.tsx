@@ -32,6 +32,7 @@ import { WEBHOOKS_AREA } from "../../_lib/settings-areas";
 import { useOpenAsked } from "../../_lib/use-open-asked";
 import { WEBHOOK_RESOURCE } from "@/app/_lib/resource-kinds";
 import { WebhookDrawer } from "./webhook-drawer";
+import { deletedTitle } from "@/app/_lib/form-copy";
 
 
 /** Settings | Webhooks: the account's saved webhooks, newest first (the
@@ -135,7 +136,7 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
           onGone={() => {
             drawer.close();
             list.reload();
-            if (editing) notify({ title: `${editing.name} was deleted` });
+            if (editing) notify({ title: deletedTitle(editing.name) });
           }}
         />
       )}

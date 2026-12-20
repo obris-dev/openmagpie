@@ -2,12 +2,13 @@
 
 import { ArrowTopRightOnSquareIcon, PlusIcon } from "@heroicons/react/20/solid";
 import type { OpenBowerSignalWire } from "@magpie/schema";
-import { Button, FormField, MetaLine, Select, formatCount, type SelectOption } from "@magpie/ui";
+import { FormField, MetaLine, Select, formatCount, type SelectOption } from "@magpie/ui";
 
 import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
 import { OutboundLink } from "../../../_components/outbound-link";
+import { ReadFailed } from "../../../_components/read-failed";
 import { SEND_TO } from "./send-to-field";
-import { unreadWords, type Unread } from "./use-saved-list";
+import { UNREAD, unreadWords, type Unread } from "./use-saved-list";
 
 /** The Send to choice that opens Import signal rather than picking one. */
 const IMPORT_SIGNAL = "import";
@@ -91,16 +92,12 @@ export function SignalSendToField({
           }}
         />
       </FormField>
-      {unread && (
-        // As a list's failed page reads (ListFooter): what's wrong, and Retry.
-        <div className="-mt-4 flex items-center justify-between gap-3 text-xs">
-          <p role="alert" className="text-danger">
-            {unreadWords(SIGNAL_RESOURCE.noun, unread)}
-          </p>
-          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-            Retry
-          </Button>
-        </div>
+      {unread === UNREAD.GONE ? (
+        <p role="alert" className="-mt-4 text-sm text-danger">
+          {unreadWords(SIGNAL_RESOURCE.noun, unread)}
+        </p>
+      ) : (
+        unread && <ReadFailed words={unreadWords(SIGNAL_RESOURCE.noun, unread)} onRetry={onRetry} className="-mt-4" />
       )}
       {newSignal && (
         <p id={madeId} className="-mt-4 text-xs text-muted">

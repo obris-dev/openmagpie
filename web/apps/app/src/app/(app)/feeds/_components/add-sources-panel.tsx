@@ -25,6 +25,7 @@ import {
 } from "../_lib/source-sections";
 import { GROUP, groupOf, type BatchRow, type Group, type SourceBatch } from "../_lib/use-source-batch";
 import { useSourceKinds } from "../_lib/use-source-kinds";
+import { ReadFailed } from "../../_components/read-failed";
 import { AddSourceCombobox } from "./add-source-combobox";
 
 // The search syntax Hacker News's search (Algolia) takes: phrases in quotes,
@@ -97,12 +98,7 @@ export function AddSourcesPanel({ batch }: { batch: SourceBatch }) {
   return (
     <div className="space-y-4">
       {batch.failed && (
-        <p role="alert" className="text-sm text-danger">
-          {batch.failed}{" "}
-          <button type="button" onClick={batch.retry} className="font-medium underline underline-offset-2">
-            Check again
-          </button>
-        </p>
+        <ReadFailed words={batch.failed} onRetry={batch.retry} />
       )}
       {batch.sections.length === 0 && !batch.removed && (
         <p className="text-sm text-muted">No sources yet. Add one below.</p>

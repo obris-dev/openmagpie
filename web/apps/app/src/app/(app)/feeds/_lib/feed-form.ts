@@ -5,6 +5,8 @@
 
 import type { FeedWrite } from "@magpie/api-utils";
 
+import { REQUIRED } from "@/app/_lib/form-copy";
+
 import { pollIntervalOf, pollIntervalProblem, secondsOf, type PollInterval } from "./poll-interval";
 
 export const DEFAULT_POLL_SECONDS = 300;
@@ -38,7 +40,7 @@ export const RETENTION_MAX = 365;
 /** The checks the form makes before sending (the server makes them too). */
 export function checkFeedFields(values: FeedFieldValues): Record<string, string> {
   const errors: Record<string, string> = {};
-  if (!values.name.trim()) errors[FEED_FIELD.NAME] = "Give the feed a name.";
+  if (!values.name.trim()) errors[FEED_FIELD.NAME] = REQUIRED;
   const poll = pollIntervalProblem(values.poll);
   if (poll) errors[FEED_FIELD.POLL] = poll;
   const days = Number(values.retentionDays);
@@ -46,6 +48,16 @@ export function checkFeedFields(values: FeedFieldValues): Record<string, string>
     errors[FEED_FIELD.RETENTION] = `Keep items for ${RETENTION_MIN} to ${RETENTION_MAX} days.`;
   }
   return errors;
+}
+
+/** The fields an edit from `before` to `after` changed, by the server's
+ * names, so their messages clear (they were about the old value). */
+export function editedFeedFields(before: FeedFieldValues, after: FeedFieldValues): string[] {
+  const edited: string[] = [];
+  if (before.name !== after.name) edited.push(FEED_FIELD.NAME);
+  if (before.poll.amount !== after.poll.amount || before.poll.unit !== after.poll.unit) edited.push(FEED_FIELD.POLL);
+  if (before.retentionDays !== after.retentionDays) edited.push(FEED_FIELD.RETENTION);
+  return edited;
 }
 
 /** A refused write's field errors, with a config-wide one moved under the

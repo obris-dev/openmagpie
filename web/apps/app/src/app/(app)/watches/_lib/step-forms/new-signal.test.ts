@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FAILURE, RESULT, type ApiResult } from "@magpie/api-utils";
+import { FAILURE, NOT_FOUND_CODE, RESULT, type ApiResult } from "@magpie/api-utils";
 import type { BowerConnectResponse, StepInputsResponse } from "@magpie/schema";
 
 import { newCheck } from "@/app/_lib/form-check";
@@ -9,6 +9,7 @@ import {
   NEW_COLUMN_NAME_MAX,
   NEW_SIGNAL_NAME_MAX,
   NEW_SIGNAL_START,
+  NOT_READ,
   STEP_SAVE,
   STEP_SIGNAL_FIELD,
   connectOutcome,
@@ -16,6 +17,7 @@ import {
   madeWhen,
   newColumnPath,
   newSignalRefusal,
+  notReadWords,
   notSavedWords,
   readyAgain,
   startedFrom,
@@ -245,6 +247,21 @@ describe("a connect's answer", () => {
   it("not connected, by its code", () => {
     const outcome = failed({ httpStatus: 409, code: "connection_reconnect", message: "OpenBower refused the saved key." });
     expect(outcome).toMatchObject({ kind: CONNECT_OUTCOME.NOT_CONNECTED, failure: { code: "connection_reconnect" } });
+  });
+
+  it("gone: the watch's coded 404, or the step it's for no longer on the watch", () => {
+    expect(failed({ reason: FAILURE.MISSING, httpStatus: 404, code: NOT_FOUND_CODE })).toEqual({ kind: CONNECT_OUTCOME.GONE });
+    const noStep = { step_id: ["this watch has no OpenBower step s9: leave `step_id` out to add a new one"] };
+    expect(failed({ httpStatus: 400, body: noStep })).toEqual({ kind: CONNECT_OUTCOME.GONE });
+    // Any 404 isn't: an older API's missing route is one too.
+    expect(failed({ reason: FAILURE.MISSING, httpStatus: 404 }).kind).not.toBe(CONNECT_OUTCOME.GONE);
+  });
+
+  it("a starting columns' read that failed says what the server refused, else that they couldn't be loaded", () => {
+    expect(notReadWords(failed({ httpStatus: 400, code: "chain_full", message: "Full.", body: { error: "chain_full", detail: "Full." } }))).toBe("Full.");
+    for (const failure of [{ httpStatus: 502 }, { reason: FAILURE.UNREACHABLE }, { reason: FAILURE.CONTRACT, httpStatus: 200 }]) {
+      expect(notReadWords(failed(failure))).toBe(NOT_READ);
+    }
   });
 
   it("refused: under its fields, the rest above the buttons, the message when nothing else says it", () => {

@@ -169,6 +169,7 @@ export function FeedsList({ initialPage }: { initialPage: FeedListResponse }) {
           onClose={drawer.close}
           afterLeave={drawer.afterLeave}
           onSaved={() => list.reload()}
+          onGone={() => list.reload()}
         />
       )}
       {deleting && (

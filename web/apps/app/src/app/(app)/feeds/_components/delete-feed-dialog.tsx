@@ -9,6 +9,7 @@ import { Button, DeleteQuestion, Dialog, Skeleton, formatCount, useNotification 
 import { LinkButton } from "@/app/_components/link-button";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
+import { deletedTitle } from "@/app/_lib/form-copy";
 
 // The refusal's code, from the contract (its `error` literal).
 const FEED_IN_USE = FeedInUseResponseSchema.shape.error.unwrap().value;
@@ -85,7 +86,7 @@ export function DeleteFeedDialog({
     setBusy(false);
     if (redirectIfUnauthenticated(res)) return;
     if (res.status === RESULT.OK) {
-      notify({ title: `Deleted ${feed.name}` });
+      notify({ title: deletedTitle(feed.name) });
       if (onDeleted) {
         onClose();
         onDeleted();
