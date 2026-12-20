@@ -27,8 +27,9 @@ import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../../_components/list-footer";
 import { HEADER_BUTTON_CLASS } from "../../../_components/page-header";
 import { DeleteInUseDialog, useDeleteTarget } from "../../_components/delete-in-use-dialog";
-import { NO_COLUMNS } from "../_lib/signal-form";
-import { SIGNAL_RESOURCE } from "../_lib/signal-resource";
+import { useOpenAsked } from "../../_lib/use-open-asked";
+import { NO_COLUMNS } from "@/app/_lib/signal-columns";
+import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
 import { NewSignalDrawer } from "./new-signal-drawer";
 import { SignalDrawer } from "./signal-drawer";
 
@@ -80,6 +81,9 @@ export function SavedSignals({
     setEditing(signal);
     drawer.show();
   }
+
+  // Opened from an OpenBower step's Import signal or Edit in Settings, in a new tab.
+  useOpenAsked({ kind: SIGNAL_RESOURCE, make: importSignal, listed: signals, edit });
 
   const importButton = (
     // Outline always: New signal is the page's one primary action, on or off.

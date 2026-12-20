@@ -6,10 +6,13 @@ import type { StepConfig } from "../../_lib/step-forms";
 
 /** Which step the form is for: a new one going in at `insertAt` (its 0-based
  * place; the steps from there move down one as it's saved, so they're
- * numbered as they'll be), or saved step `stepId` (editing moves nothing). A
- * new step has no id until it's saved; a saved one is addressed by its id,
- * since places change. */
-export type StepPlace = { insertAt: number; stepId?: undefined } | { stepId: string; insertAt?: undefined };
+ * numbered as they'll be), or saved step `stepId` at `rank` (its 0-based
+ * place; editing moves nothing). A new step has no id until it's saved; a
+ * saved one is addressed by its id, since places change. Either way, the
+ * steps before it are those ranked below its place. */
+export type StepPlace =
+  | { insertAt: number; stepId?: undefined; rank?: undefined }
+  | { stepId: string; rank: number; insertAt?: undefined };
 
 /** What a kind's fields take: its values, a way to change them, the messages
  * to show under each, and a prefix for their ids. */

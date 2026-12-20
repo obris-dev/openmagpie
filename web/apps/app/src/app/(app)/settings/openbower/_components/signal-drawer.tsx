@@ -9,29 +9,28 @@ import { ListGroup } from "@/app/(app)/_components/row-list";
 import { LIST_FRAME } from "@/app/_lib/row-list";
 import { SavedOr } from "@/app/(app)/_components/saved-or";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { announceSignalSaved } from "@/app/_lib/signal-channel";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
 import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
 import { OPENBOWER_AREA, SETTINGS_TITLE } from "../../_lib/settings-areas";
-import { SIGNAL_RESOURCE } from "../_lib/signal-resource";
+import { REFRESHED, refreshSignalColumns } from "@/app/_lib/signal-refresh";
+import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
 import {
-  NO_COLUMNS,
   SIGNAL_FIELD,
   SIGNAL_NAME_MAX,
   checkSignalForm,
-  columnTypeLabel,
   editedSignalFields,
-  refreshOutcome,
   signalEditOf,
   signalRefusalOf,
   signalFormOf,
   signalWriteOf,
   type SignalFormValues,
 } from "../_lib/signal-form";
+import { COLUMNS_HINT, NO_COLUMNS, columnTypeLabel } from "@/app/_lib/signal-columns";
 
 const FORM_ID = "openbower-signal";
 const id = (field: string) => `${FORM_ID}-${field}`;
-const COLUMNS_HINT = "Changed in OpenBower? Refresh to read them again.";
 const URL_HINT = "In OpenBower, open the signal's Webhook tab and copy its URL.";
 
 /** A saved signal's drawer. Without `signal` it imports one: its webhook URL
@@ -118,7 +117,9 @@ export function SignalDrawer({
       refused(res);
       return;
     }
-    // The list showing it is the confirmation.
+    // The list showing it is the confirmation; an OpenBower step's Send to in
+    // another tab picks a new one, or shows a changed one.
+    if (res.data.id) announceSignalSaved({ id: res.data.id, created: !signal });
     onSaved();
     onClose();
   }
@@ -131,19 +132,18 @@ export function SignalDrawer({
     if (!signal || reading) return;
     setRefreshed({ said: "", failed: false });
     setReading(true);
-    const res = await openbowerSignalActions.refresh(signal.id);
+    const done = await refreshSignalColumns(signal.id, columns);
     setReading(false);
-    if (redirectIfUnauthenticated(res)) return;
-    if (res.status !== RESULT.OK) {
-      if (res.reason === FAILURE.MISSING) return onGone();
-      const split = signalRefusalOf(res);
+    if (!done) return;
+    if (done.status === REFRESHED.GONE) return onGone();
+    if (done.status === REFRESHED.REFUSED) {
+      const split = signalRefusalOf(done.failure);
       setServerErrors(split.fields);
       setRefreshed({ said: split.footer, failed: Boolean(split.footer) });
       return;
     }
-    const now = res.data.columns ?? [];
-    setRefreshed({ said: refreshOutcome(columns, now), failed: false });
-    setColumns(now);
+    setRefreshed({ said: done.said, failed: false });
+    setColumns(done.columns);
     onSaved();
   }
 

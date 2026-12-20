@@ -8,6 +8,7 @@ describe("a step's kind, when it can be edited", () => {
     expect(editableKind("extract")).toBe("extract");
     expect(editableKind("log")).toBe("log");
     expect(editableKind("webhook")).toBe("webhook");
+    expect(editableKind("bower")).toBe("bower");
     expect(editableKind("acme_crm")).toBeNull();
     // Names every object has, which a key check (`in`) would take for a kind.
     expect(editableKind("constructor")).toBeNull();

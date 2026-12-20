@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
-import { EDIT_PARAM, FAILURE, NEW_PARAM, RESULT, webRoutes, webhookActions } from "@magpie/api-utils";
+import { webhookActions } from "@magpie/api-utils";
 import type { WebhookListResponse, WebhookWire } from "@magpie/schema";
 import {
   Button,
@@ -21,7 +20,6 @@ import {
   useNotification,
 } from "@magpie/ui";
 
-import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
@@ -31,7 +29,8 @@ import { PAGE_WIDTH, PageFrame } from "../../../_components/page-frame";
 import { PageHeader } from "../../../_components/page-header";
 import { DeleteInUseDialog, useDeleteTarget } from "../../_components/delete-in-use-dialog";
 import { WEBHOOKS_AREA } from "../../_lib/settings-areas";
-import { WEBHOOK_RESOURCE } from "../_lib/webhook-resource";
+import { useOpenAsked } from "../../_lib/use-open-asked";
+import { WEBHOOK_RESOURCE } from "@/app/_lib/resource-kinds";
 import { WebhookDrawer } from "./webhook-drawer";
 
 
@@ -52,32 +51,8 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
     drawer.show();
   }
 
-  // Opened to add one or edit one (a step's New webhook or Edit in Settings,
-  // in a new tab): that drawer opens at once, and the address drops the ask
-  // so a reload doesn't repeat it. One to edit past the first page is read.
-  const router = useRouter();
-  const params = useSearchParams();
-  const askedNew = params.get(NEW_PARAM) !== null;
-  const askedEdit = params.get(EDIT_PARAM);
-  const openedAsked = useRef(false);
-  const openAsked = useEffectEvent(async () => {
-    router.replace(webRoutes.settingsWebhooks);
-    if (askedNew) return create();
-    if (!askedEdit) return;
-    const listed = webhooks.find((webhook) => webhook.id === askedEdit);
-    if (listed) return edit(listed);
-    const res = await webhookActions.get(askedEdit);
-    if (redirectIfUnauthenticated(res)) return;
-    if (res.status === RESULT.OK) return edit(res.data);
-    // Gone (deleted since the link was made): the list is all there is to show.
-    if (res.reason === FAILURE.MISSING) return;
-    notify({ title: "Couldn't open the webhook", body: res.message, isError: true });
-  });
-  useEffect(() => {
-    if ((!askedNew && !askedEdit) || openedAsked.current) return;
-    openedAsked.current = true;
-    void openAsked();
-  }, [askedNew, askedEdit]);
+  // Opened from a step's New webhook or Edit in Settings, in a new tab.
+  useOpenAsked({ kind: WEBHOOK_RESOURCE, make: create, listed: webhooks, edit });
 
   function edit(webhook: WebhookWire) {
     setEditing(webhook);

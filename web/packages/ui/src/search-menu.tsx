@@ -46,6 +46,10 @@ function runs<T>(choices: SearchMenuChoice<T>[]): { group?: string; choices: Sea
   return out;
 }
 
+/** What a menu option takes: one choice, or a group's action (`groupActions`). */
+const PICKED = { ONE: "one", GROUP: "group" } as const;
+type Picked<T> = { kind: typeof PICKED.ONE; value: T } | { kind: typeof PICKED.GROUP; group: string; shown: T[] };
+
 /** Tells its caller the menu opened, and closed again when it unmounts (the
  * panel's content only exists while open). */
 function Opened({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
@@ -74,9 +78,13 @@ export function SearchMenu<T>({
   variant = "outline",
   buttonClassName,
   onOpenChange,
+  groupActions,
+  buttonContent,
+  invalid = false,
+  describedBy,
 }: {
   /** The button's id, for a form's label (pressing the label opens the
-   * menu; the button keeps its own words as its name). */
+   * menu; the button is named by `label`). */
   id?: string;
   /** The button's words ("Add a feed"), also the search field's name. */
   label: string;
@@ -94,23 +102,56 @@ export function SearchMenu<T>({
   /** Called with true as the menu opens and false as it closes; pass a stable
    * function (a state setter). */
   onOpenChange?: (open: boolean) => void;
+  /** One action for a group, by its `group` ("Add all 3 columns"): the group's
+   * last option (a search's top match stays what Enter picks), so the arrow
+   * keys, Enter and Tab reach it as any choice.
+   * Taking it hands over the group's choices as shown (what the search left)
+   * and closes the menu, as a pick does. Shown only while the group has
+   * choices. */
+  groupActions?: Partial<Record<string, { label: string; onSelect: (shown: T[]) => void }>>;
+  /** What the button shows in place of "+" and `label` (a row's picker
+   * showing what it holds: "title" over "The post"). Its name is then `label`
+   * followed by what it shows, so the value is read out too. */
+  buttonContent?: ReactNode;
+  /** A picker whose value is wrong or missing (its error under it). */
+  invalid?: boolean;
+  /** The id of what describes it (its error), read with its name. */
+  describedBy?: string;
 }) {
   const menuId = useId();
   return (
     <Popover className="relative">
-      <PopoverButton id={id} aria-label={label} className={buttonClassName ?? buttonClasses({ variant, size: "sm" }, "gap-1.5")}>
-        <PlusIcon aria-hidden className="size-4" />
-        {label}
+      <PopoverButton
+        id={id}
+        // With content of its own, the label is said first, then the content
+        // (its visible words stay in its name); without, the label is all of it.
+        aria-label={buttonContent ? undefined : label}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        className={buttonClassName ?? buttonClasses({ variant, size: "sm" }, "gap-1.5")}
+      >
+        {buttonContent ? (
+          <>
+            <span className="sr-only">{label}: </span>
+            {buttonContent}
+          </>
+        ) : (
+          <>
+            <PlusIcon aria-hidden className="size-4" />
+            {label}
+          </>
+        )}
       </PopoverButton>
       <PopoverPanel anchor="bottom start" className="w-[min(22rem,calc(100vw-2rem))] p-2">
         {({ close }) => (
           <>
           <Opened onOpenChange={onOpenChange} />
-          <Combobox<T | null>
+          <Combobox<Picked<T> | null>
             value={null}
-            onChange={(value) => {
-              if (value === null) return;
-              onPick(value);
+            onChange={(picked) => {
+              if (picked === null) return;
+              if (picked.kind === PICKED.GROUP) groupActions?.[picked.group]?.onSelect(picked.shown);
+              else onPick(picked.value);
               onQueryChange("");
               close();
             }}
@@ -135,7 +176,7 @@ export function SearchMenu<T>({
                   const options = run.choices.map((choice) => (
                     <ComboboxOption
                       key={choice.key}
-                      value={choice.value}
+                      value={{ kind: PICKED.ONE, value: choice.value }}
                       className="cursor-default px-3 py-2 text-foreground select-none data-focus:bg-wash"
                     >
                       {choice.content}
@@ -145,6 +186,7 @@ export function SearchMenu<T>({
                   // A heading names its options for a screen reader too, so
                   // two "company" read as from different steps.
                   const headingId = `${menuId}-group-${index}`;
+                  const action = groupActions?.[run.group];
                   return (
                     <div key={`run-${index}`} role="group" aria-labelledby={headingId}>
                       <div
@@ -154,6 +196,15 @@ export function SearchMenu<T>({
                         {run.choices[0]?.groupContent ?? run.group}
                       </div>
                       {options}
+                      {/* Last, so a search's top match stays what Enter picks. */}
+                      {action && (
+                        <ComboboxOption
+                          value={{ kind: PICKED.GROUP, group: run.group, shown: run.choices.map((choice) => choice.value) }}
+                          className="cursor-default px-3 py-2 font-medium text-accent select-none data-focus:bg-wash"
+                        >
+                          {action.label}
+                        </ComboboxOption>
+                      )}
                     </div>
                   );
                 })}

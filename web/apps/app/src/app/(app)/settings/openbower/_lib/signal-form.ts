@@ -1,13 +1,8 @@
 import { fieldErrors, type OpenBowerSignalEditWrite, type OpenBowerSignalImportWrite } from "@magpie/api-utils";
-import {
-  BowerColumnTypeSchema,
-  OpenBowerSignalImportSchema,
-  type BowerColumnType,
-  type OpenBowerSignalColumn,
-  type OpenBowerSignalWire,
-} from "@magpie/schema";
+import { OpenBowerSignalImportSchema, type OpenBowerSignalWire } from "@magpie/schema";
 
 import { newCheck, splitRefusalBy, type FormCheck } from "@/app/_lib/form-check";
+import { footerOf } from "@/app/_lib/signal-columns";
 
 /** A saved signal's settings, by the names the server files a refusal under. */
 export const SIGNAL_FIELD = { NAME: "name", URL: "webhook_url" } as const;
@@ -68,36 +63,6 @@ export function splitSignalRefusal(fields: Record<string, string>, message: stri
   return splitRefusalBy(fields, message, (key) => SHOWN.includes(key));
 }
 
-/** What a signal with no columns shows where its columns would be. */
-export const NO_COLUMNS = "No columns";
-
-/** Each column type this server knows (the schema's enum) as the page names
- * it: a type added there fails the typecheck until it's named here. */
-export const COLUMN_TYPE: Record<BowerColumnType, string> = {
-  text: "Text",
-  number: "Number",
-  url: "URL",
-  datetime: "Date and time",
-  date: "Date",
-};
-
-/** A column's type as the page says it; one OpenBower added that this
- * server doesn't know reads as OpenBower says it. */
-export function columnTypeLabel(type: string): string {
-  const known = BowerColumnTypeSchema.safeParse(type);
-  return known.success ? COLUMN_TYPE[known.data] : type;
-}
-
-/** What the footer says when OpenBower couldn't answer (the server's 502;
- * a URL that answers but not as a signal is refused under its box). */
-export const OPENBOWER_DOWN = "OpenBower didn't answer. Try again in a minute.";
-
-/** The footer's line for a failed save or refresh: OpenBower's fault said as
- * such, anything else as the request said it. */
-export function footerOf(failure: { httpStatus?: number }, said: string): string {
-  return failure.httpStatus === 502 ? OPENBOWER_DOWN : said;
-}
-
 /** A failed save or refresh, split for the drawer: each setting's message
  * under its box (a refresh's saved URL that stopped working goes under the
  * URL, beside Replace), anything else in the footer. */
@@ -108,18 +73,3 @@ export function signalRefusalOf(failure: { body?: unknown; message: string; http
   return splitSignalRefusal(fieldErrors(failure.body), footerOf(failure, failure.message));
 }
 
-/** What a Refresh columns found, in a few words: the columns OpenBower
- * lists now against the ones saved (one added, removed, or renamed or
- * retyped under its key counts once). */
-export function refreshOutcome(before: OpenBowerSignalColumn[], after: OpenBowerSignalColumn[]): string {
-  const was = new Map(before.map((column) => [column.key, column]));
-  const now = new Map(after.map((column) => [column.key, column]));
-  let changed = 0;
-  for (const [key, column] of now) {
-    const old = was.get(key);
-    if (!old || old.label !== column.label || old.type !== column.type) changed += 1;
-  }
-  for (const key of was.keys()) if (!now.has(key)) changed += 1;
-  if (!changed) return "Columns are up to date.";
-  return `${changed} ${changed === 1 ? "column" : "columns"} changed.`;
-}

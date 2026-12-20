@@ -10,7 +10,7 @@ import { LIST_FRAME } from "@/app/_lib/row-list";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { OutboundLink } from "../../_components/outbound-link";
 import { ShowAllToggle } from "../../_components/show-all-toggle";
-import type { ResourceKind, UsedByReader } from "../_lib/resource-kind";
+import type { ResourceKind, UsedByReader } from "@/app/_lib/resource-kind";
 
 /** The watches using `id`, one of `kind` (its Used by), read while `active`:
  * `read` is undefined until the read lands, null when it failed (the server

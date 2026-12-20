@@ -42,8 +42,8 @@ export function InputMapField({
   place,
   kind,
 }: {
-  /** The map's own name in the kind's settings (`fields`, OpenBower's
-   * `columns`): its ids, its errors and its rows' paths hang off it. */
+  /** The map's own name in the kind's settings (Log's and Webhook's
+   * `fields`): its ids, its errors and its rows' paths hang off it. */
   field: DeliveryMap;
   heading: string;
   /** What a row's parts mean, said once above the list. */

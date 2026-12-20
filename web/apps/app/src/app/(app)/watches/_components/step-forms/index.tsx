@@ -4,7 +4,17 @@ import { useState, type ComponentType } from "react";
 import type { StepWrite } from "@magpie/api-utils";
 import { WatchActionKindSchema, type WatchActionKind } from "@magpie/schema";
 
-import { EXTRACT_FORM, FILTER_FORM, LOG_FORM, WEBHOOK_FORM, editedFields, type StepConfig, type StepForm } from "../../_lib/step-forms";
+import {
+  BOWER_FORM,
+  EXTRACT_FORM,
+  FILTER_FORM,
+  LOG_FORM,
+  WEBHOOK_FORM,
+  editedFields,
+  type StepConfig,
+  type StepForm,
+} from "../../_lib/step-forms";
+import { BowerFields } from "./bower-fields";
 import { ExtractFields } from "./extract-fields";
 import { FilterFields } from "./filter-fields";
 import { LogFields } from "./log-fields";
@@ -77,7 +87,7 @@ export const STEP_EDITORS: Record<WatchActionKind, StepEditor | null> = {
   semantic_filter: editor(FILTER_FORM, FilterFields, (config) => ({ kind: "semantic_filter", config })),
   extract: editor(EXTRACT_FORM, ExtractFields, (config) => ({ kind: "extract", config })),
   webhook: editor(WEBHOOK_FORM, WebhookFields, (config) => ({ kind: "webhook", config })),
-  bower: null,
+  bower: editor(BOWER_FORM, BowerFields, (config) => ({ kind: "bower", config })),
   log: editor(LOG_FORM, LogFields, (config) => ({ kind: "log", config })),
 };
 
