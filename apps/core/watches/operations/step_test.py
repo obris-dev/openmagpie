@@ -29,7 +29,7 @@ from common.fields import is_valid_ulid
 from feeds.models import FeedItem
 from feeds.services import FeedItemService
 from openmagpie_schema.watch import StepTestResponse
-from openmagpie_schema.watch_actions import DeliveryConfigBase, MissingInput
+from openmagpie_schema.watch_actions import DeliveryConfigBase, MissingInput, MissingReason
 from watches.actions import registry as action_registry
 from watches.actions._delivery_action import DeliveryAction, TargetUnavailableError
 from watches.actions.protocol import ActionContext, ActionItem
@@ -38,6 +38,7 @@ from watches.models import Watch, WatchAction
 from watches.registry import load_config, merge_config
 from watches.services import WatchActionService, WatchService
 from watches.services.step_inputs import StepInputsService
+from watches.services.watches._step_input_checks import step_label
 
 from .send_test import send_test
 from .webhook_test import sample_payload
@@ -131,7 +132,21 @@ class StepTestOperation:
         item, missing = self._as_taken_in(newest) if newest is not None else self._sample_item()
         body = self.action.body(step, [item], context)
         answer = send_test(target, body, reader=self.action, log_label=f"{self.action.log_label} test")
-        return answer.model_copy(update={"missing": missing})
+        return answer.model_copy(update={"missing": missing, "went_empty": self._went_empty(missing)})
+
+    def _went_empty(self, missing: list[MissingInput]) -> list[str]:
+        """`missing` in words (`went_empty`): a line per step its inputs come
+        from, each step named from its own row. One read, of just those
+        steps, and only when there are any."""
+        if not missing:
+            return []
+        by_step: dict[str, list[str]] = {}
+        for each in missing:
+            if each.reason != MissingReason.NOT_RUN:
+                raise ValueError(f"a test runs no other step, so no input is missing for {each.reason!r}")
+            by_step.setdefault(each.step, []).append(each.key)
+        givers = WatchActionService(account_id=self.account_id).in_watch(str(self.watch.id), by_step)
+        return [_went_empty_line(keys, givers.get(step_id)) for step_id, keys in by_step.items()]
 
     def _newest_item(self) -> FeedItem | None:
         """The watch's newest item across its feeds (by id, as within a feed);
@@ -167,6 +182,27 @@ class StepTestOperation:
             source_kind=sample.source.kind,
             inputs=taken.inputs,
         ), taken.missing
+
+
+# How many keys a `went_empty` line names before it counts the rest.
+WENT_EMPTY_NAMED = 3
+
+
+def _went_empty_line(keys: list[str], giver: WatchAction | None) -> str:
+    """'c_company and c_role went out empty: Step 2 (extract) fills them when
+    the watch runs.' `giver`, the step they come from, is None for one no
+    longer in the watch."""
+    named = keys[:WENT_EMPTY_NAMED]
+    rest = len(keys) - len(named)
+    if rest:
+        listed = f"{', '.join(named)} and {rest} more"
+    elif len(named) > 1:
+        listed = f"{', '.join(named[:-1])} and {named[-1]}"
+    else:
+        listed = named[0]
+    label = step_label(giver.rank, str(giver.kind)) if giver is not None else "Another step"
+    them = "it" if len(keys) == 1 else "them"
+    return f"{listed} went out empty: {label} fills {them} when the watch runs."
 
 
 def _test_key(source_kind: str) -> str:

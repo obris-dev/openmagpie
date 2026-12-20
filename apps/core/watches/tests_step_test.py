@@ -12,15 +12,17 @@ from unittest import mock
 
 import httpx
 import ulid
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
+from openmagpie_schema.watch_enums import WatchActionKind
 from watches import run_messages
 from watches.models import Watch, WatchFeed
 from watches.operations.send_test import TEST_HEADER
+from watches.operations.step_test import delivery_action_for
 
 OWN_URL = "https://own.example.com/hook"
 SAVED_URL = "https://hooks.example.com/in/T0K3N"
@@ -171,3 +173,10 @@ class StepTestTests(TestCase):
         masked = {"url": OWN_URL, "auth": {"kind": "bearer", "token": "***"}}
         refused, sent = self._test(masked, id=theirs)
         self.assertEqual((refused.status_code, list(refused.json()), sent), (400, ["id"], {}))
+
+
+class TestableKindsTests(SimpleTestCase):
+    def test_the_built_in_kinds_that_send_a_test_are_the_ones_the_web_offers_it_on(self) -> None:
+        # The web's `sendsTest` (STEP_EDITORS, pinned in its index.test.ts) is on these two.
+        testable = {kind.value for kind in WatchActionKind if delivery_action_for(kind.value) is not None}
+        self.assertEqual(testable, {WatchActionKind.WEBHOOK.value, WatchActionKind.BOWER.value})

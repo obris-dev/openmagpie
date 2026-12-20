@@ -128,8 +128,9 @@ class BowerResult(BaseModel):
     """Result a bower run writes to WatchActionRun.result: the HTTP status of
     the push and how many rows OpenBower accepted (fewer than sent when it
     already held some, by external_id). A refused push keeps OpenBower's
-    `error` code and `detail` (which column, which row), cut to
-    BOWER_REFUSAL_MAX_LENGTH, so the run says why. `missing`: the inputs from
+    `error` code and `detail`, its words, cut to BOWER_REFUSAL_MAX_LENGTH, so
+    the run says why; rows that don't fit its columns keep the code alone
+    (its words there echo a whole cell value). `missing`: the inputs from
     other steps it went without (their cells left out), and why."""
 
     http_status: int

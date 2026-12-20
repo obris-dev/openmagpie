@@ -8,7 +8,6 @@ import {
   WatchListResponseSchema,
   WatchMutationResponseSchema,
   WatchViewSchema,
-  StepTestInputSchema,
   StepTestResponseSchema,
 } from "@magpie/schema";
 import type { WatchActionKind } from "@magpie/schema";
@@ -35,10 +34,6 @@ type BuiltInStep = Extract<StepInput, { kind?: WatchActionKind }>;
 type WithoutPlace<T> = T extends unknown ? Omit<T, "id" | "rank"> : never;
 export type StepWrite = WithoutPlace<BuiltInStep>;
 
-/** A step's test: the step as its form would save it, and `id` for a saved
- * one (whose masked secrets it keeps). The contract's input shape. */
-export type StepTest = z.input<typeof StepTestInputSchema>;
-
 /** One function per watch endpoint, on the request funnel. Lists are keyset
  * pages: pass the previous page's `next_cursor` as `after`. */
 export const watchActions = {
@@ -63,11 +58,12 @@ export const watchActions = {
     ),
 
   /** Send a test from a delivery step (webhook, OpenBower): what it would
-   * send, to where it sends. `id`, for a saved step, keeps its masked
-   * secrets. A failed send is still a 200 (`ok` false, with its status or
-   * what went wrong, and what the receiver said). */
-  testStep: (id: string, step: StepTest) =>
-    http.post(apiRoutes.watches.stepTest(id), StepTestResponseSchema, step),
+   * send, to where it sends. `step` is as its form would save it (its kind
+   * and settings together, the contract's `StepTestInput`); `stepId`, for a
+   * saved step, keeps its masked secrets. A failed send is still a 200 (`ok`
+   * false, with its status or what went wrong, and what the receiver said). */
+  testStep: (id: string, step: StepWrite, stepId?: string) =>
+    http.post(apiRoutes.watches.stepTest(id), StepTestResponseSchema, { ...step, id: stepId ?? "" }),
 
   /** Replace one step's settings; it keeps its id, place and run history. */
   editStep: (stepId: string, step: StepWrite) =>

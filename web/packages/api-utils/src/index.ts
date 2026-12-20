@@ -20,7 +20,6 @@ export type {
   OpenBowerSignalCreateWrite,
   OpenBowerSignalEditWrite,
   OpenBowerSignalImportWrite,
-  StepTest,
   StepWrite,
   WaitlistResult,
   WaitlistSource,

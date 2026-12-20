@@ -42,7 +42,7 @@ class BowerAction(DeliveryAction[BowerConfig]):
     kind = WatchActionKind.BOWER.value
     config_class = BowerConfig
     log_label = "bower"
-    # A test says how many rows OpenBower took, or why it refused them.
+    # A test says how many rows OpenBower took, or what it kept of a refusal.
     test_reads_answer = True
     # A larger digest drains in slices of one push each.
     max_batch_items = SignalPush.MAX_ROWS
@@ -70,7 +70,8 @@ class BowerAction(DeliveryAction[BowerConfig]):
         return SignalPush.answer(http_status, response)
 
     def test_reading(self, result: dict[str, Any]) -> TestReading:
-        """The rows OpenBower took, or its words for refusing them."""
+        """The rows OpenBower took, or its words for refusing them (none for
+        rows that don't fit: the integration keeps only its code there)."""
         read = BowerResult.model_validate(result)
         return TestReading(accepted=read.accepted, detail=read.detail or None)
 

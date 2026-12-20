@@ -3,13 +3,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { RESULT, fieldErrors, watchActions } from "@magpie/api-utils";
-import { WatchActionKindSchema, type WatchActionKind, type WebhookTestResponse } from "@magpie/schema";
-import { Button, Drawer, FormActions, MetaLine } from "@magpie/ui";
+import type { WatchActionKind } from "@magpie/schema";
+import { Button, Drawer, FormActions, MetaLine, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
-import { TestResult } from "../../_components/webhook-target/test-result";
+import { testNotice } from "@/app/_lib/test-notice";
 import { STEP_KINDS, editRefusal, stepFieldErrors } from "../_lib/step-forms";
 import type { StepWire } from "../_lib/steps";
 import { STEP_EDITORS, type FormState } from "./step-forms";
@@ -49,10 +49,11 @@ export function StepDrawer({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
-  // Send a test (a webhook step's): what came back, and while it's out.
-  const [tested, setTested] = useState<WebhookTestResponse | null>(null);
+  // Send a test (a step that sends somewhere): while it's out. What came
+  // back is a notification.
   const [testing, setTesting] = useState(false);
-  const testable = target.kind === WatchActionKindSchema.enum.webhook;
+  const testable = editor?.sendsTest ?? false;
+  const notify = useNotification();
   // Pressed Save with something still to fill in: the empty fields say so.
   const [tried, setTried] = useState(false);
   const { noun, one } = STEP_KINDS[target.kind];
@@ -117,25 +118,22 @@ export function StepDrawer({
    * secrets kept by its id), and say what came back. */
   async function sendTest() {
     setFormError("");
-    setTested(null);
     const body = ready();
     if (!body) return;
-    // Only a webhook step has Send a test (`testable`); any other is a bug here.
-    if (body.kind !== WatchActionKindSchema.enum.webhook) throw new Error(`a ${body.kind} step has no test`);
     setTesting(true);
-    const res = await watchActions.testStep(watchId, { kind: body.kind, config: body.config, id: target.step?.id });
+    const res = await watchActions.testStep(watchId, body, target.step?.id);
     setTesting(false);
     if (redirectIfUnauthenticated(res)) return;
     if (res.status !== RESULT.OK) {
       refused(res.body, res.message);
       return;
     }
-    setTested(res.data);
+    notify(testNotice(res.data));
   }
 
   const busy = saving || testing;
-  // The footer says only what no field can: a refusal of the whole step, and
-  // a test's result.
+  // The footer says only what no field can: a refusal of the whole step,
+  // beside Send a test; a test's result is a notification.
   const refusalNote = formError ? (
     <p role="alert" className="text-danger">
       {formError}
@@ -153,10 +151,6 @@ export function StepDrawer({
           {testing ? "Sending…" : "Send a test"}
         </Button>
         {refusalNote}
-        {/* There from the start, so a screen reader reads the result out when it comes. */}
-        <div role="status" className="text-muted">
-          {tested && !formError && <TestResult result={tested} />}
-        </div>
       </div>
     ) : (
       refusalNote
@@ -210,9 +204,7 @@ export function StepDrawer({
               onState={setForm}
               onEdited={(fields) => {
                 setErrors((current) => withoutEdited(current, fields));
-                // A test's result and a refusal are for what was sent, as
-                // Settings' drawer clears them.
-                setTested(null);
+                // A refusal is for what was sent, as Settings' drawer clears it.
                 setFormError("");
               }}
             />

@@ -37,10 +37,13 @@ class StepTestResponse(TestSendResponse):
     step's own words) and what the receiver said, when the step's kind reads
     it (OpenBower's): `accepted`, how many rows it took (None when it didn't
     say, or for a kind that doesn't count them), and `detail`, its own words
-    on the send, a refusal's reason above all (which column, which row)."""
+    on the send, as the run would keep them (none for rows that don't fit)."""
 
     accepted: int | None = None
     detail: str | None = None
     # The inputs from other steps the test went without, as a run's result
     # keeps them: a test runs no other step, so each went out empty.
     missing: list[MissingInput] = Field(default_factory=list)
+    # The same in words, a line per step they come from, said as every client
+    # shows them.
+    went_empty: list[str] = Field(default_factory=list)

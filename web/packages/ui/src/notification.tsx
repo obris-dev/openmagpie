@@ -25,7 +25,10 @@ import { XMarkIcon } from "@heroicons/react/20/solid";
  */
 export interface NotifyOptions {
   title: string;
+  /** What else it says, a line per `\n` (a test's reasons, one each). */
   body?: string;
+  /** A small last line of facts ("HTTP 400 | 94 ms"). */
+  meta?: string;
   /** Red error styling vs. the default Signal success styling. */
   isError?: boolean;
   /** Auto-dismiss after this many ms (default 4s, an error 8s: `SUCCESS_TOAST_MS`, `ERROR_TOAST_MS`). */
@@ -36,6 +39,7 @@ interface ToastData {
   id: number;
   title: string;
   body?: string;
+  meta?: string;
   isError: boolean;
   duration: number;
 }
@@ -78,12 +82,13 @@ function ToastItem({
           )}
         </div>
         <div className="min-w-0 flex-1 pt-0.5">
-          <Toast.Title className="text-sm font-medium text-ink dark:text-paper">
+          <Toast.Title className="text-sm font-medium [overflow-wrap:anywhere] text-ink dark:text-paper">
             {data.title}
           </Toast.Title>
-          {data.body && (
-            <Toast.Description className="mt-1 text-sm text-ink-muted dark:text-paper/70">
-              {data.body}
+          {(data.body || data.meta) && (
+            <Toast.Description className="mt-1 flex flex-col gap-1 text-sm [overflow-wrap:anywhere] text-ink-muted dark:text-paper/70">
+              {data.body && <span className="whitespace-pre-line">{data.body}</span>}
+              {data.meta && <span className="text-xs">{data.meta}</span>}
             </Toast.Description>
           )}
         </div>
@@ -100,16 +105,16 @@ function ToastItem({
 // an error needs time to be read. Hover, focus and an unfocused window pause
 // the countdown (Radix), so nobody loses one they're reading.
 const SUCCESS_TOAST_MS = 4000;
-const ERROR_TOAST_MS = 8000;
+export const ERROR_TOAST_MS = 8000;
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastData[]>([]);
   const idCounter = useRef(0);
 
   const notify = useCallback<NotifyFn>(
-    ({ title, body, isError = false, duration = isError ? ERROR_TOAST_MS : SUCCESS_TOAST_MS }) => {
+    ({ title, body, meta, isError = false, duration = isError ? ERROR_TOAST_MS : SUCCESS_TOAST_MS }) => {
       const id = ++idCounter.current;
-      setToasts((prev) => [...prev, { id, title, body, isError, duration }]);
+      setToasts((prev) => [...prev, { id, title, body, meta, isError, duration }]);
     },
     [],
   );

@@ -2,8 +2,8 @@
 (`magpie webhook test`, `magpie watch action test`): one line of where it
 went and what came back (the status, the rows the receiver took, how long),
 then each reason on a line of its own, since a reason's words may hold a `|`
-(why it failed, the receiver's own words, an input a step's test went
-without). Exits 1 without a 2xx."""
+(why it failed, the receiver's own words, the inputs a step's test went
+without, in the server's words). Exits 1 without a 2xx."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def report_test(name: str, result: TestSendResponse) -> None:
         # What the receiver said, and the inputs a step's test went without.
         facts.append(_rows(result.accepted) if result.accepted is not None else "")
         reasons.append(result.detail or "")
-        reasons += [_went_without(missing.key, missing.field) for missing in result.missing]
+        reasons += result.went_empty
     if result.http_status is not None or result.duration_ms:
         facts.append(f"{result.duration_ms} ms")  # none when nothing was sent
     facts = [part for part in facts if part]
@@ -39,9 +39,4 @@ def report_test(name: str, result: TestSendResponse) -> None:
 
 
 def _rows(accepted: int) -> str:
-    return "1 row" if accepted == 1 else f"{accepted} rows"
-
-
-def _went_without(key: str, field: str) -> str:
-    """An input from another step that a test sent empty: a test runs no other step."""
-    return f"{key} went out empty: it's another step's {field}, and a test runs no other step."
+    return "1 row added" if accepted == 1 else f"{accepted} rows added"

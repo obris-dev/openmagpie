@@ -11,14 +11,15 @@ import {
   MetaLine,
   UrlInput,
   fieldMessageId,
+  useNotification,
 } from "@magpie/ui";
 
 import { OutboundLink } from "@/app/(app)/_components/outbound-link";
-import { ResultLine } from "@/app/(app)/_components/result-line";
 import { SavedOr } from "@/app/(app)/_components/saved-or";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
+import { checkNotice } from "@/app/_lib/test-notice";
 import { MASKED } from "@/app/_lib/masked";
 import { OPENBOWER_AREA, SETTINGS_TITLE } from "../../_lib/settings-areas";
 import { announceConnectionChanged } from "@/app/_lib/connection-channel";
@@ -71,7 +72,7 @@ export function ConnectionDrawer({
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [checked, setChecked] = useState<ConnectionCheckResponse | null>(null);
+  const notify = useNotification();
 
   const formCheck = checkConnectionForm(values);
   const errors: Record<string, string> = {
@@ -84,7 +85,6 @@ export function ConnectionDrawer({
     setValues(next);
     setServerErrors((current) => withoutEdited(current, edited));
     setFormError("");
-    setChecked(null);
   }
 
   /** A refusal: each setting's message under its box, anything else
@@ -128,7 +128,6 @@ export function ConnectionDrawer({
 
   async function check() {
     setFormError("");
-    setChecked(null);
     if (!ready()) return;
     setChecking(true);
     const res = await connectionActions.check({
@@ -144,10 +143,12 @@ export function ConnectionDrawer({
       else refused(res.body, res.message);
       return;
     }
-    setChecked(res.data);
-    // A "no" about a setting is said under its box, as a refused save is.
+    // A "no" about a setting is said under its box, as a refused save is, and
+    // a "yes" clears what was said there; how the check went is a notification.
     const field = checkedField(res.data);
     if (field) setServerErrors({ [field]: res.data.error ?? "" });
+    else if (res.data.ok) setServerErrors({});
+    notify(checkNotice(res.data, { saidUnderField: field !== null }));
   }
 
   const busy = saving || checking;
@@ -172,10 +173,6 @@ export function ConnectionDrawer({
           {formError}
         </p>
       )}
-      {/* There from the start, so a screen reader reads the result out when it comes. */}
-      <div role="status" className="text-muted">
-        {checked && !formError && <CheckResult result={checked} />}
-      </div>
     </div>
   );
 
@@ -261,23 +258,9 @@ export function ConnectionDrawer({
   );
 }
 
-/** What the check got back, one line: "Key works | 180 ms", or "Check
- * failed | 5,012 ms" (what's wrong said under the setting it names, else on
- * this line). */
-function CheckResult({ result }: { result: ConnectionCheckResponse }) {
-  return (
-    <ResultLine
-      ok={result.ok}
-      okLabel="Key works"
-      failLabel="Check failed"
-      parts={result.error && !checkedField(result) ? [result.error] : []}
-      durationMs={result.duration_ms}
-    />
-  );
-}
-
-/** The setting a failed check is about, when the form has a box for it. */
+/** The setting a failed check is about, when the form has a box for it and
+ * the check said why. */
 function checkedField(result: ConnectionCheckResponse): string | null {
   const shown: readonly string[] = Object.values(OPENBOWER_FIELD);
-  return !result.ok && result.field && shown.includes(result.field) ? result.field : null;
+  return !result.ok && result.error && result.field && shown.includes(result.field) ? result.field : null;
 }
