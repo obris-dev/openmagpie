@@ -16,6 +16,7 @@ from openmagpie_schema.text import StoredStr
 from openmagpie_schema.watch_enums import WebhookMethod
 
 from .resources import ResourceUsedByResponse
+from .send_test import TestSendResponse
 from .watch_actions import WebhookAuth, WebhookTarget
 
 # How long a saved webhook's name can be (the column's limit).
@@ -84,15 +85,9 @@ class WebhookTestInput(WebhookTarget):
     model_config = {"extra": "ignore", "hide_input_in_errors": True}
 
 
-class WebhookTestResponse(BaseModel):
-    """What the test send got back: `ok` for a 2xx; else the status (when
-    one came back) and `error`, what went wrong in a few words. `duration_ms`
-    is how long the call took."""
-
-    ok: bool
-    http_status: int | None = None
-    error: str | None = None
-    duration_ms: int = 0
+class WebhookTestResponse(TestSendResponse):
+    """What Settings' test of a webhook got back: a test send's answer, the
+    status only (nothing the receiver said is read)."""
 
 
 class WebhookInUseResponse(ResourceUsedByResponse):

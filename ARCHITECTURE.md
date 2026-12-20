@@ -89,9 +89,9 @@ same change.
   checks live in `integrations/<service>/`; other apps use its normalized
   shapes ([apps/core/AGENTS.md](apps/core/AGENTS.md), "Integrations").
 - **Trust the receiving service with what it decides.** A save doesn't refuse
-  what the service the data goes to judges of its own data (whether a value
-  fits its column, a column its signal no longer has); a wrong mapping shows
-  as a failed run with that service's reason. Our own checks always stay ours:
+  what the service the data goes to judges of its own data: whether a value
+  fits its column (a wrong mapping shows as a failed run with that service's
+  reason) or a column its signal no longer has (OpenBower skips it). Our own checks always stay ours:
   where we connect (the outbound policy), account scope, our own rows.
 - **Our rules live on our server.** The server enforces each of its rules, and
   a fix to one lands there, never in one client only. A client checks early
@@ -101,10 +101,10 @@ same change.
 - **The server's words name no client's command or page.** A refusal carries
   a code, the fields it's about, and plain words saying what's wrong and what
   to do when every client does it the same way; each client adds its own
-  command (the CLI) or link (the web) (`ConnectionNeededResponse`). The step
-  refusals that name a Settings page or a CLI command (`_KIND_SPECS`'s
-  `gone_message`, `BowerConfig`'s `signal_id` check) are still to be
-  reworded.
+  command (the CLI) or link (the web) (`ConnectionNeededResponse`). The words
+  that still name a Settings page (`_KIND_SPECS`'s `gone_message`, the saved
+  webhook's and signal's run words in `run_messages`, which a step's test
+  shows too) are still to be reworded.
 - **An older client degrades and says to upgrade; it doesn't negotiate.** The
   parts of the contract meant to grow, a step's settings and open enums, read
   what a client can't parse as unreadable (`config_unreadable`) instead of

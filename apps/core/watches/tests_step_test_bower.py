@@ -4,20 +4,23 @@ took, or its refusal in the step's words and its own). And a saved step's
 test by its own id (`POST /v1/actions/<id>/test`), as `magpie watch action
 test` sends it."""
 
+import contextlib
 import json
+import time
 from typing import Any
 from unittest import mock
 
 import httpx
 import ulid
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
 from integrations.testing import stored_signal
 from watches import run_messages
-from watches.operations.webhook_test import TEST_HEADER
+from watches.actions._http_delivery import ReadLimit, _read_limited
+from watches.operations.send_test import TEST_HEADER, TEST_THROTTLE_SCOPE
 
 SIGNAL_URL = "https://bower.example.com/v1/signals/01SIG/ingest/T0K3N"
 OWN_URL = "https://own.example.com/hook"
@@ -47,14 +50,20 @@ class _WatchWithSignal:
         back, and what was pushed (empty when nothing was)."""
         sent: dict = {}
 
-        def fake_request(method, url, **kwargs):
+        def fake_stream(method, url, **kwargs):
             sent.update(method=method, url=url, body=json.loads(kwargs["content"]), headers=kwargs["headers"])
-            answer.request = httpx.Request(method, url)
-            return answer
+            # As a real streamed answer: its body is there only if the test reads it.
+            streamed = httpx.Response(
+                answer.status_code,
+                headers=answer.headers,
+                content=iter([answer.content]),
+                request=httpx.Request(method, url),
+            )
+            return contextlib.nullcontext(streamed)
 
         with (
             mock.patch("watches.actions._http_delivery.outbound_block_reason", return_value=None),
-            mock.patch("watches.actions._http_delivery.httpx.request", side_effect=fake_request),
+            mock.patch("watches.actions._http_delivery.httpx.stream", side_effect=fake_stream),
         ):
             result = self.client.post(path, body, format="json")
         return result, sent
@@ -76,7 +85,18 @@ class BowerStepTestTests(_WatchWithSignal, TestCase):
         (row,) = sent["body"]["rows"]
         # The sample item through the step's columns, under a key new on each send.
         self.assertEqual(row["cells"], {"c_title": "Show HN: A test from OpenMagpie"})
-        self.assertTrue(row["external_id"].startswith("hn_feed:"))
+        self.assertTrue(row["external_id"].startswith("hn_feed:test-"))
+
+    def test_a_column_from_another_step_goes_out_empty_and_the_answer_says_so(self) -> None:
+        extract = str(ulid.ulid())
+        columns = {"c_title": "title", "c_company": {"step": extract, "field": "company"}}
+        result, sent = self._test(
+            httpx.Response(200, json={"accepted": 1}), signal_id=str(self.signal.id), columns=columns
+        )
+        self.assertEqual(
+            result.json()["missing"], [{"key": "c_company", "step": extract, "field": "company", "reason": "not_run"}]
+        )
+        self.assertNotIn("c_company", sent["body"]["rows"][0]["cells"])
 
     def test_a_refusal_says_it_in_the_steps_words_and_openbowers(self) -> None:
         refused = httpx.Response(400, json={"error": "invalid_cell", "detail": "Row 1: c_title is too long"})
@@ -139,8 +159,29 @@ class SavedStepTestTests(_WatchWithSignal, TestCase):
         self.assertEqual((result.status_code, sent), (404, {}))
 
     def test_it_is_throttled_with_the_other_tests(self) -> None:
+        # One rate for every test: a test on one route uses up the other's.
         step_id = self._saved({"kind": "log", "config": {"delivery": "instant"}})
-        with mock.patch("rest_framework.throttling.ScopedRateThrottle.THROTTLE_RATES", {"webhook_test": "1/minute"}):
-            first = self.client.post(f"/v1/actions/{step_id}/test")
+        rates = {TEST_THROTTLE_SCOPE: "1/minute"}
+        with mock.patch("rest_framework.throttling.ScopedRateThrottle.THROTTLE_RATES", rates):
+            first = self.client.post(f"/v1/watches/{self.watch_id}/actions/test", {"kind": "log"}, format="json")
             second = self.client.post(f"/v1/actions/{step_id}/test")
         self.assertEqual((first.status_code, second.status_code), (400, 429))
+
+
+class ReadLimitTests(SimpleTestCase):
+    """A test reads an answer only so far: it runs inside a request, and a
+    receiver can send any amount at any pace."""
+
+    def _answer(self) -> httpx.Response:
+        request = httpx.Request("POST", SIGNAL_URL)
+        return httpx.Response(200, content=iter([b"a" * 10, b"b" * 10, b"c" * 10]), request=request)
+
+    def test_a_body_past_the_cap_is_cut(self) -> None:
+        read = _read_limited(self._answer(), ReadLimit(max_bytes=15, max_seconds=60), started=time.monotonic())
+        self.assertEqual(read.content, b"a" * 10 + b"b" * 5)
+
+    def test_a_receiver_too_slow_is_cut_at_the_deadline_however_short_each_wait(self) -> None:
+        # Each chunk comes within a call's own timeout; the test's whole wait still ends.
+        with mock.patch("watches.actions._http_delivery.time.monotonic", side_effect=[1.0, 10.0]):
+            read = _read_limited(self._answer(), ReadLimit(max_bytes=1000, max_seconds=5), started=0.0)
+        self.assertEqual(read.content, b"a" * 10 + b"b" * 10)

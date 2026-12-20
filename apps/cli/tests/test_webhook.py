@@ -15,7 +15,7 @@ from unittest import mock
 import typer
 from pydantic import ValidationError
 
-from openmagpie.commands._shared import errors, in_use
+from openmagpie.commands._shared import errors, in_use, send_result
 from openmagpie.commands._shared.webhook_auth import AuthChoice, apply_auth, auth_option_problem
 from openmagpie.commands.webhook import _auth, _crud, _render, _send_test
 from openmagpie.http import ApiError
@@ -250,7 +250,7 @@ class WebhookTestTests(unittest.TestCase):
         api.webhook.test.return_value = result
         with (
             mock.patch.object(_send_test, "app_ctx", return_value=mock.Mock(api=api)),
-            mock.patch.object(_send_test, "console") as console,
+            mock.patch.object(send_result, "console") as console,
         ):
             with contextlib.suppress(typer.Exit):
                 _send_test.test.__wrapped__("wh1")
@@ -263,7 +263,11 @@ class WebhookTestTests(unittest.TestCase):
         _, console = self._run(WebhookTestResponse(ok=False, http_status=401, duration_ms=90))
         console.error.assert_called_once_with("Test failed for Hiring alerts | HTTP 401 | 90 ms")
         _, console = self._run(WebhookTestResponse(ok=False, error="Couldn't reach it.", duration_ms=3000))
-        console.error.assert_called_once_with("Test failed for Hiring alerts | Couldn't reach it. | 3000 ms")
+        # A reason on a line of its own: its words may hold a `|`.
+        self.assertEqual(
+            console.error.call_args_list,
+            [mock.call("Test failed for Hiring alerts | 3000 ms"), mock.call("  Couldn't reach it.")],
+        )
 
 
 if __name__ == "__main__":

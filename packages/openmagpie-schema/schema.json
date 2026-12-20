@@ -5189,10 +5189,8 @@
           "type": "string"
         },
         "kind": {
-          "enum": [
-            "webhook",
-            "bower"
-          ],
+          "maxLength": 32,
+          "minLength": 1,
           "title": "Kind",
           "type": "string"
         }
@@ -5205,7 +5203,7 @@
       "type": "object"
     },
     "StepTestResponse": {
-      "description": "What a step's test send got back: Settings' answer (`ok`, the status,\n`error` in the step's own words, `duration_ms`) and what the receiver said\nof it: `accepted`, how many rows it took (an OpenBower step; None for a\nkind that doesn't count them), and `detail`, its own words for a refusal\n(OpenBower's: which column, which row).",
+      "description": "What a step's test send got back: a test send's answer (`error` in the\nstep's own words) and what the receiver said, when the step's kind reads\nit (OpenBower's): `accepted`, how many rows it took (None when it didn't\nsay, or for a kind that doesn't count them), and `detail`, its own words\non the send, a refusal's reason above all (which column, which row).",
       "properties": {
         "accepted": {
           "anyOf": [
@@ -5260,6 +5258,13 @@
           "default": null,
           "title": "Http Status"
         },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/MissingInput"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
         "ok": {
           "title": "Ok",
           "type": "boolean"
@@ -5300,6 +5305,49 @@
         "can_set"
       ],
       "title": "TelemetryState",
+      "type": "object"
+    },
+    "TestSendResponse": {
+      "description": "What a test send got back: `ok` for a 2xx; else the status (when one\ncame back) and `error`, what went wrong in a few words. `duration_ms` is\nhow long the call took (0 when nothing was sent).",
+      "properties": {
+        "duration_ms": {
+          "default": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Http Status"
+        },
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "title": "TestSendResponse",
       "type": "object"
     },
     "TwitterSearchSourceSpec": {
@@ -7217,7 +7265,7 @@
       "type": "object"
     },
     "WebhookTestResponse": {
-      "description": "What the test send got back: `ok` for a 2xx; else the status (when\none came back) and `error`, what went wrong in a few words. `duration_ms`\nis how long the call took.",
+      "description": "What Settings' test of a webhook got back: a test send's answer, the\nstatus only (nothing the receiver said is read).",
       "properties": {
         "duration_ms": {
           "default": 0,
@@ -7448,6 +7496,9 @@
     },
     {
       "$ref": "#/$defs/WebhookTestResponse"
+    },
+    {
+      "$ref": "#/$defs/TestSendResponse"
     },
     {
       "$ref": "#/$defs/WebhookInUseResponse"

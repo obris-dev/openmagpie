@@ -1,5 +1,5 @@
 """One HTTP delivery attempt for the URL-bound delivery kinds (webhook, bower)
-and a saved webhook's test send (`watches.operations.webhook_test`): the
+and every Send a test (`watches.operations.send_test`): the
 send-time SSRF re-check, the call, and the status classification. Each
 caller builds its own body and result; how a response maps to a run state is
 the same for every destination.
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -51,12 +52,23 @@ class DeliveryMessages:
 
 
 @dataclass(frozen=True)
+class ReadLimit:
+    """How much of an answer is read: at most `max_bytes`, and nothing once
+    `max_seconds` have passed since the call began, however the receiver paces
+    it (a call's own timeout bounds each wait, not the whole)."""
+
+    max_bytes: int
+    max_seconds: float
+
+
+@dataclass(frozen=True)
 class HttpDelivery:
     """What one attempt sends: where, how, and the body, already built.
     `headers_for` gives the headers for the exact bytes sent (`body_bytes`),
     so an auth that signs the body signs what goes out. `timeout_seconds`
     (None: `WEBHOOK_TIMEOUT_SECONDS`) bounds each phase of the call; with
-    `read_response` off only the status is read, never the body."""
+    `read_response` off only the status is read, never the body, and with a
+    `read_limit` the body is read only so far (a test, in a request)."""
 
     action_id: str
     log_label: str
@@ -68,6 +80,7 @@ class HttpDelivery:
     messages: DeliveryMessages
     timeout_seconds: float | None = None
     read_response: bool = True
+    read_limit: ReadLimit | None = None
 
 
 _JSON = "application/json"
@@ -139,10 +152,32 @@ def _send(delivery: HttpDelivery, content: bytes, headers: httpx.Headers) -> htt
         "headers": headers,
         "timeout": delivery.timeout_seconds or settings.WEBHOOK_TIMEOUT_SECONDS,
     }
-    if delivery.read_response:
+    limit = delivery.read_limit
+    if delivery.read_response and limit is None:
         return httpx.request(**request)
+    started = time.monotonic()
     with httpx.stream(**request) as response:
-        return response
+        if not delivery.read_response:
+            return response
+        assert limit is not None  # read in full above when there's none
+        return _read_limited(response, limit, started)
+
+
+# What a body read here no longer is once it's in memory: decoded, whole.
+_STREAM_HEADERS = frozenset({"content-encoding", "content-length", "transfer-encoding"})
+
+
+def _read_limited(response: httpx.Response, limit: ReadLimit, started: float) -> httpx.Response:
+    """`response` with its body read no further than `limit` allows (a body
+    cut short reads as the receiver's words cut short), as a response a
+    caller's `result_for` reads like any other."""
+    kept = bytearray()
+    for chunk in response.iter_bytes():
+        kept += chunk[: limit.max_bytes - len(kept)]
+        if len(kept) >= limit.max_bytes or time.monotonic() - started >= limit.max_seconds:
+            break
+    headers = [(name, value) for name, value in response.headers.items() if name.lower() not in _STREAM_HEADERS]
+    return httpx.Response(response.status_code, headers=headers, content=bytes(kept), request=response.request)
 
 
 def _classify_status(

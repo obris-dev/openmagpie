@@ -3,6 +3,7 @@ what the step would send, to where it sends, marked as a test; a saved
 step's masked secrets kept, a new step's refused. An OpenBower step's test,
 and a saved step's by its own id, are `tests_step_test_bower`."""
 
+import contextlib
 import json
 import time
 from datetime import timedelta
@@ -17,13 +18,20 @@ from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
+from watches import run_messages
 from watches.models import Watch, WatchFeed
-from watches.operations.webhook_test import TEST_HEADER
+from watches.operations.send_test import TEST_HEADER
 
 OWN_URL = "https://own.example.com/hook"
 SAVED_URL = "https://hooks.example.com/in/T0K3N"
 BEARER = {"kind": "bearer", "token": "s3cret-tok"}
 _LOCMEM = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "step-test"}}
+
+
+def _never_read():
+    """A body that fails the test if anything reads it."""
+    raise AssertionError("a webhook step's test read the receiver's body")
+    yield b""  # a generator: raises only when read
 
 
 @override_settings(CACHES=_LOCMEM)
@@ -36,17 +44,19 @@ class StepTestTests(TestCase):
         self.watch = made.json()
         self.account_id = str(Watch.objects.get(id=self.watch["id"]).account_id)
 
-    def _test(self, config: dict[str, Any], **extra: Any) -> tuple[Any, dict]:
+    def _test(self, config: dict[str, Any], *, status: int = 200, **extra: Any) -> tuple[Any, dict]:
         sent: dict = {}
 
-        def fake_request(method, url, **kwargs):
+        # A webhook step's test reads the status only: the call is streamed, its body never read.
+        def fake_stream(method, url, **kwargs):
             sent.update(method=method, url=url, body=json.loads(kwargs["content"]), **kwargs)
-            return httpx.Response(200, request=httpx.Request(method, url))
+            answer = httpx.Response(status, content=_never_read(), request=httpx.Request(method, url))
+            return contextlib.nullcontext(answer)
 
         step = {"kind": "webhook", "config": {"delivery": "instant", "fields": {}, **config}, **extra}
         with (
             mock.patch("watches.actions._http_delivery.outbound_block_reason", return_value=None),
-            mock.patch("watches.actions._http_delivery.httpx.request", side_effect=fake_request),
+            mock.patch("watches.actions._http_delivery.httpx.stream", side_effect=fake_stream),
         ):
             answer = self.client.post(f"/v1/watches/{self.watch['id']}/actions/test", step, format="json")
         return answer, sent
@@ -122,11 +132,25 @@ class StepTestTests(TestCase):
         self.assertEqual((gone.json()["ok"], sent), (False, {}))
         self.assertIn("gone", gone.json()["error"])
 
-    def test_only_a_delivery_step_sends_a_test(self) -> None:
-        answer = self.client.post(
-            f"/v1/watches/{self.watch['id']}/actions/test", {"kind": "log", "config": {}}, format="json"
+    def test_a_refusal_says_it_in_the_steps_words(self) -> None:
+        # Where to fix it: the step's own URL, or the saved webhook in Settings.
+        own, _ = self._test({"url": OWN_URL}, status=401)
+        self.assertEqual(
+            (own.json()["ok"], own.json()["http_status"], own.json()["error"]),
+            (False, 401, run_messages.WEBHOOK_REJECTED),
         )
-        self.assertEqual((answer.status_code, list(answer.json())), (400, ["kind"]))
+        saved = self.client.post("/v1/webhooks", {"name": "Hiring alerts", "url": SAVED_URL}, format="json").json()
+        refused, _ = self._test({"webhook_id": saved["id"]}, status=403)
+        self.assertEqual(refused.json()["error"], run_messages.WEBHOOK_SAVED_REJECTED)
+
+    def test_only_a_delivery_step_sends_a_test(self) -> None:
+        # Refused as the saved step's test is: one answer to which kinds send a test.
+        for kind in ("log", "no_such_kind"):
+            with self.subTest(kind=kind):
+                answer = self.client.post(
+                    f"/v1/watches/{self.watch['id']}/actions/test", {"kind": kind, "config": {}}, format="json"
+                )
+                self.assertEqual((answer.status_code, answer.json()["error"]), (400, "step_not_testable"))
 
     def test_an_id_must_be_one_of_this_watchs_webhook_steps(self) -> None:
         log = {"kind": "log", "config": {"delivery": "instant"}}

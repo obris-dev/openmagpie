@@ -44,8 +44,8 @@ WEBHOOK_SAVED_REJECTED = (
 BOWER_BLOCKED = "The OpenBower destination is not allowed by server policy."
 BOWER_REDIRECT = "OpenBower answered with a redirect; give the action the signal's webhook URL as OpenBower shows it."
 BOWER_URL_GONE = (
-    "OpenBower no longer takes this webhook URL (rotated, or the signal deleted); "
-    "copy the current one and run `magpie watch action config <action_id> url --secret`."
+    "OpenBower no longer takes this step's webhook URL (rotated, or the signal deleted); "
+    "give the step the signal's current one."
 )
 BOWER_SAVED_GONE = "The saved OpenBower signal this step sends to is gone; pick another in the step."
 BOWER_SAVED_UNREADABLE = (

@@ -42,6 +42,8 @@ class BowerAction(DeliveryAction[BowerConfig]):
     kind = WatchActionKind.BOWER.value
     config_class = BowerConfig
     log_label = "bower"
+    # A test says how many rows OpenBower took, or why it refused them.
+    test_reads_answer = True
     # A larger digest drains in slices of one push each.
     max_batch_items = SignalPush.MAX_ROWS
     max_batch_bytes = SignalPush.MAX_BYTES

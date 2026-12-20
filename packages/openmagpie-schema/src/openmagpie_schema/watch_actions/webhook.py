@@ -67,7 +67,7 @@ class WebhookConfig(TargetFields, DeliveryItemFields, DeliveryConfigBase):
         (declared last, so the rest are in `info.data`), so a refusal is under
         it and names what to remove."""
         if webhook_id is not None and not 0 < len(webhook_id) <= RESOURCE_ID_MAX:
-            raise ValueError("`webhook_id` isn't a saved webhook's id: copy one from `magpie webhook list`")
+            raise ValueError("`webhook_id` isn't a saved webhook's id; pick one of the account's saved webhooks")
         data = info.data
         if "url" not in data:
             return webhook_id  # its own check refused the URL: said there

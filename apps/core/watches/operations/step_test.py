@@ -10,8 +10,9 @@ as None (nothing ran). A watch with no items yet sends a sample one
 (`sample_payload`'s). Its key is the real `<kind>:<id>` form but new on each
 send, never the item's own: a receiver that drops repeats would otherwise
 drop the item's real delivery later (an OpenBower test adds a row each
-time). Sent and reported by `send_test`; not recorded as a delivery: nothing
-ran."""
+time). Sent and reported by `send_test`, which reads the answer only for a
+kind that asks (`test_reads_answer`: OpenBower's rows taken or its refusal);
+not recorded as a delivery: nothing ran."""
 
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ from common.fields import is_valid_ulid
 from feeds.models import FeedItem
 from feeds.services import FeedItemService
 from openmagpie_schema.watch import StepTestResponse
-from openmagpie_schema.watch_actions import DeliveryConfigBase
+from openmagpie_schema.watch_actions import DeliveryConfigBase, MissingInput
 from watches.actions import registry as action_registry
 from watches.actions._delivery_action import DeliveryAction, TargetUnavailableError
 from watches.actions.protocol import ActionContext, ActionItem
@@ -38,7 +39,8 @@ from watches.registry import load_config, merge_config
 from watches.services import WatchActionService, WatchService
 from watches.services.step_inputs import StepInputsService
 
-from .webhook_test import sample_payload, send_test
+from .send_test import send_test
+from .webhook_test import sample_payload
 
 
 class NoSuchStepError(Exception):
@@ -48,21 +50,20 @@ class NoSuchStepError(Exception):
         super().__init__(f"this watch has no {kind} step {step_id}: leave `id` out for a step not added yet")
 
 
-def delivery_action(kind: str) -> DeliveryAction[Any]:
-    """The action a step of `kind` sends through. Raises for a kind that
-    doesn't send anywhere: a test of one is refused before it gets here."""
-    action = action_registry.get(kind)
-    if not isinstance(action, DeliveryAction):
-        raise TypeError(f"a {kind} step doesn't send anywhere: there's nothing to test")
-    return action
-
-
-def is_testable(kind: str) -> bool:
-    """Whether a step of `kind` sends anywhere (a delivery kind) and so can send a test."""
+def delivery_action_for(kind: str) -> DeliveryAction[Any] | None:
+    """The action a step of `kind` sends through, the one answer to which
+    steps can send a test (both test routes ask it); None for a kind that
+    sends nowhere, or one this server doesn't have."""
     try:
-        return isinstance(action_registry.get(kind), DeliveryAction)
+        action = action_registry.get(kind)
     except KeyError:
-        return False
+        return None
+    return action if isinstance(action, DeliveryAction) else None
+
+
+def not_testable(kind: str) -> str:
+    """What a test from a step of `kind` that sends nowhere is refused with."""
+    return f"A {kind} step doesn't send anywhere, so it has no test to send."
 
 
 def step_test_config(watch: Watch, kind: str, config: dict[str, Any], *, step_id: str | None) -> DeliveryConfigBase:
@@ -88,14 +89,17 @@ def step_test_config(watch: Watch, kind: str, config: dict[str, Any], *, step_id
 
 
 class StepTestOperation:
-    """`StepTestOperation(watch, kind, config, action_id=...).run()`: send what a
-    `kind` step with `config` on `watch` would send, and say what came back.
-    `config` is checked and its masked secrets restored already; `action_id`
-    is the step's, or None for one not added yet."""
+    """`StepTestOperation(watch, action, config, action_id=...).run()`: send what
+    a step of `action`'s kind with `config` on `watch` would send, and say
+    what came back. `action` is the kind's (`delivery_action_for`); `config`
+    is checked and its masked secrets restored already; `action_id` is the
+    step's, or None for one not added yet."""
 
-    def __init__(self, watch: Watch, kind: str, config: DeliveryConfigBase, *, action_id: str | None = None) -> None:
+    def __init__(
+        self, watch: Watch, action: DeliveryAction[Any], config: DeliveryConfigBase, *, action_id: str | None = None
+    ) -> None:
         self.watch = watch
-        self.action = delivery_action(kind)
+        self.action = action
         self.config = config
         self.action_id = action_id
         self.account_id = str(watch.account_id)
@@ -124,8 +128,10 @@ class StepTestOperation:
             window_until=now if digest else None,
         )
         newest = self._newest_item()
-        item = self._as_taken_in(newest) if newest is not None else self._sample_item()
-        return send_test(self.action, target, self.action.body(step, [item], context))
+        item, missing = self._as_taken_in(newest) if newest is not None else self._sample_item()
+        body = self.action.body(step, [item], context)
+        answer = send_test(target, body, reader=self.action, log_label=f"{self.action.log_label} test")
+        return answer.model_copy(update={"missing": missing})
 
     def _newest_item(self) -> FeedItem | None:
         """The watch's newest item across its feeds (by id, as within a feed);
@@ -137,24 +143,34 @@ class StepTestOperation:
         newest = max(newest_ids.values())
         return self.item_svc.get_many([newest]).get(newest)
 
-    def _as_taken_in(self, item: FeedItem) -> ActionItem:
-        """`item` as the step takes it in, under a key new on each send."""
+    def _as_taken_in(self, item: FeedItem) -> tuple[ActionItem, list[MissingInput]]:
+        """`item` as the step takes it in, and the other steps' outputs it went without."""
+        taken = StepInputsService.item_inputs(self.config.input_map(), item.data)
         return ActionItem(
             data=item.data,
-            key=delivery_key_of(item.source_kind, f"test-{time.time_ns()}"),
+            key=_test_key(item.source_kind),
             source_label=item.source_label,
             source_kind=item.source_kind,
             source_meta=item.source_meta,
-            inputs=StepInputsService.item_inputs(self.config.input_map(), item.data).inputs,
-        )
+            inputs=taken.inputs,
+        ), taken.missing
 
-    def _sample_item(self) -> ActionItem:
-        """The sample item Settings' test sends, as the step takes it in."""
+    def _sample_item(self) -> tuple[ActionItem, list[MissingInput]]:
+        """The sample item Settings' test sends, as the step takes it in, and
+        the other steps' outputs it went without."""
         sample = sample_payload().items[0]
+        taken = StepInputsService.item_inputs(self.config.input_map(), sample.item)
         return ActionItem(
             data=sample.item,
-            key=sample.key,
+            key=_test_key(sample.source.kind),
             source_label=sample.source.label,
             source_kind=sample.source.kind,
-            inputs=StepInputsService.item_inputs(self.config.input_map(), sample.item).inputs,
-        )
+            inputs=taken.inputs,
+        ), taken.missing
+
+
+def _test_key(source_kind: str) -> str:
+    """A test item's key: the real `<kind>:<id>` form, marked as a test and new
+    on each send (so a test row in OpenBower reads as one, and a receiver that
+    drops repeats still takes the next test)."""
+    return delivery_key_of(source_kind, f"test-{time.time_ns()}")

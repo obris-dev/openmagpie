@@ -77,7 +77,7 @@ class BowerConfig(DeliveryConfigBase):
         Checked on `signal_id` (declared last, so `url` is in `info.data`), so
         a refusal is under it."""
         if signal_id is not None and not 0 < len(signal_id) <= RESOURCE_ID_MAX:
-            raise ValueError("`signal_id` isn't a saved signal's id: copy one from `magpie openbower signal list`")
+            raise ValueError("`signal_id` isn't a saved signal's id; pick one of the account's saved signals")
         if "url" not in info.data:
             return signal_id  # its own check refused the URL: said there
         url = info.data["url"]

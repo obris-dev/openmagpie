@@ -5,12 +5,14 @@ step as saved), both answering `StepTestResponse`."""
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from openmagpie_schema.watch_enums import WatchActionKind
-from openmagpie_schema.webhooks import WebhookTestResponse
+from openmagpie_schema.send_test import TestSendResponse
+
+from .._unions import KIND_MAX_LENGTH
+from ..watch_actions import MissingInput
 
 
 class StepTestInput(BaseModel):
@@ -20,7 +22,9 @@ class StepTestInput(BaseModel):
     step's raw config: the server restores the saved step's masked secrets
     into it, then checks it as a save would (shape and policy)."""
 
-    kind: Literal[WatchActionKind.WEBHOOK, WatchActionKind.BOWER]
+    # Which kinds send a test is the server's to say (a step that sends
+    # anywhere): one it doesn't is refused, `step_not_testable`.
+    kind: str = Field(min_length=1, max_length=KIND_MAX_LENGTH)
     config: dict[str, Any]
     id: str = ""
 
@@ -28,12 +32,15 @@ class StepTestInput(BaseModel):
     model_config = {"extra": "ignore", "hide_input_in_errors": True}
 
 
-class StepTestResponse(WebhookTestResponse):
-    """What a step's test send got back: Settings' answer (`ok`, the status,
-    `error` in the step's own words, `duration_ms`) and what the receiver said
-    of it: `accepted`, how many rows it took (an OpenBower step; None for a
-    kind that doesn't count them), and `detail`, its own words for a refusal
-    (OpenBower's: which column, which row)."""
+class StepTestResponse(TestSendResponse):
+    """What a step's test send got back: a test send's answer (`error` in the
+    step's own words) and what the receiver said, when the step's kind reads
+    it (OpenBower's): `accepted`, how many rows it took (None when it didn't
+    say, or for a kind that doesn't count them), and `detail`, its own words
+    on the send, a refusal's reason above all (which column, which row)."""
 
     accepted: int | None = None
     detail: str | None = None
+    # The inputs from other steps the test went without, as a run's result
+    # keeps them: a test runs no other step, so each went out empty.
+    missing: list[MissingInput] = Field(default_factory=list)

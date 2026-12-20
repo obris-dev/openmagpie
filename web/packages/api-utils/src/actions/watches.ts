@@ -9,7 +9,7 @@ import {
   WatchMutationResponseSchema,
   WatchViewSchema,
   StepTestInputSchema,
-  WebhookTestResponseSchema,
+  StepTestResponseSchema,
 } from "@magpie/schema";
 import type { WatchActionKind } from "@magpie/schema";
 import type { z } from "zod";
@@ -62,11 +62,12 @@ export const watchActions = {
       rank === undefined ? step : { ...step, rank },
     ),
 
-  /** Send a test from a webhook step: what it would send, to where it sends.
-   * `id`, for a saved step, keeps its masked secrets. A failed send is still
-   * a 200 (`ok` false, with its status or what went wrong). */
+  /** Send a test from a delivery step (webhook, OpenBower): what it would
+   * send, to where it sends. `id`, for a saved step, keeps its masked
+   * secrets. A failed send is still a 200 (`ok` false, with its status or
+   * what went wrong, and what the receiver said). */
   testStep: (id: string, step: StepTest) =>
-    http.post(apiRoutes.watches.stepTest(id), WebhookTestResponseSchema, step),
+    http.post(apiRoutes.watches.stepTest(id), StepTestResponseSchema, step),
 
   /** Replace one step's settings; it keeps its id, place and run history. */
   editStep: (stepId: string, step: StepWrite) =>

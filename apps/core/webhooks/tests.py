@@ -14,13 +14,8 @@ from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
 from vault.models import Secret
-from watches.operations.webhook_test import (
-    TEST_HEADER,
-    TEST_TIMEOUT_SECONDS,
-    TEST_WATCH_NAME,
-    UNREACHABLE,
-    sample_payload,
-)
+from watches.operations.send_test import TEST_HEADER, TEST_THROTTLE_SCOPE, TEST_TIMEOUT_SECONDS, UNREACHABLE
+from watches.operations.webhook_test import TEST_WATCH_NAME, sample_payload
 from webhooks.models import Webhook
 from webhooks.testing import store_target, stored_target
 
@@ -233,7 +228,9 @@ class WebhookTestSendTests(TestCase):
         self.assertEqual(sent["timeout"], TEST_TIMEOUT_SECONDS)
 
     def test_it_is_throttled_per_user(self) -> None:
-        with mock.patch("rest_framework.throttling.ScopedRateThrottle.THROTTLE_RATES", {"webhook_test": "1/minute"}):
+        with mock.patch(
+            "rest_framework.throttling.ScopedRateThrottle.THROTTLE_RATES", {TEST_THROTTLE_SCOPE: "1/minute"}
+        ):
             first = self.client.post("/v1/webhooks/test", _body(url="ftp://x"), format="json")
             second = self.client.post("/v1/webhooks/test", _body(url="ftp://x"), format="json")
         self.assertEqual((first.status_code, second.status_code), (400, 429))

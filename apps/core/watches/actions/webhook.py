@@ -84,8 +84,8 @@ _SAVED_WEBHOOK = DeliveryMessages(
 
 
 def webhook_target(config: WebhookConfig, *, account_id: str) -> WebhookTarget:
-    """Where a webhook step with `config` sends, read now (a send and a
-    step's Send a test): its own target, or its saved webhook's, checked in
+    """Where a webhook step with `config` sends, read now (its `target`, which
+    a send and a step's Send a test both read): its own target, or its saved webhook's, checked in
     full as a send needs. Raises `TargetUnavailableError` when the saved
     webhook is gone, can't be read with this server's key, or no longer
     passes today's checks."""
@@ -108,7 +108,7 @@ def webhook_target(config: WebhookConfig, *, account_id: str) -> WebhookTarget:
 
 
 def build_payload(action: WatchAction, items: list[ActionItem], context: ActionContext) -> WebhookPayload:
-    """The self-describing body (shared with a step's test, `step_test`) for both cadences: watch ref, cadence, the
+    """The self-describing body (its `body`, which a step's test sends too) for both cadences: watch ref, cadence, the
     digest window (None for instant), and the per-item key/source plus the
     item body: its inputs (`ActionItem.inputs`)."""
     window = (
