@@ -69,6 +69,9 @@ export type { EngineListResponse, EngineStatus } from "./generated";
 // and a step's runs (each kind's result).
 export {
   BowerConfigSchema,
+  BowerConnectNewSchema,
+  BowerConnectResponseSchema,
+  BowerConnectStepNotSavedResponseSchema,
   BowerResultSchema,
   DeliveryCadenceSchema,
   ExternalContentStatusSchema,
@@ -77,6 +80,7 @@ export {
   InputRefSchema,
   LogConfigSchema,
   LogResultSchema,
+  NewSignalColumnSchema,
   SemanticFilterConfigSchema,
   SemanticFilterResultSchema,
   StepInputsResponseSchema,
@@ -104,6 +108,8 @@ export {
 } from "./generated";
 export type {
   BowerConfig,
+  BowerConnectResponse,
+  BowerConnectStepNotSavedResponse,
   DeliveryCadence,
   ExternalContentStatus,
   ExtractConfig,

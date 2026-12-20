@@ -12,7 +12,7 @@ export type {
 export { watchActions } from "./watches";
 export { webhookActions } from "./webhooks";
 export type { WebhookTest, WebhookWrite } from "./webhooks";
-export type { StepWrite, WatchChange, WatchWrite } from "./watches";
+export type { BowerConnectNewWrite, StepWrite, WatchChange, WatchWrite } from "./watches";
 export type { FeedWrite, NewSource } from "./feeds";
 export { waitlistActions, WAITLIST_SOURCE } from "./waitlist";
 export type { WaitlistResult, WaitlistSource } from "./waitlist";

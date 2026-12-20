@@ -12,10 +12,16 @@ import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
  * reads it again after a failure, keeping the form as it is. */
 export type StepInputsRead = Loaded & { retry: () => void };
 
-type Loaded = { status: "loading" } | { status: "ok"; inputs: StepInputsResponse } | { status: "error" };
+/** Where the read stands. */
+export const STEP_INPUTS_READ = { LOADING: "loading", OK: "ok", ERROR: "error" } as const;
+
+type Loaded =
+  | { status: typeof STEP_INPUTS_READ.LOADING }
+  | { status: typeof STEP_INPUTS_READ.OK; inputs: StepInputsResponse }
+  | { status: typeof STEP_INPUTS_READ.ERROR };
 
 export function useStepInputs(watchId: string, kind: WatchActionKind, stepId: string | null): StepInputsRead {
-  const [read, setRead] = useState<Loaded>({ status: "loading" });
+  const [read, setRead] = useState<Loaded>({ status: STEP_INPUTS_READ.LOADING });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -23,7 +29,7 @@ export function useStepInputs(watchId: string, kind: WatchActionKind, stepId: st
     async function load() {
       const res = stepId ? await watchActions.savedStepInputs(stepId) : await watchActions.stepInputs(watchId, kind);
       if (!live || redirectIfUnauthenticated(res)) return;
-      setRead(res.status === RESULT.OK ? { status: "ok", inputs: res.data } : { status: "error" });
+      setRead(res.status === RESULT.OK ? { status: STEP_INPUTS_READ.OK, inputs: res.data } : { status: STEP_INPUTS_READ.ERROR });
     }
     void load();
     return () => {
@@ -32,7 +38,7 @@ export function useStepInputs(watchId: string, kind: WatchActionKind, stepId: st
   }, [watchId, kind, stepId, attempt]);
 
   const retry = useCallback(() => {
-    setRead({ status: "loading" });
+    setRead({ status: STEP_INPUTS_READ.LOADING });
     setAttempt((count) => count + 1);
   }, []);
   return { ...read, retry };

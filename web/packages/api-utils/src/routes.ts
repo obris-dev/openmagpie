@@ -99,6 +99,12 @@ export const apiRoutes = {
      * and every step's outputs. */
     inputs: (id: string, kind: string) =>
       withView(`/${VERSION}/watches/${encodeURIComponent(id)}/fields`, { kind }),
+    /** Send an OpenBower step to a signal made from its columns (saved in
+     * Settings, then the step); a dry run makes nothing. */
+    connectBower: (id: string, { dryRun = false }: { dryRun?: boolean } = {}) =>
+      withView(`/${VERSION}/watches/${encodeURIComponent(id)}/connect-bower`, {
+        dry_run: dryRun ? "true" : undefined,
+      }),
   },
   // A watch step (an action), addressed by its own id.
   actions: {

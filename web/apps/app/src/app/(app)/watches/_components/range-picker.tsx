@@ -101,6 +101,7 @@ function RangePanel({
   const [endTime, setEndTime] = useState(start.fields.endTime);
 
   const picked = pickedRange(draft, { amount, unit, days, startTime, endTime }, now);
+  const said = picked.problem ?? (picked.query ? describeAt(picked.query, now) : null);
 
   return (
     <div className="text-sm">
@@ -191,11 +192,8 @@ function RangePanel({
       </div>
       <FormActions
         className="border-t border-hairline px-3 py-2.5"
-        note={
-          <p aria-live="polite" className={picked.problem ? "text-danger" : "text-muted"}>
-            {picked.problem ?? (picked.query ? describeAt(picked.query, now) : "")}
-          </p>
-        }
+        // The note's own line is read out as it changes; with nothing to say there's no line.
+        note={said && <p className={picked.problem ? "text-danger" : "text-muted"}>{said}</p>}
       >
         <Button variant="outline" size="sm" onClick={onCancel}>
           Cancel

@@ -19,10 +19,10 @@ the same rules.
   what floats or holds input: menus, popovers, fields, analytic tiles.
 - **No shadows on content.** A container, when one is needed (an analytic
   tile, an input), is a 1px `border-hairline` box with a 6px radius
-  (`rounded-sm`). Shadows are for menus, popovers and toasts only.
+  (`rounded-sm`). Shadows are for menus, popovers, tooltips and toasts only.
 - **Radius.** 6px (`rounded-sm`) for everything in the signed-in app:
   buttons, inputs, nav items, tiles, tags, skeletons, empty states and
-  panels. Only what floats (menus, popovers, toasts) is rounder. (The
+  panels. Only what floats (menus, popovers, tooltips, toasts) is rounder. (The
   sign-in screens keep their own centered-card layout for now.)
 - **Accent.** `text-accent` (signal at a readable step) for links that lead
   somewhere in the app (a detail's parent link), the current nav item's
@@ -169,8 +169,8 @@ connected in a status line under its title, a `StatusDot` and `MetaLine`
 Manage"), whose last item is the one action it needs: Connect or Manage,
 each opening the connection's drawer. The drawer checks the key with the
 service before it saves (a refusal under the box it's about); Manage shows
-the saved key as "Saved" with Replace, offers "Check key" in the footer
-note (what it found is a notification, as a test's is: "Key works", "Check
+the saved key as "Saved" with Replace, offers "Check key" on the left of
+the button row (what it found is a notification, as a test's is: "Key works", "Check
 failed"; a failed check's words go under the box it names, as a refused
 save's do, and the notification only says it failed), and Disconnect at the end of
 the form as red outline text, which asks in a `ConfirmDialog` first, naming
@@ -225,7 +225,9 @@ page. No action buttons on every row. An action the record's state rules out
 stays in its place, disabled, with a muted reason right beside it saying
 what brings it back ("Resume the feed to resync"), tied to the button with
 `aria-describedby`. Never a disabled button with no visible reason (a
-tooltip doesn't reach phones or keyboards), and never a button that just
+tooltip doesn't reach phones; one may add the reason on top: a `Tooltip`,
+shown on hover and on focus, around an `aria-disabled` button a mouse and a
+keyboard can reach, never a native `title`, which a keyboard never sees), and never a button that just
 disappears. The exception is an action whose answer can change behind the
 page (another tab edits a watch): deleting a feed watches read, or a saved
 webhook or signal a step sends to, stays enabled, and its dialog checks when
@@ -387,9 +389,8 @@ card and Details say it the same way ("Logs the whole post"). Delivery is
 "As each post comes" or "In batches", the read view's words, from one
 source.
 A saved webhook's drawer (Settings | Webhooks) is a Webhook step's target
-with a Name above it, and "Send a test" beside the buttons: what came back is
-a notification (Toasts), never a line in the footer, where it would crowd
-the buttons.
+with a Name above it, and "Send a test" on the left of the buttons: what
+came back is a notification (Toasts), never a line in the footer.
 A Webhook step starts with **Send to**: the account's saved webhooks (each
 with its host), then "New webhook" and "A URL for this step only", each with
 a line under it. A saved one shows its host and "Edit in Settings" under the
@@ -402,10 +403,43 @@ step's drawer has "Send a test" too, adding or editing: it sends what the
 step would send, and what came back is the same notification.
 A new OpenBower step starts with no signal and sends as each post comes.
 Its **Send to** lists the account's saved signals (each
-with its column count), then "Import signal", which opens Settings |
+with its column count), then "New signal", then "Import signal", which opens Settings |
 OpenBower in a new tab with Import open and picks the signal saved there,
-as New webhook does. There's no URL of its own: a signal's columns come
-from its saved signal. Once one is picked, "N columns | Edit in Settings"
+as New webhook does. There's no URL of its own: a step sends to a saved
+signal (New signal saves the one it makes). **New signal** is the one exception to making a
+saved thing in Settings: a signal's columns come from the step, which knows
+what it sends. Picked, "Made in OpenBower when you add the step" sits under
+Send to ("save" on a saved step: the drawer's own button), and its starting
+columns are the server's (the outputs of the steps before it, then the
+post's title and url), read from the connect's dry run with the name it
+would be saved as (the watch's, numbered when taken). Then Signal name, and
+Columns as From | Column | x: what fills each column fixed (remove it and
+add another to change it), its name editable, its type beside it, read-only
+(the server derives it from the source); "+ Add a column" lists the rest of
+what the step can send, grouped as a From picker is, Add all in each group.
+The name, the columns and Delivery show together once the starting columns
+are read; until then, or when OpenBower isn't connected ("OpenBower isn't
+connected | Connect", Connect opening Settings | OpenBower in a new tab; a
+key OpenBower stopped taking: the server's words and Manage) or the read
+failed (with Retry), that one line stands alone, and Add step stays on,
+moving the focus to it (a save answered "not connected" moves it there
+too). Not connected, the line has Check again, and checks
+on its own when its tab is shown again or another tab changes the
+connection; once connected, the name and columns come back as they were
+typed. Saving makes the signal in OpenBower, saves it in Settings, then the
+step pointing at it. A save that went out and failed (no answer, or
+OpenBower's error) may have made the signal: the line above the buttons
+says so and to check before trying again, since a retry could make a
+second one. A signal made and saved
+whose step wasn't (another change won the race) leaves Send to on that saved
+signal, its columns filled, and the line above the buttons says so in the
+drawer's words ("Hiring watch was made in OpenBower and saved, but the step
+wasn't. Add step to save it."), muted, not an error: saving again saves only
+the step. Send a test is off until the signal is made: `aria-disabled`, with
+a `Tooltip` ("Send a test once the signal is made") on hover and focus, and
+tied with `aria-describedby` to the line under Send to, the reason everyone
+sees, a phone included. Once a saved signal is picked, "N columns | Edit in
+Settings"
 sits under it and **Columns** follows: a row per column the step fills,
 From | Column | x, the column (its label, its type under it) fixed and its
 From picked on the row ("Choose a field" until then). "+ Add a column"
@@ -617,16 +651,18 @@ chart or number.
   kept across a switch. One deleted elsewhere (its save or its Used by finds
   it gone) closes the drawer, and the list says "… was deleted". A drawer that creates the record has no tabs:
   nothing uses it yet.
-- **Actions end a form** in `FormActions` (the drawer's footer): a note on
-  the left when one is needed, which holds only a secondary action ("Send a
-  test", "Check key"), a refusal of the whole record (a conflict among them),
-  or why the main action is off, never a result (a test's or a check's is a notification); Cancel
-  then the one primary action on the right, named
-  for what it does ("Create feed", "Save changes"). Its label stays put while
-  the form changes (no live counts in it). On a phone the note sits on its
-  own line and the buttons stack full width, the main action on top; a
-  button in the note ("Send a test", "Check key") is full width there too
-  (`max-sm:w-full`), so it stacks with them.
+- **Actions end a form** in `FormActions` (the drawer's footer). Its words
+  (`note`) sit on their own line above the buttons, never beside one: a
+  refusal of the whole record (a conflict among them), why the main action
+  is off, or a status the form is in, never a result (a test's or a check's
+  is a notification). The button row holds only buttons: a secondary action
+  (`secondary`: "Send a test", "Check key") on the left, then Cancel and the
+  one primary action on the right, named for what it does ("Create feed",
+  "Save changes"). Its label stays put while the form changes (no live
+  counts in it). On a phone the row stacks full width: the secondary
+  action, the main action, then Cancel. Words that point at a button use
+  its own verb ("when you add the step" in a drawer whose button is Add
+  step, "save" with Save step).
 - **A new record's drawer opens with the focus in its first box**, so typing
   starts there; an edit's opens on the drawer, as nothing needs filling in.
   The step drawers do; the feed and watch drawers move to it when they're
@@ -737,7 +773,7 @@ chart or number.
   feed." under Feeds and focuses "+ Add a feed" (the server takes a watch
   with none, as the CLI may create one, and its Feeds tab can remove the
   last). The feed drawer still turns its button off with "Add at least one
-  source." beside it (and says "Give the feed a name."); it moves to this
+  source." above the buttons (and says "Give the feed a name."); it moves to this
   when it's next reworked, with its "Add a source" box (Fields). Removing from a list is different: the Sources tab can remove
   every source, and its empty state then offers "Add sources".
 - **Batches** (sources) go a kind at a time: a section per kind in use, each
@@ -761,7 +797,7 @@ chart or number.
   is the truth: removing a row takes its line out. A section's × sits in its
   heading, beside its counts (where people look for it, open or folded);
   removing one can be undone. Nothing is saved while anything needs you: the
-  button is off, with the reason beside it.
+  button is off, with the reason above the buttons.
 
 ## Words
 
@@ -798,7 +834,7 @@ change is visible where it was made (a step appearing in the list, a feed's
 row, a new name in the title), that is the confirmation: no toast. A confirmation stays 4
 seconds, an error 8; hover, focus and an unfocused window pause the
 countdown. What's wrong with what was typed (a field, or a save the server
-refused) stays in the form (under the field, or beside the button), never
+refused) stays in the form (under the field, or on the line above the buttons), never
 only in a toast. What a test or a check found ("Send a
 test", "Check key") is a notification: a title saying how it went ("Test
 sent", "Test sent: 1 row added", "Test failed", "Key works"), a line per

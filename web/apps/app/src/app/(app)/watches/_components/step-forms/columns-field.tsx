@@ -16,7 +16,6 @@ import {
   SearchMenu,
   cn,
   fieldClasses,
-  formatCount,
   matchesWords,
   searchGroups,
   type SearchMenuChoice,
@@ -32,8 +31,10 @@ import { columnTypeLabel, footerOf } from "@/app/_lib/signal-columns";
 import {
   BOWER_FIELD,
   BOWER_LIST_HEADING,
+  COLUMNS_FULL,
   DELIVERY_MAX_FIELDS,
   ITEM_FIELDS_HEADING,
+  addAllColumns,
   addedRows,
   columnSourcePath,
   goneColumns,
@@ -44,7 +45,7 @@ import {
   unfilledColumns,
   type ColumnFill,
 } from "../../_lib/step-forms";
-import { useStepInputs } from "../../_lib/use-step-inputs";
+import { STEP_INPUTS_READ, useStepInputs } from "../../_lib/use-step-inputs";
 import type { StepPlace } from "./view";
 
 /** What a row is, said once above the list. */
@@ -90,7 +91,7 @@ export function ColumnsField({
   // This step's place: the steps ranked below it come before it.
   const before = place.insertAt ?? place.rank;
   const read = useStepInputs(watchId, WatchActionKindSchema.enum.bower, place.stepId ?? null);
-  const inputs = read.status === "ok" ? read.inputs : null;
+  const inputs = read.status === STEP_INPUTS_READ.OK ? read.inputs : null;
   const columns = signal.columns ?? [];
   const gone = goneColumns(columns, rows);
   const byKey = new Map(columns.map((column) => [column.key, column]));
@@ -134,10 +135,7 @@ export function ColumnsField({
   // the step has left.
   const room = DELIVERY_MAX_FIELDS - rows.length;
   const shown = choices.length;
-  const addAll =
-    shown <= room
-      ? `Add all ${formatCount(shown)} ${shown === 1 ? "column" : "columns"}`
-      : `Add ${formatCount(room)} (a step holds at most ${DELIVERY_MAX_FIELDS} columns)`;
+  const addAll = addAllColumns(shown, room);
   function addShown(keys: string[]) {
     add(keys.slice(0, room).flatMap((key) => (byKey.has(key) ? [byKey.get(key)!] : [])));
   }
@@ -199,7 +197,7 @@ export function ColumnsField({
                   sourceId={id(columnSourcePath(index))}
                   sourceError={errors[columnSourcePath(index)] ?? savedEntryError(errors, BOWER_FIELD.COLUMNS, row.column)}
                   inputs={inputs}
-                  unread={read.status === "error"}
+                  unread={read.status === STEP_INPUTS_READ.ERROR}
                   onRetry={read.retry}
                   insertAt={insertAt}
                   onPick={(source) => setRows(rows.map((other, at) => (at === index ? { ...other, source } : other)))}
@@ -211,7 +209,7 @@ export function ColumnsField({
         )}
         <div className={cn(rows.length > 0 && "border-t border-hairline")}>
           {atMost ? (
-            <p className="px-3 py-2 text-sm text-muted">At most {DELIVERY_MAX_FIELDS} columns</p>
+            <p className="px-3 py-2 text-sm text-muted">{COLUMNS_FULL}</p>
           ) : (
             <SearchMenu<string>
               id={addId}

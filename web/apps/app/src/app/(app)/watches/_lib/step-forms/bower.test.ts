@@ -1,20 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { fieldErrors } from "@magpie/api-utils";
-import { BowerConfigSchema, type OpenBowerSignalColumn, type StepInputsResponse } from "@magpie/schema";
+import { BowerConfigSchema, type BowerConnectResponse, type OpenBowerSignalColumn, type StepInputsResponse } from "@magpie/schema";
 
 import { savedEntryError } from "@/app/_lib/form-check";
 
 import {
   BOWER_FIELD,
   BOWER_FORM,
+  NEW_SIGNAL_START,
+  SIGNAL_MADE_ID,
+  TEST_ONCE_MADE,
   addedRows,
   columnFill,
   columnSourcePath,
   goneColumns,
   presetSource,
   rowsForSignal,
+  startedFrom,
   stepFieldErrors,
   unfilledColumns,
+  withNewSignal,
+  withNotConnected,
+  withSavedSignal,
   withSignal,
   type BowerValues,
 } from ".";
@@ -190,5 +197,59 @@ describe("a signal's columns in the step", () => {
     const after = withSignal(before, imported);
     expect(after.signalId).toBe(imported.id);
     expect(after.rows.map((row) => row.column)).toEqual(["c_title"]);
+  });
+});
+
+describe("an OpenBower step with New signal picked", () => {
+  const STARTING: BowerConnectResponse = {
+    dry_run: true,
+    external_id: null,
+    signal_id: null,
+    action: null,
+    signal_name: "Hiring watch",
+    columns: [
+      { key: "", label: "Company", type: "text", field: "company", source: { step: EXTRACT, field: "company" } },
+      { key: "", label: "Title", type: "text", field: "title", source: "title" },
+    ],
+    unmatched_fields: [],
+    left_out_fields: [],
+  };
+
+  function picked(): BowerValues {
+    return { ...withNewSignal(BOWER_FORM.empty()), newSignal: startedFrom(STARTING) };
+  }
+
+  it("turns Send a test off until it's made, described by the line under Send to", () => {
+    expect(BOWER_FORM.testOff?.(picked())).toEqual({ reason: TEST_ONCE_MADE, describedBy: SIGNAL_MADE_ID });
+    // A saved signal: its test on.
+    const saved = withSignal(picked(), { id: SIGNAL, columns: [] });
+    expect(saved.newSignal).toBeNull();
+    expect(BOWER_FORM.testOff?.(saved)).toBeNull();
+  });
+
+  it("points the step at the signal the server saved when the step wasn't, so a save again makes nothing", () => {
+    const after = withSavedSignal(picked(), {
+      error: "step_not_saved",
+      detail: "…",
+      signal_id: SIGNAL,
+      signal_name: "Hiring watch",
+      column_map: { f_company: { step: EXTRACT, field: "company" }, f_title: "title" },
+    });
+    expect(after.newSignal).toBeNull();
+    expect(after.signalId).toBe(SIGNAL);
+    expect(after.rows.map(({ column, source }) => ({ column, source }))).toEqual([
+      { column: "f_company", source: { step: EXTRACT, field: "company" } },
+      { column: "f_title", source: "title" },
+    ]);
+  });
+
+  it("not connected on a save: the line stands for the signal, its name and columns kept", () => {
+    const values = { ...picked(), newSignal: { ...startedFrom(STARTING), name: "Leads" } };
+    const missing = withNotConnected(values, { code: "connection_missing", message: "x" }).newSignal;
+    expect(missing).toMatchObject({ start: NEW_SIGNAL_START.NOT_CONNECTED, problem: "connection_missing", name: "Leads" });
+    expect(missing?.columns).toHaveLength(2);
+    // Any other failure isn't one, and saying so of it is a bug; so is no new signal.
+    expect(() => withNotConnected(values, { message: "x" })).toThrow();
+    expect(() => withNotConnected(BOWER_FORM.empty(), { code: "connection_missing", message: "x" })).toThrow();
   });
 });

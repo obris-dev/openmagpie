@@ -153,22 +153,15 @@ export function WebhookDrawer({
   }
 
   const busy = saving || testing;
-  const note = (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Button
-        type="button"
-        variant="outline"
-        // Full width on a phone, stacked with the form's buttons.
-        className="max-sm:w-full"
-        onClick={() => void sendTest()} loading={testing} disabled={saving}>
-        {testing ? "Sending…" : "Send a test"}
-      </Button>
-      {formError && (
-        <p role="alert" className="text-danger">
-          {formError}
-        </p>
-      )}
-    </div>
+  const note = formError ? (
+    <p role="alert" className="text-danger">
+      {formError}
+    </p>
+  ) : null;
+  const secondary = (
+    <Button type="button" variant="outline" onClick={() => void sendTest()} loading={testing} disabled={saving}>
+      {testing ? "Sending…" : "Send a test"}
+    </Button>
   );
 
   const form = (
@@ -225,7 +218,7 @@ export function WebhookDrawer({
       // Save and Send a test are the settings' own: Used by is read only.
       footer={
         !tabs.onSettings ? undefined : (
-        <FormActions note={note}>
+        <FormActions note={note} secondary={secondary}>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>

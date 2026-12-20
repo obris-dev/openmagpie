@@ -1,8 +1,14 @@
 /** An OpenBower signal's columns as the app shows them, wherever it does
  * (Settings | OpenBower, an OpenBower step): their type names, what an empty
- * list says, the hint, what a Refresh found, and OpenBower not answering. */
+ * list says, the hint, what a Refresh found, and OpenBower not answering;
+ * the checks on new columns' names (`checkColumnLabels`), and when a failed
+ * create may have made the signal anyway (`mayHaveMade`). Shared by
+ * Settings' New signal and an OpenBower step's. */
 
+import { FAILURE } from "@magpie/api-utils";
 import { BowerColumnTypeSchema, type BowerColumnType, type OpenBowerSignalColumn } from "@magpie/schema";
+
+import type { CheckInto } from "./form-check";
 
 /** What a signal with no columns shows where its columns would be. */
 export const NO_COLUMNS = "No columns";
@@ -52,4 +58,33 @@ export function refreshOutcome(before: OpenBowerSignalColumn[], after: OpenBower
   for (const key of was.keys()) if (!now.has(key)) changed += 1;
   if (!changed) return "Columns are up to date.";
   return `${changed} ${changed === 1 ? "column" : "columns"} changed.`;
+}
+
+/** Whether a failed request that makes a signal in OpenBower (Settings'
+ * New signal, a step's) may have made it anyway: a failure after the
+ * request went out (a 5xx: OpenBower's 502 or this server's own; or no answer
+ * in time). Retrying then could make a second one, so each surface sends the
+ * person to look first, in its own words. */
+export function mayHaveMade(failure: { httpStatus?: number; reason?: string }): boolean {
+  return (failure.httpStatus ?? 0) >= 500 || failure.reason === FAILURE.UNREACHABLE;
+}
+
+/** A new signal's column names, checked as the server checks them before
+ * anything is made (a subset of its rules, never refusing what it takes): a
+ * blank one is required, one named as an earlier one (ignoring case and
+ * spaces at the ends) is refused on the later row as it's typed. `pathOf`
+ * names row `index`'s name box. */
+export function checkColumnLabels(labels: readonly string[], pathOf: (index: number) => string, check: CheckInto): void {
+  const seen = new Map<string, string>();
+  labels.forEach((typed, index) => {
+    const label = typed.trim();
+    if (!label) {
+      check.required.push(pathOf(index));
+      return;
+    }
+    const folded = label.toLowerCase();
+    const earlier = seen.get(folded);
+    if (earlier) check.problems[pathOf(index)] = `Another column is named ${earlier}.`;
+    else seen.set(folded, label);
+  });
 }
