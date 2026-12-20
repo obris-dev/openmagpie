@@ -155,6 +155,11 @@ class actions:
         return f"{_ACTIONS}/{action_id}/inputs"
 
     @staticmethod
+    def test(action_id: str) -> str:
+        # Send a test from a saved delivery step, as saved.
+        return f"{_ACTIONS}/{action_id}/test"
+
+    @staticmethod
     def backfill(action_id: str) -> str:
         # Submit a backfill of this action (the job's list + status are
         # parent-qualified at /v1/action-backfills; see the `action_backfills` class).

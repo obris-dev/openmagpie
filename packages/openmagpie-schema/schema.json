@@ -5176,7 +5176,7 @@
       "type": "object"
     },
     "StepTestInput": {
-      "description": "`POST /v1/watches/{id}/actions/test`: send a test from a webhook step,\nthe step as its form would save it. `id`, a saved step's, keeps its\nmasked secrets; leave it out for a step not added yet. `config` is the\nstep's raw config: the server restores the saved step's masked secrets\ninto it, then checks it as a save would (shape and policy).",
+      "description": "`POST /v1/watches/{id}/actions/test`: send a test from a delivery step\n(a webhook or an OpenBower step), the step as its form would save it. `id`, a saved step's, keeps its\nmasked secrets; leave it out for a step not added yet. `config` is the\nstep's raw config: the server restores the saved step's masked secrets\ninto it, then checks it as a save would (shape and policy).",
       "properties": {
         "config": {
           "additionalProperties": true,
@@ -5189,7 +5189,10 @@
           "type": "string"
         },
         "kind": {
-          "const": "webhook",
+          "enum": [
+            "webhook",
+            "bower"
+          ],
           "title": "Kind",
           "type": "string"
         }
@@ -5199,6 +5202,73 @@
         "config"
       ],
       "title": "StepTestInput",
+      "type": "object"
+    },
+    "StepTestResponse": {
+      "description": "What a step's test send got back: Settings' answer (`ok`, the status,\n`error` in the step's own words, `duration_ms`) and what the receiver said\nof it: `accepted`, how many rows it took (an OpenBower step; None for a\nkind that doesn't count them), and `detail`, its own words for a refusal\n(OpenBower's: which column, which row).",
+      "properties": {
+        "accepted": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accepted"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "duration_ms": {
+          "default": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Http Status"
+        },
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "title": "StepTestResponse",
       "type": "object"
     },
     "TelemetryState": {
@@ -7483,6 +7553,9 @@
     },
     {
       "$ref": "#/$defs/StepTestInput"
+    },
+    {
+      "$ref": "#/$defs/StepTestResponse"
     },
     {
       "$ref": "#/$defs/BackfillPreview"

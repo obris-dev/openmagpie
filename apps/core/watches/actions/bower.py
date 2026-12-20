@@ -25,13 +25,13 @@ from integrations.openbower.services.signal_push import (
     SignalPush,
     WebhookUrlTarget,
 )
-from openmagpie_schema.watch_actions import BowerConfig
+from openmagpie_schema.watch_actions import BowerConfig, BowerResult
 from openmagpie_schema.watch_enums import WatchActionKind
 from watches import run_messages
 from watches.delivered_item import feed_item_entry
 from watches.models import WatchAction
 
-from ._delivery_action import DeliveryAction, SendTarget, TargetUnavailableError
+from ._delivery_action import DeliveryAction, SendTarget, TargetUnavailableError, TestReading
 from ._http_delivery import DeliveryMessages
 from .protocol import ActionContext, ActionItem
 
@@ -66,6 +66,11 @@ class BowerAction(DeliveryAction[BowerConfig]):
 
     def result_for(self, http_status: int, response: httpx.Response | None) -> dict[str, Any]:
         return SignalPush.answer(http_status, response)
+
+    def test_reading(self, result: dict[str, Any]) -> TestReading:
+        """The rows OpenBower took, or its words for refusing them."""
+        read = BowerResult.model_validate(result)
+        return TestReading(accepted=read.accepted, detail=read.detail or None)
 
     def delivered_item(self, delivery_body: dict[str, Any], /, *, key: str) -> dict[str, Any] | None:
         """One item's cells as the push carried them: its row by key, its

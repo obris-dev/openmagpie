@@ -1,8 +1,8 @@
 """Send a test from a webhook step (`POST /v1/watches/<id>/actions/test`):
 what the step would send, to where it sends, marked as a test; a saved
-step's masked secrets kept, a new step's refused."""
+step's masked secrets kept, a new step's refused. An OpenBower step's test,
+and a saved step's by its own id, are `tests_step_test_bower`."""
 
-import contextlib
 import json
 import time
 from datetime import timedelta
@@ -39,14 +39,14 @@ class StepTestTests(TestCase):
     def _test(self, config: dict[str, Any], **extra: Any) -> tuple[Any, dict]:
         sent: dict = {}
 
-        def fake_stream(method, url, **kwargs):
+        def fake_request(method, url, **kwargs):
             sent.update(method=method, url=url, body=json.loads(kwargs["content"]), **kwargs)
-            return contextlib.nullcontext(httpx.Response(200, request=httpx.Request(method, url)))
+            return httpx.Response(200, request=httpx.Request(method, url))
 
         step = {"kind": "webhook", "config": {"delivery": "instant", "fields": {}, **config}, **extra}
         with (
             mock.patch("watches.actions._http_delivery.outbound_block_reason", return_value=None),
-            mock.patch("watches.actions._http_delivery.httpx.stream", side_effect=fake_stream),
+            mock.patch("watches.actions._http_delivery.httpx.request", side_effect=fake_request),
         ):
             answer = self.client.post(f"/v1/watches/{self.watch['id']}/actions/test", step, format="json")
         return answer, sent
@@ -122,7 +122,7 @@ class StepTestTests(TestCase):
         self.assertEqual((gone.json()["ok"], sent), (False, {}))
         self.assertIn("gone", gone.json()["error"])
 
-    def test_only_a_webhook_step_sends_a_test(self) -> None:
+    def test_only_a_delivery_step_sends_a_test(self) -> None:
         answer = self.client.post(
             f"/v1/watches/{self.watch['id']}/actions/test", {"kind": "log", "config": {}}, format="json"
         )

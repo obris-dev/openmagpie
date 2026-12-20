@@ -4,8 +4,9 @@ steps: load its typed config, resolve where it sends (its own target, or its
 destination's, read at send time), build its body, deliver. A kind supplies
 only what differs: `target` (where, how, and the words for its permanent
 outcomes), `body`, and `result_for`; the attempt and its status handling are
-`_http_delivery`'s. A webhook step's Send a test reads the same resolver
-(`webhook_target`); Send a test for every delivery kind is to read `target`.
+`_http_delivery`'s. A step's Send a test (`watches.operations.step_test`)
+sends through the same `target`, `body` and `result_for`, and reads what the
+receiver said of it through `test_reading`.
 """
 
 from __future__ import annotations
@@ -44,6 +45,15 @@ class SendTarget:
     messages: DeliveryMessages
 
 
+@dataclass(frozen=True)
+class TestReading:
+    """What a receiver said of a test send: how many rows it took (None when
+    it doesn't count them) and its own words for a refusal."""
+
+    accepted: int | None = None
+    detail: str | None = None
+
+
 class DeliveryAction[C: DeliveryConfigBase](Action):
     """An HTTP delivery kind. `run` handles instant (one item) and digest (N
     items) alike; a kind overrides `target`, `body` and `result_for`, and
@@ -65,6 +75,12 @@ class DeliveryAction[C: DeliveryConfigBase](Action):
     def result_for(self, http_status: int, response: httpx.Response | None) -> dict[str, Any]:
         """The run's result from the status and the answer (None when none came back)."""
         raise NotImplementedError(f"{type(self).__name__} must read its answer")
+
+    def test_reading(self, result: dict[str, Any]) -> TestReading:
+        """What the receiver said of a test send, from its run result
+        (`result_for`'s): the rows it took and its own words for a refusal.
+        Nothing, for a kind whose receiver says neither."""
+        return TestReading()
 
     def run(self, action: WatchAction, *, items: list[ActionItem], context: ActionContext) -> ActionResult:
         config = load_typed(action, self.config_class, log_label=self.log_label)

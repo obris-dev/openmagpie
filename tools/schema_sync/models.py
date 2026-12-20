@@ -80,6 +80,7 @@ from openmagpie_schema.watch import (
     StepInputsResponse,
     StepInUseResponse,
     StepTestInput,
+    StepTestResponse,
     WatchActionDeliveryListResponse,
     WatchActionDeliveryView,
     WatchActionMutationResponse,
@@ -191,8 +192,9 @@ CONTRACT_MODELS = [
     # What a step's input map can name (the item's fields, other steps' outputs)
     StepInputsResponse,
     StepInUseResponse,
-    # A step's Send a test (the step as its form would save it)
+    # A step's Send a test (the step as its form would save it) and its answer
     StepTestInput,
+    StepTestResponse,
     # Backfill (re-run an action over the previous step's passes)
     BackfillPreview,
     BackfillJob,

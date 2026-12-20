@@ -16,6 +16,7 @@ from openmagpie_schema.watch import (
     BowerConnectInput,
     BowerConnectResponse,
     StepInputsResponse,
+    StepTestResponse,
     WatchActionMutationResponse,
     WatchActionWire,
     WatchChangeInput,
@@ -140,6 +141,11 @@ class WatchApi:
         other step's outputs, each as its map writes it."""
         raw = self._http.get(routes.actions.inputs(action_id))
         return StepInputsResponse.model_validate(raw)
+
+    def test_action(self, action_id: str) -> StepTestResponse:
+        """POST a test from a saved delivery step, as saved: what came back
+        (the status, what the receiver took, or why it refused)."""
+        return StepTestResponse.model_validate(self._http.post(routes.actions.test(action_id)))
 
     def add_action(
         self, watch_id: str, kind: str, config: dict[str, Any], *, rank: int | None = None, dry_run: bool = False
