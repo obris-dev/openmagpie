@@ -340,8 +340,9 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "auth_api.exception_handlers.auth_aware_exception_handler",
     # No DEFAULT_THROTTLE_CLASSES (the API isn't globally rate-limited).
     # An endpoint opts in via ScopedRateThrottle + `throttle_scope`; this maps
-    # each scope to a rate: the public waitlist per IP, a webhook test send
-    # (a request out from the server, on demand) per user.
+    # each scope to a rate: the public waitlist per IP, and every Send a test,
+    # Settings' and each step's (a request out from the server, on demand),
+    # per user (`watches.operations.send_test.TEST_THROTTLE_SCOPE`).
     "DEFAULT_THROTTLE_RATES": {
         "waitlist": os.environ.get("WAITLIST_THROTTLE_RATE", "30/hour"),
         "webhook_test": os.environ.get("WEBHOOK_TEST_THROTTLE_RATE", "10/minute"),

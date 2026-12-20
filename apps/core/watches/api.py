@@ -191,12 +191,27 @@ class ActionScopedAPIView(WatchSvcMixin, AccountScopedAPIView):
 
 
 CHAIN_FULL = "chain_full"
+STEP_NOT_TESTABLE = "step_not_testable"
+STEP_SETTINGS_UNREADABLE = "step_settings_unreadable"
 
 
 def chain_full(detail: str) -> Response:
     """The refusal of a step added to a full chain: 400 `chain_full`, so a
     client can tell it from a refused setting without reading the words."""
     return Response({"error": CHAIN_FULL, "detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def step_not_testable(detail: str) -> Response:
+    """The refusal of a test from a step that doesn't send anywhere (a
+    filter, an extract, a log): 400 `step_not_testable`."""
+    return Response({"error": STEP_NOT_TESTABLE, "detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def step_settings_unreadable() -> Response:
+    """The refusal of a test from a saved step whose settings this server
+    can't read: 400 `step_settings_unreadable`, saying what to do."""
+    detail = "This step's saved settings don't pass this server's checks, so it can't send a test. Save the step again."
+    return Response({"error": STEP_SETTINGS_UNREADABLE, "detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
 
 def kind_immutable(detail: str) -> Response:

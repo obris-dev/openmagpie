@@ -27,6 +27,7 @@ from watches.operations.resource_steps import (
     ResourceInUseError,
     ResourceUsedBy,
 )
+from watches.operations.send_test import TEST_THROTTLE_SCOPE
 from watches.operations.webhook_test import WebhookTestOperation
 
 from .api import WebhookNotFound, WebhookScopedAPIView, WebhookSvcMixin
@@ -124,11 +125,11 @@ class WebhookTestView(WebhookSvcMixin, AccountScopedAPIView):
     """POST /v1/webhooks/test: send a sample to a target. With `webhook_id`,
     a secret sent back masked is that saved webhook's (an edit drawer testing
     before it saves). 200 with what came back, whether it worked or not.
-    Throttled per user (`webhook_test`): each is a request out from the
-    server."""
+    Throttled per user with every other test (`TEST_THROTTLE_SCOPE`): each is
+    a request out from the server."""
 
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "webhook_test"
+    throttle_scope = TEST_THROTTLE_SCOPE
 
     def post(self, request):
         try:

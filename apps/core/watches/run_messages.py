@@ -44,8 +44,8 @@ WEBHOOK_SAVED_REJECTED = (
 BOWER_BLOCKED = "The OpenBower destination is not allowed by server policy."
 BOWER_REDIRECT = "OpenBower answered with a redirect; give the action the signal's webhook URL as OpenBower shows it."
 BOWER_URL_GONE = (
-    "OpenBower no longer takes this webhook URL (rotated, or the signal deleted); "
-    "copy the current one and run `magpie watch action config <action_id> url --secret`."
+    "OpenBower no longer takes this step's webhook URL (rotated, or the signal deleted); "
+    "give the step the signal's current one."
 )
 BOWER_SAVED_GONE = "The saved OpenBower signal this step sends to is gone; pick another in the step."
 BOWER_SAVED_UNREADABLE = (
@@ -63,10 +63,8 @@ BOWER_SAVED_URL_GONE = (
     "OpenBower no longer takes the saved signal's webhook URL (rotated, or the signal deleted); "
     "enter its current one in Settings | OpenBower."
 )
-BOWER_REJECTED = (
-    "OpenBower refused the rows; the run's result says why. "
-    "A column deleted in OpenBower needs its key taken out of the action's `columns` first."
-)
+# Its reason, OpenBower's own words, is the run's result's `detail` (a test's `detail`).
+BOWER_REJECTED = "OpenBower refused the rows."
 
 # Transient failures (run state FAILED) ; retried until attempts run out.
 # Only the cause: what happens next (a retry at its backoff, or nothing until

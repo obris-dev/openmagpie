@@ -1,9 +1,9 @@
-"""Send a test from Settings | Webhooks (`WebhookTestOperation`; a step's own
-test, in its drawer, is `step_test`): one sample delivery to a target, through the same
-sender a step uses (`watches.actions._http_delivery.deliver`: the send-time
-URL check, the call, the status), and in the shape a step sends
-(`sample_payload`). Not recorded as a delivery: nothing ran.
-What came back is said in a few words, the way the test result line shows it.
+"""Send a test from Settings | Webhooks (`WebhookTestOperation`): the sample
+delivery (`sample_payload`, in the shape a step sends) to a target typed in
+the drawer or a saved webhook, through the one test send
+(`send_test.send_test`), the status only (`STATUS_ONLY`), in Settings' own
+few words. A step's test is `step_test`; it sends this sample too when its
+watch has no items yet.
 
 It lives with the steps (the sender and the payload are theirs); the saved
 webhooks app calls it from its `/v1/webhooks/test` view, and its models and
@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime
-from typing import Any
 
 import ulid
 
@@ -25,37 +24,31 @@ from openmagpie_schema.watch_actions import (
     WebhookTarget,
     WebhookWatchRef,
 )
-from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
+from openmagpie_schema.watch_enums import DeliveryCadence
 from openmagpie_schema.webhooks import WebhookTestResponse
 from sources.connectors.hackernews.payloads import HackerNewsFeedPayload
 
-from ..actions._http_delivery import DeliveryMessages, HttpDelivery, deliver
+from ..actions._delivery_action import SendTarget
+from ..actions._http_delivery import DeliveryMessages
 from ..delivery_key import delivery_key_of
+from .send_test import STATUS_ONLY, send_test
 
-# A test waits less than a step's delivery (each phase of the call: connect,
-# send, the status line); the person is watching the button.
-TEST_TIMEOUT_SECONDS = 5
-
-# What a test that got no answer to show says (one with a status shows it).
+# What Settings' test says when it got no status to show (one with a status shows it).
 BLOCKED = "This URL isn't allowed here."
 REDIRECTED = "It redirects: use the URL it redirects to."
-UNREACHABLE = "Couldn't reach it."
 
 # The sample's source: a real kind (Hacker News, Show HN), so a receiver
 # routing on it takes it.
 _SOURCE_KIND = HackerNewsFeedSourceSpec.SOURCE_KIND
 _SOURCE_LABEL = "Show HN"
 
+# A refusal is said by its status alone.
 _MESSAGES = DeliveryMessages(blocked=BLOCKED, redirect=REDIRECTED, rejected=lambda _status: "")
 
-# The test's watch name, and a header only a test carries: how a receiver
-# tells a test from a real delivery (and skips storing its sample item).
+# The sample's watch name.
 TEST_WATCH_NAME = "Test from OpenMagpie"
-TEST_HEADER = "X-OpenMagpie-Test"
 
-# How the test send's own log lines name it (a test has no step id).
 _LOG_LABEL = "webhook test"
-_LOG_ACTION_ID = "test"
 
 
 def sample_payload() -> WebhookPayload:
@@ -101,36 +94,10 @@ class WebhookTestOperation:
         self.target = target
 
     def run(self) -> WebhookTestResponse:
-        return send_to(self.target, sample_payload().model_dump(mode="json"), item_count=1)
-
-
-def send_to(target: WebhookTarget, body: dict[str, Any], *, item_count: int) -> WebhookTestResponse:
-    """Send `body` to `target` as a test (marked `TEST_HEADER`, a short wait,
-    the status only) and say what came back. Shared with a step's test
-    (`StepTestOperation`)."""
-    started = time.monotonic()
-    result = deliver(
-        HttpDelivery(
-            action_id=_LOG_ACTION_ID,
-            log_label=_LOG_LABEL,
-            url=target.url,
-            method=target.method.value,
-            headers_for=lambda content: {**target.sent_headers(content), TEST_HEADER: "1"},
-            body=body,
-            item_count=item_count,
-            messages=_MESSAGES,
-            timeout_seconds=TEST_TIMEOUT_SECONDS,
-            read_response=False,
-        ),
-        lambda _status, _response: {},
-    )
-    duration_ms = round((time.monotonic() - started) * 1000)
-    status = result.outbound.http_status
-    if result.state == WatchActionRunState.SUCCEEDED:
-        return WebhookTestResponse(ok=True, http_status=status, duration_ms=duration_ms)
-    if status is not None and not 300 <= status < 400:
-        # The status says it (401, 503): nothing to add.
-        return WebhookTestResponse(ok=False, http_status=status, duration_ms=duration_ms)
-    # No status to show (blocked, unreachable) or a redirect: say what to do.
-    error = result.error if result.error in (BLOCKED, REDIRECTED) else UNREACHABLE
-    return WebhookTestResponse(ok=False, http_status=status, error=error, duration_ms=duration_ms)
+        target = self.target
+        sent = SendTarget(
+            url=target.url, method=target.method.value, headers_for=target.sent_headers, messages=_MESSAGES
+        )
+        answer = send_test(sent, sample_payload().model_dump(mode="json"), reader=STATUS_ONLY, log_label=_LOG_LABEL)
+        # Settings' answer: the status, its words and the time, nothing a receiver said.
+        return WebhookTestResponse.model_validate(answer.model_dump(include=set(WebhookTestResponse.model_fields)))

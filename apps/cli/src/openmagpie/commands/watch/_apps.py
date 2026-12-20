@@ -15,7 +15,7 @@ action_app = typer.Typer(no_args_is_help=True)
 watch_app.add_typer(
     action_app,
     name="action",
-    help="A watch's action chain: list / get / add / edit / delete (+ template).",
+    help="A watch's action chain: list / get / add / edit / delete / config / auth / inputs / test (+ template).",
 )
 
 WATCH_TEMPLATE_YAML = resources.files("openmagpie").joinpath("watch_template.yaml").read_text(encoding="utf-8")

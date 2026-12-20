@@ -66,6 +66,7 @@ from openmagpie_schema.openbower import (
     OpenBowerSignalWire,
 )
 from openmagpie_schema.resources import ResourceUsedByResponse
+from openmagpie_schema.send_test import TestSendResponse
 from openmagpie_schema.source_kinds import SourceKindListResponse
 from openmagpie_schema.telemetry import TelemetryState
 from openmagpie_schema.watch import (
@@ -80,6 +81,7 @@ from openmagpie_schema.watch import (
     StepInputsResponse,
     StepInUseResponse,
     StepTestInput,
+    StepTestResponse,
     WatchActionDeliveryListResponse,
     WatchActionDeliveryView,
     WatchActionMutationResponse,
@@ -147,6 +149,8 @@ CONTRACT_MODELS = [
     WebhookInput,
     WebhookTestInput,
     WebhookTestResponse,
+    # What any Send a test got back (the base of Settings' and a step's answer)
+    TestSendResponse,
     WebhookInUseResponse,
     # What uses a saved resource a step points at (a saved webhook or
     # signal): its Used by, the shape each kind's in-use refusal extends
@@ -191,8 +195,9 @@ CONTRACT_MODELS = [
     # What a step's input map can name (the item's fields, other steps' outputs)
     StepInputsResponse,
     StepInUseResponse,
-    # A step's Send a test (the step as its form would save it)
+    # A step's Send a test (the step as its form would save it) and its answer
     StepTestInput,
+    StepTestResponse,
     # Backfill (re-run an action over the previous step's passes)
     BackfillPreview,
     BackfillJob,
