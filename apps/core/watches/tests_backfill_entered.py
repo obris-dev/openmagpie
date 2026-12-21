@@ -1,7 +1,8 @@
 """Where items enter a watch, through the writers rather than made-up runs: a
-run's prior run is blank only when its item had no run in the watch yet, so
-the trigger's runs enter it, a step's runs never do, and a first-step backfill
-enters only items the watch hasn't seen (Activity's "entered")."""
+run's prior run is blank only when its item has no entry in the watch, so the
+trigger's runs enter it, a step's runs never do, and a backfill (of any step,
+replace included) enters only items left with no entry (Activity's
+"entered")."""
 
 from __future__ import annotations
 
@@ -81,20 +82,26 @@ class EnteredWritersTests(TestCase):
         return resp.json()["action"]["id"]
 
     def _head_backfill(self, action_id: str, *, replace: bool = False) -> None:
+        self._backfill(action_id, source="", replace=replace)
+
+    def _backfill(self, action_id: str, *, source: str, replace: bool = False) -> None:
+        """A backfill of `action_id` over the watch's items (`source` blank: the
+        first step) or over `source`'s passes in the last week."""
         now = timezone.now()
+        window = {"completed_since": now - timedelta(days=7)} if source else {"occurred_since": now - timedelta(days=7)}
         job = WatchActionBackfill.objects.create(
             account_id=self.account_id,
             watch_id=self.watch_id,
             target_action_id=action_id,
-            source_action_id="",
-            source_is_head=True,
+            source_action_id=source,
+            source_is_head=not source,
             kind="log",
             replace=replace,
-            occurred_since=now - timedelta(days=7),
             state="running",
             scheduled_at=now,
             started_at=now,
             attempts=1,
+            **window,
         )
         self.assertIsNotNone(WatchBackfillOperation(job).run())
 
@@ -158,3 +165,17 @@ class EnteredWritersTests(TestCase):
         self.assertTrue(
             WatchActionRun.objects.filter(watch_id=self.watch_id, action_id=later, state="pending").exists()
         )
+
+    def test_replacing_a_later_step_whose_run_was_the_entry_enters_the_item_again(self) -> None:
+        # The item entered at the old first step; a new step above it was then
+        # backfilled (its run points at that entry). Replacing the old first
+        # step, now second, deletes the entry: the requeued run enters the item.
+        items = self._items(1)
+        self._queue(self.head_id, items)
+        new_head = self._new_first_step()
+        self._head_backfill(new_head)
+        WatchActionRun.objects.filter(watch_id=self.watch_id).update(state="succeeded", completed_at=timezone.now())
+        self._backfill(self.head_id, source=new_head, replace=True)
+        self.assertEqual(self._entries(), {items[0]: 1})
+        requeued = WatchActionRun.objects.get(watch_id=self.watch_id, action_id=self.head_id)
+        self.assertEqual(requeued.prior_run_id, "")

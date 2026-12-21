@@ -25,7 +25,8 @@ the same rules.
 - **Radius.** 6px (`rounded-sm`) for everything in the signed-in app:
   buttons, inputs, nav items, tiles, tags, skeletons, empty states and
   panels. Only what floats (menus, popovers, tooltips, toasts, a dragged
-  step's copy) is rounder. (The
+  step's copy) is rounder; a chart's tooltip is the exception, a hairline
+  box at 6px with no shadow (see "Charts"). (The
   sign-in screens keep their own centered-card layout for now.)
 - **Accent.** `text-accent` (signal at a readable step) for links that lead
   somewhere in the app (a detail's parent link), the current nav item's
@@ -585,7 +586,10 @@ link, like a step's row: it tints while hovered, the title doesn't).
 delivery sent): show the first few where they are, say how many more, and open
 the rest in place ("Show all 8", "+4 more", "Show fewer"). Never a scroll box
 inside the page: nothing shows it holds more, and on a phone it fights the
-page's own scroll. A list the server pages (a saved webhook's or signal's
+page's own scroll. The one exception is a selector the page reads from, kept a
+fixed height so it never pushes what it narrows down the page: Activity's By
+watch, whose half row shows it scrolls and whose count says how many it holds
+(see "Activity"). A list the server pages (a saved webhook's or signal's
 Used by, in its drawer's tab and its in-use delete) names the first few, and "Show all N" reads
 the rest there, never a link to somewhere else. Used by is a row per watch,
 with how many of its steps when more than one ("Hiring watch | 2 steps"): the
@@ -685,9 +689,11 @@ that entered and the runs that finished in a range aren't the same posts). A row
 watch. "All watches" is always the top row; the one the page shows is
 tinted (All watches until a watch is picked), and a picked watch is kept
 just under it. The box
-holds 5½ rows (the sixth cut in half says it scrolls) and scrolls past them, so it never grows the card; with more
-watches than that, a search at its top ("Search watches") narrows the rows.
-It lists 50 watches at most, then "Search to find the other 262": the
+holds All watches and 5½ watches (the sixth cut in half says it scrolls) and
+scrolls past them, so it never grows the card; with more than 5 watches, a
+search at its top ("Search watches") narrows the rows ("No watches match"
+when none does). It lists 50 watches at most, then "Search to find the other
+262" ("Narrow the search to find the other 12" while one is typed): the
 search covers every watch. Beside "By watch", how many it lists ("By watch
 | 12 watches", "3 of 12 watches" when a search or the cap leaves some out),
 so it's clear when there's more.

@@ -120,7 +120,7 @@ class WatchActionRun(BaseModel):
                 name="watchrun_activity_state_idx",
             ),
             # Activity across an account's watches (AccountActivityMixin's
-            # `activity_page` and `activity_counts`): one (state, kind) slice, newest first by when it finished, paged by
+            # `activity_page`, `activity_counts` and `activity_series`): one (state, kind) slice, newest first by when it finished, paged by
             # (completed_at, id). Each list reads one slice per (state, kind) it
             # covers and stops at the page; the summary's counts group the
             # range by (watch, state, kind). State and kind lead as equalities

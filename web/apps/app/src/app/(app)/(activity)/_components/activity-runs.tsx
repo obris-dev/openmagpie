@@ -23,7 +23,7 @@ import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
 import { runTitle } from "../../watches/_lib/run-rows";
 import { RunWhen } from "../../watches/_components/step-runs";
-import { LIST_ROWS, activityRowsOf, emptyListTitle, rowStatus, type ActivityRow } from "../_lib/activity-rows";
+import { LISTS, activityRowsOf, emptyListTitle, rowStatus, type ActivityRow } from "../_lib/activity-rows";
 
 /** How a row opens its run's drawer: the link (`?run=<id>`, a real URL, so a
  * new tab works) and what a plain click does instead of navigating. */
@@ -75,7 +75,7 @@ export function ActivityRuns({
     <div>
       {items === null && !failed && (
         <div className="space-y-3" role="status">
-          <span className="sr-only">Loading {LIST_ROWS[list].noun.many}…</span>
+          <span className="sr-only">Loading {LISTS[list].noun.many}…</span>
           <Skeleton className="h-5 w-full" />
           <Skeleton className="h-5 w-2/3" />
         </div>
@@ -88,7 +88,7 @@ export function ActivityRuns({
           ))}
         </ul>
       )}
-      <ListFooter shown={items?.length ?? 0} total={total} noun={LIST_ROWS[list].noun} {...rows} />
+      <ListFooter shown={items?.length ?? 0} total={total} noun={LISTS[list].noun} {...rows} />
     </div>
   );
 }
@@ -125,7 +125,7 @@ function ActivityItem({
   opener: ActivityOpener;
 }) {
   const { run, post, feedName, watch, step } = row;
-  const when = LIST_ROWS[list].time(run);
+  const when = LISTS[list].time(run);
   const title = runTitle(row);
   const href = opener.href(run.id);
   const open = (event: MouseEvent<HTMLAnchorElement>) => {

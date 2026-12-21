@@ -7,6 +7,8 @@
 
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
+import { formatCompactCount } from "./number-format";
+
 /** What a bar chart shows for one point: its bar's height, its tick under
  * it, and the words its tooltip (and the table a screen reader gets) say. */
 export type BarDatum = { key: string; value: number; tick: string; words: string };
@@ -14,9 +16,11 @@ export type BarDatum = { key: string; value: number; tick: string; words: string
 const TICK = { fontSize: 12, fill: "var(--role-muted)" };
 
 /** One series of bars over time, in our look: a light horizontal grid, muted
- * 12px ticks, no animation, a tooltip of the caller's words in a hairline
- * box (6px radius, no shadow), and the same words as a table for a screen
- * reader. `color` is a CSS color, a theme token (`var(--role-…)`). */
+ * 12px ticks (counts compact, "1.2K"), no animation, a tooltip of the
+ * caller's words in a hairline box (6px radius, no shadow), and the same
+ * words as a table for a screen reader. The drawing is hidden from a screen
+ * reader and takes no keyboard focus (Recharts' keyboard layer is off): the
+ * table says it. `color` is a CSS color, a theme token (`var(--role-…)`). */
 export function BarSeries({
   data,
   color,
@@ -33,7 +37,12 @@ export function BarSeries({
     <figure aria-label={label} className="m-0">
       <div aria-hidden style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={[...data]} margin={{ top: 4, right: 0, bottom: 0, left: 0 }} barCategoryGap="20%">
+          <BarChart
+            data={[...data]}
+            margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+            barCategoryGap="20%"
+            accessibilityLayer={false}
+          >
             <CartesianGrid vertical={false} stroke="var(--role-hairline)" />
             <XAxis
               dataKey="tick"
@@ -43,7 +52,14 @@ export function BarSeries({
               minTickGap={24}
               tick={TICK}
             />
-            <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} tick={TICK} />
+            <YAxis
+              allowDecimals={false}
+              tickLine={false}
+              axisLine={false}
+              width={44}
+              tick={TICK}
+              tickFormatter={(value: number) => formatCompactCount(value)}
+            />
             <Tooltip
               isAnimationActive={false}
               cursor={{ fill: "color-mix(in oklab, var(--role-wash) 60%, transparent)" }}

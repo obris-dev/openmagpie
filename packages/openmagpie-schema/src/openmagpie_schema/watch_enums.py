@@ -125,10 +125,10 @@ class ActivityList(StrEnum):
     """Which runs an Activity list holds, across an account's watches
     (`/v1/activity?outcome=`). Each is a fact about one run, read from the
     run alone, never from the watch's chain as it is now:
-      - ENTERED: the item came into the watch (its first run there, the one
-        with no prior run: every other run records the run that caused it).
-        An item enters a watch once, again only when a backfill replaces its
-        first step; listed and counted by when the run was created, the other
+      - ENTERED: the item came into the watch (its entry, the run with no
+        prior run: every other run names an earlier run of the item there,
+        the one that caused it or its entry). An item enters a watch once,
+        again only when a `replace` backfill deletes its entry; listed and counted by when the run was created, the other
         finished lists by when they finished.
       - FILTERED_OUT: a filter held it back (a gated run).
       - DELIVERED: a step sent it to a receiver (a succeeded webhook or
@@ -145,7 +145,7 @@ class ActivityList(StrEnum):
     WAITING = "waiting"
 
 
-class ActivitySeriesStep(StrEnum):
+class ActivitySeriesBucket(StrEnum):
     """How long one point of Activity's counts over time covers: an hour for a
     range of two days or less, else a day, each in the reader's time zone."""
 

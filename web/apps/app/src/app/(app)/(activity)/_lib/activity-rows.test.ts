@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   ACTIVITY_LISTS,
   FIRST_LIST,
-  LIST_ROWS,
+  LISTS,
   activityRowsOf,
   emptyListTitle,
   isActivityList,
@@ -88,11 +88,11 @@ describe("the lists", () => {
 
   it("count posts on Entered, timed by when each came in, and runs on the rest", () => {
     const [delivered] = activityRowsOf(PAGE).items;
-    expect(LIST_ROWS.entered.noun.many).toBe("posts");
-    expect(LIST_ROWS.entered.time(delivered!.run)).toMatchObject({ label: "Entered", iso: "2026-12-20T10:00:00Z" });
+    expect(LISTS.entered.noun.many).toBe("posts");
+    expect(LISTS.entered.time(delivered!.run)).toMatchObject({ label: "Entered", iso: "2026-12-20T10:00:00Z" });
     for (const list of ACTIVITY_LISTS.filter((l) => l !== "entered")) {
-      expect(LIST_ROWS[list].noun.many).toBe("runs");
-      expect(LIST_ROWS[list].time(delivered!.run)).toMatchObject({ label: "Processed", iso: "2026-12-20T10:01:00Z" });
+      expect(LISTS[list].noun.many).toBe("runs");
+      expect(LISTS[list].time(delivered!.run)).toMatchObject({ label: "Processed", iso: "2026-12-20T10:01:00Z" });
     }
   });
 });

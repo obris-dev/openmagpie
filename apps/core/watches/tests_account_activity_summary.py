@@ -14,6 +14,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
+from openmagpie_schema.watch import ActivityFigures
 from openmagpie_schema.watch_enums import ActivityList
 from watches.actions import registry as actions_registry
 from watches.models import WatchActionRun
@@ -154,12 +155,18 @@ class ActivityIndexTests(_Watches):
                 if listed != ActivityList.WAITING:
                     svc.activity_page(listed, since=since, until=None, limit=1)
             svc.activity_counts(since=since, until=None)
+            svc.activity_series(since=since, until=timezone.now(), tz=UTC_ZONE)
         # Every read but entered's (which asks for no prior run instead).
         finished = [q["sql"] for q in reads.captured_queries if "\"prior_run_id\" = ''" not in q["sql"]]
         finished = [sql for sql in finished if '"state"' in sql]
-        self.assertEqual(len(finished), 4)  # three lists' pages and the counts
+        self.assertEqual(len(finished), 5)  # three lists' pages, the counts, the series
         for sql in finished:
             self.assertIn('"completed_at" >=', sql)
+
+    def test_every_list_is_a_figure(self) -> None:
+        # The figures are built by each list's name: a list with no field (or
+        # a field with no list) would be dropped, not counted.
+        self.assertEqual(set(ActivityFigures.model_fields), {listed.value for listed in ActivityList})
 
     def test_the_entered_index_covers_exactly_the_entered_reads(self) -> None:
         # Partial on runs with no prior run: the entered page, counts and

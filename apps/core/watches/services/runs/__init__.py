@@ -24,11 +24,12 @@ Split across the subpackage: `_common` (state constants), `_drain`
 surface), `_service` (`WatchActionRunService`, the account-scoped surface)
 and its mixins: `_enqueue_many` (queueing a stream of items),
 `_backfill_select`, `_counts`, `_listing`, `_activity` (Activity across an
-account's watches); `_windows` (the run windows a backfill or export reads).
+account's watches) and `_series` (its figures over time); `_windows` (the run windows a backfill or export reads).
 """
 
 from ._activity import page_time, run_outcome
 from ._drain import WatchActionRunGlobal
+from ._series import series_zone
 from ._service import WatchActionRunService
 
-__all__ = ["WatchActionRunGlobal", "WatchActionRunService", "page_time", "run_outcome"]
+__all__ = ["WatchActionRunGlobal", "WatchActionRunService", "page_time", "run_outcome", "series_zone"]

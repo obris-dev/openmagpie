@@ -9,7 +9,7 @@ import { cn } from "@magpie/ui";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { useRange } from "@/app/_lib/use-range";
 import type { RunRange } from "../../watches/_lib/steps";
-import { ACTIVITY_LISTS, ACTIVITY_TABS, isActivityList, type ActivityRow } from "../_lib/activity-rows";
+import { ACTIVITY_LISTS, LISTS, isActivityList, type ActivityRow } from "../_lib/activity-rows";
 import { ActivityChart } from "./activity-chart";
 import { ActivityRunDrawer } from "./activity-run-drawer";
 import { FigureStrip } from "./figure-strip";
@@ -54,7 +54,7 @@ export function ActivityTabs({
   const tabs = ACTIVITY_LISTS.filter((key) => key !== "waiting" || key === list || (counts?.waiting ?? 0) > 0).map(
     (key) => ({
       key,
-      label: ACTIVITY_TABS[key].toLowerCase(),
+      label: LISTS[key].label.toLowerCase(),
       href: webRoutes.activity({ ...pageView, outcome: key }),
       ...(counts ? { count: counts[key] ?? 0 } : {}),
       current: key === list,
@@ -109,8 +109,8 @@ export function ActivityTabs({
   }
 
   return (
-    // One block: the page frame spaces its children apart, and the figures
-    // sit on their list.
+    // One block: the page frame spaces its children apart, and the card,
+    // the list's heading and the list read as one.
     <div>
       {/* The card (DESIGN.md, "Activity"): the figures, the picked one over
           time (waiting is the queue now: no chart), and By watch, the watch
@@ -123,7 +123,7 @@ export function ActivityTabs({
         )}
       </div>
       {/* The list's name, under the card: which figure's rows these are. */}
-      <h2 className="pt-6 pb-3 text-sm font-semibold text-foreground">{ACTIVITY_TABS[list]}</h2>
+      <h2 className="pt-6 pb-3 text-sm font-semibold text-foreground">{LISTS[list].label}</h2>
       <div aria-busy={slow} className={cn("transition-opacity", slow && "opacity-50")}>
         {/* Keyed by tab: the list reads its first page once, so a new tab
             mounts a new list rather than mixing pages. */}

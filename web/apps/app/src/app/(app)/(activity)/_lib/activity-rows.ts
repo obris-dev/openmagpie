@@ -3,30 +3,53 @@ import type { ActivityListResponse, ActivityRowOutcome, ActivityStep, ActivityWa
 import { STATUS_TONE, type StatusTone } from "@magpie/ui";
 
 import { PAUSED } from "@/app/_lib/status";
-import type { Noun } from "../../_components/list-footer";
+import type { Noun } from "@/app/_lib/noun";
 import { RUN_NOUN, entryTime, runTime, type RunRow, type RunTime } from "../../watches/_lib/run-rows";
 import type { RunWire } from "../../watches/_lib/steps";
 
-/** The Activity lists as tabs, in order: the key the URL and the API use,
- * and its word. Keyed by every list the summary's figures count, so the
- * contract holds the set. */
-export const ACTIVITY_TABS: Record<ActivityList, string> = {
-  entered: "Entered",
-  filtered_out: "Filtered out",
-  delivered: "Delivered",
-  failed: "Failed",
-  waiting: "Waiting",
+/** The lists a chart draws: every one but waiting, which is the queue now. */
+export type ChartedList = Exclude<ActivityList, "waiting">;
+
+/** Everything one list says: its word (its tab, its heading, its chart), what
+ * its rows are (its footer, empty line and loading text), the time a row
+ * shows, and its chart's color, a theme token (none for waiting). */
+type ListSpec<L extends ActivityList> = {
+  label: string;
+  noun: Noun;
+  time: (run: RunWire) => RunTime | null;
+  color: L extends ChartedList ? string : null;
+};
+
+const POSTS: Noun = { one: "post", many: "posts" };
+
+/** The Activity lists, in tab order, each entry whole: the key the URL and
+ * the API use. Entered lists posts (each the one run where its post came
+ * in) by when they came in, the rest runs by when they were processed (or
+ * queued, while waiting). What's sent and what failed take their status
+ * colors, what was filtered out muted, what entered the accent. Keyed by
+ * every list the summary's figures count, so the contract holds the set. */
+export const LISTS: { [L in ActivityList]: ListSpec<L> } = {
+  entered: { label: "Entered", noun: POSTS, time: entryTime, color: "var(--role-accent)" },
+  filtered_out: {
+    label: "Filtered out",
+    noun: RUN_NOUN,
+    time: runTime,
+    color: "color-mix(in oklab, var(--role-muted) 45%, transparent)",
+  },
+  delivered: { label: "Delivered", noun: RUN_NOUN, time: runTime, color: "var(--role-success)" },
+  failed: { label: "Failed", noun: RUN_NOUN, time: runTime, color: "var(--role-danger)" },
+  waiting: { label: "Waiting", noun: RUN_NOUN, time: runTime, color: null },
 };
 
 /** The tabs in their order. */
-export const ACTIVITY_LISTS = Object.keys(ACTIVITY_TABS) as ActivityList[];
+export const ACTIVITY_LISTS = Object.keys(LISTS) as ActivityList[];
 
 /** The list the page opens on when the URL names none. */
 export const FIRST_LIST: ActivityList = "delivered";
 
 /** Whether a URL's `?outcome=` names a list. */
 export function isActivityList(value: string): value is ActivityList {
-  return Object.hasOwn(ACTIVITY_TABS, value);
+  return Object.hasOwn(LISTS, value);
 }
 
 /** What a run was, as its row says it: a word and the dot's tone. */
@@ -78,22 +101,9 @@ export function rowStatus(row: ActivityRow): { label: string; tone: StatusTone }
   return ROW_OUTCOME[row.outcome];
 }
 
-/** What each list's rows are: what it counts (its footer, empty line and
- * loading text) and the time a row shows. Entered lists posts (each the one
- * run where its post came in), by when they came in; the rest list runs, by
- * when they were processed (or queued, while waiting). Keyed by every list,
- * so a new one has to say. */
-export const LIST_ROWS: Record<ActivityList, { noun: Noun; time: (run: RunWire) => RunTime | null }> = {
-  entered: { noun: { one: "post", many: "posts" }, time: entryTime },
-  filtered_out: { noun: RUN_NOUN, time: runTime },
-  delivered: { noun: RUN_NOUN, time: runTime },
-  failed: { noun: RUN_NOUN, time: runTime },
-  waiting: { noun: RUN_NOUN, time: runTime },
-};
-
 /** An empty list's one line, as a step's page says it: what it covers over
  * the range (waiting is the queue now, no range). */
 export function emptyListTitle(list: ActivityList, rangePhrase: string): string {
-  const what = `No ${LIST_ROWS[list].noun.many} ${ACTIVITY_TABS[list].toLowerCase()}`;
+  const what = `No ${LISTS[list].noun.many} ${LISTS[list].label.toLowerCase()}`;
   return list === "waiting" ? what : `${what} ${rangePhrase}`.trim();
 }

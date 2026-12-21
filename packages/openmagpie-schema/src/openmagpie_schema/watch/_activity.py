@@ -1,6 +1,7 @@
 """Activity across an account's watches: what happened to items in each watch
-(`GET /v1/activity`), and the range's figures with each watch's share and the
-account's setup (`GET /v1/activity/summary`). Each outcome is a fact about one
+(`GET /v1/activity`), the range's figures with each watch's share and the
+account's setup (`GET /v1/activity/summary`), and the figures over time
+(`GET /v1/activity/series`). Each outcome is a fact about one
 run, read from the run alone (`ActivityList`, `ActivityRowOutcome`)."""
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from ..watch_enums import ActivityRowOutcome, ActivitySeriesStep, WatchActivityWindow
+from ..watch_enums import ActivityRowOutcome, ActivitySeriesBucket, WatchActivityWindow
 from ._runs import RunFeed, RunFeedItem, WatchActionRunWire
 
 
@@ -131,10 +132,10 @@ class ActivityPoint(BaseModel):
 
 class ActivitySeries(BaseModel):
     """`GET /v1/activity/series`: the summary's figures over time, a point per
-    `step` (an hour for a range of two days or less, else a day) in the
+    `bucket` (an hour for a range of two days or less, else a day) in the
     reader's time zone `tz`, every bucket of the range present, empty ones
     at 0, so their totals are the figures."""
 
     tz: str
-    step: ActivitySeriesStep
+    bucket: ActivitySeriesBucket
     points: list[ActivityPoint] = Field(default_factory=list)

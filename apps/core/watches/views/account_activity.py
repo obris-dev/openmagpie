@@ -1,13 +1,13 @@
 """The Activity read across an account's watches: what happened to items
-(`GET /v1/activity?outcome=`), and the range's figures with each watch's share
-and the account's setup (`GET /v1/activity/summary`). Both take `?watch=` to
-narrow to one watch and the summary's range (`parse_summary_range`)."""
+(`GET /v1/activity?outcome=`), the range's figures with each watch's share
+and the account's setup (`GET /v1/activity/summary`), and the figures over
+time (`GET /v1/activity/series`). Each takes `?watch=` to narrow to one
+watch and the summary's range (`parse_summary_range`)."""
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.utils import timezone
 from rest_framework import status
@@ -36,18 +36,18 @@ from ..models import Watch, WatchActionRun
 from ..serializers.audit import run_feed_item_wire, run_feed_wire, watch_action_run_wire
 from ..serializers.steps import resource_names_of
 from ..services.activity_setup import ActivitySetupService
-from ..services.runs import page_time, run_outcome
+from ..services.runs import page_time, run_outcome, series_zone
 from .summary import parse_summary_range
 
 
+def _counted(counts: Counter[ActivityList], *, waiting: bool = True) -> dict[str, int]:
+    """Each list's count by its name, the figures' fields (one per list; a
+    point has no waiting, the queue being now)."""
+    return {listed.value: counts[listed] for listed in ActivityList if waiting or listed != ActivityList.WAITING}
+
+
 def _figures(counts: Counter[ActivityList]) -> ActivityFigures:
-    return ActivityFigures(
-        entered=counts[ActivityList.ENTERED],
-        filtered_out=counts[ActivityList.FILTERED_OUT],
-        delivered=counts[ActivityList.DELIVERED],
-        failed=counts[ActivityList.FAILED],
-        waiting=counts[ActivityList.WAITING],
-    )
+    return ActivityFigures(**_counted(counts))
 
 
 def _watch_row(watch: Watch) -> ActivityWatch:
@@ -55,7 +55,7 @@ def _watch_row(watch: Watch) -> ActivityWatch:
 
 
 class _ActivityView(WatchSvcMixin, AccountScopedAPIView):
-    """What both reads share: the `?watch=` they narrow to."""
+    """What the reads share: the `?watch=` they narrow to."""
 
     def watch_rows(self, ids: Iterable[str]) -> dict[str, ActivityWatch]:
         """The named watches among `ids`, by id; one query. A watch deleted
@@ -213,10 +213,10 @@ class ActivitySeriesView(_ActivityView):
             return bad
         raw_tz = request.query_params.get("tz") or "UTC"
         try:
-            tz = ZoneInfo(raw_tz)
-        except (ZoneInfoNotFoundError, ValueError):
-            return Response({"tz": [f"unknown time zone {raw_tz!r}"]}, status=status.HTTP_400_BAD_REQUEST)
-        step, buckets = self.run_svc.activity_series(
+            tz = series_zone(raw_tz)
+        except ValueError as exc:
+            return Response({"tz": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        size, buckets = self.run_svc.activity_series(
             since=asked.since,
             until=asked.until or timezone.now(),
             tz=tz,
@@ -224,16 +224,7 @@ class ActivitySeriesView(_ActivityView):
         )
         series = ActivitySeries(
             tz=raw_tz,
-            step=step,
-            points=[
-                ActivityPoint(
-                    start=start,
-                    entered=counted[ActivityList.ENTERED],
-                    filtered_out=counted[ActivityList.FILTERED_OUT],
-                    delivered=counted[ActivityList.DELIVERED],
-                    failed=counted[ActivityList.FAILED],
-                )
-                for start, counted in buckets
-            ],
+            bucket=size,
+            points=[ActivityPoint(start=start, **_counted(counted, waiting=False)) for start, counted in buckets],
         )
         return Response(series.model_dump(mode="json"))

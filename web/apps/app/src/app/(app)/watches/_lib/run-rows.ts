@@ -1,6 +1,6 @@
 import type { WatchActionRunListResponse } from "@magpie/schema";
 
-import type { Noun } from "../../_components/list-footer";
+import type { Noun } from "@/app/_lib/noun";
 import type { RunWire } from "./steps";
 
 type RunPost = NonNullable<WatchActionRunListResponse["feed_items"]>[string];

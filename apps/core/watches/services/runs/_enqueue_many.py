@@ -11,6 +11,8 @@ import itertools
 from collections.abc import Iterable
 from datetime import datetime
 
+from django.db.models import Q
+
 from watches.models import WatchActionRun
 
 from ._common import _ENQUEUE_CHUNK, _PENDING
@@ -120,31 +122,30 @@ class BatchEnqueueMixin:
         return len(rows)
 
     def _priors(self, watch_id: str, prior_action_id: str, feed_item_ids: list[str]) -> dict[str, str]:
-        """Each new run's prior run, by item. From a step (`prior_action_id`, a
-        later step's backfill): the item's run of that step. With none (the
-        trigger, a first-step backfill): the item's entry in the watch (its
-        run with no prior run) when it has one, so an item enters a watch only
-        when it has no entry there (a blank prior run, Activity's "entered").
-        The entry, not any run: a `replace` of the first step deletes the
-        entry but keeps the item's unfinished later runs, and the item enters
-        again. An item's runs in a watch are one range of the unique key, so
-        either is one query a chunk."""
+        """Each new run's prior run, by item; an item left out gets a blank
+        one. One rule for every way a first or re-queued run is written (the
+        trigger, any backfill): an item with no entry in the watch (no run
+        with a blank prior run) enters it here, so its run is blank. An item
+        with an entry points at its run of the source step (`prior_action_id`,
+        a later step's backfill: the pass it was picked from) when it has
+        one, else at its entry. So a `replace` that deleted an item's entry,
+        at the first step or below a step added or moved above it, enters the
+        item again the day it runs, and an item never has two entries. An
+        item's runs in a watch are one range of the unique key: one query a
+        chunk."""
         if not feed_item_ids:
             return {}
         runs = WatchActionRun.objects.filter(
             account_id=self.account_id, watch_id=watch_id, feed_item_id__in=feed_item_ids
         )
-        if not prior_action_id:
-            entries: dict[str, str] = {}
-            for fid, run_id in runs.filter(prior_run_id="").order_by("id").values_list("feed_item_id", "id"):
+        wanted = Q(prior_run_id="") | Q(action_id=prior_action_id) if prior_action_id else Q(prior_run_id="")
+        entries: dict[str, str] = {}
+        sources: dict[str, str] = {}
+        for fid, run_id, prior, action_id in (
+            runs.filter(wanted).order_by("id").values_list("feed_item_id", "id", "prior_run_id", "action_id")
+        ):
+            if not prior:
                 entries.setdefault(str(fid), str(run_id))
-            return entries
-        by_item = {
-            str(fid): str(run_id)
-            for fid, run_id in runs.filter(action_id=prior_action_id).values_list("feed_item_id", "id")
-        }
-        missing = [fid for fid in feed_item_ids if fid not in by_item]
-        if missing:
-            # A later step's backfill picks only items its source step passed.
-            raise ValueError(f"no run of step {prior_action_id} for items {missing[:5]}")
-        return by_item
+            if prior_action_id and str(action_id) == prior_action_id:
+                sources[str(fid)] = str(run_id)
+        return {fid: sources.get(fid) or entry for fid, entry in entries.items()}

@@ -186,17 +186,17 @@
       "type": "string"
     },
     "ActivitySeries": {
-      "description": "`GET /v1/activity/series`: the summary's figures over time, a point per\n`step` (an hour for a range of two days or less, else a day) in the\nreader's time zone `tz`, every bucket of the range present, empty ones\nat 0, so their totals are the figures.",
+      "description": "`GET /v1/activity/series`: the summary's figures over time, a point per\n`bucket` (an hour for a range of two days or less, else a day) in the\nreader's time zone `tz`, every bucket of the range present, empty ones\nat 0, so their totals are the figures.",
       "properties": {
+        "bucket": {
+          "$ref": "#/$defs/ActivitySeriesBucket"
+        },
         "points": {
           "items": {
             "$ref": "#/$defs/ActivityPoint"
           },
           "title": "Points",
           "type": "array"
-        },
-        "step": {
-          "$ref": "#/$defs/ActivitySeriesStep"
         },
         "tz": {
           "title": "Tz",
@@ -205,18 +205,18 @@
       },
       "required": [
         "tz",
-        "step"
+        "bucket"
       ],
       "title": "ActivitySeries",
       "type": "object"
     },
-    "ActivitySeriesStep": {
+    "ActivitySeriesBucket": {
       "description": "How long one point of Activity's counts over time covers: an hour for a\nrange of two days or less, else a day, each in the reader's time zone.",
       "enum": [
         "hour",
         "day"
       ],
-      "title": "ActivitySeriesStep",
+      "title": "ActivitySeriesBucket",
       "type": "string"
     },
     "ActivitySetup": {

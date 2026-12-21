@@ -1,5 +1,6 @@
 """AccountActivityMixin: what happened to items across an account's watches,
-for the Activity read (`/v1/activity`, `/v1/activity/summary`).
+for the Activity read (`/v1/activity`, `/v1/activity/summary`; its series
+over time is `_series.py`).
 
 Read from the runs, never from the chains: each outcome is a fact about one
 run, its state and its step's `kind` (on the run since it was queued), so a
@@ -7,8 +8,8 @@ chain edited since doesn't rewrite what already happened (`ActivityList`).
 A gated run is an item filtered out, one that gave up (failed on its last try,
 or errored) a failure, an unfinished one an item waiting, a succeeded run of a
 delivery kind a delivery. A run with no prior run is where its item entered
-its watch (the trigger's, or a first-step backfill's: every other run records
-the run that caused it), counted when it was created.
+its watch (every other run names an earlier run of the item there:
+`_priors`), counted when it was created.
 
 Each finished list is one slice per (state, kind) it covers, read newest first
 from `watchrun_acct_state_kind_idx (account_id, state, kind, -completed_at,
@@ -32,19 +33,16 @@ from __future__ import annotations
 
 import builtins
 from collections import Counter, defaultdict
-from datetime import UTC, datetime, time, timedelta
+from datetime import datetime
 from typing import Literal
-from zoneinfo import ZoneInfo
 
 from django.db.models import Count, Q, QuerySet
-from django.db.models.functions import TruncDay, TruncHour
 
 from common.keyset import Cursor
 from openmagpie_schema.watch_enums import (
     FAILED_STATES,
     ActivityList,
     ActivityRowOutcome,
-    ActivitySeriesStep,
     WatchActionRunState,
 )
 from watches.actions.registry import action_kinds, delivery_action_kinds
@@ -92,8 +90,9 @@ def _slices(listed: ActivityList) -> builtins.list[tuple[str, str]]:
 class _Fold:
     """How a finished run counts toward the lists, one rule for the figures
     and the series alike, so their totals agree: gated is filtered out, gave
-    up is failed, a succeeded delivery kind is delivered. Entered is counted
-    from the entries (`_entered`), not the finished runs."""
+    up is failed, a succeeded delivery kind is delivered, any other success
+    (a pass) counts on no list. Entered is counted from the entries
+    (`_entered`), not the finished runs. Raises for a state it doesn't know."""
 
     def __init__(self) -> None:
         self.sending = delivery_action_kinds()
@@ -103,33 +102,11 @@ class _Fold:
             counted[ActivityList.FILTERED_OUT] += n
         elif state in _GAVE_UP:
             counted[ActivityList.FAILED] += n
-        elif kind in self.sending:
-            counted[ActivityList.DELIVERED] += n
-
-
-def series_step(since: datetime, until: datetime) -> ActivitySeriesStep:
-    """A series' bucket: an hour for a range of two days or less, else a day."""
-    return ActivitySeriesStep.HOUR if until - since <= timedelta(days=2) else ActivitySeriesStep.DAY
-
-
-def _buckets(since: datetime, until: datetime, tz: ZoneInfo, step: ActivitySeriesStep) -> list[datetime]:
-    """Every bucket's start from the one holding `since` to the one holding
-    the moment before `until`, in `tz` (a day starts at its local midnight,
-    so a DST day is 23 or 25 hours)."""
-    first, last = since.astimezone(tz), (until - timedelta(microseconds=1)).astimezone(tz)
-    if step == ActivitySeriesStep.HOUR:
-        at = first.replace(minute=0, second=0, microsecond=0).astimezone(UTC)
-        starts = []
-        while at <= last:
-            starts.append(at.astimezone(tz))
-            at += timedelta(hours=1)
-        return starts
-    day, end = first.date(), last.date()
-    starts = []
-    while day <= end:
-        starts.append(datetime.combine(day, time(), tzinfo=tz))
-        day += timedelta(days=1)
-    return starts
+        elif state == _RUN.SUCCEEDED:
+            if kind in self.sending:
+                counted[ActivityList.DELIVERED] += n
+        else:
+            raise ValueError(f"no Activity list counts a {state} run")
 
 
 def run_outcome(run: WatchActionRun) -> ActivityRowOutcome:
@@ -301,47 +278,3 @@ class AccountActivityMixin:
         for watch, n in queue_runs.values("watch_id").annotate(n=Count("id")).values_list("watch_id", "n"):
             counts[str(watch)][ActivityList.WAITING] += n
         return counts
-
-    def activity_series(
-        self, *, since: datetime, until: datetime, tz: ZoneInfo, watch_id: str | None = None
-    ) -> tuple[ActivitySeriesStep, list[tuple[datetime, Counter[ActivityList]]]]:
-        """The counts over time: every bucket of [since, until) in `tz` (an
-        hour for two days or less, else a day), each with its runs per list
-        as `activity_counts` folds them, so the buckets add up to the
-        figures. Two grouped queries, the finished runs by bucket, state and
-        kind and the entries by bucket of when they were created; at most 366
-        buckets (a range reaches back a year at most)."""
-        step = series_step(since, until)
-        trunc = TruncHour if step == ActivitySeriesStep.HOUR else TruncDay
-        entered = (
-            self._entered(since=since, until=until, watch_id=watch_id)
-            .annotate(bucket=trunc("created_at", tzinfo=tz))
-            .values("bucket")
-            .annotate(n=Count("id"))
-            .values_list("bucket", "n")
-        )
-        grouped = (
-            self._finished_slices(since=since, until=until, watch_id=watch_id)
-            .annotate(bucket=trunc("completed_at", tzinfo=tz))
-            .values("bucket", "state", "kind")
-            .annotate(n=Count("id"))
-            .values_list("bucket", "state", "kind", "n")
-        )
-        by_start: dict[datetime, Counter[ActivityList]] = {
-            start.astimezone(UTC): Counter() for start in _buckets(since, until, tz, step)
-        }
-
-        def at(bucket: datetime) -> Counter[ActivityList]:
-            counted = by_start.get(bucket.astimezone(UTC))
-            if counted is None:
-                # The queries keep to [since, until): a bucket outside them is
-                # a bucketing bug, not data to drop.
-                raise ValueError(f"run bucket {bucket.isoformat()} outside {since.isoformat()} to {until.isoformat()}")
-            return counted
-
-        fold = _Fold()
-        for bucket, state, kind, n in grouped:
-            fold.add(at(bucket), state, kind, n)
-        for bucket, n in entered:
-            at(bucket)[ActivityList.ENTERED] += n
-        return step, [(start.astimezone(tz), counted) for start, counted in by_start.items()]

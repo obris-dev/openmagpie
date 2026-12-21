@@ -38,7 +38,7 @@ describe("activityActions", () => {
   });
 
   it("reads the figures over time in the reader's zone, over the range and watch", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ tz: "America/New_York", step: "day", points: [] }), { status: 200 }));
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ tz: "America/New_York", bucket: "day", points: [] }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const { activityActions } = await import("./activity");
 

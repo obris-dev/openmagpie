@@ -16,9 +16,10 @@ type Param = string | string[] | undefined;
  * none is Delivered) over the range the URL asks for (`since` / `until`),
  * narrowed to one watch (`?watch=`). The counts come from one summary read
  * (the account's, so By watch can list every watch with something in the
- * range; narrowed to one watch, that watch's own as well, for its figures),
- * and the list reads the summary's
- * resolved range, so a tab lists exactly what its count counts.
+ * range; narrowed, the watch's own row), and the list reads the summary's
+ * resolved range, so a tab lists exactly what its count counts. A watch the
+ * account's summary doesn't list (nothing in the range) is read on its own,
+ * over the same resolved range, for its name.
  * An unknown list is a 404, as is a watch that isn't the account's; a failed
  * list read leaves the list with a retry, a failed summary read the tabs
  * without counts. */
@@ -40,19 +41,20 @@ export default async function ActivityRoute({
     summary.status === RESULT.OK
       ? { since: summary.data.since, until: summary.data.until ?? undefined }
       : { since: asked.since ?? RANGE_PRESET.LAST_7_DAYS, until: asked.until };
+  const listed = summary.status === RESULT.OK ? summary.data.watches?.find((w) => w.id === watchId) : undefined;
   const [page, narrowed] = await Promise.all([
     fetchActivityPageWithCookie(cookie, list, { ...range, watch: watchId }),
-    // Narrowed to one watch: its own figures and its name
-    // (the account's summary lists only watches with something in the range).
-    watchId ? fetchActivitySummaryWithCookie(cookie, { ...asked, watch: watchId }) : null,
+    // Narrowed to a watch the account's summary doesn't list: its own read,
+    // for its name (and a 404 for a watch that isn't the account's).
+    watchId && !listed ? fetchActivitySummaryWithCookie(cookie, { ...range, watch: watchId }) : null,
   ]);
   if (page.status === RESULT.MISSING || narrowed?.status === RESULT.MISSING) notFound();
-  const watchSummary = narrowed?.status === RESULT.OK ? narrowed.data : null;
+  const watchRow = listed ?? (narrowed?.status === RESULT.OK ? narrowed.data.watches?.[0] : undefined);
   return (
     <ActivityPage
       list={list}
       watchId={watchId}
-      watchSummary={watchSummary}
+      watchRow={watchRow ?? null}
       summary={summary.status === RESULT.OK ? summary.data : null}
       range={range}
       initialPage={page.status === RESULT.OK ? page.data : null}

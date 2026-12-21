@@ -1,5 +1,5 @@
 import type { ActivityList } from "@magpie/api-utils";
-import type { ActivityFigures, ActivityListResponse, ActivitySummary } from "@magpie/schema";
+import type { ActivityFigures, ActivityListResponse, ActivitySummary, ActivityWatchFigures } from "@magpie/schema";
 
 import { rangeKey } from "@/app/_lib/range";
 import { PageFrame, PAGE_WIDTH } from "../../_components/page-frame";
@@ -15,7 +15,7 @@ import { ActivityTabs } from "./activity-tabs";
 export function ActivityPage({
   list,
   watchId,
-  watchSummary,
+  watchRow,
   summary,
   range,
   initialPage,
@@ -23,19 +23,17 @@ export function ActivityPage({
   list: ActivityList;
   /** The watch the page is narrowed to, if any. */
   watchId: string | undefined;
-  /** That watch's own summary (its figures), when narrowed. */
-  watchSummary: ActivitySummary | null;
+  /** That watch's row (its name and figures), when narrowed; null unread. */
+  watchRow: ActivityWatchFigures | null;
   /** The range's figures; null when they couldn't be read (the tabs go without counts). */
   summary: ActivitySummary | null;
   range: RunRange;
   initialPage: ActivityListResponse | null;
 }) {
   const shares = summary?.watches ?? [];
-  const asked = watchSummary?.watches?.[0];
-  const watches = [...shares, ...(asked && !shares.some((w) => w.id === asked.id) ? [asked] : [])];
-  // The figures the card shows: the watch's own when narrowed, else the account's.
-  const shown = watchId ? watchSummary : summary;
-  const counts: ActivityFigures | null = shown?.figures ?? null;
+  const watches = [...shares, ...(watchRow && !shares.some((w) => w.id === watchRow.id) ? [watchRow] : [])];
+  // The figures the card shows: the watch's own row when narrowed, else the account's.
+  const counts: ActivityFigures | null = (watchId ? watchRow?.figures : summary?.figures) ?? null;
   return (
     <PageFrame width={PAGE_WIDTH.LIST}>
       <PageHeader

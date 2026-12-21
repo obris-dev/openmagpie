@@ -5,30 +5,34 @@ import Link from "next/link";
 import { EyeIcon, MagnifyingGlassIcon } from "@heroicons/react/16/solid";
 import { webRoutes, type ActivityList, type ActivityPageView } from "@magpie/api-utils";
 import type { ActivityWatchFigures } from "@magpie/schema";
-import { cn, fieldClasses, formatCount, matchesWords } from "@magpie/ui";
+import { CompactCount, MetaLine, cn, fieldClasses, formatCount } from "@magpie/ui";
 
-import {
-  FIGURE_COLOR,
-  SHARES_CAP,
-  SHARES_SHOWN,
-  sharesCount,
-  sortShares,
-} from "../_lib/activity-figures";
+import { SHARES_SHOWN, shareRows, sharesCount } from "../_lib/activity-figures";
+import { LISTS } from "../_lib/activity-rows";
 
-/** A row of the box, the link and its look: the picked watch holds the tint. */
-const ROW = "flex items-center gap-4 px-4 py-2 text-[13px] text-foreground hover:bg-wash/60";
+/** The figures a row counts after its watch's name, in this order. */
+const ROW_COUNTS = ["filtered_out", "delivered", "failed"] as const;
+
+/** A row's height in pixels: its 20px line (`leading-5`), 16px of padding
+ * and the 1px hairline under it. The box is sized in rows from it. */
+const ROW_PX = 37;
+
+/** A row of the box, the link and its look: the picked watch holds the tint.
+ * Its focus ring draws inside it, since the box scrolls and the card clips. */
+const ROW =
+  "flex items-center gap-4 px-4 py-2 text-sm leading-5 text-foreground hover:bg-wash/60 focus-visible:-outline-offset-2";
 
 /** Activity's watch selector, the card's "By watch" (DESIGN.md, "Activity"):
- * a row per watch with something in the range, Resend-style (its name and
- * how many posts entered it, a bar of how its finished runs split, then the
- * numbers),
- * most of the picked figure first, under "All watches", always on top. A row
+ * a row per watch with something in the range (its name and how many posts
+ * entered it, a bar of how its finished runs split, then the counts), most
+ * of the picked figure first, under "All watches", always on top. A row
  * narrows the page to its watch; the one the page shows is tinted (All
- * watches until a watch is picked), a picked watch kept just under it. The box holds
- * `SHARES_SHOWN` and a half rows (the half says it scrolls) and scrolls past them, so it never grows the card;
- * with more watches than that, a search at its top narrows the rows. It lists
- * at most `SHARES_CAP`, the search finding the rest. On a
- * phone the bar folds away. */
+ * watches until a watch is picked), a picked watch kept just under it. The
+ * box holds All watches and `SHARES_SHOWN` and a half watches (the half says
+ * it scrolls) and scrolls past them, so it never grows the card; with more
+ * watches than `SHARES_SHOWN`, a search at its top narrows the rows. It lists
+ * at most `SHARES_CAP` (`shareRows`), the search finding the rest. On a phone
+ * the bar folds away. */
 export function WatchShares({
   watches,
   picked,
@@ -45,13 +49,8 @@ export function WatchShares({
 }) {
   const [query, setQuery] = useState("");
   const searchable = watches.length > SHARES_SHOWN;
-  // The picked watch first, under "All watches": in view however long the box.
-  const rows = sortShares(watches, picked)
-    .filter((watch) => !query.trim() || matchesWords(watch.name, query))
-    .sort((a, b) => Number(b.id === watchId) - Number(a.id === watchId));
-  // At most SHARES_CAP rows; the search covers them all.
-  const shown = rows.slice(0, SHARES_CAP);
-  const unshown = rows.length - shown.length;
+  const searching = query.trim() !== "";
+  const { shown, unshown } = shareRows(watches, picked, watchId, query);
   const href = (watch?: string) => webRoutes.activity({ ...view, watch, run: undefined });
   return (
     <nav aria-label="Watches">
@@ -71,17 +70,19 @@ export function WatchShares({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search watches"
-              className={fieldClasses(false, "h-8 py-1 pl-8 text-[13px]")}
+              className={fieldClasses(false, "h-8 py-1 pl-8")}
             />
           </label>
         )}
       </div>
-      {/* SHARES_SHOWN and a half rows tall (36.5px each): the half row
-          says the box scrolls. */}
-      <ul className="max-h-[12.625rem] divide-y divide-hairline overflow-y-auto border-t border-hairline">
+      <ul
+        className="divide-y divide-hairline overflow-y-auto border-t border-hairline"
+        style={{ maxHeight: (SHARES_SHOWN + 1.5) * ROW_PX }}
+      >
         <li>
           <Link
             href={href()}
+            scroll={false}
             aria-current={watchId ? undefined : "page"}
             className={cn(ROW, !watchId && "bg-wash/70 font-medium")}
           >
@@ -93,12 +94,13 @@ export function WatchShares({
         </li>
         {shown.map((watch) => {
           const figures = watch.figures ?? { entered: 0, filtered_out: 0, delivered: 0, failed: 0, waiting: 0 };
-          const parts = (["filtered_out", "delivered", "failed"] as const).filter((key) => (figures[key] ?? 0) > 0);
+          const parts = ROW_COUNTS.filter((key) => (figures[key] ?? 0) > 0);
           const current = watch.id === watchId;
           return (
             <li key={watch.id}>
               <Link
                 href={href(watch.id)}
+                scroll={false}
                 aria-current={current ? "page" : undefined}
                 className={cn(
                   ROW,
@@ -109,28 +111,36 @@ export function WatchShares({
                 <span className="flex min-w-0 items-center gap-1.5">
                   <EyeIcon aria-hidden className="size-3.5 shrink-0 text-muted" />
                   <span className={cn("truncate", current && "font-medium")}>{watch.name}</span>
-                  <span className="shrink-0 text-muted">({formatCount(figures.entered ?? 0)} entered)</span>
+                  <span className="shrink-0 text-muted">
+                    (<CompactCount n={figures.entered ?? 0} /> {LISTS.entered.label.toLowerCase()})
+                  </span>
                 </span>
                 <span aria-hidden className="hidden h-1.5 overflow-hidden rounded-full bg-hairline sm:flex">
                   {parts.map((key) => (
-                    <span key={key} style={{ flex: figures[key] ?? 0, background: FIGURE_COLOR[key] }} />
+                    <span key={key} style={{ flex: figures[key] ?? 0, background: LISTS[key].color }} />
                   ))}
                 </span>
-                <span className="flex gap-3 text-xs whitespace-nowrap text-muted tabular-nums">
-                  <span>{formatCount(figures.filtered_out ?? 0)} filtered out</span>
-                  <span>{formatCount(figures.delivered ?? 0)} delivered</span>
-                  <span className={(figures.failed ?? 0) > 0 ? "text-danger" : undefined}>
-                    {formatCount(figures.failed ?? 0)} failed
-                  </span>
-                </span>
+                <MetaLine
+                  className="text-xs whitespace-nowrap text-muted tabular-nums"
+                  items={ROW_COUNTS.map((key) => ({
+                    key,
+                    content: (
+                      <span className={key === "failed" && (figures.failed ?? 0) > 0 ? "text-danger" : undefined}>
+                        <CompactCount n={figures[key] ?? 0} />
+                        {"\u00a0"}
+                        {LISTS[key].label.toLowerCase()}
+                      </span>
+                    ),
+                  }))}
+                />
               </Link>
             </li>
           );
         })}
-        {rows.length === 0 && <li className="px-4 py-2 text-[13px] text-muted">No watches match</li>}
+        {searching && shown.length === 0 && <li className="px-4 py-2 text-sm text-muted">No watches match</li>}
         {unshown > 0 && (
-          <li className="px-4 py-2 text-[13px] text-muted">
-            {query.trim() ? "Narrow the search" : "Search"} to find the other {formatCount(unshown)}
+          <li className="px-4 py-2 text-sm text-muted">
+            {searching ? "Narrow the search" : "Search"} to find the other {formatCount(unshown)}
           </li>
         )}
       </ul>

@@ -51,7 +51,9 @@ def parse_summary_range(request) -> tuple[SummaryRange | None, Response | None]:
     which leave the window None. A lone `completed_until` reaches back the
     default span. A 400, under the param that's wrong: a value that doesn't
     read, a window with bounds, a start in the future or more than
-    SUMMARY_MAX_DAYS back, an end not after the start."""
+    SUMMARY_MAX_DAYS back, an end not after the start. An end past now reads
+    as up to now (the web's range for today ends at midnight), so a range
+    lies within the last SUMMARY_MAX_DAYS."""
     now = timezone.now()
     raw = {param: value for param in SUMMARY_RANGE_PARAMS if (value := request.query_params.get(param))}
 
@@ -92,6 +94,8 @@ def parse_summary_range(request) -> tuple[SummaryRange | None, Response | None]:
         return refuse(since_param, f"must start at most {SUMMARY_MAX_DAYS} days back{reaches}")
     if until is not None and until <= since:
         return refuse("completed_until", "must be after completed_since")
+    if until is not None and until >= now:
+        until = None  # nothing has happened after now: an end past it is "up to now"
     return SummaryRange(None, since, until), None
 
 

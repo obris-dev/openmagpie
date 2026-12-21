@@ -10,8 +10,8 @@ locked while it builds, then swap the constraint onto it in one ALTER TABLE,
 so a unique constraint holds throughout. The swap takes the table's lock only
 for a moment; a `lock_timeout` makes it fail fast rather than queue every read
 and write behind a long transaction, and a re-run picks up where it stopped:
-each way first checks which constraint is in place, and drops a leftover
-INVALID index from a build that failed partway. That needs a non-atomic
+each way first checks which constraint is in place, keeps an index already
+built (a swap that timed out), and rebuilds one a failed build left INVALID. That needs a non-atomic
 migration. Django's state is moved separately (`state_operations`).
 """
 
@@ -29,8 +29,14 @@ def _swap(schema_editor, *, want: str, columns: str, drop: str) -> None:
         cursor.execute("SELECT 1 FROM pg_constraint WHERE conname = %s", [want])
         if cursor.fetchone():
             return  # already swapped (a re-run after the ALTER committed)
-    schema_editor.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {want}")
-    schema_editor.execute(f"CREATE UNIQUE INDEX CONCURRENTLY {want} ON {TABLE} ({columns})")
+        cursor.execute(
+            "SELECT i.indisvalid FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid WHERE c.relname = %s",
+            [want],
+        )
+        built = cursor.fetchone()
+    if not (built and built[0]):  # none yet, or a build that failed partway (INVALID)
+        schema_editor.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {want}")
+        schema_editor.execute(f"CREATE UNIQUE INDEX CONCURRENTLY {want} ON {TABLE} ({columns})")
     schema_editor.execute("SET lock_timeout = '5s'")
     try:
         schema_editor.execute(

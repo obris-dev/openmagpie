@@ -2,7 +2,8 @@
 complete, summary). The digest-batch surface (digest_batch /
 complete_batch / fail_batch) is the DigestBatchMixin, the run list the
 RunListingMixin, a watch summary's per-step counts the RunCountsMixin, the
-Activity read across an account's watches the AccountActivityMixin, queueing
+Activity read across an account's watches the AccountActivityMixin (its
+series over time the ActivitySeriesMixin), queueing
 a stream of items at once the BatchEnqueueMixin."""
 
 from __future__ import annotations
@@ -17,13 +18,13 @@ from openmagpie_schema.watch_enums import WatchActionRunState
 from watches.models import WatchActionRun
 
 from .._run_batches import DigestBatchMixin
-from ._activity import AccountActivityMixin
 from ._backfill_select import BackfillSelectMixin
 from ._common import _PENDING, _RUNNING, completion_ts, retry_at
 from ._counts import RunCountsMixin
 from ._drain import WatchActionRunGlobal
 from ._enqueue_many import BatchEnqueueMixin
 from ._listing import RunListingMixin
+from ._series import ActivitySeriesMixin
 
 logger = logging.getLogger("watches")
 
@@ -43,7 +44,7 @@ class ActionRunSummary(NamedTuple):
 
 
 class WatchActionRunService(
-    BatchEnqueueMixin, DigestBatchMixin, RunListingMixin, BackfillSelectMixin, RunCountsMixin, AccountActivityMixin
+    BatchEnqueueMixin, DigestBatchMixin, RunListingMixin, BackfillSelectMixin, RunCountsMixin, ActivitySeriesMixin
 ):
     """Account-scoped run reads + writes (enqueue, complete). Queueing a stream
     of items at once is BatchEnqueueMixin; the digest-batch
@@ -51,7 +52,7 @@ class WatchActionRunService(
     action's run list is RunListingMixin; the backfill source-selection +
     terminal-delete surface is BackfillSelectMixin; a watch summary's per-step
     counts are RunCountsMixin; the Activity read across an account's watches
-    is AccountActivityMixin."""
+    is AccountActivityMixin, its series over time ActivitySeriesMixin."""
 
     Global = WatchActionRunGlobal
 

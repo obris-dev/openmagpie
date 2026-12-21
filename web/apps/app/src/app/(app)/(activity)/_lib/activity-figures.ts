@@ -1,18 +1,12 @@
 import type { ActivityList } from "@magpie/api-utils";
-import type { ActivityWatchFigures } from "@magpie/schema";
-import { formatCount } from "@magpie/ui";
+import { ActivitySeriesBucketSchema, type ActivitySeries, type ActivityWatchFigures } from "@magpie/schema";
+import { TIME_FORMAT, formatCount, formatMoment, matchesWords } from "@magpie/ui";
+import type { BarDatum } from "@magpie/ui/charts";
 
-/** The lists a chart draws: every one but waiting, which is the queue now. */
-export type ChartedList = Exclude<ActivityList, "waiting">;
+import { LISTS, type ChartedList } from "./activity-rows";
 
-/** Each charted list's color, a theme token: what's sent and what failed in
- * their status colors, what was filtered out muted, what entered in the accent. */
-export const FIGURE_COLOR: Record<ChartedList, string> = {
-  entered: "var(--role-accent)",
-  filtered_out: "color-mix(in oklab, var(--role-muted) 45%, transparent)",
-  delivered: "var(--role-success)",
-  failed: "var(--role-danger)",
-};
+/** A series bucket's width, by name. */
+export const BUCKET = ActivitySeriesBucketSchema.enum;
 
 /** How many rows the card's By watch box holds before it scrolls; with more
  * watches than that, it gets a search. */
@@ -38,3 +32,42 @@ export function sortShares(watches: readonly ActivityWatchFigures[], picked: Act
     (a, b) => of(b, picked) - of(a, picked) || of(b, "entered") - of(a, "entered") || a.name.localeCompare(b.name),
   );
 }
+
+/** By watch's rows: every watch matching the search (all, with none typed),
+ * most of the picked figure first, the watch the page is narrowed to kept on
+ * top (in view however long the box), at most `SHARES_CAP` of them, and how
+ * many more matched. */
+export function shareRows(
+  watches: readonly ActivityWatchFigures[],
+  picked: ActivityList,
+  watchId: string | undefined,
+  query: string,
+): { shown: ActivityWatchFigures[]; unshown: number } {
+  const rows = sortShares(watches, picked)
+    .filter((watch) => !query.trim() || matchesWords(watch.name, query))
+    .sort((a, b) => Number(b.id === watchId) - Number(a.id === watchId));
+  return { shown: rows.slice(0, SHARES_CAP), unshown: Math.max(0, rows.length - SHARES_CAP) };
+}
+
+/** A chart's words for a series: "Entered per day" (or per hour). */
+export function chartLabel(list: ChartedList, series: ActivitySeries): string {
+  return `${LISTS[list].label} per ${series.bucket === BUCKET.hour ? "hour" : "day"}`;
+}
+
+/** A series' points as a bar chart draws them, in the reader's time zone:
+ * each bar's count of the list, its tick (the day, or the hour), and its
+ * words ("Dec 7: 17 entered"). */
+export function chartPoints(series: ActivitySeries, list: ChartedList): BarDatum[] {
+  const hourly = series.bucket === BUCKET.hour;
+  const word = LISTS[list].label.toLowerCase();
+  return (series.points ?? []).map((point) => {
+    const value = point[list] ?? 0;
+    return {
+      key: point.start,
+      value,
+      tick: formatMoment(point.start, hourly ? TIME_FORMAT.CLOCK : TIME_FORMAT.DAY),
+      words: `${formatMoment(point.start, hourly ? TIME_FORMAT.MINUTE : TIME_FORMAT.DAY)}: ${formatCount(value)} ${word}`,
+    };
+  });
+}
+
