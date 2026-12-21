@@ -362,7 +362,7 @@ describe("bindStep outcome", () => {
     expect(bindStep(FILTER).outcome(run(RUN.gated))?.key).toBe(OUTCOME.GATED);
     expect(bindStep(FILTER).outcome(run(RUN.failed))?.key).toBe(OUTCOME.FAILED); // gave up
     expect(bindStep(FILTER).outcome(run(RUN.failed, { queued: true }))?.key).toBe(OUTCOME.WAITING); // still retrying
-    expect(bindStep(DIGEST).outcome(run(RUN.succeeded))?.label).toBe("sent");
+    expect(bindStep(DIGEST).outcome(run(RUN.succeeded))?.label).toBe("delivered");
     expect(bindStep(PLUGIN).outcome(run(RUN.succeeded))?.label).toBe("succeeded");
   });
 

@@ -201,10 +201,10 @@ export function madeWhen(save: StepSave): string {
 }
 
 /** The line under Send to while New signal is picked (its id after the
- * form's prefix): it says why Send a test is off. */
+ * form's prefix): it says why Send test is off. */
 export const SIGNAL_MADE_ID = "signal-made";
 
-/** Send a test's tooltip while New signal is picked: there's nothing to
+/** Send test's tooltip while New signal is picked: there's nothing to
  * send to yet. */
 export const TEST_ONCE_MADE = "Send a test once the signal is made";
 

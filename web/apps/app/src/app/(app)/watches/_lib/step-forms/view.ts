@@ -34,11 +34,11 @@ export type StepForm<D, C = StepConfig> = {
    * all and the step isn't edited here: guessing a value for them would
    * change or drop them on save. */
   unreadable?(config: StepConfig): string[];
-  /** Why Send a test can't be sent yet (null: it can). */
+  /** Why Send test can't be sent yet (null: it can). */
   testOff?(values: D): TestOff | null;
 };
 
-/** Why a form's Send a test can't be sent yet: its words (the button's
+/** Why a form's Send test can't be sent yet: its words (the button's
  * tooltip), and the line in the form that says it (`describedBy`, its id
  * after the form's prefix), which the button is described by. */
 export type TestOff = { reason: string; describedBy: string };

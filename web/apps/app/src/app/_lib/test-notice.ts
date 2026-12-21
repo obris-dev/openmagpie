@@ -1,5 +1,5 @@
 /** What a test or a check got back, as the notification that says it (a
- * step's or Settings' Send a test, a connection's Check key): a title that
+ * step's or Settings' Send test, a connection's Check key): a title that
  * says how it went, then a line per reason (the step's words, the receiver's,
  * the inputs from other steps a test sent empty, in the server's words), then
  * the facts ("HTTP 400 | 94 ms"), as the CLI says them. A failure, or a test

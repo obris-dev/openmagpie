@@ -35,13 +35,13 @@ export type StepEditor = {
   maps: readonly string[];
   /** A saved step's settings it can't show (none: it can be edited). */
   unreadable: (prior?: StepConfig) => string[];
-  /** Whether its drawer has Send a test: a step that sends somewhere (the
+  /** Whether its drawer has Send test: a step that sends somewhere (the
    * server tests a step whose kind sends; a webhook and an OpenBower step). */
   sendsTest: boolean;
   Fields: ComponentType<StepEditorProps>;
 };
 
-/** What an editor adds to its form: whether its drawer has Send a test, and
+/** What an editor adds to its form: whether its drawer has Send test, and
  * its own save (`save`: for values that save some other way than as a step,
  * an OpenBower step's new signal), run in place of the step save. */
 type EditorOptions<D> = { sendsTest: boolean; save?: OwnSave<D> };

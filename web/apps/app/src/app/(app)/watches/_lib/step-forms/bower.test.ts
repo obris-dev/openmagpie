@@ -220,7 +220,7 @@ describe("an OpenBower step with New signal picked", () => {
     return { ...withNewSignal(BOWER_FORM.empty()), newSignal: startedFrom(STARTING) };
   }
 
-  it("turns Send a test off until it's made, described by the line under Send to", () => {
+  it("turns Send test off until it's made, described by the line under Send to", () => {
     expect(BOWER_FORM.testOff?.(picked())).toEqual({ reason: TEST_ONCE_MADE, describedBy: SIGNAL_MADE_ID });
     // A saved signal: its test on.
     const saved = withSignal(picked(), { id: SIGNAL, columns: [] });

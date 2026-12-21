@@ -25,9 +25,9 @@ function attempt(over: Partial<WatchActionDeliveryWire> = {}): WatchActionDelive
 }
 
 describe("deliveryFacts", () => {
-  it("says where a delivery that went through was sent and how it was answered", () => {
+  it("says where a delivery that went through was delivered and how it was answered", () => {
     expect(deliveryFacts(attempt({ http_status: 200 }))).toEqual([
-      { label: "Sent to", value: "POST hooks.example.com" },
+      { label: "Delivered to", value: "POST hooks.example.com" },
       { label: "Result", value: "HTTP 200" },
     ]);
   });
@@ -58,7 +58,7 @@ describe("deliveryFacts", () => {
 
 describe("carriedLabel", () => {
   it("reads by how the attempt went", () => {
-    expect(carriedLabel(attempt())).toBe("What it sent");
+    expect(carriedLabel(attempt())).toBe("What it delivered");
     expect(carriedLabel(attempt({ state: "failed" }))).toBe("What it tried to send");
     expect(carriedLabel(attempt({ state: "errored" }))).toBe("What it tried to send");
     expect(carriedLabel(attempt({ state: "pending" }))).toBe("What it's sending");

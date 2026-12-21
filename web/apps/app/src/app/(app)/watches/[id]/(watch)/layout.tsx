@@ -7,7 +7,7 @@ import { fetchWatchWithCookie } from "@magpie/api-utils/server";
 import { WatchShell } from "../../_components/watch-shell";
 
 /** One watch's frame, shared by its tabs (Steps, Feeds): the header with
- * Pause / Resume, the Details column, and the tab bar, read once on the
+ * Pause / Start, the Details column, and the tab bar, read once on the
  * server and kept mounted while the tabs change. Only a real 404 is
  * notFound(); a lapsed session throws, and the error boundary resumes it.
  * What its steps did is the Steps tab's own read (it depends on the range in

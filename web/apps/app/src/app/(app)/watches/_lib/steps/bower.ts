@@ -19,7 +19,7 @@ function columnCount(columns: Record<string, unknown>): string {
 /** OpenBower: sends each post (or a digest) to an OpenBower signal. */
 export const BOWER_VIEW = sealed({
   label: "OpenBower",
-  outcomes: [done("sent"), STOPPED, FAILED, SKIPPED, WAITING],
+  outcomes: [done("delivered"), STOPPED, FAILED, SKIPPED, WAITING],
   config: BowerConfigSchema,
   facts: (c, context) => [...(c.signal_id ? [target(c, context)] : []), cadence(c), columnCount(c.columns)],
   // Its own URL as a line of code; a saved signal's is in Settings.

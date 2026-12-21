@@ -4,11 +4,11 @@ import { formatCount } from "@magpie/ui";
 type DeliveryState = WatchActionDeliveryWire["state"];
 const DELIVERY = WatchActionDeliveryStateSchema.enum;
 
-/** How a delivery attempt reads by its state: where it went ("Sent to" /
- * "Tried") and what it carried ("What it sent" / "What it tried to send").
+/** How a delivery attempt reads by its state: where it went ("Delivered to" /
+ * "Tried") and what it carried ("What it delivered" / "What it tried to send").
  * Every state has words, so a new one is a type error until it does. */
 const ATTEMPT: Record<DeliveryState, { to: string; carried: string }> = {
-  [DELIVERY.succeeded]: { to: "Sent to", carried: "What it sent" },
+  [DELIVERY.succeeded]: { to: "Delivered to", carried: "What it delivered" },
   [DELIVERY.failed]: { to: "Tried", carried: "What it tried to send" },
   [DELIVERY.errored]: { to: "Tried", carried: "What it tried to send" },
   [DELIVERY.pending]: { to: "Sending to", carried: "What it's sending" },

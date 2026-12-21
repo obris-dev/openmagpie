@@ -16,7 +16,7 @@ describe("a step's kind, when it can be edited", () => {
   });
 });
 
-describe("which steps have Send a test", () => {
+describe("which steps have Send test", () => {
   it("is the ones that send somewhere: a webhook and an OpenBower step", () => {
     const sending = Object.entries(STEP_EDITORS)
       .filter(([, editor]) => editor?.sendsTest)

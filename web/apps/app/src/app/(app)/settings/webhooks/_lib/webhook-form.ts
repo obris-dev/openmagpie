@@ -38,7 +38,7 @@ export function webhookWriteOf(values: WebhookFormValues): WebhookWrite {
   return { name: values.name.trim(), ...targetConfig(values) } satisfies WebhookWrite;
 }
 
-/** What Send a test sends: the target alone (no name), and the saved
+/** What Send test sends: the target alone (no name), and the saved
  * webhook's id when there is one, so a secret left masked is its saved one. */
 export function webhookTestOf(values: WebhookFormValues, webhookId: string | null): WebhookTest {
   return { ...targetConfig(values), webhook_id: webhookId } satisfies WebhookTest;
@@ -51,7 +51,7 @@ export function checkWebhookForm(values: WebhookFormValues): FormCheck {
   return check;
 }
 
-/** The target's checks alone: what Send a test needs (it sends no name). */
+/** The target's checks alone: what Send test needs (it sends no name). */
 export function checkWebhookTarget(values: WebhookFormValues): CheckInto {
   const check = newCheck();
   checkTarget(values, check);

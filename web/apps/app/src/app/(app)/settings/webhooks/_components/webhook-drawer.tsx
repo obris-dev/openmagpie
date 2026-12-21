@@ -45,7 +45,7 @@ const NAME_ID = `${FORM_ID}-${NAME_FIELD}`;
 
 /** A saved webhook's form (DESIGN.md, Settings): its name, then where it
  * sends and how it signs in, with the same fields a step's own URL has, and
- * "Send a test" beside the buttons. Without `webhook` it creates one. Mount
+ * "Send test" beside the buttons. Without `webhook` it creates one. Mount
  * it only while it's wanted, and unmount on `afterLeave`, so each opening
  * starts fresh. */
 export function WebhookDrawer({
@@ -160,7 +160,7 @@ export function WebhookDrawer({
   ) : null;
   const secondary = (
     <Button type="button" variant="outline" onClick={() => void sendTest()} loading={testing} disabled={saving}>
-      {testing ? "Sending…" : "Send a test"}
+      {testing ? "Sending…" : "Send test"}
     </Button>
   );
 
@@ -215,7 +215,7 @@ export function WebhookDrawer({
         />
       }
       title={webhook ? webhook.name : "New webhook"}
-      // Save and Send a test are the settings' own: Used by is read only.
+      // Save and Send test are the settings' own: Used by is read only.
       footer={
         !tabs.onSettings ? undefined : (
         <FormActions note={note} secondary={secondary}>
@@ -223,7 +223,7 @@ export function WebhookDrawer({
             Cancel
           </Button>
           <Button type="submit" form={FORM_ID} loading={saving} disabled={testing}>
-            {webhook ? (saving ? "Saving…" : "Save changes") : saving ? "Adding…" : "Add webhook"}
+            {webhook ? (saving ? "Saving…" : "Save changes") : saving ? "Creating…" : "Create webhook"}
           </Button>
         </FormActions>
         )

@@ -18,7 +18,7 @@ function target(
 /** Webhook: sends each post (or a digest of them) to a URL. */
 export const WEBHOOK_VIEW = sealed({
   label: "Webhook",
-  outcomes: [done("sent"), STOPPED, FAILED, SKIPPED, WAITING],
+  outcomes: [done("delivered"), STOPPED, FAILED, SKIPPED, WAITING],
   config: WebhookConfigSchema,
   facts: (c, context) => [...(c.webhook_id ? [target(c, context)] : []), cadence(c), sends("Sends", sentKeys(c))],
   // Its own URL as a line of code; a saved webhook's is in Settings.

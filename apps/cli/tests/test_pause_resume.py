@@ -36,16 +36,25 @@ class PauseResumeCommandTests(unittest.TestCase):
 
     @mock.patch("openmagpie.commands.watch._lifecycle.console")
     @mock.patch("openmagpie.commands.watch._lifecycle.app_ctx")
-    def test_watch_pause_then_resume(self, app_ctx, _console) -> None:
-        from openmagpie.commands.watch._lifecycle import pause, resume
+    def test_watch_pause_then_start(self, app_ctx, _console) -> None:
+        from openmagpie.commands.watch._lifecycle import pause, start
 
         ac = mock.Mock()
         app_ctx.return_value = ac
         pause("WID")
         ac.api.watch.set_active.assert_called_once_with("WID", is_active=False)
         ac.api.watch.set_active.reset_mock()
-        resume("WID")
+        start("WID")
         ac.api.watch.set_active.assert_called_once_with("WID", is_active=True)
+
+    def test_watch_resume_still_starts_it_but_is_hidden(self) -> None:
+        # `start` was `resume`; the old name stays for scripts, out of the help.
+        from openmagpie.commands.watch._apps import watch_app
+
+        by_name = {info.name: info for info in watch_app.registered_commands}
+        self.assertFalse(by_name["start"].hidden)
+        self.assertTrue(by_name["resume"].hidden)
+        self.assertIs(by_name["resume"].callback, by_name["start"].callback)
 
 
 class ActiveFlipNoteTests(unittest.TestCase):
