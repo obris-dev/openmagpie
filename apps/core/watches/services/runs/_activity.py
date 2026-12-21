@@ -222,7 +222,7 @@ class AccountActivityMixin:
     def _entered(self, *, since: datetime, until: datetime | None, watch_id: str | None) -> QuerySet[WatchActionRun]:
         """Where items entered their watches in [since, until): the runs with
         no prior run (one per item per watch: `_priors` leaves it blank only
-        for an item the watch hasn't seen), by when they were created, from
+        for an item with no entry in the watch), by when they were created, from
         `watchrun_acct_entered_idx`. Reads every entry in the range, as the
         counts read every finished run in it; with `?watch=` a page checks
         the watch on each entry, as the slices do."""
@@ -282,7 +282,12 @@ class AccountActivityMixin:
         fold = _Fold()
         grouped = finished.values("watch_id", "state", "kind").annotate(n=Count("id"))
         for watch, state, kind, n in grouped.values_list("watch_id", "state", "kind", "n"):
-            fold.add(counts[str(watch)], state, kind, n)
+            # Into a fresh counter: a run no list counts (a pass) leaves no
+            # trace, so a watch with nothing on any list stays absent.
+            counted: Counter[ActivityList] = Counter()
+            fold.add(counted, state, kind, n)
+            if counted:
+                counts[str(watch)].update(counted)
         entered = self._entered(since=since, until=until, watch_id=watch_id)
         for watch, n in entered.values("watch_id").annotate(n=Count("id")).values_list("watch_id", "n"):
             counts[str(watch)][ActivityList.ENTERED] += n

@@ -141,3 +141,20 @@ class EnteredWritersTests(TestCase):
         self._head_backfill(self.head_id, replace=True)
         entry = WatchActionRun.objects.get(watch_id=self.watch_id, prior_run_id="")
         self.assertGreater(entry.created_at, timezone.now() - timedelta(minutes=1))
+
+    def test_replacing_the_first_step_keeps_one_entry_while_a_later_run_still_waits(self) -> None:
+        # Replace deletes only finished runs: the item's entry goes, its later
+        # run still waiting (a digest's window, a retry) stays. The requeued
+        # first-step run is the item's entry again, not a pointer to that run.
+        items = self._items(1)
+        self._queue(self.head_id, items)
+        later = self.client.post(f"/v1/watches/{self.watch_id}/actions", LOG, format="json").json()["action"]["id"]
+        self._queue(later, items, prior_action_id=self.head_id)
+        WatchActionRun.objects.filter(watch_id=self.watch_id, action_id=self.head_id).update(
+            state="succeeded", completed_at=timezone.now(), created_at=timezone.now() - timedelta(days=3)
+        )
+        self._head_backfill(self.head_id, replace=True)
+        self.assertEqual(self._entries(), {items[0]: 1})
+        self.assertTrue(
+            WatchActionRun.objects.filter(watch_id=self.watch_id, action_id=later, state="pending").exists()
+        )

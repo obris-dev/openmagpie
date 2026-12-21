@@ -122,20 +122,23 @@ class BatchEnqueueMixin:
     def _priors(self, watch_id: str, prior_action_id: str, feed_item_ids: list[str]) -> dict[str, str]:
         """Each new run's prior run, by item. From a step (`prior_action_id`, a
         later step's backfill): the item's run of that step. With none (the
-        trigger, a first-step backfill): the item's earliest run in the watch
-        when it has one, so only an item the watch has never seen enters it
-        (a blank prior run, Activity's "entered"). An item's runs in a watch
-        are one range of the unique key, so either is one query a chunk."""
+        trigger, a first-step backfill): the item's entry in the watch (its
+        run with no prior run) when it has one, so an item enters a watch only
+        when it has no entry there (a blank prior run, Activity's "entered").
+        The entry, not any run: a `replace` of the first step deletes the
+        entry but keeps the item's unfinished later runs, and the item enters
+        again. An item's runs in a watch are one range of the unique key, so
+        either is one query a chunk."""
         if not feed_item_ids:
             return {}
         runs = WatchActionRun.objects.filter(
             account_id=self.account_id, watch_id=watch_id, feed_item_id__in=feed_item_ids
         )
         if not prior_action_id:
-            earliest: dict[str, str] = {}
-            for fid, run_id in runs.order_by("created_at", "id").values_list("feed_item_id", "id"):
-                earliest.setdefault(str(fid), str(run_id))
-            return earliest
+            entries: dict[str, str] = {}
+            for fid, run_id in runs.filter(prior_run_id="").order_by("id").values_list("feed_item_id", "id"):
+                entries.setdefault(str(fid), str(run_id))
+            return entries
         by_item = {
             str(fid): str(run_id)
             for fid, run_id in runs.filter(action_id=prior_action_id).values_list("feed_item_id", "id")

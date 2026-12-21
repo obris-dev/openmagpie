@@ -139,7 +139,7 @@ class WatchTriggerOperation:
                     feed, after_id=after_id, through_id=through_id
                 ),
                 scheduled_at=scheduled_at,
-                prior_action_id="",  # no step before: items the watch hasn't seen enter it here
+                prior_action_id="",  # no step before: items with no entry in the watch enter it here
             )
             self.watch_svc.advance_watermark(watch_feed, last_item_id=through_id)
             runs_enqueued += enqueued

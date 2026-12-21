@@ -88,6 +88,13 @@ class ActivitySummaryTests(_Watches):
         asked = self._summary(f"watch={self.logs}")["watches"]
         self.assertEqual([(row["name"], row["figures"]["delivered"]) for row in asked], [("Logs", 0)])
 
+    def test_a_watch_whose_runs_in_the_range_only_passed_is_left_out(self) -> None:
+        # Came in before the range, passed its filter in it: nothing it did is
+        # on a list in the range, so it has no row (not one of zeros).
+        run = self._run(self.filter, RUN.SUCCEEDED, ago=10 * 24 * HOUR)
+        WatchActionRun.objects.filter(id=run.id).update(completed_at=timezone.now() - HOUR)
+        self.assertEqual(self._summary()["watches"], [])
+
     def test_setup_says_what_the_account_has(self) -> None:
         setup = self._summary()["setup"]
         self.assertEqual(

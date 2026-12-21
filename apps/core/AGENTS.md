@@ -36,7 +36,7 @@ watches/
                           RunCountsMixin: a watch summary's per-step counts, finished vs queued;
                           _enqueue_many.py BatchEnqueueMixin: queue one step's runs over a stream of
                           items a chunk at a time, each run's prior run from `_priors` (blank only for
-                          an item the watch hasn't seen);
+                          an item with no entry in the watch);
                           _activity.py AccountActivityMixin: Activity across the account's watches,
                           each outcome a fact about one run: the finished lists per (state, kind)
                           slice, entered from the runs with no prior run (`activity_page`,
