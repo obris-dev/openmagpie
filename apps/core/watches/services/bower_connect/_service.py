@@ -325,13 +325,9 @@ def _item_columns(options: StepInputsResponse) -> list[DerivedColumn]:
 
 
 def _earlier_outputs(options: StepInputsResponse) -> list[StepOutput]:
-    """The outputs of the steps that run before the step, in chain order."""
-    return [
-        StepOutput(step=other.step, field=field)
-        for other in options.steps
-        if not other.runs_after
-        for field in other.fields
-    ]
+    """The outputs of the steps that run before the step, in chain order (the
+    fields list names only those)."""
+    return [StepOutput(step=other.step, field=field) for other in options.steps for field in other.fields]
 
 
 def _as_saved(signal: ResolvedSignal, saved: OpenBowerSignal) -> ResolvedSignal:

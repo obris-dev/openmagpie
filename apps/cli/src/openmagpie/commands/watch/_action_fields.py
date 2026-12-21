@@ -1,14 +1,15 @@
 """`magpie watch action fields <id>`: the fields an action can send.
 
 A list view like `watch action list`: one row per field the action's
-`fields` (or `columns`) map can name, the post's fields and every other
-action's outputs, each with what to write in the map for it (`write_as`),
+`fields` (or `columns`) map can name, the post's fields and the outputs of
+the actions above it, each with what to write in the map for it (`write_as`),
 so `--jsonl` is one object per row and `--columns` / `--transpose` work as
 everywhere. For an action not added yet, `--watch <id> --kind <kind>`
 lists what one of that kind could send, placed at `--rank` (if not given,
-it goes last). Each row's label, column type and whether its action runs
-after this one (`runs after`: its outputs are empty when this one sends)
-are the server's. Wraps `GET /v1/actions/<id>/fields` and
+it goes last). Each row's label and column type are the server's; it lists
+only the actions before this one (an action takes values only from actions
+above it), and one from a server older than that rule, listing an action
+after it, is marked `runs after` (its outputs are empty when this one sends). Wraps `GET /v1/actions/<id>/fields` and
 `GET /v1/watches/<id>/fields?kind=&rank=`. `inputs`, its older name, still
 runs it (hidden).
 """
@@ -35,7 +36,7 @@ from .._shared import (
 )
 from ._apps import action_app
 
-NOTHING_TO_SEND = "No fields yet: the watch's feeds have no sources, and no other action has outputs."
+NOTHING_TO_SEND = "No fields yet: the watch's feeds have no sources, and no action above this one has outputs."
 # Where a field comes from (`source`): the post, or another action.
 FROM_POST = "post"
 FROM_ACTION = "action"
@@ -102,14 +103,14 @@ def action_fields(
     jsonl: bool = _jsonl_rows_option("field"),
     output: str | None = _list_output_option(paginated=False),
 ) -> None:
-    """List the fields an action can send: the post's, and other actions' outputs.
+    """List the fields an action can send: the post's, and the outputs of the actions above it.
 
     One row per field, with what to write in the action's `fields` or
     `columns` map for it (WRITE AS: a post field by name, another action's
     output as `{"step": <id>, "field": <name>}`). Give an action's id, or
     --watch and --kind (and --rank, where it would go) for one not added
-    yet. An action that runs after it is marked: its outputs are empty when
-    this one sends."""
+    yet. Only the actions before it are listed: an action takes values only
+    from actions above it."""
     api = app_ctx().api.watch
     if action_id and rank is not None:
         raise typer.BadParameter(

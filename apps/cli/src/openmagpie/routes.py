@@ -165,6 +165,11 @@ class actions:
         return f"{_ACTIONS}/{action_id}/test"
 
     @staticmethod
+    def move(action_id: str) -> str:
+        # Move the step to another place in its chain.
+        return f"{_ACTIONS}/{action_id}/move"
+
+    @staticmethod
     def backfill(action_id: str) -> str:
         # Submit a backfill of this action (the job's list + status are
         # parent-qualified at /v1/action-backfills; see the `action_backfills` class).

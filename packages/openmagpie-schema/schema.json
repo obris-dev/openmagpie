@@ -5236,7 +5236,7 @@
       "type": "object"
     },
     "StepInUseStep": {
-      "description": "A step that takes an output of a step someone tried to remove.",
+      "description": "A step a refusal names, at its place now: one that takes an output of\na step someone tried to remove or move below it, or one a moved step\ntakes from.",
       "properties": {
         "id": {
           "title": "Id",
@@ -5261,7 +5261,7 @@
       "type": "object"
     },
     "StepInputsResponse": {
-      "description": "What the step's input map can name: the item's fields and other steps'\noutputs.",
+      "description": "What the step's input map can name: the item's fields and the outputs\nof the steps above it.",
       "properties": {
         "item": {
           "items": {
@@ -5279,6 +5279,48 @@
         }
       },
       "title": "StepInputsResponse",
+      "type": "object"
+    },
+    "StepMoveInput": {
+      "description": "`POST /v1/actions/{id}/move`: `rank` is the step's place once moved\n(0-based, at most the chain's last); the steps between shift by one. A\nstep only runs after the steps whose values it takes, and before the\nsteps that take its values: a move that breaks that is refused, coded\n`step_out_of_order`.",
+      "properties": {
+        "rank": {
+          "minimum": 0,
+          "title": "Rank",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rank"
+      ],
+      "title": "StepMoveInput",
+      "type": "object"
+    },
+    "StepOutOfOrderResponse": {
+      "description": "`POST /v1/actions/{id}/move` refused (400): the step would run before a\nstep whose values it takes, or after steps that take its values. `steps`\nare the steps in the way, at their place now (`rank`), so a client can\npoint at them; `detail` says it in words. A 400, as the order asked for\nis what's refused: nothing about the chain needs to change for another\nmove to pass.",
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "error": {
+          "const": "step_out_of_order",
+          "default": "step_out_of_order",
+          "title": "Error",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/StepInUseStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "detail"
+      ],
+      "title": "StepOutOfOrderResponse",
       "type": "object"
     },
     "StepOutput": {
@@ -5305,7 +5347,7 @@
       "type": "object"
     },
     "StepOutputsOption": {
-      "description": "A step with outputs: its id (the `step` a map names), place in the\nchain (`rank`, 0-based), kind, its output fields (`outputs`: each with\nits label and column type; `fields`, their names alone, for a client\nthat reads no `outputs`), and whether it runs after the step asking\n(`runs_after`: its values are empty when that step sends; any step of\nthe watch may still be named).",
+      "description": "A step with outputs: its id (the `step` a map names), place in the\nchain (`rank`, 0-based), kind, its output fields (`outputs`: each with\nits label and column type; `fields`, their names alone, for a client\nthat reads no `outputs`). Only a step that runs before the step asking\nis listed (a step takes values only from steps above it), so `runs_after`\nis always false: kept for clients that still read it.",
       "properties": {
         "fields": {
           "items": {
@@ -5865,7 +5907,7 @@
       "type": "string"
     },
     "WatchActionMutationResponse": {
-      "description": "Single-action add/edit response (POST `/actions` + PUT `/actions/<id>`,\nreal and `?dry_run=true`). `dry_run` is True for a validation-only preview;\n`action` is the typed action node (a discriminated union). On a dry-run the\naction isn't persisted, so `action.id` is \"\" (WatchActionWire can't be\nsubclassed to null the id, so the response nests the action rather than\nflattening it as the pre-union shape did).",
+      "description": "Single-action add / edit / move response (POST `/actions`, PUT\n`/actions/<id>`, POST `/actions/<id>/move`, real and `?dry_run=true`).\n`dry_run` is True for a validation-only preview; `action` is the typed\naction node (a discriminated union). An add's dry run persists nothing, so\nits `action.id` is \"\"; an edit's or a move's carries the step's own id\n(WatchActionWire can't be subclassed to null the id, so the response nests\nthe action rather than flattening it as the pre-union shape did).",
       "properties": {
         "action": {
           "anyOf": [
@@ -7783,6 +7825,12 @@
     },
     {
       "$ref": "#/$defs/StepInUseResponse"
+    },
+    {
+      "$ref": "#/$defs/StepMoveInput"
+    },
+    {
+      "$ref": "#/$defs/StepOutOfOrderResponse"
     },
     {
       "$ref": "#/$defs/StepTestInput"

@@ -151,6 +151,7 @@ export function presetSource(
   const field = (inputs.item ?? []).find((option) => names.has(comparable(option.field)));
   if (field) return field.field;
   for (const step of inputs.steps ?? []) {
+    // An API from before the order rule still lists the steps after this one.
     if (step.rank >= before) continue;
     const output = (step.fields ?? []).find((name) => names.has(comparable(name)));
     if (output) return { step: step.step, field: output };

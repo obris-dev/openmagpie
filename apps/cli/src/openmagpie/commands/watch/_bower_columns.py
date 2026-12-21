@@ -37,8 +37,9 @@ type Source = str | dict[str, str]
 def columns_seed(preview: BowerConnectResponse, fields: StepInputsResponse, *, more: str) -> str:
     """The file to edit: the name and the columns a dry run would make, then
     up to `MORE_LISTED` of the other `fields` (the outputs of actions before
-    it, then the post's fields, then outputs of actions after it, marked:
-    they're empty when it sends), each with its label and type as the server
+    it, then the post's fields, then, from a server older than the rule that
+    an action takes values only from actions above it, outputs of actions
+    after it, marked: they're empty when it sends), each with its label and type as the server
     says, commented out, then `more`, the command listing them all."""
     starting = [(c.label, _written(c.source)) for c in preview.columns if c.source is not None]
     taken = {_key(source) for _label, source in starting}

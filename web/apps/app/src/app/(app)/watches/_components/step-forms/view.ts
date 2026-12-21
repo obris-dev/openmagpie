@@ -2,19 +2,9 @@ import type { StepWrite } from "@magpie/api-utils";
 
 import type { FormCheck } from "@/app/_lib/form-check";
 
-import type { StepConfig, TestOff } from "../../_lib/step-forms";
+import type { StepConfig, StepPlace, TestOff } from "../../_lib/step-forms";
 
-/** Which step the form is for: a new one going in at `insertAt` (its 0-based
- * place; the steps from there move down one as it's saved, so they're
- * numbered as they'll be), or saved step `stepId` at `rank` (its 0-based
- * place; editing moves nothing). A new step has no id until it's saved; a
- * saved one is addressed by its id, since places change. Either way, the
- * steps before it are those ranked below its place. `atEnd`: a new one added
- * after the last step (its save names no place, so it stays last whatever
- * was added meanwhile). */
-export type StepPlace =
-  | { insertAt: number; atEnd?: boolean; stepId?: undefined; rank?: undefined }
-  | { stepId: string; rank: number; insertAt?: undefined; atEnd?: undefined };
+export type { StepPlace } from "../../_lib/step-forms";
 
 /** What a kind's fields take: its values, a way to change them, the messages
  * to show under each, and a prefix for their ids. */

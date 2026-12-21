@@ -96,9 +96,13 @@ export const apiRoutes = {
     /** Send a test from a webhook step of the watch, added or not. */
     stepTest: (id: string) => `/${VERSION}/watches/${encodeURIComponent(id)}/actions/test`,
     /** What a step of `kind` added to the watch could take: the item's fields
-     * and every step's outputs. */
-    inputs: (id: string, kind: string) =>
-      withView(`/${VERSION}/watches/${encodeURIComponent(id)}/fields`, { kind }),
+     * and the outputs of the steps above where it goes in (`rank`; left out,
+     * it goes last). */
+    inputs: (id: string, kind: string, rank: number | null = null) =>
+      withView(`/${VERSION}/watches/${encodeURIComponent(id)}/fields`, {
+        kind,
+        rank: rank === null ? undefined : String(rank),
+      }),
     /** Send an OpenBower step to a signal made from its columns (saved in
      * Settings, then the step); a dry run makes nothing. */
     connectBower: (id: string, { dryRun = false }: { dryRun?: boolean } = {}) =>
@@ -114,8 +118,8 @@ export const apiRoutes = {
     runs: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/activity`,
     /** One run in full (`magpie activity get`, a run's drawer). */
     run: (id: string) => `/${VERSION}/action-activity/${encodeURIComponent(id)}`,
-    /** What the saved step can take, its own outputs left out (its form's
-     * choices when editing). */
+    /** What the saved step can take: the item's fields and the outputs of the
+     * steps above it (its form's choices when editing). */
     inputs: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/fields`,
   },
   // Checking a batch of sources before it is saved.

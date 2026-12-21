@@ -92,6 +92,7 @@ from ._step_inputs import (
     StepInUseStep,
     StepOutputsOption,
 )
+from ._step_move import StepMoveInput, StepOutOfOrderResponse
 from ._step_test import StepTestInput, StepTestResponse
 from ._summary import WatchRunSummary, WatchStepRunCounts
 
@@ -146,6 +147,8 @@ __all__ = [
     "StepInUseResponse",
     "StepInUseStep",
     "StepInputsResponse",
+    "StepMoveInput",
+    "StepOutOfOrderResponse",
     "StepOutputsOption",
     "StepTestInput",
     "StepTestResponse",
@@ -255,12 +258,13 @@ class WatchMutationResponse(WatchWire):
 
 
 class WatchActionMutationResponse(BaseModel):
-    """Single-action add/edit response (POST `/actions` + PUT `/actions/<id>`,
-    real and `?dry_run=true`). `dry_run` is True for a validation-only preview;
-    `action` is the typed action node (a discriminated union). On a dry-run the
-    action isn't persisted, so `action.id` is "" (WatchActionWire can't be
-    subclassed to null the id, so the response nests the action rather than
-    flattening it as the pre-union shape did)."""
+    """Single-action add / edit / move response (POST `/actions`, PUT
+    `/actions/<id>`, POST `/actions/<id>/move`, real and `?dry_run=true`).
+    `dry_run` is True for a validation-only preview; `action` is the typed
+    action node (a discriminated union). An add's dry run persists nothing, so
+    its `action.id` is ""; an edit's or a move's carries the step's own id
+    (WatchActionWire can't be subclassed to null the id, so the response nests
+    the action rather than flattening it as the pre-union shape did)."""
 
     dry_run: bool
     action: WatchActionWire

@@ -36,7 +36,7 @@ config:
 #
 # Where a delivery's map takes its values from (a webhook's or log's
 # `fields`, a bower step's `columns`): each value is an item field, or
-# another step's output by `{step: <its id>, field: <name>}`:
+# the output of a step above it by `{step: <its id>, field: <name>}`:
 #   title: title
 #   company: {step: <extract step id>, field: company}
 # An output is null when that step hasn't run for the item, failed, or lacks

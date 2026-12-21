@@ -32,7 +32,7 @@ from .._shared.webhook_auth import (
     auth_option_problem,
     secret_name,
 )
-from ._actions import _print_action_detail, _run_action_mutation
+from ._actions import ACTION_CHANGE, _print_action_detail, _run_action_mutation
 from ._apps import action_app
 from ._config import _edit_seed_config
 from ._newer_steps import editable_step
@@ -113,7 +113,7 @@ def action_auth(
         _abort_union_validation_error(e, header="Action config error:")
     updated = _run_action_mutation(
         lambda dr: api.edit_action(action_id, current.kind, config, dry_run=dr),
-        is_edit=True,
+        change=ACTION_CHANGE["EDIT"],
         dry_run=dry_run,
         yes=yes,
         check_preview=None if kind is AuthChoice.NONE else _server_keeps_auth,

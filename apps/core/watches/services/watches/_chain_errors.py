@@ -20,3 +20,14 @@ class ChainFullError(PolicyError):
 
     def __init__(self) -> None:
         super().__init__(f"a watch has at most {PATH_MAX_ACTIONS} steps")
+
+
+class MoveRankError(ValueError):
+    """A move to a rank past the chain's last step, refused (a 400 under the
+    body's `rank`), where an add puts a step past the end last: a move names
+    a place among the steps there are, so a rank past them is a mistake, not
+    "the end". Not a PolicyError: it's about the request's `rank`, not a step's
+    settings."""
+
+    def __init__(self, last: int) -> None:
+        super().__init__(f"this watch's steps go up to rank {last}")

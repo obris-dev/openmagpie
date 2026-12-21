@@ -16,6 +16,7 @@ from openmagpie_schema.watch import (
     BowerConnectInput,
     BowerConnectResponse,
     StepInputsResponse,
+    StepMoveInput,
     StepTestResponse,
     WatchActionMutationResponse,
     WatchActionWire,
@@ -137,15 +138,15 @@ class WatchApi:
         return watch_action_wire_adapter.validate_python(raw)
 
     def get_action_inputs(self, action_id: str) -> StepInputsResponse:
-        """GET what a step's input map can name: the item's fields and every
-        other step's outputs, each as its map writes it."""
+        """GET what a step's input map can name: the item's fields and the
+        outputs of the steps above it, each as its map writes it."""
         raw = self._http.get(routes.actions.fields(action_id))
         return StepInputsResponse.model_validate(raw)
 
     def get_watch_inputs(self, watch_id: str, kind: str, *, rank: int | None = None) -> StepInputsResponse:
         """GET what a step of `kind` added to the watch could take: the same
-        answer as a saved step's, before it exists; going in at `rank`, the
-        steps after it are marked (last, when None)."""
+        answer as a saved step's, before it exists; going in at `rank`, only
+        the steps before it are listed (last, when None)."""
         params = {"kind": kind, **({"rank": str(rank)} if rank is not None else {})}
         raw = self._http.get(routes.watches.fields(watch_id), params=params)
         return StepInputsResponse.model_validate(raw)
@@ -174,6 +175,15 @@ class WatchApi:
 
     def delete_action(self, action_id: str) -> None:
         self._http.delete(routes.actions.detail(action_id))
+
+    def move_action(self, action_id: str, rank: int, *, dry_run: bool = False) -> WatchActionMutationResponse:
+        """POST the step to `rank` (its place once moved): the step at its new
+        rank. Refused (a coded 400 `step_out_of_order`) when it would run
+        before a step whose values it takes, or after one taking its values."""
+        params = {"dry_run": "true"} if dry_run else None
+        body = StepMoveInput(rank=rank).model_dump(mode="json")
+        raw = self._http.post(routes.actions.move(action_id), json_body=body, params=params)
+        return WatchActionMutationResponse.model_validate(raw)
 
     def connect_bower(self, watch_id: str, body: BowerConnectInput, *, dry_run: bool = False) -> BowerConnectResponse:
         """Connect a watch to an OpenBower custom signal, an existing one or

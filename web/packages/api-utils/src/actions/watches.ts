@@ -87,11 +87,12 @@ export const watchActions = {
     http.put(apiRoutes.actions.detail(stepId), WatchActionMutationResponseSchema, step),
 
   /** What a step of `kind` added to the watch could take (a step form's
-   * choices): the item's fields and every step's outputs, with their place. */
-  stepInputs: (id: string, kind: WatchActionKind) =>
-    http.get(apiRoutes.watches.inputs(id, kind), StepInputsResponseSchema),
+   * choices): the item's fields and the outputs of the steps above where it
+   * goes in (`rank`; null, last), with their place. */
+  stepInputs: (id: string, kind: WatchActionKind, rank: number | null = null) =>
+    http.get(apiRoutes.watches.inputs(id, kind, rank), StepInputsResponseSchema),
 
-  /** What saved step `stepId` can take: the same answer, itself left out. */
+  /** What saved step `stepId` can take: the same answer, at its own place. */
   savedStepInputs: (stepId: string) => http.get(apiRoutes.actions.inputs(stepId), StepInputsResponseSchema),
 
   /** Remove one step; the steps after it move up. */

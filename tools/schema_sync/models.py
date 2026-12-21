@@ -81,6 +81,8 @@ from openmagpie_schema.watch import (
     SemanticFilterActionInput,
     StepInputsResponse,
     StepInUseResponse,
+    StepMoveInput,
+    StepOutOfOrderResponse,
     StepTestInput,
     StepTestResponse,
     WatchActionDeliveryListResponse,
@@ -194,9 +196,12 @@ CONTRACT_MODELS = [
     BowerConnectNew,
     BowerConnectStepNotSavedResponse,
     BowerConnectResponse,
-    # What a step's input map can name (the item's fields, other steps' outputs)
+    # What a step's input map can name (the item's fields, earlier steps' outputs)
     StepInputsResponse,
     StepInUseResponse,
+    # Moving a step to another place in its chain, and its refusal
+    StepMoveInput,
+    StepOutOfOrderResponse,
     # A step's Send a test (the step as its form would save it) and its answer
     StepTestInput,
     StepTestResponse,
@@ -297,6 +302,7 @@ INPUT_MODELS = [
     ExtractActionInput,
     LogActionInput,
     WebhookActionInput,
+    StepMoveInput,
     StepTestInput,
     BowerActionInput,
     BowerConnectExisting,

@@ -144,7 +144,7 @@ def _preview_row(action: WatchActionInput, rank: int, *, action_svc: WatchAction
 
 
 def watch_action_mutation(action: WatchAction, *, dry_run: bool) -> WatchActionMutationResponse:
-    """One action's add/edit response (real or `?dry_run=true`). NESTS the typed
+    """One action's add / edit / move response (real or `?dry_run=true`). NESTS the typed
     action node under `action` (the response is no longer a flat WatchActionWire,
     since the union alias can't be subclassed to null the id). The nested node's
     `id` reflects PERSISTENCE, not the dry_run flag (mirrors `watch_mutation`,

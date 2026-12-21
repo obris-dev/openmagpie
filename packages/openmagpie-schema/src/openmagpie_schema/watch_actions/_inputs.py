@@ -9,8 +9,8 @@ is always a pick, never a literal value, so the two can't be confused.
 A step's outputs are what other steps can take from it: `output_fields` on its
 config (an Extract's field names), `output_values` on one of its run results.
 When the step runs, each item's inputs are read: an output whose step has no
-finished run for the item yet (it comes later in the chain, hasn't been
-reached, or failed) is None, and the run records why (`missing`). An item
+finished run for the item yet (it hasn't been reached, was stopped before it,
+or failed) is None, and the run records why (`missing`). An item
 field the item doesn't have is left out instead: the item never had it, so
 there's nothing to wait for or explain.
 """
@@ -94,7 +94,7 @@ def step_outputs(inputs: Mapping[str, InputRef]) -> dict[str, StepOutput]:
 class MissingReason(StrEnum):
     """Why an input from another step was None."""
 
-    NOT_RUN = "not_run"  # no finished run of the step for the item (later in the chain, not reached yet, or gone)
+    NOT_RUN = "not_run"  # no finished run of the step for the item (not reached yet, stopped before it, or gone)
     FAILED = "failed"  # the step's run for the item failed (it may still be retried)
     NO_VALUE = "no_value"  # the step ran without that field (it was added since)
     UNREADABLE = "unreadable"  # the step's run finished but its stored result didn't read
