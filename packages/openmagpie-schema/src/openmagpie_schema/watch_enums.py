@@ -141,6 +141,14 @@ class ActivityList(StrEnum):
     WAITING = "waiting"
 
 
+class ActivitySeriesStep(StrEnum):
+    """How long one point of Activity's counts over time covers: an hour for a
+    range of two days or less, else a day, each in the reader's time zone."""
+
+    HOUR = "hour"
+    DAY = "day"
+
+
 class ActivityRowOutcome(StrEnum):
     """What one Activity row's run was, from the run alone: PASSED (a filter
     let the item through), FILTERED_OUT, DELIVERED, FAILED or WAITING, as in

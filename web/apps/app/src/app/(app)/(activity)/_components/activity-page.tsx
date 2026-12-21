@@ -1,5 +1,5 @@
 import type { ActivityList } from "@magpie/api-utils";
-import type { ActivityFigures, ActivityListResponse, ActivitySummary, ActivityWatchFigures } from "@magpie/schema";
+import type { ActivityFigures, ActivityListResponse, ActivitySummary } from "@magpie/schema";
 import { MetaLine } from "@magpie/ui";
 
 import { rangeKey } from "@/app/_lib/range";
@@ -16,7 +16,7 @@ import { WatchFilter } from "./watch-filter";
 export function ActivityPage({
   list,
   watchId,
-  askedWatch,
+  watchSummary,
   summary,
   range,
   initialPage,
@@ -24,19 +24,19 @@ export function ActivityPage({
   list: ActivityList;
   /** The watch the page is narrowed to, if any. */
   watchId: string | undefined;
-  /** That watch's share when the account's summary doesn't list it (nothing in the range). */
-  askedWatch: ActivityWatchFigures | null;
+  /** That watch's own summary (its figures and their changes), when narrowed. */
+  watchSummary: ActivitySummary | null;
   /** The range's figures; null when they couldn't be read (the tabs go without counts). */
   summary: ActivitySummary | null;
   range: RunRange;
   initialPage: ActivityListResponse | null;
 }) {
-  const watches = [...(summary?.watches ?? []), ...(askedWatch ? [askedWatch] : [])];
-  const counts: ActivityFigures | null = summary
-    ? watchId
-      ? (watches.find((w) => w.id === watchId)?.figures ?? null)
-      : (summary.figures ?? null)
-    : null;
+  const shares = summary?.watches ?? [];
+  const asked = watchSummary?.watches?.[0];
+  const watches = [...shares, ...(asked && !shares.some((w) => w.id === asked.id) ? [asked] : [])];
+  // The figures the card shows: the watch's own when narrowed, else the account's.
+  const shown = watchId ? watchSummary : summary;
+  const counts: ActivityFigures | null = shown?.figures ?? null;
   return (
     <PageFrame width={PAGE_WIDTH.LIST}>
       <PageHeader
@@ -60,6 +60,8 @@ export function ActivityPage({
         list={list}
         watchId={watchId}
         counts={counts}
+        previous={shown?.previous ?? null}
+        shares={shares}
         range={range}
         initialPage={initialPage}
       />

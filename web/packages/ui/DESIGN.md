@@ -664,12 +664,24 @@ get a line. No CLI commands standing in for an action the page doesn't
 have yet.
 
 **Activity** (the home) is a step's activity across every watch, read as
-analytics: its figures over one list of runs. The figures are the tabs, a
-hairline strip of cells (`FigureStrip`), each the range's count big (20px
-semibold) over its word in small muted lowercase (judged, filtered out,
-delivered, failed), linking to its list and switching in place as tabs do;
-the open one tinted with the wash and underlined in the accent, a failed
-count above 0 in red. Four across from `sm`, two by two on a phone.
+analytics (after Octolens, Resend and Plausible): one hairline card over the
+list of runs. The card holds, between hairlines, the figures, the picked
+figure over time, and each watch's share. The figures are the tabs
+(`FigureStrip`), each the range's count big (20px semibold), its change
+against the range before beside it, muted ("▲ 18%": up is good for some
+figures and bad for others; none when there's nothing to compare), over its
+word in small muted lowercase (judged, filtered out, delivered, failed),
+linking to its list and switching in place as tabs do; the open one tinted
+with the wash and underlined in the accent, a failed count above 0 in red.
+Four across from `sm`, two by two on a phone. Under them, the picked
+figure over the range ("Delivered per day", per hour for a range of two
+days or less, in the reader's own days) as one series of bars in that
+figure's color (see "Charts"); waiting, the queue now, has no chart. Then,
+when there's more than one watch to compare, "By watch": a row each, most
+judged first, its name (the eye) and how many its filters judged, a bar of
+what became of them (filtered out, delivered, failed; folded away on a
+phone), then "63% filtered out | 6 delivered | 0 failed"; the row narrows
+the page to the watch, as the watch filter does.
 Waiting, the queue now and empty most of the time, gets a cell only while
 it holds runs (an odd last cell takes the row on a phone). It opens on
 Delivered. The list's footer counts against its figure ("5 of 25 runs"). The range picker and
@@ -686,6 +698,15 @@ Paused. The rest of the row opens the same run drawer a step's page opens
 (`?run=<id>`); a run whose step was removed since opens nothing. Each
 list's numbers are runs, not posts: a post sent to two receivers is two
 deliveries.
+
+**Charts** come from `@magpie/ui/charts` (Recharts, behind its own entry so
+nothing else loads it): one series at a time, the figure picked, in that
+figure's color from the theme's tokens (delivered and failed in their status
+colors, filtered out muted, judged in the accent), so dark mode needs nothing
+of its own. A light horizontal grid, muted 12px ticks, no animation. A bar's
+tooltip says its point in words ("Dec 7: 17 judged") in a hairline box, 6px
+radius, no shadow, and a screen reader gets the same words as a table. A
+chart reads in the reader's own time zone.
 
 ## Forms and drawers
 

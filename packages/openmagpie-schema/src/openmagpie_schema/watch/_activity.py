@@ -9,7 +9,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from ..watch_enums import ActivityRowOutcome, WatchActivityWindow
+from ..watch_enums import ActivityRowOutcome, ActivitySeriesStep, WatchActivityWindow
 from ._runs import RunFeed, RunFeedItem, WatchActionRunWire
 
 
@@ -101,11 +101,38 @@ class ActivitySummary(BaseModel):
     and the account's setup. `window` is the
     preset asked (`?window=`, default the last 7 days), None for a range
     asked by `completed_since` / `completed_until`; `since` / `until` its
-    bounds (`until` None: up to now)."""
+    bounds (`until` None: up to now). `previous` is the same figures over the
+    range of the same length just before (waiting left at 0: the queue is
+    now), for each figure's change; null when that range would reach back
+    further than a range may."""
 
     window: WatchActivityWindow | None = None
     since: datetime
     until: datetime | None = None
     figures: ActivityFigures = Field(default_factory=ActivityFigures)
+    previous: ActivityFigures | None = None
     watches: list[ActivityWatchFigures] = Field(default_factory=list)
     setup: ActivitySetup = Field(default_factory=ActivitySetup)
+
+
+class ActivityPoint(BaseModel):
+    """One bucket of `ActivitySeries`: the runs that finished from `start`
+    (the bucket's start in the series' time zone) to the next point's, per
+    list, counted as the summary's figures are (waiting has none: it's now)."""
+
+    start: datetime
+    judged: int = 0
+    filtered_out: int = 0
+    delivered: int = 0
+    failed: int = 0
+
+
+class ActivitySeries(BaseModel):
+    """`GET /v1/activity/series`: the summary's figures over time, a point per
+    `step` (an hour for a range of two days or less, else a day) in the
+    reader's time zone `tz`, every bucket of the range present, empty ones
+    at 0, so their totals are the figures."""
+
+    tz: str
+    step: ActivitySeriesStep
+    points: list[ActivityPoint] = Field(default_factory=list)

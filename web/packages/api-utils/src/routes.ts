@@ -131,6 +131,15 @@ export const apiRoutes = {
         completed_until: view.until,
         watch: view.watch,
       }),
+    /** The figures over time, a point per hour or day in the reader's time
+     * zone `tz` (an IANA name), over the view's range and watch. */
+    series: (view: ActivityView, tz: string) =>
+      withView(`/${VERSION}/activity/series`, {
+        completed_since: view.since,
+        completed_until: view.until,
+        watch: view.watch,
+        tz,
+      }),
   },
   // A watch step (an action), addressed by its own id.
   actions: {

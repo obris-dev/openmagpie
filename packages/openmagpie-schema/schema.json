@@ -137,6 +137,41 @@
       "title": "ActivityListResponse",
       "type": "object"
     },
+    "ActivityPoint": {
+      "description": "One bucket of `ActivitySeries`: the runs that finished from `start`\n(the bucket's start in the series' time zone) to the next point's, per\nlist, counted as the summary's figures are (waiting has none: it's now).",
+      "properties": {
+        "delivered": {
+          "default": 0,
+          "title": "Delivered",
+          "type": "integer"
+        },
+        "failed": {
+          "default": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "filtered_out": {
+          "default": 0,
+          "title": "Filtered Out",
+          "type": "integer"
+        },
+        "judged": {
+          "default": 0,
+          "title": "Judged",
+          "type": "integer"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start"
+      ],
+      "title": "ActivityPoint",
+      "type": "object"
+    },
     "ActivityRowOutcome": {
       "description": "What one Activity row's run was, from the run alone: PASSED (a filter\nlet the item through), FILTERED_OUT, DELIVERED, FAILED or WAITING, as in\n`ActivityList`. A judged list's rows are PASSED or FILTERED_OUT; every\nother list's rows carry its own name. Where an item went next is its\njourney (its run's detail).",
       "enum": [
@@ -147,6 +182,40 @@
         "waiting"
       ],
       "title": "ActivityRowOutcome",
+      "type": "string"
+    },
+    "ActivitySeries": {
+      "description": "`GET /v1/activity/series`: the summary's figures over time, a point per\n`step` (an hour for a range of two days or less, else a day) in the\nreader's time zone `tz`, every bucket of the range present, empty ones\nat 0, so their totals are the figures.",
+      "properties": {
+        "points": {
+          "items": {
+            "$ref": "#/$defs/ActivityPoint"
+          },
+          "title": "Points",
+          "type": "array"
+        },
+        "step": {
+          "$ref": "#/$defs/ActivitySeriesStep"
+        },
+        "tz": {
+          "title": "Tz",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tz",
+        "step"
+      ],
+      "title": "ActivitySeries",
+      "type": "object"
+    },
+    "ActivitySeriesStep": {
+      "description": "How long one point of Activity's counts over time covers: an hour for a\nrange of two days or less, else a day, each in the reader's time zone.",
+      "enum": [
+        "hour",
+        "day"
+      ],
+      "title": "ActivitySeriesStep",
       "type": "string"
     },
     "ActivitySetup": {
@@ -223,10 +292,21 @@
       "type": "object"
     },
     "ActivitySummary": {
-      "description": "`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith runs finished in the range or waiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` None: up to now).",
+      "description": "`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith runs finished in the range or waiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` None: up to now). `previous` is the same figures over the\nrange of the same length just before (waiting left at 0: the queue is\nnow), for each figure's change; null when that range would reach back\nfurther than a range may.",
       "properties": {
         "figures": {
           "$ref": "#/$defs/ActivityFigures"
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityFigures"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "setup": {
           "$ref": "#/$defs/ActivitySetup"
@@ -8148,6 +8228,9 @@
     },
     {
       "$ref": "#/$defs/ActivityListResponse"
+    },
+    {
+      "$ref": "#/$defs/ActivitySeries"
     },
     {
       "$ref": "#/$defs/ActivitySummary"

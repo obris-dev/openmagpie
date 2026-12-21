@@ -28,12 +28,20 @@ from __future__ import annotations
 
 import builtins
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import UTC, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from django.db.models import Count, Q, QuerySet
+from django.db.models.functions import TruncDay, TruncHour
 
 from common.keyset import Cursor
-from openmagpie_schema.watch_enums import FAILED_STATES, ActivityList, ActivityRowOutcome, WatchActionRunState
+from openmagpie_schema.watch_enums import (
+    FAILED_STATES,
+    ActivityList,
+    ActivityRowOutcome,
+    ActivitySeriesStep,
+    WatchActionRunState,
+)
 from watches.actions.registry import action_kinds, delivery_action_kinds, filter_kinds
 from watches.models import WatchActionRun
 
@@ -77,6 +85,52 @@ def _slices(listed: ActivityList) -> builtins.list[tuple[str, str]]:
     else:
         raise ValueError(f"activity has no finished list for {listed!r}")
     return sorted(pairs)
+
+
+class _Fold:
+    """How a finished run counts toward the lists, one rule for the figures
+    and the series alike, so their totals agree: gated is filtered out, gave
+    up is failed, a succeeded delivery kind is delivered, and a filter kind's
+    decision (passed or gated) is also judged."""
+
+    def __init__(self) -> None:
+        self.sending = delivery_action_kinds()
+        self.judging = filter_kinds()
+
+    def add(self, counted: Counter[ActivityList], state: str, kind: str, n: int) -> None:
+        if state == _RUN.GATED:
+            counted[ActivityList.FILTERED_OUT] += n
+        elif state in _GAVE_UP:
+            counted[ActivityList.FAILED] += n
+        elif kind in self.sending:
+            counted[ActivityList.DELIVERED] += n
+        if state in _DECIDED and kind in self.judging:
+            counted[ActivityList.JUDGED] += n
+
+
+def series_step(since: datetime, until: datetime) -> ActivitySeriesStep:
+    """A series' bucket: an hour for a range of two days or less, else a day."""
+    return ActivitySeriesStep.HOUR if until - since <= timedelta(days=2) else ActivitySeriesStep.DAY
+
+
+def _buckets(since: datetime, until: datetime, tz: ZoneInfo, step: ActivitySeriesStep) -> list[datetime]:
+    """Every bucket's start from the one holding `since` to the one holding
+    the moment before `until`, in `tz` (a day starts at its local midnight,
+    so a DST day is 23 or 25 hours)."""
+    first, last = since.astimezone(tz), (until - timedelta(microseconds=1)).astimezone(tz)
+    if step == ActivitySeriesStep.HOUR:
+        at = first.replace(minute=0, second=0, microsecond=0).astimezone(UTC)
+        starts = []
+        while at <= last:
+            starts.append(at.astimezone(tz))
+            at += timedelta(hours=1)
+        return starts
+    day, end = first.date(), last.date()
+    starts = []
+    while day <= end:
+        starts.append(datetime.combine(day, time(), tzinfo=tz))
+        day += timedelta(days=1)
+    return starts
 
 
 def run_outcome(run: WatchActionRun) -> ActivityRowOutcome:
@@ -161,33 +215,62 @@ class AccountActivityMixin:
         slices = [finished.filter(state=state, kind=kind) for state, kind in _slices(listed)]
         return _merged_page(slices, after, limit)
 
+    def _finished_slices(
+        self, *, since: datetime, until: datetime | None, watch_id: str | None
+    ) -> QuerySet[WatchActionRun]:
+        """The runs the counts read: finished in [since, until) in a state and
+        kind a list counts, from `watchrun_acct_state_kind_idx`'s slices."""
+        return self._finished(since=since, until=until, watch_id=watch_id).filter(
+            state__in=_FINISHED, kind__in=action_kinds()
+        )
+
     def activity_counts(
-        self, *, since: datetime, until: datetime | None, watch_id: str | None = None
+        self, *, since: datetime, until: datetime | None, watch_id: str | None = None, queue: bool = True
     ) -> dict[str, Counter[ActivityList]]:
-        """Each watch's runs per list: finished in [since, until), and the queue now
-        for waiting. Two grouped queries: the finished runs by (watch, state,
-        kind), one index scan over every run the account finished in the
-        range, and the queue by watch. A watch
-        with nothing is absent. Counts what the lists list, slice for slice."""
-        kinds = action_kinds()
-        finished = self._runs(watch_id).filter(state__in=_FINISHED, kind__in=kinds, completed_at__gte=since)
-        if until is not None:
-            finished = finished.filter(completed_at__lt=until)
+        """Each watch's runs per list: finished in [since, until), and (with
+        `queue`) the queue now for waiting. Two grouped queries: the finished
+        runs by (watch, state, kind), one index scan over every run the
+        account finished in the range, and the queue by watch. A watch with
+        nothing is absent. Counts what the lists list, slice for slice."""
+        finished = self._finished_slices(since=since, until=until, watch_id=watch_id)
         counts: dict[str, Counter[ActivityList]] = defaultdict(Counter)
-        sending = delivery_action_kinds()
-        judging = filter_kinds()
+        fold = _Fold()
         grouped = finished.values("watch_id", "state", "kind").annotate(n=Count("id"))
         for watch, state, kind, n in grouped.values_list("watch_id", "state", "kind", "n"):
-            counted = counts[str(watch)]
-            if state == _RUN.GATED:
-                counted[ActivityList.FILTERED_OUT] += n
-            elif state in _GAVE_UP:
-                counted[ActivityList.FAILED] += n
-            elif kind in sending:
-                counted[ActivityList.DELIVERED] += n
-            if state in _DECIDED and kind in judging:
-                counted[ActivityList.JUDGED] += n
-        queue = self._runs(watch_id).filter(completed_at__isnull=True)
-        for watch, n in queue.values("watch_id").annotate(n=Count("id")).values_list("watch_id", "n"):
+            fold.add(counts[str(watch)], state, kind, n)
+        if not queue:
+            return counts
+        queue_runs = self._runs(watch_id).filter(completed_at__isnull=True)
+        for watch, n in queue_runs.values("watch_id").annotate(n=Count("id")).values_list("watch_id", "n"):
             counts[str(watch)][ActivityList.WAITING] += n
         return counts
+
+    def activity_series(
+        self, *, since: datetime, until: datetime, tz: ZoneInfo, watch_id: str | None = None
+    ) -> tuple[ActivitySeriesStep, list[tuple[datetime, Counter[ActivityList]]]]:
+        """The counts over time: every bucket of [since, until) in `tz` (an
+        hour for two days or less, else a day), each with its runs per list
+        as `activity_counts` folds them, so the buckets add up to the
+        figures. One grouped query over the same slices, by bucket, state and
+        kind; at most 366 buckets (a range reaches back a year at most)."""
+        step = series_step(since, until)
+        trunc = (TruncHour if step == ActivitySeriesStep.HOUR else TruncDay)("completed_at", tzinfo=tz)
+        grouped = (
+            self._finished_slices(since=since, until=until, watch_id=watch_id)
+            .annotate(bucket=trunc)
+            .values("bucket", "state", "kind")
+            .annotate(n=Count("id"))
+            .values_list("bucket", "state", "kind", "n")
+        )
+        by_start: dict[datetime, Counter[ActivityList]] = {
+            start.astimezone(UTC): Counter() for start in _buckets(since, until, tz, step)
+        }
+        fold = _Fold()
+        for bucket, state, kind, n in grouped:
+            counted = by_start.get(bucket.astimezone(UTC))
+            if counted is None:
+                # The query keeps to [since, until): a bucket outside them is a
+                # bucketing bug, not data to drop.
+                raise ValueError(f"run bucket {bucket.isoformat()} outside {since.isoformat()} to {until.isoformat()}")
+            fold.add(counted, state, kind, n)
+        return step, [(start.astimezone(tz), counted) for start, counted in by_start.items()]
