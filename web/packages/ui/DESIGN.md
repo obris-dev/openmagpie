@@ -683,8 +683,9 @@ range, most of the picked figure first (then most judged), its name (the
 eye) and how many its filters judged, a bar of what became of them
 (filtered out, delivered, failed; folded away on a phone), then "63%
 filtered out | 6 delivered | 0 failed". A row narrows the page to its
-watch, the picked one tinted and kept on top (under "All watches", which
-goes back). The box
+watch. "All watches" is always the top row; the one the page shows is
+tinted (All watches until a watch is picked), and a picked watch is kept
+just under it. The box
 holds 5½ rows (the sixth cut in half says it scrolls) and scrolls past them, so it never grows the card; with more
 watches than that, a search at its top ("Search watches") narrows the rows.
 It lists 50 watches at most, then "Search to find the other 262": the
