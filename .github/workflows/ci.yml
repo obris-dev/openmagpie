@@ -45,7 +45,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check branch name
-        run: ./scripts/check-branch-name.sh "${{ github.head_ref }}"
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: ./scripts/check-branch-name.sh "$HEAD_REF"
 
   lint:
     name: lint
