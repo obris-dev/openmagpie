@@ -23,7 +23,7 @@ export function ActivityPage({
   list: ActivityList;
   /** The watch the page is narrowed to, if any. */
   watchId: string | undefined;
-  /** That watch's own summary (its figures and their changes), when narrowed. */
+  /** That watch's own summary (its figures), when narrowed. */
   watchSummary: ActivitySummary | null;
   /** The range's figures; null when they couldn't be read (the tabs go without counts). */
   summary: ActivitySummary | null;

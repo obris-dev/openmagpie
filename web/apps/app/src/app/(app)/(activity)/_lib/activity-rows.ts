@@ -3,7 +3,9 @@ import type { ActivityListResponse, ActivityRowOutcome, ActivityStep, ActivityWa
 import { STATUS_TONE, type StatusTone } from "@magpie/ui";
 
 import { PAUSED } from "@/app/_lib/status";
-import type { RunRow } from "../../watches/_lib/run-rows";
+import type { Noun } from "../../_components/list-footer";
+import { RUN_NOUN, entryTime, runTime, type RunRow, type RunTime } from "../../watches/_lib/run-rows";
+import type { RunWire } from "../../watches/_lib/steps";
 
 /** The Activity lists as tabs, in order: the key the URL and the API use,
  * and its word. Keyed by every list the summary's figures count, so the
@@ -76,27 +78,22 @@ export function rowStatus(row: ActivityRow): { label: string; tone: StatusTone }
   return ROW_OUTCOME[row.outcome];
 }
 
-const RUNS = { one: "run", many: "runs" };
-
-/** What each list's rows are, for its footer and empty line: entered lists
- * posts (each the one run where its post came in), the rest runs. Keyed by
- * every list, so a new one has to say. */
-const LIST_NOUN: Record<ActivityList, { one: string; many: string }> = {
-  entered: { one: "post", many: "posts" },
-  filtered_out: RUNS,
-  delivered: RUNS,
-  failed: RUNS,
-  waiting: RUNS,
+/** What each list's rows are: what it counts (its footer, empty line and
+ * loading text) and the time a row shows. Entered lists posts (each the one
+ * run where its post came in), by when they came in; the rest list runs, by
+ * when they were processed (or queued, while waiting). Keyed by every list,
+ * so a new one has to say. */
+export const LIST_ROWS: Record<ActivityList, { noun: Noun; time: (run: RunWire) => RunTime | null }> = {
+  entered: { noun: { one: "post", many: "posts" }, time: entryTime },
+  filtered_out: { noun: RUN_NOUN, time: runTime },
+  delivered: { noun: RUN_NOUN, time: runTime },
+  failed: { noun: RUN_NOUN, time: runTime },
+  waiting: { noun: RUN_NOUN, time: runTime },
 };
-
-/** A list's noun (`LIST_NOUN`). */
-export function listNoun(list: ActivityList): { one: string; many: string } {
-  return LIST_NOUN[list];
-}
 
 /** An empty list's one line, as a step's page says it: what it covers over
  * the range (waiting is the queue now, no range). */
 export function emptyListTitle(list: ActivityList, rangePhrase: string): string {
-  const what = `No ${listNoun(list).many} ${ACTIVITY_TABS[list].toLowerCase()}`;
+  const what = `No ${LIST_ROWS[list].noun.many} ${ACTIVITY_TABS[list].toLowerCase()}`;
   return list === "waiting" ? what : `${what} ${rangePhrase}`.trim();
 }

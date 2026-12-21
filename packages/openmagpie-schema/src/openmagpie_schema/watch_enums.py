@@ -107,11 +107,12 @@ class WatchActionDeliveryState(StrEnum):
 
 
 class WatchActivityWindow(StrEnum):
-    """Bounded time windows for the action-activity summary, selected by a
-    client and resolved to concrete `(since, until)` bounds SERVER-side (one
-    source of truth, server clock). Applied by run EVALUATION time
-    (`completed_at`). No unbounded 'all' value: a count is always over a
-    finite range. Default is `WEEK`.
+    """Bounded time windows for the action-activity and Activity summaries,
+    selected by a client and resolved to concrete `(since, until)` bounds
+    SERVER-side (one source of truth, server clock). Applied by run
+    EVALUATION time (`completed_at`); Activity's entered by when its runs
+    were created. No unbounded 'all' value: a count is always over a finite
+    range. Default is `WEEK`.
     """
 
     DAY = "24h"

@@ -88,7 +88,10 @@ class WatchActionRunService(
         scheduled_at: datetime,
         prior_run_id: str = "",
     ) -> WatchActionRun | None:
-        """Create a PENDING run for (watch, action, feed_item). `kind` is the
+        """Create one PENDING run for (watch, feed_item, action). The pipeline
+        queues through `enqueue_many` (the trigger, a backfill) and
+        `enqueue_advance_batch` (the drain); this is for one run at a time,
+        and its default blank `prior_run_id` makes it an entry. `kind` is the
         action's kind, denormalized onto the run so its typed result stays
         renderable even if the action is later deleted. Idempotent
         on that triple (unique constraint) ; returns the new run, or None if
@@ -98,12 +101,11 @@ class WatchActionRunService(
 
         Uses get_or_create, not a bare exists()+create: that was TOCTOU (a
         concurrent enqueue of the same triple between the check and the
-        insert would raise IntegrityError). The drain calls this INSIDE its
-        completion transaction, where a raised IntegrityError would roll the
-        whole completion back ; get_or_create wraps the insert in a
-        savepoint and absorbs the conflict (re-fetching the winner), so the
-        outer transaction survives. Same race-safety enqueue_many gets from
-        ignore_conflicts."""
+        insert would raise IntegrityError). Called inside an outer
+        transaction, a raised IntegrityError would roll it all back ;
+        get_or_create wraps the insert in a savepoint and absorbs the
+        conflict (re-fetching the winner), so the outer transaction survives.
+        Same race-safety enqueue_many gets from ignore_conflicts."""
         run, created = WatchActionRun.objects.get_or_create(
             account_id=self.account_id,
             watch_id=watch_id,

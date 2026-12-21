@@ -6696,7 +6696,7 @@
       "type": "object"
     },
     "WatchActivityWindow": {
-      "description": "Bounded time windows for the action-activity summary, selected by a\nclient and resolved to concrete `(since, until)` bounds SERVER-side (one\nsource of truth, server clock). Applied by run EVALUATION time\n(`completed_at`). No unbounded 'all' value: a count is always over a\nfinite range. Default is `WEEK`.",
+      "description": "Bounded time windows for the action-activity and Activity summaries,\nselected by a client and resolved to concrete `(since, until)` bounds\nSERVER-side (one source of truth, server clock). Applied by run\nEVALUATION time (`completed_at`); Activity's entered by when its runs\nwere created. No unbounded 'all' value: a count is always over a finite\nrange. Default is `WEEK`.",
       "enum": [
         "24h",
         "yesterday",

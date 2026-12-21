@@ -159,11 +159,17 @@ _PagedBy = Literal["created_at", "completed_at"]
 def _paged_by(listed: ActivityList) -> _PagedBy:
     """The time a list is newest first by, and pages by: entered by when its
     runs were created (when their items came in), every other finished list
-    by when they finished. The one place that says so. Raises for waiting,
-    which pages by id."""
-    if listed == ActivityList.WAITING:
-        raise ValueError("waiting pages by id, not time")
-    return "created_at" if listed == ActivityList.ENTERED else "completed_at"
+    by when they finished. What the page, the merge and the cursor
+    (`page_time`) read; `_entered` and `_finished` range on the same columns.
+    Raises for waiting (it pages by id) and for a list it doesn't know."""
+    match listed:
+        case ActivityList.ENTERED:
+            return "created_at"
+        case ActivityList.FILTERED_OUT | ActivityList.DELIVERED | ActivityList.FAILED:
+            return "completed_at"
+        case ActivityList.WAITING:
+            raise ValueError("waiting pages by id, not time")
+    raise ValueError(f"no page time for {listed!r}")
 
 
 def page_time(listed: ActivityList, run: WatchActionRun) -> datetime:
@@ -271,8 +277,8 @@ class AccountActivityMixin:
     def activity_counts(
         self, *, since: datetime, until: datetime | None, watch_id: str | None = None
     ) -> dict[str, Counter[ActivityList]]:
-        """Each watch's runs per list: finished in [since, until), and the
-        queue now for waiting. Three grouped queries: the finished
+        """Each watch's count per list: the runs that finished in [since,
+        until), the items that entered in it, and the queue now for waiting. Three grouped queries: the finished
         runs by (watch, state, kind), one index scan over every run the
         account finished in the range; the entries created in the range by
         watch; and the queue by watch. A watch with

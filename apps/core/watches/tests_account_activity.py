@@ -23,6 +23,7 @@ from openmagpie_schema.watch_enums import (
     choices,
 )
 from watches.models import WatchAction, WatchActionRun
+from watches.services.runs import page_time
 
 RUN = WatchActionRunState
 HOUR = timedelta(hours=1)
@@ -159,6 +160,14 @@ class ActivityListTests(_Watches):
             self._run(self.filter, state)
         outcomes = sorted(row["outcome"] for row in self._list("outcome=entered")["items"])
         self.assertEqual(outcomes, ["failed", "filtered_out", "passed", "skipped"])
+
+    def test_each_list_names_its_page_time_and_an_unknown_one_raises(self) -> None:
+        run = self._run(self.filter, RUN.GATED)
+        self.assertEqual(page_time(ActivityList.ENTERED, run), run.created_at)
+        self.assertEqual(page_time(ActivityList.FILTERED_OUT, run), run.completed_at)
+        for listed in (ActivityList.WAITING, "judged"):
+            with self.subTest(listed=listed), self.assertRaises(ValueError):
+                page_time(listed, run)  # ty: ignore[invalid-argument-type]
 
     def test_a_post_enters_once_however_many_steps_it_runs(self) -> None:
         first, second, *_ = self.fanout_steps

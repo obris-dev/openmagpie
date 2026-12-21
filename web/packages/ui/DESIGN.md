@@ -678,7 +678,7 @@ figure's color (see "Charts"); waiting, the queue now, has no chart. Then
 "By watch", the page's watch selector (shown when there's more than one
 watch, or when narrowed to one): a row per watch with something in the
 range, most of the picked figure first (then most entered), its name (the
-eye) and how many posts entered it, a bar of what became of them
+eye) and how many posts entered it, a bar of how its finished runs split
 (filtered out, delivered, failed; folded away on a phone), then "8
 filtered out | 6 delivered | 0 failed" (counts, never a percent: the posts
 that entered and the runs that finished in a range aren't the same posts). A row narrows the page to its
@@ -695,7 +695,8 @@ Under the card, the list's name as a small heading ("Delivered"), then its rows.
 Waiting, the queue now and empty most of the time, gets a cell only while
 it holds runs (an odd last cell takes the row on a phone). It opens on
 Delivered. Entered counts posts, each once, when it came into the watch
-(the others count runs when they finished); a backfill that replaces a
+(filtered out, delivered and failed count runs when they finished; waiting
+is the queue now); a backfill that replaces a
 watch's first step enters its posts again when it runs. The list's footer counts against its figure ("5
 of 25 runs"; Entered's "posts"). The range picker
 sits with the title; a new range or watch keeps the tab and closes an open

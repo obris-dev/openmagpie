@@ -72,12 +72,12 @@ describe("a run's time", () => {
     }).items?.[0] ?? expect.fail("the page has a run");
 
   it("is when it was processed once done, else when it was queued", () => {
-    expect(runTime(run("2026-12-10T09:00:00Z"))).toEqual({ finished: true, label: "Processed", iso: "2026-12-10T09:00:00Z" });
-    expect(runTime(run(null))).toEqual({ finished: false, label: "Queued", iso: "2026-12-01T09:00:00Z" });
+    expect(runTime(run("2026-12-10T09:00:00Z"))).toEqual({ moment: true, label: "Processed", iso: "2026-12-10T09:00:00Z" });
+    expect(runTime(run(null))).toEqual({ moment: false, label: "Queued", iso: "2026-12-01T09:00:00Z" });
   });
 
   it("is when its post came in, as a moment, on the Entered list", () => {
-    const entered = { finished: true, label: "Entered", iso: "2026-12-01T09:00:00Z" };
+    const entered = { moment: true, label: "Entered", iso: "2026-12-01T09:00:00Z" };
     expect(entryTime(run("2026-12-10T09:00:00Z"))).toEqual(entered);
     expect(entryTime(run(null))).toEqual(entered);
   });

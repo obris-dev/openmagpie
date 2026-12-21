@@ -16,8 +16,8 @@ class WatchActionRun(BaseModel):
     a clean run whose result halts the chain (a filter pass=false).
 
     `watch_id` is denormalized for cheap watch-scoped queries; the path
-    is reachable via the action. `prior_run_id` records the run that caused
-    this one (provenance), blank where its item entered the watch.
+    is reachable via the action. `prior_run_id` is blank where its item
+    entered the watch and otherwise names an earlier run of the item there.
     Idempotent on `(watch, feed_item, action)`.
     """
 
@@ -63,11 +63,12 @@ class WatchActionRun(BaseModel):
     # run can't retry forever (it stays terminally FAILED). SmallInteger:
     # the value is single-digit (capped at a few), never large.
     attempts = models.PositiveSmallIntegerField(_("attempts"), default=0)
-    # The run that caused this one: the prior step's run, whether the drain
-    # advanced the item or a backfill of a later step picked it from that
-    # step's passes. Blank only where the item entered its watch (the
-    # trigger's run, or a backfill of the first step), so a blank prior run
-    # is Activity's "entered" (`watchrun_acct_entered_idx`).
+    # An earlier run of the item in the watch: the prior step's run, whether
+    # the drain advanced the item or a backfill of a later step picked it
+    # from that step's passes; for a first-step run of an item already in
+    # the watch (a first-step backfill), its entry. Blank only where the item
+    # enters its watch, the one rule every queueing path follows (`_priors`),
+    # so a blank prior run is Activity's "entered" (`watchrun_acct_entered_idx`).
     prior_run_id = models.CharField(_("prior run id"), max_length=26, blank=True, default="")
     # The WatchActionDelivery (HTTP call) that carried this run, set when a
     # delivery action's call lands. Blank for non-delivery runs (filters), for
@@ -146,9 +147,9 @@ class WatchActionRun(BaseModel):
             # Activity's entered figure and list (AccountActivityMixin's
             # `_entered`): the runs where an item entered its watch (a blank
             # prior run), newest created first, paged by (created_at, id).
-            # Partial, so only one run per item per watch is in it (a replace
-            # backfill of the first step deletes it and queues a new one);
-            # `watch_id` trails for `?watch=`.
+            # Partial on the blank prior run, so it holds the entries: one per
+            # item per watch as the queueing keeps them (`_priors`; the index
+            # doesn't enforce it); `watch_id` trails for `?watch=`.
             models.Index(
                 fields=["account_id", "-created_at", "-id", "watch_id"],
                 name="watchrun_acct_entered_idx",

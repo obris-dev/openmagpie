@@ -1,5 +1,7 @@
 """The watch summary's read view: what every step of a watch did over a
-range, and the range's parsing (a preset, or bounds on when runs finished).
+range, and the range's parsing (a preset, or bounds on when runs finished;
+Activity's, which shares it, ranges its entered list on when runs were
+created).
 Its own module beside the run and delivery reads (`views/audit.py`), whose
 window helpers it shares."""
 
@@ -30,7 +32,7 @@ class SummaryRange(NamedTuple):
 
 
 # How far back a summary's range can reach: its counts group every run the
-# chain finished in the range, so an older start is refused rather than a
+# chain finished (Activity's entered: was created) in the range, so an older start is refused rather than a
 # whole history scanned on the request path. The web's range picker stops at
 # the same day (`MAX_RANGE_DAYS` in watches/_lib/range.ts), counted in the
 # reader's calendar days, so its earliest start can be a little more than 365
@@ -43,7 +45,8 @@ SUMMARY_RANGE_PARAMS = ("completed_since", "completed_until")
 
 def parse_summary_range(request) -> tuple[SummaryRange | None, Response | None]:
     """The watch summary's range: a `?window=` preset (default the last 7
-    days), or `?completed_since=` / `?completed_until=` (when runs finished:
+    days), or `?completed_since=` / `?completed_until=` (when runs finished,
+    and for Activity's entered when they were created:
     a relative duration like `36h` or an ISO time, the run list's grammar),
     which leave the window None. A lone `completed_until` reaches back the
     default span. A 400, under the param that's wrong: a value that doesn't

@@ -20,7 +20,8 @@ const ROW = "flex items-center gap-4 px-4 py-2 text-[13px] text-foreground hover
 
 /** Activity's watch selector, the card's "By watch" (DESIGN.md, "Activity"):
  * a row per watch with something in the range, Resend-style (its name and
- * how many posts entered it, a bar of what became of them, then the numbers),
+ * how many posts entered it, a bar of how its finished runs split, then the
+ * numbers),
  * most of the picked figure first, under "All watches", always on top. A row
  * narrows the page to its watch; the one the page shows is tinted (All
  * watches until a watch is picked), a picked watch kept just under it. The box holds
