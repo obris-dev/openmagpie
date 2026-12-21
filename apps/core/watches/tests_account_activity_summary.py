@@ -5,6 +5,7 @@ and the two Activity indexes' conditions, held to their reads."""
 from __future__ import annotations
 
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 import ulid
 from django.db import connection
@@ -19,6 +20,8 @@ from watches.models import WatchActionRun
 from watches.services.runs import WatchActionRunService
 
 from .tests_account_activity import HOUR, RUN, _Watches
+
+UTC_ZONE = ZoneInfo("UTC")
 
 
 class ActivitySummaryTests(_Watches):
@@ -35,20 +38,20 @@ class ActivitySummaryTests(_Watches):
         self._run(self.webhook, RUN.FAILED, attempts=3)
         self._run(self.log, RUN.SUCCEEDED)
         figures = self._summary()["figures"]
-        self.assertEqual(figures, {"judged": 4, "filtered_out": 1, "delivered": 2, "failed": 1, "waiting": 1})
-        for outcome in ("judged", "filtered_out", "delivered", "failed", "waiting"):
+        self.assertEqual(figures, {"entered": 5, "filtered_out": 1, "delivered": 2, "failed": 1, "waiting": 1})
+        for outcome in ("entered", "filtered_out", "delivered", "failed", "waiting"):
             with self.subTest(outcome=outcome):
                 self.assertEqual(len(self._list(f"outcome={outcome}")["items"]), figures[outcome])
 
-    def test_a_post_sent_to_two_receivers_and_judged_twice_counts_each(self) -> None:
+    def test_a_post_enters_once_and_each_delivery_counts(self) -> None:
         first, second, hook, other_hook, log = self.fanout_steps
         item = ulid.ulid()
         for step in (first, second, hook, other_hook, log):
             self._run(step, RUN.SUCCEEDED, item=item)
         share = self._summary(f"watch={self.fanout}")["figures"]
-        self.assertEqual((share["delivered"], share["judged"]), (2, 2))
+        self.assertEqual((share["entered"], share["delivered"]), (1, 2))
 
-    def test_a_plugin_filter_counts_as_judged_like_a_built_in_one(self) -> None:
+    def test_a_plugin_filter_reads_like_a_built_in_one(self) -> None:
         class _KeywordGate:
             kind = "keyword_gate"
             is_filter = True
@@ -57,8 +60,8 @@ class ActivitySummaryTests(_Watches):
             self._run(self.filter, RUN.GATED, kind=_KeywordGate.kind)
             self._run(self.filter, RUN.SUCCEEDED, kind=_KeywordGate.kind)
             figures = self._summary()["figures"]
-            self.assertEqual((figures["judged"], figures["filtered_out"]), (2, 1))
-            rows = self._list("outcome=judged")["items"]
+            self.assertEqual((figures["entered"], figures["filtered_out"]), (2, 1))
+            rows = self._list("outcome=entered")["items"]
             self.assertEqual(sorted(row["outcome"] for row in rows), ["filtered_out", "passed"])
             self.assertTrue(self._summary()["setup"]["filter_step"])
 
@@ -144,7 +147,27 @@ class ActivityIndexTests(_Watches):
                 if listed != ActivityList.WAITING:
                     svc.activity_page(listed, since=since, until=None, limit=1)
             svc.activity_counts(since=since, until=None)
-        finished = [q["sql"] for q in reads.captured_queries if '"state"' in q["sql"]]
-        self.assertEqual(len(finished), 5)
+        # Every read but entered's (which asks for no prior run instead).
+        finished = [q["sql"] for q in reads.captured_queries if "\"prior_run_id\" = ''" not in q["sql"]]
+        finished = [sql for sql in finished if '"state"' in sql]
+        self.assertEqual(len(finished), 4)  # three lists' pages and the counts
         for sql in finished:
             self.assertIn('"completed_at" >=', sql)
+
+    def test_the_entered_index_covers_exactly_the_entered_reads(self) -> None:
+        # Partial on runs with no prior run: the entered page, counts and
+        # series must each ask for that, over a range on when runs were created.
+        index = next(i for i in WatchActionRun._meta.indexes if i.name == "watchrun_acct_entered_idx")
+        assert index.condition is not None
+        self.assertEqual(dict(index.condition.children), {"prior_run_id": ""})
+        svc = WatchActionRunService(account_id=self.webhook.account_id)
+        now = timezone.now()
+        with CaptureQueriesContext(connection) as reads:
+            svc.activity_page(ActivityList.ENTERED, since=now - HOUR, until=None, limit=1)
+            svc.activity_counts(since=now - HOUR, until=None)
+            svc.activity_series(since=now - HOUR, until=now, tz=UTC_ZONE)
+        entered = [q["sql"] for q in reads.captured_queries if '"prior_run_id"' in q["sql"]]
+        self.assertEqual(len(entered), 3)
+        for sql in entered:
+            self.assertIn("\"prior_run_id\" = ''", sql)
+            self.assertIn('"created_at" >=', sql)

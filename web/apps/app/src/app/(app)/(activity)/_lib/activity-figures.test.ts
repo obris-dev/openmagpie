@@ -5,24 +5,24 @@ import type { ActivityWatchFigures } from "@magpie/schema";
 import { filteredShare, sharesCount, sortShares } from "./activity-figures";
 
 describe("filteredShare", () => {
-  it("is the share of the judged its filters held back", () => {
-    expect(filteredShare({ judged: 25, filtered_out: 8, delivered: 6, failed: 0, waiting: 0 })).toBe(32);
-    expect(filteredShare({ judged: 0, filtered_out: 0, delivered: 2, failed: 0, waiting: 0 })).toBeNull();
+  it("is the share of the posts that entered that were filtered out", () => {
+    expect(filteredShare({ entered: 25, filtered_out: 8, delivered: 6, failed: 0, waiting: 0 })).toBe(32);
+    expect(filteredShare({ entered: 0, filtered_out: 0, delivered: 2, failed: 0, waiting: 0 })).toBeNull();
   });
 });
 
 describe("sortShares", () => {
-  const watch = (name: string, judged: number, delivered: number): ActivityWatchFigures => ({
+  const watch = (name: string, entered: number, delivered: number): ActivityWatchFigures => ({
     id: name,
     name,
     is_active: true,
-    figures: { judged, filtered_out: 0, delivered, failed: 0, waiting: 0 },
+    figures: { entered, filtered_out: 0, delivered, failed: 0, waiting: 0 },
   });
   const watches = [watch("Launches", 84, 2), watch("Hiring", 498, 12), watch("Self-hosted", 702, 12)];
 
-  it("puts most of the picked figure first, then most judged", () => {
+  it("puts most of the picked figure first, then most entered", () => {
     expect(sortShares(watches, "delivered").map((w) => w.name)).toEqual(["Self-hosted", "Hiring", "Launches"]);
-    expect(sortShares(watches, "judged").map((w) => w.name)).toEqual(["Self-hosted", "Hiring", "Launches"]);
+    expect(sortShares(watches, "entered").map((w) => w.name)).toEqual(["Self-hosted", "Hiring", "Launches"]);
     expect(sortShares([watch("B", 5, 1), watch("A", 5, 1)], "delivered").map((w) => w.name)).toEqual(["A", "B"]);
   });
 });

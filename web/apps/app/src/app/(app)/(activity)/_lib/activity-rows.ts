@@ -9,7 +9,7 @@ import type { RunRow } from "../../watches/_lib/run-rows";
  * and its word. Keyed by every list the summary's figures count, so the
  * contract holds the set. */
 export const ACTIVITY_TABS: Record<ActivityList, string> = {
-  judged: "Judged",
+  entered: "Entered",
   filtered_out: "Filtered out",
   delivered: "Delivered",
   failed: "Failed",
@@ -75,9 +75,15 @@ export function rowStatus(row: ActivityRow): { label: string; tone: StatusTone }
   return ROW_OUTCOME[row.outcome];
 }
 
+/** What a list's rows are, for its footer and empty line: entered lists
+ * posts (each the one run where its post came in), the rest runs. */
+export function listNoun(list: ActivityList): { one: string; many: string } {
+  return list === "entered" ? { one: "post", many: "posts" } : { one: "run", many: "runs" };
+}
+
 /** An empty list's one line, as a step's page says it: what it covers over
  * the range (waiting is the queue now, no range). */
 export function emptyListTitle(list: ActivityList, rangePhrase: string): string {
-  const what = ACTIVITY_TABS[list].toLowerCase();
-  return list === "waiting" ? `No runs ${what}` : `No runs ${what} ${rangePhrase}`.trim();
+  const what = `No ${listNoun(list).many} ${ACTIVITY_TABS[list].toLowerCase()}`;
+  return list === "waiting" ? what : `${what} ${rangePhrase}`.trim();
 }

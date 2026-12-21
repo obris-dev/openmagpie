@@ -81,7 +81,7 @@ class BackfillOperationTests(TestCase):
     def test_additive_enqueues_only_missing(self) -> None:
         done, missing = self._item(), self._item()
         self._run(self.source_id, done, state="succeeded", completed_at=timezone.now())
-        self._run(self.source_id, missing, state="succeeded", completed_at=timezone.now())
+        passed = self._run(self.source_id, missing, state="succeeded", completed_at=timezone.now())
         self._run(self.target_id, done, state="succeeded", completed_at=timezone.now())  # already processed
 
         counts = WatchBackfillOperation(self._job(replace=False)).run()
@@ -91,6 +91,8 @@ class BackfillOperationTests(TestCase):
         self.assertEqual(counts.deleted, 0)
         self.assertTrue(self._target_runs().filter(feed_item_id=missing, state="pending").exists())
         self.assertTrue(self._target_runs().filter(feed_item_id=done, state="succeeded").exists())
+        # Caused by the source step's pass, so not where the item entered the watch.
+        self.assertEqual(self._target_runs().get(feed_item_id=missing).prior_run_id, str(passed.id))
 
     def test_replace_deletes_terminal_then_reenqueues(self) -> None:
         item = self._item()
@@ -222,11 +224,9 @@ class BackfillOperationTests(TestCase):
         counts = WatchBackfillOperation(job).run()
         assert counts is not None
         self.assertEqual(counts.matched, 1)  # only the in-window item
-        self.assertTrue(
-            WatchActionRun.objects.filter(
-                action_id=head_action, feed_item_id=str(in_window.id), state="pending"
-            ).exists()
-        )
+        queued = WatchActionRun.objects.get(action_id=head_action, feed_item_id=str(in_window.id))
+        self.assertEqual(queued.state, "pending")
+        self.assertEqual(queued.prior_run_id, "")  # the item enters the watch here
 
     def test_target_gone_fails_permanently(self) -> None:
         job = self._job(target_action_id=ulid.ulid())  # no such action

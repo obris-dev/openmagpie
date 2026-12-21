@@ -61,13 +61,14 @@ class ActivityListResponse(BaseModel):
 
 
 class ActivityFigures(BaseModel):
-    """Runs per list (`ActivityList`): finished in the summary's range,
-    except `waiting`, which is the queue now (no range). Events, not items:
-    an item sent to two receivers is two deliveries, and an item two filters
-    decided on is two judgements. `judged` includes the filter runs
-    `filtered_out` counts, so the figures don't add up to a total."""
+    """Runs per list (`ActivityList`): `entered` is the items that entered a
+    watch in the summary's range (when their first run was created), the
+    others the runs that finished in it, except `waiting`, which is the queue
+    now (no range). An item enters a watch once and is filtered out of it at
+    most once; deliveries are events (an item sent to two receivers is two
+    deliveries)."""
 
-    judged: int = 0
+    entered: int = 0
     filtered_out: int = 0
     delivered: int = 0
     failed: int = 0
@@ -112,12 +113,13 @@ class ActivitySummary(BaseModel):
 
 
 class ActivityPoint(BaseModel):
-    """One bucket of `ActivitySeries`: the runs that finished from `start`
-    (the bucket's start in the series' time zone) to the next point's, per
-    list, counted as the summary's figures are (waiting has none: it's now)."""
+    """One bucket of `ActivitySeries`: from `start` (the bucket's start in the
+    series' time zone) to the next point's, the items that entered and the
+    runs that finished, per list, counted as the summary's figures are
+    (waiting has none: it's now)."""
 
     start: datetime
-    judged: int = 0
+    entered: int = 0
     filtered_out: int = 0
     delivered: int = 0
     failed: int = 0

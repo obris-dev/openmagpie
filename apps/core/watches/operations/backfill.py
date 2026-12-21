@@ -159,9 +159,9 @@ class WatchBackfillOperation:
         # just deleted), only the never-processed items when additive. Downstream
         # regenerates as the drain advances the chain. So the delete IS the replace.
         deleted = self._delete_phase(target, present.subquery)
-        # enqueue_many leaves prior_run_id blank on these runs, by design: a BACKFILL
-        # JOB queued them, not an upstream run's enqueue_next advance, which matches
-        # prior_run_id's contract (the run that caused this one; there isn't one here).
+        # Each run's prior run is its item's run of the source step (the pass it was
+        # picked from), so only a first-step backfill's runs are where their items
+        # enter the watch (a blank prior run, Activity's "entered").
         # When they're due, as the trigger and the advance decide it: a digest
         # step's window close, its window opened first, so they go out as one
         # batch, not one call per item through the drain.
@@ -173,6 +173,7 @@ class WatchBackfillOperation:
             kind=str(target.kind),
             feed_item_ids=present.id_stream,
             scheduled_at=scheduled_at,
+            prior_action_id="" if self.job.source_is_head else str(self.job.source_action_id),
         )
         counts = BackfillCounts(
             matched=present.matched,

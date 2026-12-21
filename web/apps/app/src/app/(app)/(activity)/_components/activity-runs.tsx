@@ -23,9 +23,8 @@ import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
 import { runTime, runTitle } from "../../watches/_lib/run-rows";
 import { RunWhen } from "../../watches/_components/step-runs";
-import { activityRowsOf, emptyListTitle, rowStatus, type ActivityRow } from "../_lib/activity-rows";
+import { activityRowsOf, emptyListTitle, listNoun, rowStatus, type ActivityRow } from "../_lib/activity-rows";
 
-const RUN_NOUN = { one: "run", many: "runs" };
 
 /** How a row opens its run's drawer: the link (`?run=<id>`, a real URL, so a
  * new tab works) and what a plain click does instead of navigating. */
@@ -90,7 +89,7 @@ export function ActivityRuns({
           ))}
         </ul>
       )}
-      <ListFooter shown={items?.length ?? 0} total={total} noun={RUN_NOUN} {...rows} />
+      <ListFooter shown={items?.length ?? 0} total={total} noun={listNoun(list)} {...rows} />
     </div>
   );
 }

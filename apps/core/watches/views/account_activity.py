@@ -36,13 +36,13 @@ from ..models import Watch, WatchActionRun
 from ..serializers.audit import run_feed_item_wire, run_feed_wire, watch_action_run_wire
 from ..serializers.steps import resource_names_of
 from ..services.activity_setup import ActivitySetupService
-from ..services.runs import run_outcome
+from ..services.runs import page_time, run_outcome
 from .summary import parse_summary_range
 
 
 def _figures(counts: Counter[ActivityList]) -> ActivityFigures:
     return ActivityFigures(
-        judged=counts[ActivityList.JUDGED],
+        entered=counts[ActivityList.ENTERED],
         filtered_out=counts[ActivityList.FILTERED_OUT],
         delivered=counts[ActivityList.DELIVERED],
         failed=counts[ActivityList.FAILED],
@@ -80,8 +80,8 @@ class _ActivityView(WatchSvcMixin, AccountScopedAPIView):
 class ActivityListView(_ActivityView):
     """GET /v1/activity?outcome=: the runs on that list across the
     account's watches (or `?watch=`'s), newest first by when they finished
-    (waiting: newest queued first, by id), in the summary's range (waiting:
-    the queue now). Each row is an item's run in a watch, labelled from the run alone (`run_outcome`). Paged by `next_cursor`
+    (entered: when they were created; waiting: newest queued first, by id),
+    in the summary's range (waiting: the queue now). Each row is an item's run in a watch, labelled from the run alone (`run_outcome`). Paged by `next_cursor`
     (`?after=`: an opaque (time, id) cursor, or for waiting the last run's
     id), one row past the page proving there's more. A fixed number of
     queries whatever the page: the page (one query over the list's
@@ -104,7 +104,7 @@ class ActivityListView(_ActivityView):
             return bad
         limit = parse_limit(request)
         if listed == ActivityList.WAITING:
-            # The queue pages by id; the finished lists by (time, id).
+            # The queue pages by id; the other lists by (time, id) (`page_time`).
             runs = self.run_svc.queue_page(watch_id=watch_id, after=parse_after(request), limit=limit + 1)
         else:
             raw_after = request.query_params.get("after")
@@ -118,7 +118,7 @@ class ActivityListView(_ActivityView):
         if has_more:
             last = runs[-1]
             waiting = listed == ActivityList.WAITING
-            next_cursor = str(last.id) if waiting else encode_cursor(last.completed_at, str(last.id))
+            next_cursor = str(last.id) if waiting else encode_cursor(page_time(listed, last), str(last.id))
         rows = self._rows(runs)
         return Response(self._page(rows, next_cursor=next_cursor).model_dump(mode="json"))
 
@@ -227,7 +227,7 @@ class ActivitySeriesView(_ActivityView):
             points=[
                 ActivityPoint(
                     start=start,
-                    judged=counted[ActivityList.JUDGED],
+                    entered=counted[ActivityList.ENTERED],
                     filtered_out=counted[ActivityList.FILTERED_OUT],
                     delivered=counted[ActivityList.DELIVERED],
                     failed=counted[ActivityList.FAILED],

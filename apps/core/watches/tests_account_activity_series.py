@@ -32,7 +32,7 @@ class ActivitySeriesTests(_Watches):
         self.assertEqual(series["step"], "day")
         self.assertEqual(len(series["points"]), 8)  # a partial first and last day
         figures = self.client.get("/v1/activity/summary?window=7d").json()["figures"]
-        for key in ("judged", "filtered_out", "delivered", "failed"):
+        for key in ("entered", "filtered_out", "delivered", "failed"):
             with self.subTest(key=key):
                 self.assertEqual(sum(point[key] for point in series["points"]), figures[key])
 

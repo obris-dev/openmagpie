@@ -64,7 +64,7 @@ describe("rowStatus", () => {
 
 describe("the lists", () => {
   it("are the summary's figures, in tab order, opening on Delivered", () => {
-    expect(ACTIVITY_LISTS).toEqual(["judged", "filtered_out", "delivered", "failed", "waiting"]);
+    expect(ACTIVITY_LISTS).toEqual(["entered", "filtered_out", "delivered", "failed", "waiting"]);
     expect(FIRST_LIST).toBe("delivered");
     expect(isActivityList("filtered_out")).toBe(true);
     expect(isActivityList("passed")).toBe(false);
@@ -74,5 +74,6 @@ describe("the lists", () => {
   it("say an empty list's range, except waiting, which is the queue now", () => {
     expect(emptyListTitle("filtered_out", "in the last 7 days")).toBe("No runs filtered out in the last 7 days");
     expect(emptyListTitle("waiting", "in the last 7 days")).toBe("No runs waiting");
+    expect(emptyListTitle("entered", "in the last 7 days")).toBe("No posts entered in the last 7 days");
   });
 });

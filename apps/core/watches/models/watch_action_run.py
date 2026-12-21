@@ -62,8 +62,11 @@ class WatchActionRun(BaseModel):
     # run can't retry forever (it stays terminally FAILED). SmallInteger:
     # the value is single-digit (capped at a few), never large.
     attempts = models.PositiveSmallIntegerField(_("attempts"), default=0)
-    # The run that queued this one (the prior action in the chain). Blank
-    # for the chain's first run (queued by the trigger pass, not a run).
+    # The run that caused this one: the prior step's run, whether the drain
+    # advanced the item or a backfill of a later step picked it from that
+    # step's passes. Blank only where the item entered its watch (the
+    # trigger's run, or a backfill of the first step), so a blank prior run
+    # is Activity's "entered" (`watchrun_acct_entered_idx`).
     prior_run_id = models.CharField(_("prior run id"), max_length=26, blank=True, default="")
     # The WatchActionDelivery (HTTP call) that carried this run, set when a
     # delivery action's call lands. Blank for non-delivery runs (filters), for
@@ -135,6 +138,16 @@ class WatchActionRun(BaseModel):
                 fields=["account_id", "-id", "watch_id"],
                 name="watchrun_acct_queue_idx",
                 condition=models.Q(completed_at__isnull=True),
+            ),
+            # Activity's entered figure and list (AccountActivityMixin's
+            # `_entered`): the runs where an item entered its watch (a blank
+            # prior run), newest created first, paged by (created_at, id).
+            # Partial, so only one run per item per watch (and a first-step
+            # backfill's) is in it; `watch_id` trails for `?watch=`.
+            models.Index(
+                fields=["account_id", "-created_at", "-id", "watch_id"],
+                name="watchrun_acct_entered_idx",
+                condition=models.Q(prior_run_id=""),
             ),
             # Telemetry heartbeat rollup (count_by_state_since): a cross-tenant
             # GROUP BY state over a completed_at window. DELIBERATELY account-
