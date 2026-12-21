@@ -16,13 +16,16 @@ the same rules.
   only for disabled or placeholder text.
 - **One ground.** Page, sidebar and header share `bg-canvas` (white / ink);
   hairlines (`border-hairline`) separate regions. `bg-surface` is only for
-  what floats or holds input: menus, popovers, fields, analytic tiles.
+  what floats or holds input: menus, popovers, a dragged step's copy,
+  fields, analytic tiles.
 - **No shadows on content.** A container, when one is needed (an analytic
   tile, an input), is a 1px `border-hairline` box with a 6px radius
-  (`rounded-sm`). Shadows are for menus, popovers, tooltips and toasts only.
+  (`rounded-sm`). Shadows are for menus, popovers, tooltips, toasts and a
+  dragged step's copy only.
 - **Radius.** 6px (`rounded-sm`) for everything in the signed-in app:
   buttons, inputs, nav items, tiles, tags, skeletons, empty states and
-  panels. Only what floats (menus, popovers, tooltips, toasts) is rounder. (The
+  panels. Only what floats (menus, popovers, tooltips, toasts, a dragged
+  step's copy) is rounder. (The
   sign-in screens keep their own centered-card layout for now.)
 - **Accent.** `text-accent` (signal at a readable step) for links that lead
   somewhere in the app (a detail's parent link), the current nav item's
@@ -228,11 +231,13 @@ what brings it back ("Resume the feed to resync"), tied to the button with
 tooltip doesn't reach phones; one may add the reason on top: a `Tooltip`,
 shown on hover and on focus, around an `aria-disabled` button a mouse and a
 keyboard can reach, never a native `title`, which a keyboard never sees), and never a button that just
-disappears. The exception is an action whose answer can change behind the
+disappears. Two exceptions. An action whose answer can change behind the
 page (another tab edits a watch): deleting a feed watches read, or a saved
 webhook or signal a step sends to, stays enabled, and its dialog checks when
 it opens, landing on the refusal when it's still in use (see Forms and
-drawers).
+drawers). And an action the row's own place rules out, its reason in sight
+in the list itself: the first step has no Move step up and the last no Move
+step down (see "Editing a watch's steps").
 
 **Detail** (a feed, a watch): `PageHeader` with the parent as a link above
 the title ("Feeds", sentence case, accent) and actions on the right (a time
@@ -324,8 +329,8 @@ with a preview) and keeps its drawer form; it shares the same time-zone math.
 offers Edit and Remove step; see "A step's activity"), not in a separate edit
 view. "+ Add a step" sits on the line where the step would go: above the
 first step and between any two (shown on hover or keyboard focus; not on a
-phone, which has no hover, where a step's menu has "Add a step above" and "Add
-a step below", opening the same kinds in a dialog), and quietly after the
+phone, which has no hover, where a step's menu has "Add step above" and "Add
+step below", opening the same kinds in a dialog), and quietly after the
 last; a watch with no steps shows it as the empty state's button. It opens a menu of the step kinds, each
 with a line saying what it does; a kind without a form yet is listed greyed
 with "Not available yet". Picking one opens that kind's drawer, empty, and
@@ -336,6 +341,36 @@ reason). A saved step the form can't show in full (a setting newer than the
 app, or settings that didn't come) opens to a line saying so, naming what
 it can't show, with no Save: a guess would change or drop them on save. Each kind's drawer comes from one form registry, keyed by kind like
 the read registry, so a new kind fails the type check until it's listed.
+A step's menu reads Add step above, Add step below, Move step up, Move step
+down, Remove step: each item names the step, the same shape throughout. A
+move it can't make (up at the top, down at the bottom) isn't offered: its
+place in the list is the reason, in sight ("Acting on rows"). A move
+shows and saves as it's made, with no toast (the new order is the
+confirmation, and a screen reader hears where it went: "Step 2: Log is now
+step 3"), and the focus stays on the moved step's ⋯; one made while
+another saves counts from the order on screen and waits its turn, and the
+page reads again once the last is answered. A move from a list that's out
+of date (another tab moved the step first) is refused rather than sent
+somewhere else, and the list reads again. A step is also dragged by
+mouse, at any width, from anywhere on its row but its own controls (Edit,
+its menu, a count's link, the line that adds a step, which keep their
+clicks): the row shows the grab hand rather than a link's pointer, and on
+hover its number gives way to a grip (a watch's only step has neither: it
+has nowhere to go). A press that moves turns into a drag;
+one that doesn't still opens the step, and one with a modifier key is the
+browser's (a new tab, the link's own menu). A copy follows the pointer just
+below and right of it while its own place dims, the rows don't move, and
+the accent line the add points use marks where it would land, the one
+nearest the pointer; letting go saves (and never opens the step), letting go
+well off the list or pressing Escape puts it back. A touch screen doesn't
+drag (it scrolls and taps): it and a keyboard move a step from its menu,
+and the grip is hidden from a screen reader. A step takes values only from
+steps above it, so a move that breaks that is refused: the step goes back
+(with any move made after it), the error toast names which step takes
+values from which and says changing what it sends comes first, and the
+steps in the way are tinted red until the toast closes. A step's own page
+offers no move: the order shows on the watch page, so that's where it
+changes.
 Remove step is in each step's menu, and its confirm says what goes with it
 ("Its 4 waiting posts won't be processed. The steps after it move up.").
 A watch holds at most 128 steps; at the cap the add points give way to a

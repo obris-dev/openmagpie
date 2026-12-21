@@ -8,36 +8,37 @@ import { CompactCount, EmptyState, MetaLine, cn } from "@magpie/ui";
 
 import { ABOVE_ROW_LINK, LINK_ROW, ROW_LINK, ROW_LINK_ATTR } from "@/app/_lib/row-link";
 import { TOUCH_TARGET } from "@/app/_lib/touch";
-import { useDrawer } from "@/app/_lib/use-drawer";
-import { PATH_MAX_ACTIONS, insertRank } from "../_lib/step-forms";
+import { PATH_MAX_ACTIONS, insertRank, movesOf } from "../_lib/step-forms";
 import { bindStep, countOutcomes, shownOutcome, stepName, stepOutcomes, stepPrefix, waitingOf, type StepBody, type StepWire } from "../_lib/steps";
 import type { RangeQuery } from "../_lib/range";
 import { useWatch } from "../_lib/watch-context";
 import { useRange } from "../_lib/use-range";
+import { useStepMove } from "../_lib/use-step-move";
 import { ADD_AT, AddStepDialog, AddStepMenu, InsertLine } from "./add-step-menu";
 import { Chips } from "./named-list";
-import { RemoveStepDialog, type RemovedStep } from "./remove-step-dialog";
 import { StepActions } from "./step-actions";
-import { StepDrawer, type StepTarget } from "./step-drawer";
+import { StepDragList, StepDragRow, useDragging } from "./step-drag";
 import { editableKind } from "./step-forms";
 import { StepNumber } from "./step-number";
+import { StepEditors, useStepControls } from "./use-step-controls";
 
 /** The Steps tab: the watch's chain, in the order each post runs through it.
  * The numbers are that order. How each kind of step reads comes from the
  * step registry (`_lib/steps/`), never from this component. Under each,
  * what its runs came to (the watch summary), when that could be read. The
  * whole row opens the step's own page (its runs). Steps are added on the
- * line where they go, edited and removed in place (DESIGN.md, "Editing a
- * watch's steps"). */
+ * line where they go, edited, moved (from the menu, or dragged by mouse)
+ * and removed in place (DESIGN.md, "Editing a watch's steps"). */
 export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
   const watch = useWatch();
   // The page's range: a step's page opens on the same one.
   const range = useRange().query;
-  const steps = watch.actions ?? [];
+  // The steps as the list shows them: moves not yet in a read laid over it.
+  const { steps, move, refused, said } = useStepMove();
+  // A watch's only step has nowhere to go: no grip, no grab hand.
+  const movable = steps.length > 1;
   const runs = new Map(summary?.steps?.map((counts) => [counts.id, counts]));
-  const drawer = useDrawer();
-  const [target, setTarget] = useState<StepTarget | null>(null);
-  const [removing, setRemoving] = useState<RemovedStep | null>(null);
+  const controls = useStepControls({ watchId: watch.id, watchName: watch.name });
   // A kind being picked from a step's menu: for before step `before` (null:
   // after the last).
   const [picking, setPicking] = useState<{ before: number | null } | null>(null);
@@ -45,24 +46,12 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
 
   /** Add a step of `kind` before step `before` (none: at the end). */
   function add(kind: WatchActionKind, before: number | null) {
-    setTarget({ kind, number: before ?? steps.length + 1, rank: insertRank(before) });
-    drawer.show();
+    controls.open({ kind, number: before ?? steps.length + 1, rank: insertRank(before) });
   }
 
   const editors = (
     <>
-      {drawer.mounted && target && (
-        <StepDrawer
-          key={drawer.key}
-          watchId={watch.id}
-          watchName={watch.name}
-          target={target}
-          open={drawer.open}
-          onClose={drawer.close}
-          afterLeave={drawer.afterLeave}
-        />
-      )}
-      <RemoveStepDialog step={removing} onClose={() => setRemoving(null)} />
+      <StepEditors controls={controls} />
       <AddStepDialog
         open={picking !== null}
         onClose={() => setPicking(null)}
@@ -88,75 +77,96 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
 
   return (
     <>
-      <ol className="divide-y divide-hairline">
-        {steps.map((step, index) => {
-          const shown = bindStep(step).display;
-          // A step the summary doesn't have (the chain changed between the two
-          // reads) shows no counts rather than false zeros.
-          const counts = runs.get(step.id);
-          const number = index + 1;
-          const name = stepName(number, shown.label);
-          const kind = editableKind(step.kind);
-          const waiting = waitingOf(counts);
-          return (
-            // The whole row opens the step's page: its label's link is stretched
-            // over the row (one link per step for a screen reader, a large tap
-            // target, the counts still readable on top of it).
-            <li key={step.id} className={cn(LINK_ROW, "flex gap-4 py-4")}>
-              {!full && <InsertLine before={number} onPick={(picked) => add(picked, number)} />}
-              <StepNumber n={number} />
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                  <Link
-                    href={webRoutes.watchStep(watch.id, step.id, range)}
-                    {...ROW_LINK_ATTR}
-                    className={cn(ROW_LINK, "font-semibold text-foreground")}
-                  >
-                    {/* The number beside it is hidden from screen readers, so
-                        the link names its step: "Step 2: Webhook". */}
-                    <span className="sr-only">{stepPrefix(number)}</span>
-                    {shown.label}
-                  </Link>
-                  <MetaLine
-                    className="text-xs text-muted"
-                    items={shown.facts.map((fact) => ({ key: fact, content: fact }))}
-                  />
+      <StepDragList
+        ids={steps.map((step) => step.id)}
+        onMove={move}
+        overlay={(id) => {
+          const index = steps.findIndex((step) => step.id === id);
+          const step = steps[index];
+          return step ? <StepLifted number={index + 1} step={step} /> : null;
+        }}
+      >
+        <ol className="divide-y divide-hairline">
+          {steps.map((step, index) => {
+            const shown = bindStep(step).display;
+            // A step the summary doesn't have (the chain changed between the two
+            // reads) shows no counts rather than false zeros.
+            const counts = runs.get(step.id);
+            const number = index + 1;
+            const name = stepName(number, shown.label);
+            const kind = editableKind(step.kind);
+            const waiting = waitingOf(counts);
+            const can = movesOf(index, steps.length);
+            return (
+              // The whole row opens the step's page: its label's link is stretched
+              // over the row (one link per step for a screen reader, a large tap
+              // target, the counts still readable on top of it).
+              <StepDragRow
+                key={step.id}
+                id={step.id}
+                index={index}
+                last={number === steps.length}
+                movable={movable}
+                refused={refused.has(step.id)}
+                className={cn(LINK_ROW, "flex gap-4 py-4")}
+              >
+                {!full && <AddLine before={number} onPick={(picked) => add(picked, number)} />}
+                <StepNumber n={number} grip={movable} />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                    <Link
+                      href={webRoutes.watchStep(watch.id, step.id, range)}
+                      {...ROW_LINK_ATTR}
+                      // The row drags by mouse, so it shows the grab hand, not a link's pointer.
+                      className={cn(ROW_LINK, movable && "cursor-grab", "font-semibold text-foreground")}
+                    >
+                      {/* The number beside it is hidden from screen readers, so
+                          the link names its step: "Step 2: Webhook". */}
+                      <span className="sr-only">{stepPrefix(number)}</span>
+                      {shown.label}
+                    </Link>
+                    <MetaLine
+                      className="text-xs text-muted"
+                      items={shown.facts.map((fact) => ({ key: fact, content: fact }))}
+                    />
+                  </div>
+                  <StepBodyView body={shown.body} />
+                  {counts && (
+                    <StepRuns
+                      watchId={watch.id}
+                      step={step}
+                      label={shown.label}
+                      counts={counts}
+                      watchPaused={!watch.is_active}
+                      range={range}
+                    />
+                  )}
                 </div>
-                <StepBodyView body={shown.body} />
-                {counts && (
-                  <StepRuns
-                    watchId={watch.id}
-                    step={step}
-                    label={shown.label}
-                    counts={counts}
-                    watchPaused={!watch.is_active}
-                    range={range}
-                  />
-                )}
-              </div>
-              {/* Its own column, so a label and facts that wrap never push the
-                  controls onto a line of their own. */}
-              <StepActions
-                name={name}
-                onEdit={
-                  kind
-                    ? () => {
-                        setTarget({ kind, number, step });
-                        drawer.show();
-                      }
-                    : null
-                }
-                onAdd={
-                  full
-                    ? null
-                    : (above) => setPicking({ before: above ? number : number < steps.length ? number + 1 : null })
-                }
-                onRemove={() => setRemoving({ id: step.id, name, waiting, last: number === steps.length })}
-              />
-            </li>
-          );
-        })}
-      </ol>
+                {/* Its own column, so a label and facts that wrap never push the
+                    controls onto a line of their own. */}
+                <StepActions
+                  name={name}
+                  onEdit={kind ? () => controls.open({ kind, number, step }) : null}
+                  onAdd={
+                    full
+                      ? null
+                      : (above) => setPicking({ before: above ? number : number < steps.length ? number + 1 : null })
+                  }
+                  onMove={{
+                    up: can.up ? () => move(step.id, index - 1) : null,
+                    down: can.down ? () => move(step.id, index + 1) : null,
+                  }}
+                  onRemove={() => controls.remove({ id: step.id, name, waiting, last: number === steps.length })}
+                />
+              </StepDragRow>
+            );
+          })}
+        </ol>
+      </StepDragList>
+      {/* Where a moved step went, for a screen reader (a sighted reader sees the order). */}
+      <p role="status" className="sr-only">
+        {said}
+      </p>
       <div className="pt-3">
         {full ? (
           <p className="text-sm text-muted">At most {PATH_MAX_ACTIONS} steps</p>
@@ -166,6 +176,25 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
       </div>
       {editors}
     </>
+  );
+}
+
+/** The line above a step that adds one there, out of the way while a step is
+ * dragged (the line then marks where it would drop). */
+function AddLine(props: { before: number; onPick: (kind: WatchActionKind) => void }) {
+  return useDragging() ? null : <InsertLine {...props} />;
+}
+
+/** The copy of a step that follows the pointer while it's dragged: its
+ * number, label and facts. */
+function StepLifted({ number, step }: { number: number; step: StepWire }) {
+  const shown = bindStep(step).display;
+  return (
+    <div className="flex items-baseline gap-4">
+      <StepNumber n={number} />
+      <span className="font-semibold text-foreground">{shown.label}</span>
+      <MetaLine className="text-xs text-muted" items={shown.facts.map((fact) => ({ key: fact, content: fact }))} />
+    </div>
   );
 }
 

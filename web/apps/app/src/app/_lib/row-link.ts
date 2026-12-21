@@ -24,6 +24,19 @@ export const ROW_LINK =
  * row is. Spread it on the link. */
 export const ROW_LINK_ATTR = { "data-row-link": true } as const;
 
+/** Finds the row's link by its mark (`ROW_LINK_ATTR`). */
+export const ROW_LINK_SELECTOR = "[data-row-link]";
+
+/** A row a refusal points at (the steps in a refused move's way): the danger
+ * wash, over the hover tint while it shows. */
+export const REFUSED_ROW = "before:bg-danger-wash!";
+
+/** The mark on something in a `LINK_ROW` that's its own control though it
+ * isn't a button (the line that adds a step): a press on it never drags the
+ * row. Spread it on the element. */
+export const ROW_CONTROL_ATTR = { "data-row-control": true } as const;
+export const ROW_CONTROL_SELECTOR = "[data-row-control]";
+
 /** For anything else clickable in a `LINK_ROW` (a title that leaves the app,
  * a count, a "+N more"): above the row's stretched link (its `z-10`), so it
  * takes its own clicks. */

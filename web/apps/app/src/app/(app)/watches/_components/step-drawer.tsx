@@ -11,7 +11,7 @@ import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED, deletedTitle } from "@/app/_lib/form-copy";
 import { testNotice } from "@/app/_lib/test-notice";
 import { STEP_KINDS, editRefusal, stepFieldErrors, stepSaveOf } from "../_lib/step-forms";
-import type { StepWire } from "../_lib/steps";
+import { stepTitle, type StepWire } from "../_lib/steps";
 import { STEP_EDITORS, type FormState, type SaveOutcome } from "./step-forms";
 
 /** A test's field for the saved step it sends as. */
@@ -107,7 +107,7 @@ export function StepDrawer({
    * here can save, so the drawer closes, says so, and the page moves on. */
   function gone() {
     onClose();
-    notify({ title: deletedTitle(target.step ? `Step ${target.number}` : watchName) });
+    notify({ title: deletedTitle(target.step ? stepTitle(target.number) : watchName) });
     if (onGone) onGone();
     else router.refresh();
   }

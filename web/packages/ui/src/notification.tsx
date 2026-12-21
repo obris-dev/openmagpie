@@ -33,6 +33,9 @@ export interface NotifyOptions {
   isError?: boolean;
   /** Auto-dismiss after this many ms (default 4s, an error 8s: `SUCCESS_TOAST_MS`, `ERROR_TOAST_MS`). */
   duration?: number;
+  /** Called once the toast is gone (its time up, or closed), for what lasts
+   * as long as it shows (the steps a refused move tints). */
+  onClose?: () => void;
 }
 
 interface ToastData {
@@ -42,6 +45,7 @@ interface ToastData {
   meta?: string;
   isError: boolean;
   duration: number;
+  onClose?: () => void;
 }
 
 type NotifyFn = (opts: NotifyOptions) => void;
@@ -69,7 +73,9 @@ function ToastItem({
     <Toast.Root
       duration={data.duration}
       onOpenChange={(open) => {
-        if (!open) dismiss(data.id);
+        if (open) return;
+        dismiss(data.id);
+        data.onClose?.();
       }}
       className="magpie-toast pointer-events-auto w-full overflow-hidden rounded-lg border border-ink/10 bg-paper shadow-lg dark:border-paper/10 dark:bg-ink-soft"
     >
@@ -112,9 +118,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const idCounter = useRef(0);
 
   const notify = useCallback<NotifyFn>(
-    ({ title, body, meta, isError = false, duration = isError ? ERROR_TOAST_MS : SUCCESS_TOAST_MS }) => {
+    ({ title, body, meta, isError = false, duration = isError ? ERROR_TOAST_MS : SUCCESS_TOAST_MS, onClose }) => {
       const id = ++idCounter.current;
-      setToasts((prev) => [...prev, { id, title, body, meta, isError, duration }]);
+      setToasts((prev) => [...prev, { id, title, body, meta, isError, duration, onClose }]);
     },
     [],
   );

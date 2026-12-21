@@ -164,7 +164,13 @@ export function bindChain(steps: StepWire[], options: Required<WatchStateOptions
  * title, a run's status line, and (the prefix alone, for screen readers,
  * beside a visible label and number box) the watch page and a journey. */
 export function stepPrefix(number: number): string {
-  return `Step ${number}: `;
+  return `${stepTitle(number)}: `;
+}
+
+/** A step named by its place alone ("Step 2"), where its label isn't at
+ * hand (a toast saying it was deleted). */
+export function stepTitle(number: number): string {
+  return `Step ${number}`;
 }
 
 export function stepName(number: number, label: string): string {

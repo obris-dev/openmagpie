@@ -121,6 +121,8 @@ export const apiRoutes = {
     /** What the saved step can take: the item's fields and the outputs of the
      * steps above it (its form's choices when editing). */
     inputs: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/fields`,
+    /** Move the step to another place in its chain. */
+    move: (id: string) => `/${VERSION}/actions/${encodeURIComponent(id)}/move`,
   },
   // Checking a batch of sources before it is saved.
   feedSources: {

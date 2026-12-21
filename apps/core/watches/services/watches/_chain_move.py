@@ -13,7 +13,7 @@ from django.db import transaction
 from common.locks import path_chain_lock
 from watches.models import WatchAction
 
-from ._chain_errors import ConcurrentChainError, MoveRankError
+from ._chain_errors import ConcurrentChainError, MoveRankError, StepMovedError
 from ._step_input_checks import chain_steps, check_move
 
 
@@ -29,11 +29,14 @@ class ChainMoveMixin:
 
         def _renumber(self, ordered: builtins.list[WatchAction]) -> None: ...
 
-    def move(self, action: WatchAction, /, *, rank: int, dry_run: bool = False) -> WatchAction:
+    def move(
+        self, action: WatchAction, /, *, rank: int, from_rank: int | None = None, dry_run: bool = False
+    ) -> WatchAction:
         """Move `action` to `rank` (its place once moved, 0-based) in its
         chain; the steps between shift by one. A move to its own place changes
-        nothing. Refuses a rank past the last step (MoveRankError) and
-        an order that breaks a step's values (StepOrderError). Raises
+        nothing. Refuses a rank past the last step (MoveRankError), a step no
+        longer at `from_rank` when that's given (StepMovedError), and an order
+        that breaks a step's values (StepOrderError). Raises
         `ConcurrentChainError` when another chain change holds the path's
         lock. With `dry_run`, checks it and returns the row at the rank it
         would take, saving nothing and taking no lock. Digest windows and runs
@@ -47,20 +50,24 @@ class ChainMoveMixin:
             raise ValueError(f"action account_id mismatch: {action.account_id!r} not in scope {self.account_id!r}")
         path_id = str(action.path_id)
         if dry_run:
-            return self._moved(self.list_for_path(path_id), action, rank, save=False)
+            return self._moved(self.list_for_path(path_id), action, rank, from_rank, save=False)
         with path_chain_lock(path_id) as acquired:
             if not acquired:
                 raise ConcurrentChainError()
             with transaction.atomic():
-                return self._moved(self.list_for_path(path_id), action, rank, save=True)
+                return self._moved(self.list_for_path(path_id), action, rank, from_rank, save=True)
 
-    def _moved(self, chain: builtins.list[WatchAction], action: WatchAction, rank: int, *, save: bool) -> WatchAction:
+    def _moved(
+        self, chain: builtins.list[WatchAction], action: WatchAction, rank: int, from_rank: int | None, *, save: bool
+    ) -> WatchAction:
         """`action` checked into `rank` of `chain` (as read now), renumbered
         when `save`; the row as it stands after."""
         action_id = str(action.id)
         at = next((i for i, row in enumerate(chain) if str(row.id) == action_id), None)
         if at is None:
             raise WatchAction.DoesNotExist(action_id)  # removed meanwhile: the view's 404
+        if from_rank is not None and from_rank != at:
+            raise StepMovedError()
         if rank >= len(chain):
             raise MoveRankError(len(chain) - 1)
         row = chain[at]

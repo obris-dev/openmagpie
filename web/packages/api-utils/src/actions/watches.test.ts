@@ -81,6 +81,8 @@ describe("watchActions", () => {
     expect(sent()).toEqual(["http://api.test/v1/actions/s1", "PUT", filter]);
     await watchActions.removeStep("s1");
     expect(sent()).toEqual(["http://api.test/v1/actions/s1", "DELETE", undefined]);
+    await watchActions.moveStep("s1", 0, 2).catch(() => undefined);
+    expect(sent()).toEqual(["http://api.test/v1/actions/s1/move", "POST", { rank: 0, from_rank: 2 }]);
     const hook: StepWrite = { kind: "webhook", config: { url: "https://hook.example.com/x", delivery: "instant", method: "POST" } };
     await watchActions.testStep("w1", hook, "s1").catch(() => undefined);
     expect(sent()).toEqual(["http://api.test/v1/watches/w1/actions/test", "POST", { ...hook, id: "s1" }]);

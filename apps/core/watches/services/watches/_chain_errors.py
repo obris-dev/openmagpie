@@ -14,6 +14,15 @@ class ConcurrentChainError(RuntimeError):
         super().__init__("someone else is changing this watch's steps; try again in a moment")
 
 
+class StepMovedError(RuntimeError):
+    """A move that names where its step was (`from_rank`) when the step is no
+    longer there: the list it was asked from is out of date. The caller maps
+    this to a 409 (as a concurrent change); its message is shown as is."""
+
+    def __init__(self) -> None:
+        super().__init__("this watch's steps changed since they were read; read them again and retry")
+
+
 class ChainFullError(PolicyError):
     """The chain already holds PATH_MAX_ACTIONS steps. A PolicyError, so every
     caller that maps one to a 400 refuses this too."""

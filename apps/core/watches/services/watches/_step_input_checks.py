@@ -234,9 +234,11 @@ def check_move(chain: Sequence[ChainStep], from_index: int, to_index: int) -> No
     if moved.config is not None:
         for ref in step_outputs(moved.config.input_map()).values():
             if ref.step in new_place and ref.step != moved.id and not gives_before(new_place[ref.step], to_index):
+                # Nothing goes above the first place, so there the way is to change what it sends.
+                move_it_first = f"move {label[ref.step]} up first, or " if to_index > 0 else ""
                 raise StepOrderError(
                     f"{label[moved.id]} takes {ref.field!r} from {label[ref.step]}, which has to run before it: "
-                    f"move {label[ref.step]} up first, or change what {label[moved.id]} sends",
+                    f"{move_it_first}change what {label[moved.id]} sends",
                     steps=[(now[ref.step], chain[now[ref.step]])],
                 )
     takers = [(i, step) for i, step in users_of(moved.id, chain) if not gives_before(to_index, new_place[step.id])]

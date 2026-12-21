@@ -6,7 +6,7 @@ import { isGone, watchActions } from "@magpie/api-utils";
 import { RemoveDialog, useNotification } from "@magpie/ui";
 
 import { ensureOk } from "@/app/_lib/ensure-ok";
-import { removeNote } from "../_lib/step-forms";
+import { REMOVE_FAILED, removeNote } from "../_lib/step-forms";
 
 /** The step a remove is asked for: its id, its name ("Step 3: Webhook"), how
  * many of its runs are waiting (null when the counts couldn't be read) and
@@ -38,7 +38,7 @@ export function RemoveStepDialog({
     const res = await watchActions.removeStep(target.id);
     setBusy(false);
     const gone = isGone(res);
-    if (!gone && !ensureOk(res, notify, "Couldn't remove the step")) return;
+    if (!gone && !ensureOk(res, notify, REMOVE_FAILED)) return;
     onClose();
     if (onRemoved) {
       notify({ title: `Removed ${target.name}` });

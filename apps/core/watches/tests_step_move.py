@@ -40,9 +40,9 @@ class StepMoveTests(TestCase):
         body = step if rank is None else {**step, "rank": rank}
         return self.client.post(f"/v1/watches/{self.watch_id}/actions", body, format="json")
 
-    def _move(self, step_id: str, rank: Any, *, dry_run: bool = False):
+    def _move(self, step_id: str, rank: Any, *, dry_run: bool = False, **body: Any):
         query = "?dry_run=true" if dry_run else ""
-        return self.client.post(f"/v1/actions/{step_id}/move{query}", {"rank": rank}, format="json")
+        return self.client.post(f"/v1/actions/{step_id}/move{query}", {"rank": rank, **body}, format="json")
 
     def _order(self) -> list[str]:
         path_id = Watch.objects.get(id=self.watch_id).initial_path_id
@@ -79,13 +79,23 @@ class StepMoveTests(TestCase):
             {
                 "error": "step_out_of_order",
                 "steps": [{"id": self.extract_id, "rank": 0, "kind": "extract"}],
+                # The first place: nothing can go above it, so no "move it up first".
                 "detail": (
                     "Step 3 (webhook) takes 'company' from Step 1 (extract), which has to run before it: "
-                    "move Step 1 (extract) up first, or change what Step 3 (webhook) sends"
+                    "change what Step 3 (webhook) sends"
                 ),
             },
         )
         self.assertEqual([str(i) for i in self._order()], [self.extract_id, self.log_id, self.webhook_id])
+        # Below the first place, the step it takes from can go up first.
+        self._move(self.extract_id, 1)
+        resp = self._move(self.webhook_id, 1)
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertEqual(
+            resp.json()["detail"],
+            "Step 3 (webhook) takes 'company' from Step 2 (extract), which has to run before it: "
+            "move Step 2 (extract) up first, or change what Step 3 (webhook) sends",
+        )
 
     def test_a_step_cant_move_below_a_step_that_takes_its_values(self) -> None:
         resp = self._move(self.extract_id, 2)
@@ -117,6 +127,18 @@ class StepMoveTests(TestCase):
         # Gone meanwhile: the place it had.
         WatchAction.objects.filter(id=self.log_id).delete()
         self.assertIsNone(actions.next_in_chain(read_before))
+
+    def test_a_move_from_a_place_the_step_has_left_is_a_409(self) -> None:
+        # The client saw the log at rank 1; another change moved it to 2 first.
+        self.assertEqual(self._move(self.log_id, 2, from_rank=1).status_code, 200)
+        stale = self._move(self.log_id, 0, from_rank=1)
+        self.assertEqual(stale.status_code, 409, stale.content)
+        self.assertEqual(
+            stale.json(), {"detail": "this watch's steps changed since they were read; read them again and retry"}
+        )
+        self.assertEqual([str(i) for i in self._order()], [self.extract_id, self.webhook_id, self.log_id])
+        # Left out, the place isn't checked (as older clients send it).
+        self.assertEqual(self._move(self.log_id, 1).status_code, 200)
 
     def test_a_dry_run_says_where_it_would_go_and_saves_nothing(self) -> None:
         preview = self._move(self.log_id, 2, dry_run=True)
