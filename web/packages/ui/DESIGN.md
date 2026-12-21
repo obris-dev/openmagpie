@@ -676,17 +676,26 @@ with the wash and underlined in the accent, a failed count above 0 in red.
 Four across from `sm`, two by two on a phone. Under them, the picked
 figure over the range ("Delivered per day", per hour for a range of two
 days or less, in the reader's own days) as one series of bars in that
-figure's color (see "Charts"); waiting, the queue now, has no chart. Then,
-when there's more than one watch to compare, "By watch": a row each, most
-judged first, its name (the eye) and how many its filters judged, a bar of
-what became of them (filtered out, delivered, failed; folded away on a
-phone), then "63% filtered out | 6 delivered | 0 failed"; the row narrows
-the page to the watch, as the watch filter does.
+figure's color (see "Charts"); waiting, the queue now, has no chart. Then
+"By watch", the page's watch selector (shown when there's more than one
+watch, or when narrowed to one): a row per watch with something in the
+range, most of the picked figure first (then most judged), its name (the
+eye) and how many its filters judged, a bar of what became of them
+(filtered out, delivered, failed; folded away on a phone), then "63%
+filtered out | 6 delivered | 0 failed". A row narrows the page to its
+watch, the picked one tinted and kept on top (under "All watches", which
+goes back). The box
+holds 5½ rows (the sixth cut in half says it scrolls) and scrolls past them, so it never grows the card; with more
+watches than that, a search at its top ("Search watches") narrows the rows.
+It lists 50 watches at most, then "Search to find the other 262": the
+search covers every watch. Beside "By watch", how many it lists ("By watch
+| 12 watches", "3 of 12 watches" when a search or the cap leaves some out),
+so it's clear when there's more.
+Under the card, the list's name as a small heading ("Delivered"), then its runs.
 Waiting, the queue now and empty most of the time, gets a cell only while
 it holds runs (an odd last cell takes the row on a phone). It opens on
-Delivered. The list's footer counts against its figure ("5 of 25 runs"). The range picker and
-a watch filter ("All watches", or one watch with something in the range)
-sit with the title; a new range or watch keeps the tab and closes an open
+Delivered. The list's footer counts against its figure ("5 of 25 runs"). The range picker
+sits with the title; a new range or watch keeps the tab and closes an open
 run. A row reads as a step's run row does, its meta line naming the watch
 first (watch | feed | the run's time, named), the watch and the feed each
 after its nav icon (the eye, the feed's) and linking to its page (the
@@ -771,12 +780,8 @@ chart reads in the reader's own time zone.
   a button opening a menu with a focused search over the choices, as Linear's
   and GitHub's pickers do; never a standing search box, which reads as
   filtering what's already listed; the feed drawer's standing "Add a
-  source" box is the one left to move); a filter among a page's header buttons
-  (Activity's watch, beside the range picker) is a `SearchMenu` picker in the
-  range picker's look: an outline header button with its icon, the value and
-  a chevron, opening the same search over its choices by name, one menu's
-  worth at a time (typing narrows), the current one checked; a menu's
-  options show the pointer, like every button; choices from several places (a step's: the post's fields, each
+  source" box is the one left to move); a menu's options show the pointer, like
+  every button; choices from several places (a step's: the post's fields, each
   earlier step's outputs) are listed under a heading each, and words that
   match a heading show its whole group ("step 1", "extract"), the matched
   words in bold (`searchGroups`); each heading names its group for a

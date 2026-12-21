@@ -1,6 +1,5 @@
 import type { ActivityList } from "@magpie/api-utils";
 import type { ActivityFigures, ActivityListResponse, ActivitySummary } from "@magpie/schema";
-import { MetaLine } from "@magpie/ui";
 
 import { rangeKey } from "@/app/_lib/range";
 import { PageFrame, PAGE_WIDTH } from "../../_components/page-frame";
@@ -8,7 +7,6 @@ import { PageHeader } from "../../_components/page-header";
 import { RangeExact, RangePicker } from "../../_components/range-picker";
 import type { RunRange } from "../../watches/_lib/steps";
 import { ActivityTabs } from "./activity-tabs";
-import { WatchFilter } from "./watch-filter";
 
 /** Activity (DESIGN.md, "Activity"): the range's runs across the account's
  * watches, a tab per list with its count, narrowed to one watch when asked.
@@ -42,17 +40,8 @@ export function ActivityPage({
       <PageHeader
         title="Activity"
         description={<RangeExact />}
-        range={
-          <MetaLine
-            centered
-            className="text-sm text-muted"
-            items={[
-              // A new range or watch drops an open run: it may not be in it.
-              { key: "range", content: <RangePicker clears={["run"]} /> },
-              { key: "watch", content: <WatchFilter watchId={watchId} watches={watches} /> },
-            ]}
-          />
-        }
+        // A new range drops an open run: it may not be in it.
+        range={<RangePicker clears={["run"]} />}
       />
       <ActivityTabs
         // A new range or watch is a new list: each tab's pages were read for the old one.
@@ -61,7 +50,7 @@ export function ActivityPage({
         watchId={watchId}
         counts={counts}
         previous={shown?.previous ?? null}
-        shares={shares}
+        shares={watches}
         range={range}
         initialPage={initialPage}
       />

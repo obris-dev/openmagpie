@@ -39,7 +39,7 @@ export function ActivityTabs({
   counts: ActivityFigures | null;
   /** The same figures over the range before, for each one's change; null when unread or out of reach. */
   previous: ActivityFigures | null;
-  /** Each watch's share, for the card's By watch rows (none when narrowed to one). */
+  /** Each watch's share, for the card's By watch box, the page's watch selector. */
   shares: readonly ActivityWatchFigures[];
   /** The range the counts cover, which every tab's list is read with. */
   range: RunRange;
@@ -118,14 +118,18 @@ export function ActivityTabs({
     // sit on their list.
     <div>
       {/* The card (DESIGN.md, "Activity"): the figures, the picked one over
-          time (waiting is the queue now: no chart), and each watch's share
-          when there's more than one to compare. */}
+          time (waiting is the queue now: no chart), and By watch, the watch
+          selector, when there's more than one watch or the page is narrowed. */}
       <div className="divide-y divide-hairline overflow-hidden rounded-sm border border-hairline">
         <FigureStrip label="Activity" figures={tabs} prepare={prepare} />
         {list !== "waiting" && <ActivityChart list={list} view={view} />}
-        {!watchId && shares.length > 1 && <WatchShares watches={shares} view={{ ...pageView, outcome: list }} />}
+        {(watchId || shares.length > 1) && (
+          <WatchShares watches={shares} picked={list} watchId={watchId} view={{ ...shown.query, outcome: list }} />
+        )}
       </div>
-      <div aria-busy={slow} className={cn("pt-3 transition-opacity", slow && "opacity-50")}>
+      {/* The list's name, under the card: which figure's runs these are. */}
+      <h2 className="pt-6 pb-3 text-sm font-semibold text-foreground">{ACTIVITY_TABS[list]}</h2>
+      <div aria-busy={slow} className={cn("transition-opacity", slow && "opacity-50")}>
         {/* Keyed by tab: the list reads its first page once, so a new tab
             mounts a new list rather than mixing pages. */}
         <ActivityRuns
