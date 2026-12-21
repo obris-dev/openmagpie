@@ -17,9 +17,42 @@ import { cn } from "@magpie/ui";
 
 import { rankForGap } from "../_lib/step-forms";
 
-// Distance, not delay: a press on the grip stays a click until it has
-// travelled far enough to be a drag (as OpenBower's column drag).
+// Distance, not delay: a press on the row stays a click (it opens the step)
+// until it has travelled far enough to be a drag (as OpenBower's column drag).
 const DRAG_ACTIVATION_DISTANCE = 8;
+
+/** What a press on a step's row that isn't a drag is for: its own controls
+ * (Edit, its menu, a count's link) keep their clicks. The row's own link,
+ * stretched over it, is the row: a press on it can still become a drag. */
+const ROW_CONTROLS = "button, input, select, textarea, [role=menu], a:not([data-row-link])";
+
+/** The mouse, from anywhere on a step's row but its own controls, at any
+ * width. Mouse only: a touch screen scrolls and taps, and moves a step from
+ * its menu (a browser sends no mouse moves while a finger drags). */
+class RowMouseSensor extends MouseSensor {
+  static override activators: (typeof MouseSensor.activators)[number][] = [
+    {
+      eventName: "onMouseDown",
+      handler: ({ nativeEvent: event }, { onActivation }) => {
+        if (event.button !== 0) return false;
+        if (event.target instanceof Element && event.target.closest(ROW_CONTROLS)) return false;
+        onActivation?.({ event });
+        return true;
+      },
+    },
+  ];
+}
+
+/** Swallow the click a drop ends with, so letting go over the row's link
+ * never opens the step: the next click (if one comes) in this task. */
+function swallowNextClick() {
+  const swallow = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  window.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+}
 
 /** The gap a drop goes into, by its place: gap 0 is above the first step,
  * gap N below the last (`rankForGap`). */
@@ -53,7 +86,7 @@ const NOT_FOR_A_SCREEN_READER = {
 };
 
 /** The watch page's steps, dragged by mouse to another place (DESIGN.md,
- * "Editing a watch's steps"): a step lifts by its grip, a copy of it
+ * "Editing a watch's steps"): a step lifts from anywhere on its row, a copy of it
  * (`overlay`) follows the pointer while its place dims, the line between
  * steps where it would land lights up, and a drop moves it there (`onMove`,
  * its place once moved); Escape puts it back. Mouse only: a phone and a
@@ -70,11 +103,12 @@ export function StepDragList({
   overlay: (id: string) => ReactNode;
   children: ReactNode;
 }) {
-  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: DRAG_ACTIVATION_DISTANCE } }));
+  const sensors = useSensors(useSensor(RowMouseSensor, { activationConstraint: { distance: DRAG_ACTIVATION_DISTANCE } }));
   const [dragging, setDragging] = useState<{ id: string; from: number } | null>(null);
 
   function dropped({ active, over }: DragEndEvent) {
     setDragging(null);
+    swallowNextClick();
     const from = ids.indexOf(String(active.id));
     const gap = typeof over?.id === "string" && over.id.startsWith(GAP) ? Number(over.id.slice(GAP.length)) : null;
     if (from < 0 || gap === null) return;
@@ -94,18 +128,20 @@ export function StepDragList({
       <Dragging value={dragging}>{children}</Dragging>
       <DragOverlay modifiers={[besideTheLine]} dropAnimation={null}>
         {dragging && (
-          <div className="rounded-lg border border-hairline bg-canvas px-3 py-3 shadow-lg">{overlay(dragging.id)}</div>
+          <div className="cursor-grabbing rounded-lg border border-hairline bg-canvas px-3 py-3 shadow-lg">
+            {overlay(dragging.id)}
+          </div>
         )}
       </DragOverlay>
     </DndContext>
   );
 }
 
-/** One step's row in `StepDragList`: its grip (a mouse's handle, left of its
- * number, shown on hover; hidden from a screen reader, whose way is the
- * menu), its place dimmed while it's dragged, and the gap above it (and
- * below it, for the last) a drop can land in. `refused`: a move just refused
- * named it (tinted). */
+/** One step's row in `StepDragList`: dragged from anywhere on it by mouse
+ * (its number shows a grip on hover, `StepNumber`'s `grip`), its place
+ * dimmed while it's dragged, and the gap above it (and below it, for the
+ * last) a drop can land in. `refused`: a move just refused named it
+ * (tinted). */
 export function StepDragRow({
   id,
   index,
@@ -121,17 +157,13 @@ export function StepDragRow({
   className: string;
   children: ReactNode;
 }) {
-  const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({ id });
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id });
   return (
-    <li ref={setNodeRef} className={cn(className, isDragging && "opacity-35", refused && "before:bg-danger-wash")}>
-      <span
-        ref={setActivatorNodeRef}
-        {...listeners}
-        aria-hidden
-        className="absolute top-4 -left-7 hidden size-6 cursor-grab place-items-center rounded-sm text-muted hover:bg-wash hover:text-foreground sm:group-hover:grid"
-      >
-        <GripIcon />
-      </span>
+    <li
+      ref={setNodeRef}
+      {...listeners}
+      className={cn(className, "cursor-grab", isDragging && "opacity-35", refused && "before:bg-danger-wash")}
+    >
       <DropGap gap={index} />
       {last && <DropGap gap={index + 1} below />}
       {children}
@@ -157,13 +189,5 @@ function DropGap({ gap, below = false }: { gap: number; below?: boolean }) {
         lit && "before:bg-accent",
       )}
     />
-  );
-}
-
-function GripIcon() {
-  return (
-    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden className="size-4">
-      {[6, 10, 14].flatMap((y) => [7.5, 12.5].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r={1.4} />))}
-    </svg>
   );
 }

@@ -341,13 +341,17 @@ down, Remove step: each item names the step, the same shape throughout. A
 move it can't make (up at the top, down at the bottom) isn't offered, as a
 kind with no form shows no Edit: its place is the reason, in sight. A move
 saves as it's made and reads the page again, with no toast (the new order is
-the confirmation), and the focus stays on the moved step's ⋯. On a wide
-screen a step is also dragged by mouse: a grip left of its number on hover
-lifts it, a copy follows the pointer just below and right of it while its
-own place dims, the rows don't move, and the accent line the add points use
-marks where it would land; letting go saves, Escape puts it back. A phone
-and a keyboard move a step from its menu (the grip is hidden from a screen
-reader). A step takes values only from steps above it, so a move that
+the confirmation), and the focus stays on the moved step's ⋯. A step is
+also dragged by mouse, at any width, from anywhere on its row but its own
+controls (Edit, its menu, a count's link, which keep their clicks): the row
+shows the grab hand rather than a link's pointer, and on hover its number
+gives way to a grip. A press that moves turns into a drag; one that doesn't
+still opens the step. A copy follows the pointer just below and right of it
+while its own place dims, the rows don't move, and the accent line the add
+points use marks where it would land; letting go saves (and never opens the
+step), Escape puts it back. A touch screen doesn't drag (it scrolls and
+taps): it and a keyboard move a step from its menu, and the grip is hidden
+from a screen reader. A step takes values only from steps above it, so a move that
 breaks that is refused: the step goes back, the error toast says the
 server's words, and the steps it names are tinted red for as long as the
 toast shows. A step's own page offers no move: the order shows on the

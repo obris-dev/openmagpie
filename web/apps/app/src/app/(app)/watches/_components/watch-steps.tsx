@@ -107,13 +107,14 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
                 className={cn(LINK_ROW, "flex gap-4 py-4")}
               >
                 {!full && <AddLine before={number} onPick={(picked) => add(picked, number)} />}
-                <StepNumber n={number} />
+                <StepNumber n={number} grip />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                     <Link
                       href={webRoutes.watchStep(watch.id, step.id, range)}
                       {...ROW_LINK_ATTR}
-                      className={cn(ROW_LINK, "font-semibold text-foreground")}
+                      // The row drags by mouse, so it shows the grab hand, not a link's pointer.
+                      className={cn(ROW_LINK, "cursor-grab font-semibold text-foreground")}
                     >
                       {/* The number beside it is hidden from screen readers, so
                           the link names its step: "Step 2: Webhook". */}
