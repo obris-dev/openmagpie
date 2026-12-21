@@ -124,10 +124,11 @@ class ActivityList(StrEnum):
     """Which runs an Activity list holds, across an account's watches
     (`/v1/activity?outcome=`). Each is a fact about one run, read from the
     run alone, never from the watch's chain as it is now:
-      - ENTERED: the item came into the watch (the run with no prior run:
-        every other run records the run that caused it). An item enters a
-        watch once; listed and counted by when the run was created, the
-        others by when they finished.
+      - ENTERED: the item came into the watch (its first run there, the one
+        with no prior run: every other run records the run that caused it).
+        An item enters a watch once, again only when a backfill replaces its
+        first step; listed and counted by when the run was created, the other
+        finished lists by when they finished.
       - FILTERED_OUT: a filter held it back (a gated run).
       - DELIVERED: a step sent it to a receiver (a succeeded webhook or
         OpenBower run). An item sent to two receivers is two deliveries.
@@ -153,17 +154,19 @@ class ActivitySeriesStep(StrEnum):
 
 class ActivityRowOutcome(StrEnum):
     """What one Activity row's run was, from the run alone: PASSED (a step that
-    doesn't send handled the item and passed it on: a filter let it through,
-    a log or extract step ran), FILTERED_OUT, DELIVERED, FAILED or WAITING, as
-    in `ActivityList`. An entered list's rows are what the item's first step
-    did, any of these; every other list's rows carry its own name. Where an
-    item went next is its journey (its run's detail)."""
+    sends to no receiver ran on the item: a filter let it through, a log or
+    extract step handled it), FILTERED_OUT, DELIVERED, FAILED or WAITING, as
+    in `ActivityList`, or SKIPPED (a step that chose not to run on it). An
+    entered list's rows are what the item's first step did, any of these;
+    every other list's rows carry its own name. Where an item went next is
+    its journey (its run's detail)."""
 
     PASSED = "passed"
     FILTERED_OUT = "filtered_out"
     DELIVERED = "delivered"
     FAILED = "failed"
     WAITING = "waiting"
+    SKIPPED = "skipped"
 
 
 class WatchActionRunState(StrEnum):

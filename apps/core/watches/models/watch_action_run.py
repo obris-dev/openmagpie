@@ -16,8 +16,9 @@ class WatchActionRun(BaseModel):
     a clean run whose result halts the chain (a filter pass=false).
 
     `watch_id` is denormalized for cheap watch-scoped queries; the path
-    is reachable via the action. `prior_run_id` records which run queued
-    this one (provenance). Idempotent on `(watch, action, feed_item)`.
+    is reachable via the action. `prior_run_id` records the run that caused
+    this one (provenance), blank where its item entered the watch.
+    Idempotent on `(watch, feed_item, action)`.
     """
 
     account_id = models.CharField(_("account id"), max_length=26)
@@ -78,11 +79,14 @@ class WatchActionRun(BaseModel):
         verbose_name_plural = _("watch action runs")
         constraints = [
             # account_id-first for scoping + index coverage; the
-            # (watch, action, feed_item) triple is already globally unique
+            # (watch, feed_item, action) triple is already globally unique
             # (idempotency key for "this action already ran on this item").
+            # The item before the step, so an item's runs in a watch are one
+            # range: its journey, and whether it's already in the watch (a
+            # first-step backfill's entry check).
             models.UniqueConstraint(
-                fields=["account_id", "watch_id", "action_id", "feed_item_id"],
-                name="uniq_watchactionrun_account_watch_action_item",
+                fields=["account_id", "watch_id", "feed_item_id", "action_id"],
+                name="uniq_watchactionrun_account_watch_item_action",
             ),
         ]
         indexes = [
@@ -142,8 +146,9 @@ class WatchActionRun(BaseModel):
             # Activity's entered figure and list (AccountActivityMixin's
             # `_entered`): the runs where an item entered its watch (a blank
             # prior run), newest created first, paged by (created_at, id).
-            # Partial, so only one run per item per watch (and a first-step
-            # backfill's) is in it; `watch_id` trails for `?watch=`.
+            # Partial, so only one run per item per watch is in it (a replace
+            # backfill of the first step deletes it and queues a new one);
+            # `watch_id` trails for `?watch=`.
             models.Index(
                 fields=["account_id", "-created_at", "-id", "watch_id"],
                 name="watchrun_acct_entered_idx",

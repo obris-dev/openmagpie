@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { WatchActionRunListResponseSchema } from "@magpie/schema";
 
-import { rowsOf, runTitle } from "./run-rows";
+import { entryTime, rowsOf, runTime, runTitle } from "./run-rows";
 
 /** A page as the API sends it, parsed so the contract's defaults apply. */
 function page(feedItems: Record<string, unknown>, feeds: Record<string, unknown> = {}, next_cursor: string | null = null) {
@@ -51,5 +51,34 @@ describe("runTitle", () => {
       "Untitled post",
       "Post no longer stored",
     ]);
+  });
+});
+
+describe("a run's time", () => {
+  const run = (completed_at: string | null) =>
+    WatchActionRunListResponseSchema.parse({
+      items: [
+        {
+          id: "r0",
+          watch_id: "w1",
+          action_id: "s1",
+          feed_item_id: "i1",
+          kind: "log",
+          state: completed_at ? "succeeded" : "pending",
+          created_at: "2026-12-01T09:00:00Z",
+          completed_at,
+        },
+      ],
+    }).items?.[0] ?? expect.fail("the page has a run");
+
+  it("is when it was processed once done, else when it was queued", () => {
+    expect(runTime(run("2026-12-10T09:00:00Z"))).toEqual({ finished: true, label: "Processed", iso: "2026-12-10T09:00:00Z" });
+    expect(runTime(run(null))).toEqual({ finished: false, label: "Queued", iso: "2026-12-01T09:00:00Z" });
+  });
+
+  it("is when its post came in, as a moment, on the Entered list", () => {
+    const entered = { finished: true, label: "Entered", iso: "2026-12-01T09:00:00Z" };
+    expect(entryTime(run("2026-12-10T09:00:00Z"))).toEqual(entered);
+    expect(entryTime(run(null))).toEqual(entered);
   });
 });

@@ -1,5 +1,5 @@
 import type { ActivityList } from "@magpie/api-utils";
-import type { ActivityFigures, ActivityWatchFigures } from "@magpie/schema";
+import type { ActivityWatchFigures } from "@magpie/schema";
 import { formatCount } from "@magpie/ui";
 
 /** The lists a chart draws: every one but waiting, which is the queue now. */
@@ -13,14 +13,6 @@ export const FIGURE_COLOR: Record<ChartedList, string> = {
   delivered: "var(--role-success)",
   failed: "var(--role-danger)",
 };
-
-/** One watch's share as its row reads it: how many of the posts that
- * entered it were filtered out, as a whole percent (null when none entered).
- * A post is filtered out of a watch at most once (a filter stops its chain). */
-export function filteredShare(figures: ActivityFigures): number | null {
-  const entered = figures.entered ?? 0;
-  return entered > 0 ? Math.round((100 * (figures.filtered_out ?? 0)) / entered) : null;
-}
 
 /** How many rows the card's By watch box holds before it scrolls; with more
  * watches than that, it gets a search. */

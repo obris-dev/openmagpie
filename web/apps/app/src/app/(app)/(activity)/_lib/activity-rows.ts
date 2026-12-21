@@ -34,6 +34,7 @@ const ROW_OUTCOME: Record<ActivityRowOutcome, { label: string; tone: StatusTone 
   delivered: { label: "Delivered", tone: STATUS_TONE.POSITIVE },
   failed: { label: "Failed", tone: STATUS_TONE.DANGER },
   waiting: { label: "Waiting", tone: STATUS_TONE.NEUTRAL },
+  skipped: { label: "Skipped", tone: STATUS_TONE.NEUTRAL },
 };
 
 /** One Activity row: the run with its post and feed (as a step's page joins
@@ -75,10 +76,22 @@ export function rowStatus(row: ActivityRow): { label: string; tone: StatusTone }
   return ROW_OUTCOME[row.outcome];
 }
 
-/** What a list's rows are, for its footer and empty line: entered lists
- * posts (each the one run where its post came in), the rest runs. */
+const RUNS = { one: "run", many: "runs" };
+
+/** What each list's rows are, for its footer and empty line: entered lists
+ * posts (each the one run where its post came in), the rest runs. Keyed by
+ * every list, so a new one has to say. */
+const LIST_NOUN: Record<ActivityList, { one: string; many: string }> = {
+  entered: { one: "post", many: "posts" },
+  filtered_out: RUNS,
+  delivered: RUNS,
+  failed: RUNS,
+  waiting: RUNS,
+};
+
+/** A list's noun (`LIST_NOUN`). */
 export function listNoun(list: ActivityList): { one: string; many: string } {
-  return list === "entered" ? { one: "post", many: "posts" } : { one: "run", many: "runs" };
+  return LIST_NOUN[list];
 }
 
 /** An empty list's one line, as a step's page says it: what it covers over

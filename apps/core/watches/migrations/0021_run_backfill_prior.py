@@ -1,9 +1,10 @@
-"""Give a later step's backfilled runs the run that caused them.
+"""Leave `prior_run_id` blank only on an item's first run in its watch.
 
-A backfill of a later step used to leave `prior_run_id` blank, so a blank
-prior run didn't yet mean the item entered its watch. Each blank-prior run
-whose item already had an earlier run in the watch gets that earlier run (the
-latest before it) as its prior run. Which runs change is exact: only a run
+A backfill used to leave `prior_run_id` blank whatever the item had run
+before, so a blank prior run didn't yet mean the item entered its watch. Each
+blank-prior run whose item already had an earlier run in the watch gets that
+earlier run (the latest before it, of any step) as its prior run, the rule new
+runs follow (`_priors`). Which runs change is exact: only a run
 created after another of its item's runs in the watch. One pass over the runs,
 sorted once by (account, watch, item, created). Fills a blank field only;
 nothing is deleted, and the reverse leaves the values in place.

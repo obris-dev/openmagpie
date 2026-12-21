@@ -2,7 +2,7 @@
 
 `watchrun_acct_entered_idx`: the account's runs with a blank prior run (the
 one where each item entered its watch), newest created first; `watch_id`
-trails for `?watch=`. Partial, so it holds one run per item per watch.
+trails for `?watch=`. Partial, so it holds one run per item per watch (its first).
 
 Built CONCURRENTLY so an upgrade doesn't lock the runs table while it builds;
 that needs a non-atomic migration. A concurrent build that fails partway

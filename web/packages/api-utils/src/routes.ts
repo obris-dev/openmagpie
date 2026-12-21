@@ -24,8 +24,9 @@ export type RangeView = { since?: string; until?: string };
  * drawer, each optional. */
 export type StepView = RangeView & { outcome?: string; run?: string };
 
-/** What Activity reads over: a range (when runs finished; the waiting list
- * ignores it) and one watch, each optional. */
+/** What Activity reads over: a range (when runs finished; for the entered
+ * list, when its posts came in; the waiting list ignores it) and one watch,
+ * each optional. */
 export type ActivityView = RangeView & { watch?: string };
 
 /** What the Activity page shows: a list's tab, a range, one watch, and an

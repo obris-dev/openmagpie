@@ -8,9 +8,10 @@ import { RangeExact, RangePicker } from "../../_components/range-picker";
 import type { RunRange } from "../../watches/_lib/steps";
 import { ActivityTabs } from "./activity-tabs";
 
-/** Activity (DESIGN.md, "Activity"): the range's runs across the account's
- * watches, a tab per list with its count, narrowed to one watch when asked.
- * The range and the watch filter sit with the title. */
+/** Activity (DESIGN.md, "Activity"): what happened across the account's
+ * watches over the range, a tab per list with its count, narrowed to one
+ * watch when asked. The range sits with the title; the watch is picked in
+ * the card's By watch box. */
 export function ActivityPage({
   list,
   watchId,

@@ -49,6 +49,15 @@ class ActivitySeriesTests(_Watches):
                 self.assertEqual(len(hit), 1)
                 self.assertEqual(datetime.fromisoformat(hit[0]["start"]).astimezone(ZoneInfo(tz)).date(), day)
 
+    def test_entered_lands_on_the_day_the_post_came_in_not_the_day_it_finished(self) -> None:
+        run = self._run(self.filter, RUN.GATED, ago=3 * DAY)
+        WatchActionRun.objects.filter(id=run.id).update(completed_at=timezone.now() - DAY)
+        points = self._series("window=7d&tz=UTC")["points"]
+        entered_on = [p["start"][:10] for p in points if p["entered"]]
+        filtered_on = [p["start"][:10] for p in points if p["filtered_out"]]
+        self.assertEqual(entered_on, [(timezone.now() - 3 * DAY).astimezone(UTC).date().isoformat()])
+        self.assertEqual(filtered_on, [(timezone.now() - DAY).astimezone(UTC).date().isoformat()])
+
     def test_two_days_or_less_is_by_the_hour(self) -> None:
         self._run(self.filter, RUN.GATED, ago=3 * HOUR)
         series = self._series("completed_since=24h&tz=UTC")

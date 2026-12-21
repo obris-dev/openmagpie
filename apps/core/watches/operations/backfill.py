@@ -160,8 +160,9 @@ class WatchBackfillOperation:
         # regenerates as the drain advances the chain. So the delete IS the replace.
         deleted = self._delete_phase(target, present.subquery)
         # Each run's prior run is its item's run of the source step (the pass it was
-        # picked from), so only a first-step backfill's runs are where their items
-        # enter the watch (a blank prior run, Activity's "entered").
+        # picked from); a first-step backfill has none, so its runs enter the watch
+        # only for items the watch has never seen (`_priors`). A `replace` deletes
+        # the items' first-step runs first, so they enter again when this runs.
         # When they're due, as the trigger and the advance decide it: a digest
         # step's window close, its window opened first, so they go out as one
         # batch, not one call per item through the drain.

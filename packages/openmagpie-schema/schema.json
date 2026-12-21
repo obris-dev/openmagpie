@@ -1,7 +1,7 @@
 {
   "$defs": {
     "ActivityFigures": {
-      "description": "Runs per list (`ActivityList`): `entered` is the items that entered a\nwatch in the summary's range (when their first run was created), the\nothers the runs that finished in it, except `waiting`, which is the queue\nnow (no range). An item enters a watch once and is filtered out of it at\nmost once; deliveries are events (an item sent to two receivers is two\ndeliveries).",
+      "description": "Each list's count (`ActivityList`): `entered` is the items that entered\na watch in the summary's range (when their first run there was created),\nthe others the runs that finished in it, except `waiting`, which is the\nqueue now (no range). The two are on different clocks, so `filtered_out`\nisn't a share of `entered`. An item enters a watch once (again only when\na backfill replaces its first step); deliveries are events (an item sent\nto two receivers is two deliveries).",
       "properties": {
         "delivered": {
           "default": 0,
@@ -84,7 +84,7 @@
       "type": "object"
     },
     "ActivityListResponse": {
-      "description": "`GET /v1/activity?outcome=`: the runs with that outcome across the\naccount's watches (or one, `?watch=`), newest first, paged by\n`next_cursor` (null exactly when nothing is left). The side tables are\nkeyed by the runs' ids: `watches` by `watch_id`, `actions` by `action_id`\n(the step: its kind, its place, what it sends to), `feed_items` by\n`feed_item_id`, `feeds` by the item's `feed_id`. Any entry may be absent\n(a deleted watch or step, a pruned item or feed) and the row renders by\nid.",
+      "description": "`GET /v1/activity?outcome=`: the runs on that list across the\naccount's watches (or one, `?watch=`), newest first (entered by when\ncreated, waiting by when queued, the rest by when finished), paged by\n`next_cursor` (null exactly when nothing is left). The side tables are\nkeyed by the runs' ids: `watches` by `watch_id`, `actions` by `action_id`\n(the step: its kind, its place, what it sends to), `feed_items` by\n`feed_item_id`, `feeds` by the item's `feed_id`. Any entry may be absent\n(a deleted watch or step, a pruned item or feed) and the row renders by\nid.",
       "properties": {
         "actions": {
           "additionalProperties": {
@@ -173,13 +173,14 @@
       "type": "object"
     },
     "ActivityRowOutcome": {
-      "description": "What one Activity row's run was, from the run alone: PASSED (a step that\ndoesn't send handled the item and passed it on: a filter let it through,\na log or extract step ran), FILTERED_OUT, DELIVERED, FAILED or WAITING, as\nin `ActivityList`. An entered list's rows are what the item's first step\ndid, any of these; every other list's rows carry its own name. Where an\nitem went next is its journey (its run's detail).",
+      "description": "What one Activity row's run was, from the run alone: PASSED (a step that\nsends to no receiver ran on the item: a filter let it through, a log or\nextract step handled it), FILTERED_OUT, DELIVERED, FAILED or WAITING, as\nin `ActivityList`, or SKIPPED (a step that chose not to run on it). An\nentered list's rows are what the item's first step did, any of these;\nevery other list's rows carry its own name. Where an item went next is\nits journey (its run's detail).",
       "enum": [
         "passed",
         "filtered_out",
         "delivered",
         "failed",
-        "waiting"
+        "waiting",
+        "skipped"
       ],
       "title": "ActivityRowOutcome",
       "type": "string"
@@ -292,7 +293,7 @@
       "type": "object"
     },
     "ActivitySummary": {
-      "description": "`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith runs finished in the range or waiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` None: up to now).",
+      "description": "`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith something in the range (items that entered, runs that finished) or\nwaiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` None: up to now), on when runs finished, and for\n`entered` on when they were created.",
       "properties": {
         "figures": {
           "$ref": "#/$defs/ActivityFigures"

@@ -15,7 +15,13 @@ from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
 from common.keyset import encode_cursor
-from openmagpie_schema.watch_enums import ActivityList, WatchActionKind, WatchActionRunState, choices
+from openmagpie_schema.watch_enums import (
+    TERMINAL_STATES,
+    ActivityList,
+    WatchActionKind,
+    WatchActionRunState,
+    choices,
+)
 from watches.models import WatchAction, WatchActionRun
 
 RUN = WatchActionRunState
@@ -64,6 +70,7 @@ class _Watches(TestCase):
         finished `ago` (None: created now, not finished). A first step's run is
         where its post entered the watch (no prior run); a later step's has a
         prior run (a stand-in id), as the drain gives it."""
+        first = not WatchAction.objects.filter(path_id=step.path_id, rank__lt=step.rank).exists()
         now = timezone.now()
         run = WatchActionRun.objects.create(
             account_id=step.account_id,
@@ -75,7 +82,7 @@ class _Watches(TestCase):
             attempts=attempts,
             scheduled_at=now,
             completed_at=None if ago is None else now - ago,
-            prior_run_id=ulid.ulid() if step.rank > 0 else "",
+            prior_run_id="" if first else ulid.ulid(),
         )
         if ago is not None:
             WatchActionRun.objects.filter(id=run.id).update(created_at=now - ago)
@@ -145,6 +152,13 @@ class ActivityListTests(_Watches):
                 arriving: ("waiting", str(self.filter.id)),
             },
         )
+
+    def test_a_first_step_in_any_finished_state_lists_as_entered(self) -> None:
+        # The entered list holds a first step's run whatever became of it.
+        for state in sorted(TERMINAL_STATES):
+            self._run(self.filter, state)
+        outcomes = sorted(row["outcome"] for row in self._list("outcome=entered")["items"])
+        self.assertEqual(outcomes, ["failed", "filtered_out", "passed", "skipped"])
 
     def test_a_post_enters_once_however_many_steps_it_runs(self) -> None:
         first, second, *_ = self.fanout_steps

@@ -197,8 +197,8 @@ class WatchActionRunService(
 
     def for_item(self, feed_item_id: str, /, *, watch_id: str, action_ids: list[str]) -> dict[str, WatchActionRun]:
         """One post's runs across a watch's steps (a run's journey), by step
-        id: at most one each, by the unique `(account_id, watch_id, action_id,
-        feed_item_id)`, so ONE query on that index, bounded by `action_ids`."""
+        id: at most one each, by the unique `(account_id, watch_id,
+        feed_item_id, action_id)`, so ONE query on that index, bounded by `action_ids`."""
         runs = WatchActionRun.objects.filter(
             account_id=self.account_id, watch_id=watch_id, action_id__in=action_ids, feed_item_id=feed_item_id
         )
@@ -209,7 +209,7 @@ class WatchActionRunService(
     ) -> dict[tuple[str, str], WatchActionRun]:
         """Each `(step id, item id)` pair's run, for the steps a step takes inputs
         from and the items it's running on (`for_item` for many items): ONE
-        query on the unique `(account_id, watch_id, action_id, feed_item_id)`
+        query on the unique `(account_id, watch_id, feed_item_id, action_id)`
         index, bounded by both lists (a run's batch and its input map), loading
         only what an input reads."""
         runs = WatchActionRun.objects.filter(

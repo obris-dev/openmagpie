@@ -29,18 +29,17 @@ class BatchEnqueueMixin:
         kind: str,
         feed_item_ids: Iterable[str],
         scheduled_at: datetime,
-        prior_action_id: str = "",
+        prior_action_id: str,
     ) -> int:
         """Batch-enqueue PENDING runs of one action over a STREAM of feed
-        item ids (the trigger window). Returns the count of NEW runs. `kind` is
+        item ids (the trigger window, a backfill's picked items). Returns the count of NEW runs. `kind` is
         the action's kind, denormalized onto each run so its typed result stays
         renderable even if the action is later deleted.
 
         `prior_action_id` is the step whose runs caused these (a backfill of a
-        later step, which picks its items from that step's passes): each new
-        run's `prior_run_id` is its item's run of that step. Left out (the
-        trigger, a backfill of the first step), the runs are where their items
-        enter the watch and the prior run stays blank.
+        later step, which picks its items from that step's passes), or "" (the
+        trigger, a backfill of the first step); each new run's prior run is
+        `_priors`', so it's blank only where an item enters the watch.
 
         Consumes the iterable in `_ENQUEUE_CHUNK`-sized chunks so memory
         stays O(chunk) regardless of window size (the caller passes an
@@ -50,7 +49,7 @@ class BatchEnqueueMixin:
         already have a run for this action (idempotent re-scan), one
         bulk_create of the rest with `ignore_conflicts` as a race belt
         against a concurrent trigger ; the unique
-        (account, watch, action, feed_item) constraint makes a
+        (account, watch, feed_item, action) constraint makes a
         double-insert a silent no-op. The 'new' count comes from the
         pre-filter; under a real race it may over-count by the few rows the
         DB silently dropped, which is fine for a progress total."""
@@ -80,8 +79,8 @@ class BatchEnqueueMixin:
         prior_action_id: str,
     ) -> int:
         """One chunk: SELECT existing ids, bulk_create the rest. Returns
-        the count of new rows. With `prior_action_id`, one more SELECT finds
-        each item's run of that step, its new run's prior run.
+        the count of new rows. One more SELECT finds the new runs' prior
+        runs (`_priors`).
 
         Precondition: len(feed_item_ids) <= _ENQUEUE_CHUNK ; the chunk
         feeds an `IN (...)` whose bind-param count must stay under the
@@ -100,7 +99,8 @@ class BatchEnqueueMixin:
                 feed_item_id__in=feed_item_ids,
             ).values_list("feed_item_id", flat=True)
         )
-        prior = self._runs_of(watch_id, prior_action_id, feed_item_ids) if prior_action_id else {}
+        new = [fid for fid in feed_item_ids if fid not in have]
+        prior = self._priors(watch_id, prior_action_id, new)
         rows = [
             WatchActionRun(
                 account_id=self.account_id,
@@ -110,27 +110,38 @@ class BatchEnqueueMixin:
                 feed_item_id=fid,
                 state=_PENDING,
                 scheduled_at=scheduled_at,
-                prior_run_id=prior[fid] if prior_action_id else "",
+                prior_run_id=prior.get(fid, ""),
             )
-            for fid in feed_item_ids
-            if fid not in have
+            for fid in new
         ]
         if not rows:
             return 0
         WatchActionRun.objects.bulk_create(rows, ignore_conflicts=True)
         return len(rows)
 
-    def _runs_of(self, watch_id: str, action_id: str, feed_item_ids: tuple[str, ...]) -> dict[str, str]:
-        """Each item's run of one step in the watch, by item (at most one: a
-        step runs on an item once). Raises for an item with none: a later
-        step's backfill picks only items that step passed, so every one has
-        a run there."""
-        runs = dict(
-            WatchActionRun.objects.filter(
-                account_id=self.account_id, watch_id=watch_id, action_id=action_id, feed_item_id__in=feed_item_ids
-            ).values_list("feed_item_id", "id")
+    def _priors(self, watch_id: str, prior_action_id: str, feed_item_ids: list[str]) -> dict[str, str]:
+        """Each new run's prior run, by item. From a step (`prior_action_id`, a
+        later step's backfill): the item's run of that step. With none (the
+        trigger, a first-step backfill): the item's earliest run in the watch
+        when it has one, so only an item the watch has never seen enters it
+        (a blank prior run, Activity's "entered"). An item's runs in a watch
+        are one range of the unique key, so either is one query a chunk."""
+        if not feed_item_ids:
+            return {}
+        runs = WatchActionRun.objects.filter(
+            account_id=self.account_id, watch_id=watch_id, feed_item_id__in=feed_item_ids
         )
-        missing = [fid for fid in feed_item_ids if fid not in runs]
+        if not prior_action_id:
+            earliest: dict[str, str] = {}
+            for fid, run_id in runs.order_by("created_at", "id").values_list("feed_item_id", "id"):
+                earliest.setdefault(str(fid), str(run_id))
+            return earliest
+        by_item = {
+            str(fid): str(run_id)
+            for fid, run_id in runs.filter(action_id=prior_action_id).values_list("feed_item_id", "id")
+        }
+        missing = [fid for fid in feed_item_ids if fid not in by_item]
         if missing:
-            raise ValueError(f"no run of step {action_id} for items {missing[:5]}")
-        return {fid: str(run_id) for fid, run_id in runs.items()}
+            # A later step's backfill picks only items its source step passed.
+            raise ValueError(f"no run of step {prior_action_id} for items {missing[:5]}")
+        return by_item

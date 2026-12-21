@@ -84,8 +84,8 @@ class ActivityListView(_ActivityView):
     in the summary's range (waiting: the queue now). Each row is an item's run in a watch, labelled from the run alone (`run_outcome`). Paged by `next_cursor`
     (`?after=`: an opaque (time, id) cursor, or for waiting the last run's
     id), one row past the page proving there's more. A fixed number of
-    queries whatever the page: the page (one query over the list's
-    slices), then the watches, the steps, their resources' names, the items
+    queries whatever the page: the page (one query: the list's slices
+    merged, or entered's runs), then the watches, the steps, their resources' names, the items
     and their feeds."""
 
     def get(self, request):
@@ -168,7 +168,7 @@ class ActivitySummaryView(_ActivityView):
     """GET /v1/activity/summary: the range's figures across the account's
     watches (or `?watch=`'s), each watch with something in the range (or the
     one asked) by name, and the account's setup (account-wide). A fixed
-    number of queries: the two grouped counts, the watches (none more when
+    number of queries: the three grouped counts (finished, entered, queued), the watches (none more when
     `?watch=` is asked: its watch is read once), the setup's checks."""
 
     def get(self, request):
@@ -203,7 +203,8 @@ class ActivitySeriesView(_ActivityView):
     the account's watches (or `?watch=`'s), over the summary's range, a point
     per hour (a range of two days or less) or per day in the reader's time
     zone (`?tz=`, an IANA name; none is UTC). Every bucket is present, so the
-    points add up to the figures. One grouped query."""
+    points add up to the figures. Two grouped queries (finished runs,
+    entries)."""
 
     def get(self, request):
         scope = self.watch_scope()

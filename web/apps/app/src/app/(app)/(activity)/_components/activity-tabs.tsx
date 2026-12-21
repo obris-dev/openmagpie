@@ -122,7 +122,7 @@ export function ActivityTabs({
           <WatchShares watches={shares} picked={list} watchId={watchId} view={{ ...shown.query, outcome: list }} />
         )}
       </div>
-      {/* The list's name, under the card: which figure's runs these are. */}
+      {/* The list's name, under the card: which figure's rows these are. */}
       <h2 className="pt-6 pb-3 text-sm font-semibold text-foreground">{ACTIVITY_TABS[list]}</h2>
       <div aria-busy={slow} className={cn("transition-opacity", slow && "opacity-50")}>
         {/* Keyed by tab: the list reads its first page once, so a new tab

@@ -1,6 +1,6 @@
 """Activity across an account's watches, its summary: `GET /v1/activity/summary`
 counts what the lists list, with each watch's share and the account's setup;
-and the two Activity indexes' conditions, held to their reads."""
+and the Activity indexes' conditions, held to their reads."""
 
 from __future__ import annotations
 

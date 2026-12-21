@@ -2,14 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ActivityWatchFigures } from "@magpie/schema";
 
-import { filteredShare, sharesCount, sortShares } from "./activity-figures";
-
-describe("filteredShare", () => {
-  it("is the share of the posts that entered that were filtered out", () => {
-    expect(filteredShare({ entered: 25, filtered_out: 8, delivered: 6, failed: 0, waiting: 0 })).toBe(32);
-    expect(filteredShare({ entered: 0, filtered_out: 0, delivered: 2, failed: 0, waiting: 0 })).toBeNull();
-  });
-});
+import { sharesCount, sortShares } from "./activity-figures";
 
 describe("sortShares", () => {
   const watch = (name: string, entered: number, delivered: number): ActivityWatchFigures => ({

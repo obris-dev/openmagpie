@@ -1,7 +1,7 @@
 """Activity across an account's watches: what happened to items in each watch
 (`GET /v1/activity`), and the range's figures with each watch's share and the
 account's setup (`GET /v1/activity/summary`). Each outcome is a fact about one
-run, its state and its step's kind (`ActivityList`, `ActivityRowOutcome`)."""
+run, read from the run alone (`ActivityList`, `ActivityRowOutcome`)."""
 
 from __future__ import annotations
 
@@ -43,8 +43,9 @@ class ActivityStep(BaseModel):
 
 
 class ActivityListResponse(BaseModel):
-    """`GET /v1/activity?outcome=`: the runs with that outcome across the
-    account's watches (or one, `?watch=`), newest first, paged by
+    """`GET /v1/activity?outcome=`: the runs on that list across the
+    account's watches (or one, `?watch=`), newest first (entered by when
+    created, waiting by when queued, the rest by when finished), paged by
     `next_cursor` (null exactly when nothing is left). The side tables are
     keyed by the runs' ids: `watches` by `watch_id`, `actions` by `action_id`
     (the step: its kind, its place, what it sends to), `feed_items` by
@@ -61,12 +62,13 @@ class ActivityListResponse(BaseModel):
 
 
 class ActivityFigures(BaseModel):
-    """Runs per list (`ActivityList`): `entered` is the items that entered a
-    watch in the summary's range (when their first run was created), the
-    others the runs that finished in it, except `waiting`, which is the queue
-    now (no range). An item enters a watch once and is filtered out of it at
-    most once; deliveries are events (an item sent to two receivers is two
-    deliveries)."""
+    """Each list's count (`ActivityList`): `entered` is the items that entered
+    a watch in the summary's range (when their first run there was created),
+    the others the runs that finished in it, except `waiting`, which is the
+    queue now (no range). The two are on different clocks, so `filtered_out`
+    isn't a share of `entered`. An item enters a watch once (again only when
+    a backfill replaces its first step); deliveries are events (an item sent
+    to two receivers is two deliveries)."""
 
     entered: int = 0
     filtered_out: int = 0
@@ -97,12 +99,14 @@ class ActivitySetup(BaseModel):
 class ActivitySummary(BaseModel):
     """`GET /v1/activity/summary`: the range's figures across the account's
     watches (or one, `?watch=`), each watch's share (`watches`: each watch
-    with runs finished in the range or waiting now, or only `?watch=`'s, by
+    with something in the range (items that entered, runs that finished) or
+    waiting now, or only `?watch=`'s, by
     name; runs of a watch deleted since count in `figures` with no share),
     and the account's setup. `window` is the
     preset asked (`?window=`, default the last 7 days), None for a range
     asked by `completed_since` / `completed_until`; `since` / `until` its
-    bounds (`until` None: up to now)."""
+    bounds (`until` None: up to now), on when runs finished, and for
+    `entered` on when they were created."""
 
     window: WatchActivityWindow | None = None
     since: datetime

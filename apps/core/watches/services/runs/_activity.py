@@ -33,6 +33,7 @@ from __future__ import annotations
 import builtins
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, time, timedelta
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from django.db.models import Count, Q, QuerySet
@@ -133,9 +134,10 @@ def _buckets(since: datetime, until: datetime, tz: ZoneInfo, step: ActivitySerie
 
 def run_outcome(run: WatchActionRun) -> ActivityRowOutcome:
     """What a listed run was, from the run alone. A succeeded run of a step
-    that doesn't send passed the item on (a filter let it through; a log or
-    extract step, listed as where an item entered, handled it). Raises for a
-    finished run in a state no list holds."""
+    that sends to no receiver passed (a filter let the item through; a log or
+    extract step, listed as where an item entered, handled it). Every
+    finished state has an outcome (an entered list holds a first step's run
+    in any of them); raises for a finished run in a state it doesn't know."""
     if run.completed_at is None:
         return ActivityRowOutcome.WAITING
     if run.state == _RUN.GATED:
@@ -146,23 +148,35 @@ def run_outcome(run: WatchActionRun) -> ActivityRowOutcome:
         return ActivityRowOutcome.DELIVERED
     if run.state == _RUN.SUCCEEDED:
         return ActivityRowOutcome.PASSED
+    if run.state == _RUN.SKIPPED:
+        return ActivityRowOutcome.SKIPPED
     raise ValueError(f"no Activity list holds a {run.state} {run.kind} run")
 
 
-def page_time(listed: ActivityList, run: WatchActionRun) -> datetime:
-    """The time a list's page continues from at `run`: entered pages by when
-    its runs were created, every other finished list by when they finished.
-    Raises for waiting (it pages by id) or an unfinished run."""
+_PagedBy = Literal["created_at", "completed_at"]
+
+
+def _paged_by(listed: ActivityList) -> _PagedBy:
+    """The time a list is newest first by, and pages by: entered by when its
+    runs were created (when their items came in), every other finished list
+    by when they finished. The one place that says so. Raises for waiting,
+    which pages by id."""
     if listed == ActivityList.WAITING:
         raise ValueError("waiting pages by id, not time")
-    at = run.created_at if listed == ActivityList.ENTERED else run.completed_at
+    return "created_at" if listed == ActivityList.ENTERED else "completed_at"
+
+
+def page_time(listed: ActivityList, run: WatchActionRun) -> datetime:
+    """The time a list's page continues from at `run` (`_paged_by`). Raises
+    for waiting or a run without that time."""
+    at = getattr(run, _paged_by(listed))
     if at is None:
         raise ValueError(f"run {run.id} has no {listed} time")
     return at
 
 
 def _newest_page(
-    runs: QuerySet[WatchActionRun], after: Cursor | None, limit: int, at: str = "completed_at"
+    runs: QuerySet[WatchActionRun], after: Cursor | None, limit: int, at: _PagedBy
 ) -> QuerySet[WatchActionRun]:
     """One page of `runs`, newest by `at` (when they finished; for entered,
     when they were created) then id, continuing past `after` (earlier, or
@@ -174,14 +188,16 @@ def _newest_page(
     return runs.order_by(f"-{at}", "-id")[:limit]
 
 
-def _merged_page(slices: list[QuerySet[WatchActionRun]], after: Cursor | None, limit: int) -> list[WatchActionRun]:
+def _merged_page(
+    slices: list[QuerySet[WatchActionRun]], after: Cursor | None, limit: int, at: _PagedBy
+) -> list[WatchActionRun]:
     """Each slice's newest page, merged into one query and one page:
     Postgres merges the slices' ordered pages (a Merge Append) and stops at
     the page, so it reads at most slices x `limit` rows."""
-    pages = [_newest_page(runs, after, limit) for runs in slices]
+    pages = [_newest_page(runs, after, limit, at) for runs in slices]
     if len(pages) <= 1:
         return list(pages[0]) if pages else []
-    return list(pages[0].union(*pages[1:], all=True).order_by("-completed_at", "-id")[:limit])
+    return list(pages[0].union(*pages[1:], all=True).order_by(f"-{at}", "-id")[:limit])
 
 
 class AccountActivityMixin:
@@ -205,8 +221,11 @@ class AccountActivityMixin:
 
     def _entered(self, *, since: datetime, until: datetime | None, watch_id: str | None) -> QuerySet[WatchActionRun]:
         """Where items entered their watches in [since, until): the runs with
-        no prior run (one per item per watch, and a first-step backfill's),
-        by when they were created, from `watchrun_acct_entered_idx`."""
+        no prior run (one per item per watch: `_priors` leaves it blank only
+        for an item the watch hasn't seen), by when they were created, from
+        `watchrun_acct_entered_idx`. Reads every entry in the range, as the
+        counts read every finished run in it; with `?watch=` a page checks
+        the watch on each entry, as the slices do."""
         runs = self._runs(watch_id).filter(prior_run_id="", created_at__gte=since)
         return runs if until is None else runs.filter(created_at__lt=until)
 
@@ -235,10 +254,10 @@ class AccountActivityMixin:
         finished first, the range's slices merged."""
         if listed == ActivityList.ENTERED:
             entered = self._entered(since=since, until=until, watch_id=watch_id)
-            return list(_newest_page(entered, after, limit, at="created_at"))
+            return list(_newest_page(entered, after, limit, _paged_by(listed)))
         finished = self._finished(since=since, until=until, watch_id=watch_id)
         slices = [finished.filter(state=state, kind=kind) for state, kind in _slices(listed)]
-        return _merged_page(slices, after, limit)
+        return _merged_page(slices, after, limit, _paged_by(listed))
 
     def _finished_slices(
         self, *, since: datetime, until: datetime | None, watch_id: str | None
@@ -257,7 +276,7 @@ class AccountActivityMixin:
         runs by (watch, state, kind), one index scan over every run the
         account finished in the range; the entries created in the range by
         watch; and the queue by watch. A watch with
-        nothing is absent. Counts what the lists list, slice for slice."""
+        nothing is absent. Counts what the lists list."""
         finished = self._finished_slices(since=since, until=until, watch_id=watch_id)
         counts: dict[str, Counter[ActivityList]] = defaultdict(Counter)
         fold = _Fold()

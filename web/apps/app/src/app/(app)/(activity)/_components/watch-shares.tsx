@@ -11,7 +11,6 @@ import {
   FIGURE_COLOR,
   SHARES_CAP,
   SHARES_SHOWN,
-  filteredShare,
   sharesCount,
   sortShares,
 } from "../_lib/activity-figures";
@@ -93,7 +92,6 @@ export function WatchShares({
         </li>
         {shown.map((watch) => {
           const figures = watch.figures ?? { entered: 0, filtered_out: 0, delivered: 0, failed: 0, waiting: 0 };
-          const share = filteredShare(figures);
           const parts = (["filtered_out", "delivered", "failed"] as const).filter((key) => (figures[key] ?? 0) > 0);
           const current = watch.id === watchId;
           return (
@@ -118,7 +116,7 @@ export function WatchShares({
                   ))}
                 </span>
                 <span className="flex gap-3 text-xs whitespace-nowrap text-muted tabular-nums">
-                  {share !== null && <span>{share}% filtered out</span>}
+                  <span>{formatCount(figures.filtered_out ?? 0)} filtered out</span>
                   <span>{formatCount(figures.delivered ?? 0)} delivered</span>
                   <span className={(figures.failed ?? 0) > 0 ? "text-danger" : undefined}>
                     {formatCount(figures.failed ?? 0)} failed

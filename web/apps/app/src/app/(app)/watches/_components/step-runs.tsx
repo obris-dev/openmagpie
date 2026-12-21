@@ -11,7 +11,7 @@ import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
 import { RunNoteText } from "./run-note";
-import { rowsOf, runTime, runTitle, type RunRow } from "../_lib/run-rows";
+import { rowsOf, runTime, runTitle, type RunRow, type RunTime } from "../_lib/run-rows";
 import { type BoundStep, type Outcome } from "../_lib/steps";
 
 const RUN_NOUN = { one: "run", many: "runs" };
@@ -149,7 +149,7 @@ function RunItem({
  * range filters on it, so the rows line up with the range ("Dec 1 to 7"). A
  * waiting run says how long it has waited. One piece that wraps whole, never
  * split across lines. */
-export function RunWhen({ when }: { when: NonNullable<ReturnType<typeof runTime>> }) {
+export function RunWhen({ when }: { when: RunTime }) {
   return (
     <span className="whitespace-nowrap">
       {when.label}{" "}
