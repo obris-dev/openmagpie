@@ -20,9 +20,9 @@ from auth_api.operations.signup import SignupOperation
 from feeds.models import Feed, FeedItem
 from openmagpie_schema.watch_enums import WatchActionKind
 from watches import run_messages
+from watches.actions.registry import delivery_action_for
 from watches.models import Watch, WatchFeed
 from watches.operations.send_test import TEST_HEADER
-from watches.operations.step_test import delivery_action_for
 
 OWN_URL = "https://own.example.com/hook"
 SAVED_URL = "https://hooks.example.com/in/T0K3N"

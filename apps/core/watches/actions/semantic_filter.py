@@ -26,6 +26,7 @@ class SemanticFilterAction(EngineActionMixin, Action):
     """Runs the relevance engine against an item and gates on the score."""
 
     kind = WatchActionKind.SEMANTIC_FILTER.value
+    is_filter = True
 
     def run(self, action: WatchAction, *, items: list[ActionItem], context: ActionContext) -> ActionResult:
         # Shared prelude (load config, hydrate item, resolve engine, fetch external

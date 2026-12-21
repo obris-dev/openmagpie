@@ -20,9 +20,20 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from ..text import ID_MAX, StoredStr
 
 # The action-node discriminated unions live in `_nodes`, the audit read-path
-# shapes in `_runs`, and one run's full detail in `_run_view` (kept each module
-# under the line cap); re-exported here so
-# `from openmagpie_schema.watch import X` keeps working for every consumer.
+# shapes in `_runs`, one run's full detail in `_run_view`, and Activity across
+# an account's watches in `_activity` (kept each module under the line cap);
+# re-exported here so `from openmagpie_schema.watch import X` keeps working
+# for every consumer.
+from ._activity import (
+    ActivityFigures,
+    ActivityItem,
+    ActivityListResponse,
+    ActivitySetup,
+    ActivityStep,
+    ActivitySummary,
+    ActivityWatch,
+    ActivityWatchFigures,
+)
 from ._bower_connect import (
     BOWER_CONNECT_ROUTES,
     BowerConnectColumn,
@@ -115,6 +126,14 @@ __all__ = [
     "RUN_DELIVERED_ITEM_VALUE_LENGTH",
     "RUN_EXCERPT_LENGTH",
     "WATCH_MAX_FEEDS",
+    "ActivityFigures",
+    "ActivityItem",
+    "ActivityListResponse",
+    "ActivitySetup",
+    "ActivityStep",
+    "ActivitySummary",
+    "ActivityWatch",
+    "ActivityWatchFigures",
     "BowerActionInput",
     "BowerActionWire",
     "BowerConnectColumn",

@@ -38,6 +38,8 @@ urlpatterns = [
     # One run's / delivery's detail by its own ULID (dependent records of an
     # action, so parent-qualified) ; the lists are nested under the action.
     api_include(f"{_V1}/action-activity", "watches.urls.activity"),
+    # What happened to items across the account's watches, and the range's figures.
+    api_include(f"{_V1}/activity", "watches.urls.account_activity"),
     api_include(f"{_V1}/action-deliveries", "watches.urls.delivery"),
     api_include(f"{_V1}/webhooks", "webhooks.urls"),
     # What an account keeps to work with another service (OpenBower).

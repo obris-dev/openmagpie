@@ -1,5 +1,330 @@
 {
   "$defs": {
+    "ActivityFigures": {
+      "description": "Runs per list (`ActivityList`): finished in the summary's range,\nexcept `waiting`, which is the queue now (no range). Events, not items:\nan item sent to two receivers is two deliveries, and an item two filters\ndecided on is two judgements. `judged` includes the filter runs\n`filtered_out` counts, so the figures don't add up to a total.",
+      "properties": {
+        "delivered": {
+          "default": 0,
+          "title": "Delivered",
+          "type": "integer"
+        },
+        "failed": {
+          "default": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "filtered_out": {
+          "default": 0,
+          "title": "Filtered Out",
+          "type": "integer"
+        },
+        "judged": {
+          "default": 0,
+          "title": "Judged",
+          "type": "integer"
+        },
+        "waiting": {
+          "default": 0,
+          "title": "Waiting",
+          "type": "integer"
+        }
+      },
+      "title": "ActivityFigures",
+      "type": "object"
+    },
+    "ActivityItem": {
+      "description": "One run of an item in a watch and what it was (`outcome`). The item,\nits feed, the step and the watch are in the response's side tables, by\nthe run's ids.",
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/ActivityRowOutcome"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "bower": "#/$defs/BowerRunWire",
+                  "extract": "#/$defs/ExtractRunWire",
+                  "log": "#/$defs/LogRunWire",
+                  "semantic_filter": "#/$defs/SemanticFilterRunWire",
+                  "webhook": "#/$defs/WebhookRunWire"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/SemanticFilterRunWire"
+                },
+                {
+                  "$ref": "#/$defs/ExtractRunWire"
+                },
+                {
+                  "$ref": "#/$defs/LogRunWire"
+                },
+                {
+                  "$ref": "#/$defs/WebhookRunWire"
+                },
+                {
+                  "$ref": "#/$defs/BowerRunWire"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/PluginRunWire"
+            }
+          ],
+          "title": "Run"
+        }
+      },
+      "required": [
+        "outcome",
+        "run"
+      ],
+      "title": "ActivityItem",
+      "type": "object"
+    },
+    "ActivityListResponse": {
+      "description": "`GET /v1/activity?outcome=`: the runs with that outcome across the\naccount's watches (or one, `?watch=`), newest first, paged by\n`next_cursor` (null exactly when nothing is left). The side tables are\nkeyed by the runs' ids: `watches` by `watch_id`, `actions` by `action_id`\n(the step: its kind, its place, what it sends to), `feed_items` by\n`feed_item_id`, `feeds` by the item's `feed_id`. Any entry may be absent\n(a deleted watch or step, a pruned item or feed) and the row renders by\nid.",
+      "properties": {
+        "actions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ActivityStep"
+          },
+          "title": "Actions",
+          "type": "object"
+        },
+        "feed_items": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RunFeedItem"
+          },
+          "title": "Feed Items",
+          "type": "object"
+        },
+        "feeds": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RunFeed"
+          },
+          "title": "Feeds",
+          "type": "object"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ActivityItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "watches": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ActivityWatch"
+          },
+          "title": "Watches",
+          "type": "object"
+        }
+      },
+      "title": "ActivityListResponse",
+      "type": "object"
+    },
+    "ActivityRowOutcome": {
+      "description": "What one Activity row's run was, from the run alone: PASSED (a filter\nlet the item through), FILTERED_OUT, DELIVERED, FAILED or WAITING, as in\n`ActivityList`. A judged list's rows are PASSED or FILTERED_OUT; every\nother list's rows carry its own name. Where an item went next is its\njourney (its run's detail).",
+      "enum": [
+        "passed",
+        "filtered_out",
+        "delivered",
+        "failed",
+        "waiting"
+      ],
+      "title": "ActivityRowOutcome",
+      "type": "string"
+    },
+    "ActivitySetup": {
+      "description": "What the account has, for a first-run guide: a feed, a watch, a live\nwatch, a filter step, a step that sends to a receiver, and any activity\nat all. Account-wide, whatever the summary's `?watch=`.",
+      "properties": {
+        "activity": {
+          "default": false,
+          "title": "Activity",
+          "type": "boolean"
+        },
+        "delivery_step": {
+          "default": false,
+          "title": "Delivery Step",
+          "type": "boolean"
+        },
+        "feed": {
+          "default": false,
+          "title": "Feed",
+          "type": "boolean"
+        },
+        "filter_step": {
+          "default": false,
+          "title": "Filter Step",
+          "type": "boolean"
+        },
+        "live_watch": {
+          "default": false,
+          "title": "Live Watch",
+          "type": "boolean"
+        },
+        "watch": {
+          "default": false,
+          "title": "Watch",
+          "type": "boolean"
+        }
+      },
+      "title": "ActivitySetup",
+      "type": "object"
+    },
+    "ActivityStep": {
+      "description": "A step as an Activity row names it: its kind (open: a plugin's kind is\nany string), its place in the chain (`rank`, from 0), and the name of the\nsaved resource it sends to (null when none, or gone). Its settings are\nits own read (`/v1/actions/<id>`).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "rank": {
+          "title": "Rank",
+          "type": "integer"
+        },
+        "resource_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Name"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "rank"
+      ],
+      "title": "ActivityStep",
+      "type": "object"
+    },
+    "ActivitySummary": {
+      "description": "`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith runs finished in the range or waiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` None: up to now).",
+      "properties": {
+        "figures": {
+          "$ref": "#/$defs/ActivityFigures"
+        },
+        "setup": {
+          "$ref": "#/$defs/ActivitySetup"
+        },
+        "since": {
+          "format": "date-time",
+          "title": "Since",
+          "type": "string"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Until"
+        },
+        "watches": {
+          "items": {
+            "$ref": "#/$defs/ActivityWatchFigures"
+          },
+          "title": "Watches",
+          "type": "array"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WatchActivityWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "since"
+      ],
+      "title": "ActivitySummary",
+      "type": "object"
+    },
+    "ActivityWatch": {
+      "description": "A watch as an Activity row or figure names it.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "is_active"
+      ],
+      "title": "ActivityWatch",
+      "type": "object"
+    },
+    "ActivityWatchFigures": {
+      "description": "One watch's share of the figures.",
+      "properties": {
+        "figures": {
+          "$ref": "#/$defs/ActivityFigures"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "is_active"
+      ],
+      "title": "ActivityWatchFigures",
+      "type": "object"
+    },
     "ApiKeyAuth": {
       "properties": {
         "header": {
@@ -7820,6 +8145,12 @@
     },
     {
       "$ref": "#/$defs/WatchRunSummary"
+    },
+    {
+      "$ref": "#/$defs/ActivityListResponse"
+    },
+    {
+      "$ref": "#/$defs/ActivitySummary"
     },
     {
       "$ref": "#/$defs/BowerConnectExisting"
