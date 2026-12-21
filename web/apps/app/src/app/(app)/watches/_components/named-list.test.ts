@@ -10,8 +10,8 @@ const values = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `f${i
 // screen; each is named for a screen reader by what it opens.
 describe("expand buttons' names", () => {
   it("names Show all by its list, and points at it", () => {
-    const html = renderToStaticMarkup(createElement(NamedValueList, { values: values(6), label: "What it sent" }));
-    expect(html).toContain('Show all 6<span class="sr-only"> of What it sent</span>');
+    const html = renderToStaticMarkup(createElement(NamedValueList, { values: values(6), label: "What it delivered" }));
+    expect(html).toContain('Show all 6<span class="sr-only"> of What it delivered</span>');
     const listId = /<dl id="([^"]+)"/.exec(html)?.[1];
     expect(listId).toBeTruthy();
     expect(html).toContain(`aria-controls="${listId}"`);

@@ -3,7 +3,7 @@ import { WebhookConfigSchema, WebhookResultSchema } from "@magpie/schema";
 import { AUTH_HEADING, AUTH_LABEL } from "@/app/_lib/webhook-target";
 
 import { cadence, fieldsSetting, isDigest, sends, sentKeys, toResource } from "./delivery";
-import { FAILED, SKIPPED, STOPPED, WAITING, done, sealed, type StepContext } from "./view";
+import { DELIVERED, FAILED, SKIPPED, STOPPED, WAITING, sealed, type StepContext } from "./view";
 
 /** Where a webhook step sends, as its row and Details say it: its own
  * method and URL, or the saved webhook's name ("To Hiring alerts"). */
@@ -18,7 +18,7 @@ function target(
 /** Webhook: sends each post (or a digest of them) to a URL. */
 export const WEBHOOK_VIEW = sealed({
   label: "Webhook",
-  outcomes: [done("sent"), STOPPED, FAILED, SKIPPED, WAITING],
+  outcomes: [DELIVERED, STOPPED, FAILED, SKIPPED, WAITING],
   config: WebhookConfigSchema,
   facts: (c, context) => [...(c.webhook_id ? [target(c, context)] : []), cadence(c), sends("Sends", sentKeys(c))],
   // Its own URL as a line of code; a saved webhook's is in Settings.

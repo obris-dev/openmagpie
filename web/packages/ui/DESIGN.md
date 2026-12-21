@@ -242,7 +242,9 @@ step down (see "Editing a watch's steps").
 **Detail** (a feed, a watch): `PageHeader` with the parent as a link above
 the title ("Feeds", sentence case, accent) and actions on the right (a time
 range the page's numbers cover goes first, in `PageHeader`'s `range`). A
-page's actions are its main one (Pause / Resume, `actions`) and its
+page's actions are its main one (`actions`: a feed's Pause / Resume, a
+watch's Pause / Start, as a watch made in the app starts paused, before it
+has ever run) and its
 secondary ones (Edit, Delete, `secondary`): from `sm` up all are buttons,
 the plain ones before the main action and a destructive one last. On a phone
 the title takes its own line, never cut short, and one row sits under it:
@@ -290,7 +292,7 @@ Details. Anything else clickable on the row sits above the stretched link.
 Under each step, what its runs came to, in its kind's own words: "18 passed
 | 394 filtered out | 0 failed | 3 waiting" (a bold count, a lowercase word,
 `|` between). Words, not the icons of a section's state counts: each kind
-names its outcomes differently (passed, extracted, sent), which an icon set
+names its outcomes differently (passed, extracted, delivered), which an icon set
 can't carry. Every outcome the kind produces shows, zeros included; one it
 doesn't produce today (a skipped run) shows only when it happened. Finished
 outcomes cover the page's time range (the header's range picker, below);
@@ -424,7 +426,7 @@ card and Details say it the same way ("Logs the whole post"). Delivery is
 "As each post comes" or "In batches", the read view's words, from one
 source.
 A saved webhook's drawer (Settings | Webhooks) is a Webhook step's target
-with a Name above it, and "Send a test" on the left of the buttons: what
+with a Name above it, and "Send test" on the left of the buttons: what
 came back is a notification (Toasts), never a line in the footer.
 A Webhook step starts with **Send to**: the account's saved webhooks (each
 with its host), then "New webhook" and "A URL for this step only", each with
@@ -434,7 +436,7 @@ from inside a step never stacks a drawer over the step's: "New webhook"
 opens Settings | Webhooks in a new tab with its New drawer open, the step
 staying as typed; saving there picks it in the step (the tabs tell each
 other), and coming back to the step's tab reads the list again. A Webhook
-step's drawer has "Send a test" too, adding or editing: it sends what the
+step's drawer has "Send test" too, adding or editing: it sends what the
 step would send, and what came back is the same notification.
 A new OpenBower step starts with no signal and sends as each post comes.
 Its **Send to** lists the account's saved signals (each
@@ -470,7 +472,7 @@ whose step wasn't (another change won the race) leaves Send to on that saved
 signal, its columns filled, and the line above the buttons says so in the
 drawer's words ("Hiring watch was made in OpenBower and saved, but the step
 wasn't. Add step to save it."), muted, not an error: saving again saves only
-the step. Send a test is off until the signal is made: `aria-disabled`, with
+the step. Send test is off until the signal is made: `aria-disabled`, with
 a `Tooltip` ("Send a test once the signal is made") on hover and focus, and
 tied with `aria-describedby` to the line under Send to, the reason everyone
 sees, a phone included. Once a saved signal is picked, "N columns | Edit in
@@ -490,7 +492,7 @@ to date.", "2 columns changed."), a failure there in red. A row whose
 column the signal no longer has shows the key struck through and "Not in
 <signal> anymore" on its row, muted (not an error), and still saves (OpenBower skips a column it
 doesn't have). Picking another signal keeps the rows for columns it
-shares by key. Its drawer has "Send a test" too: one row, the post through
+shares by key. Its drawer has "Send test" too: one row, the post through
 the step's columns, pushed to the signal (a real row each time); the
 notification says how many rows OpenBower took ("Test sent: 1 row added"),
 or that it refused them, in the step's words ("OpenBower refused the
@@ -594,7 +596,7 @@ opens the whole text in a dialog titled by the setting, so Details stays
 bounded; on the watch page a step's text is cut at two lines, the whole of it
 on the step's page. The words on screen stay the standard ones; for a
 screen reader each toggle is named by what it opens, with the rest unseen
-(`sr-only`): "Show more of body", "Show all 12 of What it sent" (pointing at
+(`sr-only`): "Show more of body", "Show all 12 of What it delivered" (pointing at
 its list), "+4 more of <the post's title>". Several in one place would
 otherwise read as the same button, and the visible words come first, so voice
 control still finds "Show more". In a run's drawer, named values (extract's fields,
@@ -625,7 +627,7 @@ at 0.80)"; a run from before the bar was stored shows the score alone,
 the model that judged or read it; how many rows OpenBower accepted), then the
 run's one time ("Processed" once it's done, "Queued" while it waits, never
 both, so they can't disagree), then where a delivery's latest attempt went as
-hit ("Sent to POST hooks.example.com", "Tried" when that attempt failed; an
+hit ("Delivered to POST hooks.example.com", "Tried" when that attempt failed; an
 attempt is recorded once it's answered, so none reads as under way), how it
 was answered
 ("Result HTTP 200", from the attempt for every kind alike, unless it never
@@ -634,7 +636,7 @@ delivery comes with the full read after the drawer opens, so it adds a row
 below rather than moving the time. Then a fact too long for the grid on its
 own line (the line a log step wrote, four lines then "Show more"); extract's
 every field it looked for, "not found" faint, and what a delivery sent for
-this post ("What it sent": OpenBower's columns, a webhook's fields, read from
+this post ("What it delivered": OpenBower's columns, a webhook's fields, read from
 the body it sent; "What it tried to send" when that attempt failed; a webhook
 field sent with nothing reads "empty", faint, while OpenBower leaves a blank
 column out; in the step's listed fields' order, then by name), each five then
@@ -682,7 +684,7 @@ chart or number.
   signal's Used by) has tabs under its title (`PanelTabs`): the form's tab first,
   named for what it holds ("Settings", never "Edit", which the drawer already
   is), and the other with its count ("Used by 3", the watches it lists). The title is the record's
-  name. Save and Send a test show only on the form's tab; what was typed is
+  name. Save and Send test show only on the form's tab; what was typed is
   kept across a switch. A drawer that creates the record has no tabs:
   nothing uses it yet.
 - **Actions end a form** in `FormActions` (the drawer's footer). Its words
@@ -690,7 +692,7 @@ chart or number.
   refusal of the whole record (a conflict among them), why the main action
   is off, or a status the form is in, never a result (a test's or a check's
   is a notification). The button row holds only buttons: a secondary action
-  (`secondary`: "Send a test", "Check key") on the left, then Cancel and the
+  (`secondary`: "Send test", "Check key") on the left, then Cancel and the
   one primary action on the right, named for what it does ("Create feed",
   "Save changes"). Its label stays put while the form changes (no live
   counts in it). On a phone the row stacks full width: the secondary
@@ -856,13 +858,25 @@ chart or number.
   are kept. A server message shows as its own words (no "Value error, "
   prefix), under the field it's about whenever it names one, so the footer
   note stays for what no field can show.
+- **A button names its action without an article:** a verb alone where
+  the page already names the thing ("Pause", "Start", "Edit", "Retry"),
+  else a verb and its noun ("Send test", "Check key", "Refresh columns",
+  "Create webhook"). A header button that opens a create drawer is "New"
+  and the thing ("New webhook", then "Create webhook" in its drawer). A
+  list's adder keeps its article ("Add a step", "Add a field"), and a
+  control inside a field reads as the choice it makes ("Keep the saved
+  one"). A test's confirmation keeps its button's verb ("Send test", then
+  "Test sent").
+- **A step that sends to a receiver (Webhook, OpenBower) reads
+  "delivered"** once the receiver answered with a success; while it's
+  queued or retrying it reads Waiting. Log reads "logged".
 - **Say once.** A number appears in one place per view (a section's icons,
   or the footer note), not in a heading, a tally and a button at once.
 
 ## Toasts
 
 `useNotification` for a confirmation the page can't show ("Resyncing", a
-delete that leaves the page), what something the user ran found ("Send a
+delete that leaves the page), what something the user ran found ("Send
 test", "Check key"), or an error with nowhere better to go. When the
 change is visible where it was made (a step appearing in the list, a feed's
 row, a new name in the title), that is the confirmation: no toast. A delete
@@ -871,7 +885,7 @@ or a drawer found it deleted elsewhere: one outcome, one sentence. A confirmatio
 seconds, an error 8; hover, focus and an unfocused window pause the
 countdown. What's wrong with what was typed (a field, or a save the server
 refused) stays in the form (under the field, or on the line above the buttons), never
-only in a toast. What a test or a check found ("Send a
+only in a toast. What a test or a check found ("Send
 test", "Check key") is a notification: a title saying how it went ("Test
 sent", "Test sent: 1 row added", "Test failed", "Key works"), a line per
 reason (the step's words, the receiver's, a column that went out empty),

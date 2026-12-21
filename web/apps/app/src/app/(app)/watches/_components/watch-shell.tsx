@@ -27,7 +27,7 @@ import { useRange } from "../_lib/use-range";
 import { RangeExact, RangePicker } from "./range-picker";
 
 /** One watch's frame (see DESIGN.md, "Detail"), built like a feed's: the
- * header with its name (renamed in place), Pause / Resume and Delete, the Details column, and the Steps /
+ * header with its name (renamed in place), Pause / Start and Delete, the Details column, and the Steps /
  * Feeds tabs over the current tab. Kept mounted while the tabs change, and
  * the one holder of the watch: the tabs read it through WatchContext. */
 export function WatchShell({
@@ -63,7 +63,7 @@ export function WatchShell({
     setSwitching(true);
     const res = await watchActions.setActive(watch.id, active);
     setSwitching(false);
-    if (!ensureOk(res, notify, active ? "Couldn't resume the watch" : "Couldn't pause the watch")) return;
+    if (!ensureOk(res, notify, active ? "Couldn't start the watch" : "Couldn't pause the watch")) return;
     setWatch(res.data);
   }
 
@@ -100,7 +100,7 @@ export function WatchShell({
               onClick={() => void setActive(!watch.is_active)}
               className={HEADER_BUTTON_CLASS}
             >
-              {watch.is_active ? "Pause" : "Resume"}
+              {watch.is_active ? "Pause" : "Start"}
             </Button>
           }
           secondary={[{ label: "Delete", onSelect: () => setDeleting(true), danger: true }]}

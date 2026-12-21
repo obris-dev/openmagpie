@@ -43,7 +43,7 @@ export function PageHeader({
   status?: ReactNode;
   /** The time range the page's numbers cover, before the actions. */
   range?: ReactNode;
-  /** The page's main action(s) (Pause / Resume), always shown as buttons. */
+  /** The page's main action(s) (a feed's Pause / Resume, a watch's Pause / Start), always shown as buttons. */
   actions?: ReactNode;
   secondary?: HeaderAction[];
 }) {

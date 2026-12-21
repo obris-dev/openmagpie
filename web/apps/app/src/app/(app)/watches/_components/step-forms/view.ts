@@ -54,7 +54,7 @@ export type OwnSave<D> = (values: D) => ((context: SaveContext<D>) => Promise<Sa
 /** Where a kind's form stands: the step to save, its kind and settings as the
  * contract takes them, or its own save in place of that (`save`: ready to run;
  * one of the two, null until it can be saved), what's missing or wrong, and
- * why Send a test can't be sent yet (`testOff`). */
+ * why Send test is off (`testOff`). */
 export type FormState = {
   body: StepWrite | null;
   save: (() => Promise<SaveOutcome>) | null;

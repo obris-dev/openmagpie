@@ -80,6 +80,11 @@ def _parse_yaml_or_abort[T: BaseModel](text: str, envelope_cls: type[T]) -> T:
         _abort_union_validation_error(e, header="Config envelope error:")
 
 
+# The verb that turns each thing on: a watch is started (one made in the app
+# starts paused and has never run), a feed is resumed (it starts active).
+_ON_VERB = {"feed": "resume", "watch": "start"}
+
+
 def _active_flip_note(*, current: bool, submitted: bool, noun: str, resource_id: str) -> str | None:
     """Warn when a full-replace edit (PUT) flips is_active. YAML can't tell an OMITTED
     is_active from an explicit `true` (both parse True), so an `-f` file that doesn't
@@ -88,7 +93,7 @@ def _active_flip_note(*, current: bool, submitted: bool, noun: str, resource_id:
     the current value, so this only fires on a real change. Pure, so it's unit-testable."""
     if current == submitted:
         return None
-    verb = "resume" if submitted else "pause"
+    verb = _ON_VERB[noun] if submitted else "pause"
     return (
         f"This edit will {verb} the {noun} (is_active {current} -> {submitted}); a -f file that "
         f"omits is_active defaults it to true. To change only the pause state: magpie {noun} {verb} {resource_id}"

@@ -6,7 +6,7 @@ import type { WatchView } from "@magpie/schema";
 type WatchState = { watch: WatchView; update: (watch: WatchView) => void };
 
 /** The watch a watch page shows, held once by WatchShell (read by the layout,
- * replaced by any change: Pause / Resume, a rename, its feeds, and a fresh
+ * replaced by any change: Pause / Start, a rename, its feeds, and a fresh
  * read after a step changes) and read by its tabs, so every part of the page
  * shows the same copy. What its steps did is the Steps tab's own read (it
  * depends on the URL's range). */

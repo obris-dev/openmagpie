@@ -237,7 +237,7 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin, WatchResourceStepsMixin):
         NOTE the PUT wire is full-replace: its serializer defaults is_active to True,
         so a PUT body that OMITS it resets the watch to active (as an omitted feed_ids
         / actions empties them). The targeted change is patch() (PATCH /
-        `watch pause|resume`, rename, the feed set), which leaves the chain untouched.
+        `watch pause|start`, rename, the feed set), which leaves the chain untouched.
 
         One scope: the path's chain lock (taken outside the transaction, so it outlives the
         commit), then one transaction for the scalars, the feeds and the chain; a refusal saves

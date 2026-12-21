@@ -142,7 +142,7 @@ def _print_activity_detail(view: WatchActionRunView) -> None:
 # carried. Every state is mapped (a new one is a KeyError, not a silent
 # "tried"), the same words as the run drawer.
 _ATTEMPT_WORDS: dict[WatchActionDeliveryState, tuple[str, str]] = {
-    WatchActionDeliveryState.SUCCEEDED: ("sent to", "sent"),
+    WatchActionDeliveryState.SUCCEEDED: ("delivered to", "delivered"),
     WatchActionDeliveryState.FAILED: ("tried", "tried"),
     WatchActionDeliveryState.ERRORED: ("tried", "tried"),
     WatchActionDeliveryState.PENDING: ("sending to", "sending"),
@@ -151,7 +151,7 @@ _ATTEMPT_WORDS: dict[WatchActionDeliveryState, tuple[str, str]] = {
 
 def _delivery_lines(view: WatchActionRunView) -> list[tuple[str, str]]:
     """A delivery step's latest attempt (where it went, as hit; "tried" when it
-    failed) and what it sent for this post, one line per field ("sent: url"),
+    failed) and what it delivered for this post, one line per field ("delivered: url"),
     as the run drawer shows them. Nothing for a run that hasn't delivered."""
     delivery = view.delivery
     if delivery is None:

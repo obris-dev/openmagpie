@@ -5,7 +5,7 @@ import { cn } from "./cn";
 /** The buttons that end a form or dialog. A `note` (why an action is off, a
  * refusal of the whole record, a status) sits on its own line above the
  * buttons, never beside one. The button row holds only buttons: a
- * `secondary` action ("Send a test", "Check key") on the left, then the
+ * `secondary` action ("Send test", "Check key") on the left, then the
  * form's own (Cancel, then the main action) on the right. On a phone the
  * row stacks full width: the secondary action, then the main action, then
  * Cancel (the main action comes last in the markup, as on a wide screen it

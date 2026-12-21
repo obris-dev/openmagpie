@@ -64,6 +64,7 @@ NOT_EDITS = {
     "action move",
     "watch delete",
     "watch pause",
+    "watch start",
     "watch resume",
     "watch connect-bower",
 }

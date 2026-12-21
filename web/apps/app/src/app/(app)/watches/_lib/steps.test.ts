@@ -202,7 +202,7 @@ describe("stepOutcomes", () => {
       "skipped",
       "waiting",
     ]);
-    expect(stepOutcomes(step("webhook", {}))[0]?.label).toBe("sent");
+    expect(stepOutcomes(step("webhook", {}))[0]?.label).toBe("delivered");
   });
 });
 

@@ -59,7 +59,7 @@ export function StepDrawer({
   // signal made and saved, the step not yet).
   const [formStatus, setFormStatus] = useState("");
   const [saving, setSaving] = useState(false);
-  // Send a test (a step that sends somewhere): while it's out. What came
+  // Send test (a step that sends somewhere): while it's out. What came
   // back is a notification.
   const [testing, setTesting] = useState(false);
   const testable = editor?.sendsTest ?? false;
@@ -216,7 +216,7 @@ export function StepDrawer({
           aria-describedby={testOff ? `${FORM_ID}-${testOff.describedBy}` : undefined}
           className={testOff ? "opacity-50" : undefined}
         >
-          {testing ? "Sending…" : "Send a test"}
+          {testing ? "Sending…" : "Send test"}
         </Button>
       </Tooltip>
     ) : null;

@@ -77,11 +77,15 @@ export type Outcome = {
 
 export const RUN = WatchActionRunStateSchema.enum;
 
-/** The run that did its job (passed a filter, extracted, sent, logged). */
+/** The run that did its job (passed a filter, extracted, delivered, logged). */
 export function done(label: string): Outcome {
   return { key: OUTCOME.DONE, label, states: [RUN.succeeded], finished: true };
 }
 export const FILTERED_OUT: Outcome = { key: OUTCOME.GATED, label: "filtered out", states: [RUN.gated], finished: true };
+/** A step that sends to a receiver (Webhook, OpenBower) did its job once the
+ * receiver answered with a success; while it's queued or retrying it's
+ * waiting. Log, which sends nowhere, says logged. */
+export const DELIVERED: Outcome = done("delivered");
 /** A step that isn't a filter has no reason to stop a post; if one ever does,
  * it still shows. */
 export const STOPPED: Outcome = {
