@@ -14,7 +14,7 @@
 // The API version prefix is read from NEXT_PUBLIC_API_VERSION at build /
 // runtime, so a future `/v2` bump only needs the env change.
 
-import type { StepRunsFilter } from "./types";
+import type { ActivityList, StepRunsFilter } from "./types";
 
 /** A time range as a page's URL and the watch summary take it: `since` /
  * `until`, each relative (`7d`, `36h`) or an ISO time; none is the last 7 days. */
@@ -23,6 +23,14 @@ export type RangeView = { since?: string; until?: string };
 /** What a step's page shows: an outcome's tab, a range, and an open run's
  * drawer, each optional. */
 export type StepView = RangeView & { outcome?: string; run?: string };
+
+/** What Activity reads over: a range (when runs finished; the waiting list
+ * ignores it) and one watch, each optional. */
+export type ActivityView = RangeView & { watch?: string };
+
+/** What the Activity page shows: a list's tab, a range, one watch, and an
+ * open run's drawer, each optional. */
+export type ActivityPageView = ActivityView & { outcome?: string; run?: string };
 
 /** The set values of a view, as query params. */
 function viewParams(view: Record<string, string | undefined>): Record<string, string> {
@@ -108,6 +116,20 @@ export const apiRoutes = {
     connectBower: (id: string, { dryRun = false }: { dryRun?: boolean } = {}) =>
       withView(`/${VERSION}/watches/${encodeURIComponent(id)}/connect-bower`, {
         dry_run: dryRun ? "true" : undefined,
+      }),
+  },
+  // Activity across the account's watches.
+  activity: {
+    /** One list's runs, newest first (keyset pages; `activityParams` names
+     * which list, its range and watch). */
+    list: `/${VERSION}/activity`,
+    /** The range's figures across the account's watches (or one), each
+     * watch's share, and what the account has set up. */
+    summary: (view: ActivityView = {}) =>
+      withView(`/${VERSION}/activity/summary`, {
+        completed_since: view.since,
+        completed_until: view.until,
+        watch: view.watch,
       }),
   },
   // A watch step (an action), addressed by its own id.
@@ -197,6 +219,9 @@ export const IMPORT_PARAM = "import";
 
 export const webRoutes = {
   home: "/",
+  /** The Activity page (the home): a list's tab, a range, one watch, an
+   * open run, each when given. */
+  activity: (view: ActivityPageView = {}) => withView("/", view),
   signup: "/signup",
   login: "/login",
   logout: "/logout",
@@ -316,6 +341,19 @@ export function stepRunsParams(filter: StepRunsFilter = {}): Record<string, stri
     ...(filter.finished !== undefined ? { finished: String(filter.finished) } : {}),
     ...(filter.completed_since ? { completed_since: filter.completed_since } : {}),
     ...(filter.completed_until ? { completed_until: filter.completed_until } : {}),
+  };
+}
+
+/** An Activity list's query params: which list, its range (the server's
+ * `completed_since` / `completed_until`) and watch. Shared by the browser
+ * action and the server read so the two can't spell a param differently. */
+export function activityParams(list: ActivityList, view: ActivityView = {}): Record<string, string> {
+  return {
+    ...LIST_PAGE,
+    outcome: list,
+    ...(view.since ? { completed_since: view.since } : {}),
+    ...(view.until ? { completed_until: view.until } : {}),
+    ...(view.watch ? { watch: view.watch } : {}),
   };
 }
 

@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, type MouseEvent } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/20/solid";
 import { CompactCount, TAB_ROW_HEIGHT, cn, tabClasses } from "@magpie/ui";
 
-import { isPlainClick } from "@/app/_lib/plain-click";
+import { useSwitchInPlace, type PrepareSwitch } from "@/app/_lib/use-switch-in-place";
 import { useScrollRow } from "@/app/_lib/use-scroll-row";
 
 /** One tab. `current` says whether it's the open one when the page knows
@@ -35,15 +35,8 @@ const STACKED = "(max-width: 63.999rem)";
  * more tabs past it fades under an arrow that scrolls the row.
  *
  * Tabs that differ only by query (a step's outcomes) can switch in place
- * (`prepare`): a plain click doesn't navigate; the bar waits for the page
- * to get that tab ready (its first page read), then changes the URL
- * (`history.pushState`, which the router syncs with `useSearchParams`), so
- * whatever reads the query renders the new tab, all at once, with no server
- * render and no jump. A switch still waiting is dropped when you move on:
- * a later tab click aborts it (and its read), so does leaving the page, and
- * if the URL changed meanwhile (a run opened, Back) the switch is skipped.
- * Every tab stays a real link: a new-tab click (a modifier key)
- * opens it, and Back, Forward and a copied link work as for any URL. */
+ * (`prepare`, `useSwitchInPlace`): the tab is read before the URL changes,
+ * and every tab stays a real link. */
 export function Tabs({
   tabs,
   label,
@@ -58,14 +51,12 @@ export function Tabs({
   reveal?: boolean;
   /** Switch in place: get the tab with this `href` ready; the bar changes
    * the URL when it resolves. `signal` aborts when the switch is dropped. */
-  prepare?: (href: string, signal: AbortSignal) => Promise<void>;
+  prepare?: PrepareSwitch;
 }) {
   const pathname = usePathname();
   const bar = useRef<HTMLElement>(null);
   const opened = useRef(false);
-  // The switch still waiting, if any.
-  const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
+  const select = useSwitchInPlace(prepare);
 
   const openHref = tabs.find((tab) => tab.current ?? pathname === tab.href)?.href;
   const firstHref = tabs[0]?.href;
@@ -82,21 +73,6 @@ export function Tabs({
     const chosen = openHref !== undefined && openHref !== firstHref;
     if (reveal && chosen && window.matchMedia(STACKED).matches) bar.current?.scrollIntoView({ block: "start" });
   }, [openHref, firstHref, reveal]);
-
-  const select = async (event: MouseEvent<HTMLAnchorElement>, href: string) => {
-    if (!prepare || !isPlainClick(event)) return;
-    event.preventDefault();
-    pending.current?.abort();
-    const switching = new AbortController();
-    pending.current = switching;
-    const from = window.location.href;
-    await prepare(href, switching.signal);
-    if (switching.signal.aborted) return;
-    pending.current = null;
-    // Moved on meanwhile (a run opened, Back): this switch is stale.
-    if (window.location.href !== from) return;
-    window.history.pushState(null, "", href);
-  };
 
   return (
     <nav ref={bar} aria-label={label} className="relative mb-4 scroll-mt-18 border-b border-hairline">

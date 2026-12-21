@@ -149,7 +149,7 @@ function RunItem({
  * range filters on it, so the rows line up with the range ("Dec 1 to 7"). A
  * waiting run says how long it has waited. One piece that wraps whole, never
  * split across lines. */
-function RunWhen({ when }: { when: NonNullable<ReturnType<typeof runTime>> }) {
+export function RunWhen({ when }: { when: NonNullable<ReturnType<typeof runTime>> }) {
   return (
     <span className="whitespace-nowrap">
       {when.label}{" "}

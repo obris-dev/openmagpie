@@ -9,7 +9,7 @@ import { LINK_ROW, ROW_LINK, ROW_LINK_ATTR, SELECTED_ROW } from "@/app/_lib/row-
 import { journeyRows } from "../_lib/journey";
 import { stepPrefix, type ChainStep } from "../_lib/steps";
 import { RunNoteText } from "./run-note";
-import { useRange } from "../_lib/use-range";
+import { useRange } from "@/app/_lib/use-range";
 import { StepNumber } from "./step-number";
 
 /** A post's journey through its watch (DESIGN.md, "A run's drawer"): every

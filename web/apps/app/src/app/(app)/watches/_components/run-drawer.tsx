@@ -21,7 +21,7 @@ import { ClampedText } from "../../_components/clamped-text";
 import { OutboundLink } from "../../_components/outbound-link";
 import { ReadFailed } from "../../_components/read-failed";
 import { carriedLabel, deliveryFacts } from "../_lib/run-delivery";
-import { rangeOf } from "../_lib/range";
+import { rangeOf } from "@/app/_lib/range";
 import { runTime, runTitle, type RunRow } from "../_lib/run-rows";
 import { stepName, type BoundStep, type ChainStep } from "../_lib/steps";
 import { NamedValueList } from "./named-list";

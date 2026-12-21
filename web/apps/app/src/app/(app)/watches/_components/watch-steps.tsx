@@ -10,9 +10,9 @@ import { ABOVE_ROW_LINK, LINK_ROW, ROW_LINK, ROW_LINK_ATTR } from "@/app/_lib/ro
 import { TOUCH_TARGET } from "@/app/_lib/touch";
 import { PATH_MAX_ACTIONS, insertRank, movesOf } from "../_lib/step-forms";
 import { bindStep, countOutcomes, shownOutcome, stepName, stepOutcomes, stepPrefix, waitingOf, type StepBody, type StepWire } from "../_lib/steps";
-import type { RangeQuery } from "../_lib/range";
+import type { RangeQuery } from "@/app/_lib/range";
 import { useWatch } from "../_lib/watch-context";
-import { useRange } from "../_lib/use-range";
+import { useRange } from "@/app/_lib/use-range";
 import { useStepMove } from "../_lib/use-step-move";
 import { ADD_AT, AddStepDialog, AddStepMenu, InsertLine } from "./add-step-menu";
 import { Chips } from "./named-list";

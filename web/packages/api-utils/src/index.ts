@@ -2,6 +2,7 @@ export { apiFetch, apiFetchParsed, ApiError } from "./fetch-wrapper";
 export type { ApiFetchOptions } from "./fetch-wrapper";
 export { EDIT_PARAM, IMPORT_PARAM, NEW_PARAM, apiRoutes, webRoutes, withNext, safeNext } from "./routes";
 export {
+  activityActions,
   authActions,
   connectionActions,
   engineActions,
@@ -48,6 +49,7 @@ export type {
   DeviceSessionInfo,
   DeviceSessionInitiator,
   DeviceSessionPollResponse,
+  ActivityList,
   StepRunsFilter,
 } from "./types";
 export {
@@ -64,7 +66,7 @@ export {
 } from "./request";
 export type { ApiResult, Failure, RefreshOutcome } from "./request";
 export { buildApiFetchUrl, loginUrl, pageAfter, returnPath } from "./routes";
-export type { StepView, RangeView } from "./routes";
+export type { ActivityPageView, ActivityView, StepView, RangeView } from "./routes";
 export { AUTH_COOKIE_NAME, SESSION_HINT_COOKIE_NAME, classifyMe } from "./session";
 export type { MeResult } from "./session";
 export { getInstanceInfo, isHosted } from "./instance";

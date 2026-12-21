@@ -663,10 +663,29 @@ drop (the exact times of a range shown as "Dec 1 to 7") is data, and does
 get a line. No CLI commands standing in for an action the page doesn't
 have yet.
 
-**Analytic** (Activity): a toolbar (time range, filters, "Updated 3m ago",
-refresh) over a grid of tiles. A tile is a 1px hairline box, 6px radius, no
-shadow, with a 16px semibold title, a one-line muted description, then the
-chart or number.
+**Activity** (the home) is a step's activity across every watch, read as
+analytics: its figures over one list of runs. The figures are the tabs, a
+hairline strip of cells (`FigureStrip`), each the range's count big (20px
+semibold) over its word in small muted lowercase (judged, filtered out,
+delivered, failed), linking to its list and switching in place as tabs do;
+the open one tinted with the wash and underlined in the accent, a failed
+count above 0 in red. Four across from `sm`, two by two on a phone.
+Waiting, the queue now and empty most of the time, gets a cell only while
+it holds runs (an odd last cell takes the row on a phone). It opens on
+Delivered. The list's footer counts against its figure ("5 of 25 runs"). The range picker and
+a watch filter ("All watches", or one watch with something in the range)
+sit with the title; a new range or watch keeps the tab and closes an open
+run. A row reads as a step's run row does, its meta line naming the watch
+first (watch | feed | the run's time, named), the watch and the feed each
+after its nav icon (the eye, the feed's) and linking to its page (the
+watch's keeps the range), as a watch's step counts link: above the row's
+own link, underlined on hover, and its dot and word say
+what that run was: a judged list's rows are Passed or Filtered out, the
+others carry the list's own word, and a paused watch's waiting run reads
+Paused. The rest of the row opens the same run drawer a step's page opens
+(`?run=<id>`); a run whose step was removed since opens nothing. Each
+list's numbers are runs, not posts: a post sent to two receivers is two
+deliveries.
 
 ## Forms and drawers
 
@@ -731,7 +750,12 @@ chart or number.
   a button opening a menu with a focused search over the choices, as Linear's
   and GitHub's pickers do; never a standing search box, which reads as
   filtering what's already listed; the feed drawer's standing "Add a
-  source" box is the one left to move); choices from several places (a step's: the post's fields, each
+  source" box is the one left to move); a filter among a page's header buttons
+  (Activity's watch, beside the range picker) is a `SearchMenu` picker in the
+  range picker's look: an outline header button with its icon, the value and
+  a chevron, opening the same search over its choices by name, one menu's
+  worth at a time (typing narrows), the current one checked; a menu's
+  options show the pointer, like every button; choices from several places (a step's: the post's fields, each
   earlier step's outputs) are listed under a heading each, and words that
   match a heading show its whole group ("step 1", "extract"), the matched
   words in bold (`searchGroups`); each heading names its group for a

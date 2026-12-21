@@ -177,7 +177,7 @@ export function SearchMenu<T>({
                     <ComboboxOption
                       key={choice.key}
                       value={{ kind: PICKED.ONE, value: choice.value }}
-                      className="cursor-default px-3 py-2 text-foreground select-none data-focus:bg-wash"
+                      className="cursor-pointer px-3 py-2 text-foreground select-none data-focus:bg-wash"
                     >
                       {choice.content}
                     </ComboboxOption>
@@ -200,7 +200,7 @@ export function SearchMenu<T>({
                       {action && (
                         <ComboboxOption
                           value={{ kind: PICKED.GROUP, group: run.group, shown: run.choices.map((choice) => choice.value) }}
-                          className="cursor-default px-3 py-2 font-medium text-accent select-none data-focus:bg-wash"
+                          className="cursor-pointer px-3 py-2 font-medium text-accent select-none data-focus:bg-wash"
                         >
                           {action.label}
                         </ComboboxOption>

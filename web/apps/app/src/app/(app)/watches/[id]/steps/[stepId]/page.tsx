@@ -5,7 +5,7 @@ import { RESULT } from "@magpie/api-utils";
 import { fetchStepRunsWithCookie, fetchWatchSummaryWithCookie, fetchWatchWithCookie } from "@magpie/api-utils/server";
 
 import { StepPage } from "../../../_components/step-page";
-import { RANGE_PRESET, rangeOf, searchReader } from "../../../_lib/range";
+import { RANGE_PRESET, rangeOf, searchReader } from "@/app/_lib/range";
 import { isOutcomeKey, outcomeFilter, stepOutcome } from "../../../_lib/steps";
 
 

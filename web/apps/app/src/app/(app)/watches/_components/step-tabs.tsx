@@ -21,7 +21,7 @@ import {
 } from "../_lib/steps";
 import { type RunRow } from "../_lib/run-rows";
 import { RunDrawer } from "./run-drawer";
-import { useRange } from "../_lib/use-range";
+import { useRange } from "@/app/_lib/use-range";
 import { StepRuns, type RunOpener } from "./step-runs";
 
 /** The cache key for a tab's first page (Processed has no outcome key). */
