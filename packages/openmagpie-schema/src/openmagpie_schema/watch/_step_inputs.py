@@ -1,11 +1,12 @@
-"""`GET /v1/actions/<id>/fields`: what a step's input map can name.
+"""What a step's input map can name: `GET /v1/actions/<id>/fields` for a
+saved step, `GET /v1/watches/<id>/fields?kind=&rank=` for one not added yet
+(at `rank`; left out, it goes last).
 
 The item's fields (each source kind's declared ones, across the watch's
-feeds) and every other step of the watch with outputs (an Extract's fields),
-each as its map writes it: an item field by its name, another step's output
-as `{"step": <id>, "field": <name>}`. Any step of the watch, wherever it sits:
-one later in the chain hasn't run yet when this step runs, so its output is
-None then (with the reason on the run).
+feeds) and the steps above the one asking that have outputs (an Extract's
+fields), each as its map writes it: an item field by its name, another
+step's output as `{"step": <id>, "field": <name>}`. A step takes values only
+from a step above it, so no step at or below it is listed.
 """
 
 from __future__ import annotations
@@ -36,9 +37,9 @@ class StepOutputsOption(BaseModel):
     """A step with outputs: its id (the `step` a map names), place in the
     chain (`rank`, 0-based), kind, its output fields (`outputs`: each with
     its label and column type; `fields`, their names alone, for a client
-    that reads no `outputs`), and whether it runs after the step asking
-    (`runs_after`: its values are empty when that step sends; any step of
-    the watch may still be named)."""
+    that reads no `outputs`). Only a step that runs before the step asking
+    is listed (a step takes values only from steps above it), so `runs_after`
+    is always false: kept for clients that still read it."""
 
     step: str
     rank: int
@@ -49,15 +50,17 @@ class StepOutputsOption(BaseModel):
 
 
 class StepInputsResponse(BaseModel):
-    """What the step's input map can name: the item's fields and other steps'
-    outputs."""
+    """What the step's input map can name: the item's fields and the outputs
+    of the steps above it."""
 
     item: list[ItemFieldOption] = Field(default_factory=list)
     steps: list[StepOutputsOption] = Field(default_factory=list)
 
 
 class StepInUseStep(BaseModel):
-    """A step that takes an output of a step someone tried to remove."""
+    """A step a refusal names, at its place now: one that takes an output of
+    a step someone tried to remove or move below it, or one a moved step
+    takes from."""
 
     id: str
     rank: int = Field(ge=0)

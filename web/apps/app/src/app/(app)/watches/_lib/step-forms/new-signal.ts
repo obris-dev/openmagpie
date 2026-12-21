@@ -17,6 +17,7 @@ import type { CheckInto } from "@/app/_lib/form-check";
 import { nextRowKey } from "@/app/_lib/row-key";
 import { checkColumnLabels, mayHaveMade } from "@/app/_lib/signal-columns";
 import { COLUMNS_FULL, DELIVERY_FIELD, DELIVERY_MAX_FIELDS, cadenceConfig, sameSource, type Cadence } from "./delivery";
+import { newStepRank, type StepPlace } from "./place";
 import type { StepSave } from "./save-words";
 
 /** Where a new signal's starting columns stand: still being read, read, or
@@ -280,10 +281,10 @@ export function connectOutcome(res: ApiResult<BowerConnectResponse>): ConnectOut
  * a new one at its place, none named when it goes last (so it stays last
  * whatever was added meanwhile). The starting columns' read and the save
  * send the same. */
-export function connectPlace(place: { stepId?: string; insertAt?: number; atEnd?: boolean }): { step_id: string } | { rank: number } | Record<string, never> {
-  if (place.stepId) return { step_id: place.stepId };
-  if (place.atEnd || place.insertAt === undefined) return {};
-  return { rank: place.insertAt };
+export function connectPlace(place: StepPlace): { step_id: string } | { rank: number } | Record<string, never> {
+  if (place.stepId !== undefined) return { step_id: place.stepId };
+  const rank = newStepRank(place);
+  return rank === null ? {} : { rank };
 }
 
 /** Above the buttons when a connect may have made the signal (and the

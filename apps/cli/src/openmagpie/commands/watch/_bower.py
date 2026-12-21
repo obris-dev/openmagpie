@@ -290,8 +290,8 @@ def _say_step_not_saved(refusal: BowerConnectStepNotSavedResponse, watch_id: str
 
 def _seed(watch_id: str, body: BowerConnectNew, action: str) -> str:
     """The editor's file: the server's starting columns (a dry run's) and the
-    other fields the action could send (its own, or a new one's at its rank),
-    those from actions that run after it marked."""
+    other fields the action could send (its own, or a new one's at its rank:
+    the post's, and the outputs of the actions above it)."""
     api = app_ctx().api.watch
     starting = _dry_run(watch_id, body)
     if action:

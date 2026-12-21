@@ -48,7 +48,9 @@ describe("what a delivery step can add", () => {
     const heading = (insertAt: number | null) => inputGroups(INPUTS, [], insertAt)[1]?.heading;
     expect(heading(null)).toBe("Step 1: Extract");
     expect(heading(1)).toBe("Step 1: Extract"); // added after it
-    expect(heading(0)).toBe("Step 2: Extract"); // added before it, which moves it down
+    // Added before it, which moves it down: an API from before the order rule
+    // still lists a step below the new one's place.
+    expect(heading(0)).toBe("Step 2: Extract");
   });
 
   it("names where a row's value comes from", () => {

@@ -34,7 +34,7 @@ from openmagpie_schema.watch_actions import WatchActionConfigBase
 from ... import console
 from ...context import app_ctx
 from .._shared import _abort_union_validation_error, _handle_api_errors, _read_secret
-from ._actions import _print_action_detail, _run_action_mutation
+from ._actions import ACTION_CHANGE, _print_action_detail, _run_action_mutation
 from ._apps import action_app
 from ._config import _edit_seed_config
 from ._newer_steps import editable_step, say_newer_step
@@ -115,7 +115,10 @@ def action_config(
     except ValidationError as e:
         _abort_union_validation_error(e, header="Action config error:")
     updated = _run_action_mutation(
-        lambda dr: api.edit_action(action_id, kind, config, dry_run=dr), is_edit=True, dry_run=dry_run, yes=yes
+        lambda dr: api.edit_action(action_id, kind, config, dry_run=dr),
+        change=ACTION_CHANGE["EDIT"],
+        dry_run=dry_run,
+        yes=yes,
     )
     if updated is not None:
         _print_action_detail(updated, title=f"Set {key} on action {updated.id}:")

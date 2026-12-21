@@ -6,9 +6,9 @@ output (`{"step": <id>, "field": "company"}`, one of that step's
 `output_fields`, an Extract's field names). This service reads it:
 
 - `options_for`: what a step of a kind on a watch can name (the item's
-  fields, every step's outputs), before it exists, for a form adding one
-  (`GET /v1/watches/<id>/fields?kind=`); `options`, the same for a saved
-  step, itself left out (`GET /v1/actions/<id>/fields`);
+  fields, the outputs of the steps above it), before it exists, for a form
+  adding one (`GET /v1/watches/<id>/fields?kind=&rank=`); `options`, the same
+  for a saved step (`GET /v1/actions/<id>/fields`);
 - `for_run`: each item's inputs when a step runs, by feed item id. ONE query
   for the runs of the steps the map names, on the run's items, none when it
   names none; an output with no finished run for the item is None, with the
@@ -43,7 +43,7 @@ from watches.registry import get_config_class, known_kinds
 from .item_fields import WatchItemFieldsService, field_label
 from .runs import WatchActionRunService
 from .watches import WatchActionService, WatchService
-from .watches._step_input_checks import chain_steps, step_config
+from .watches._step_input_checks import chain_steps, gives_before, step_config
 
 logger = logging.getLogger("watches")
 
@@ -107,7 +107,7 @@ class StepInputsService:
 
     def options(self, step: WatchAction, /) -> StepInputsResponse:
         """What saved `step` can take: `options_for` its watch, kind and path,
-        itself left out."""
+        at its own place (the steps above it)."""
         watch = self.watch_svc.get(self.watch_svc.watch_id_for_path(str(step.path_id)))
         return self.options_for(watch, str(step.kind), path_id=str(step.path_id), step_id=str(step.id))
 
@@ -125,11 +125,11 @@ class StepInputsService:
         `path_id`) can take, before or after it exists: the item's fields
         (every field the watch's items have; for an OpenBower step, the ones a
         cell can hold, each with its column type) and every step of the path
-        with outputs but `step_id`, in chain order, each output with its label
-        (and its column type, text, for an OpenBower step). A step that runs
-        after the one asking is marked (`runs_after`): that's `step_id`'s
-        place, or a new one's going in at `rank` (none when it's added last).
-        Reads configs, never runs."""
+        with outputs that runs before it, in chain order, each output with its
+        label (and its column type, text, for an OpenBower step). Before it:
+        above `step_id`'s place, or a new one's going in at `rank` (every step
+        when it's added last), as a step only takes values from steps above
+        it. Reads configs, never runs."""
         item_fields = self.item_fields_svc.fields(watch)  # none when its feeds have no sources yet
         # An OpenBower step: only what a cell can hold (no list or object),
         # each with the type a new signal's column for it has.
@@ -141,9 +141,9 @@ class StepInputsService:
         if column_types is not None:
             item_fields = [field for field in item_fields if field.name in column_types]
         chain = chain_steps(self.action_svc.list_for_path(path_id or watch.initial_path_id))
-        # The first place in the chain that runs after the step asking (None: none does).
+        # The asking step's place (a new one's, at `rank`; None: it goes last).
         places = [place for place, other in enumerate(chain) if other.id == step_id]
-        after = places[0] + 1 if places else rank
+        asking_at = places[0] if places else rank
         output_type = OUTPUT_COLUMN_TYPE if column_types is not None else None
         steps = [
             StepOutputsOption(
@@ -155,10 +155,10 @@ class StepInputsService:
                     FieldOption(field=name, label=field_label(name), column_type=output_type)
                     for name in other.config.output_fields()
                 ],
-                runs_after=after is not None and place >= after,
             )
             for place, other in enumerate(chain)
-            if other.id is not None
+            if (asking_at is None or gives_before(place, asking_at))
+            and other.id is not None
             and other.id != step_id
             and other.config is not None
             and other.config.output_fields()
@@ -253,9 +253,9 @@ def _step_run(row: WatchActionRun, kinds: frozenset[str]) -> StepRun:
 
 
 def _why(run: StepRun | None) -> MissingReason:
-    """Why an output isn't there: no run yet (later in the chain, not
-    reached, still waiting, stopped before it), a failed run, a finished run
-    whose result didn't read, or a finished run without that field."""
+    """Why an output isn't there: no run yet (not reached, still waiting,
+    stopped before it), a failed run, a finished run whose result didn't
+    read, or a finished run without that field."""
     if run is not None and not run.readable:
         return MissingReason.UNREADABLE
     if run is not None and run.state in FAILED_STATES:

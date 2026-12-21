@@ -45,7 +45,7 @@ import {
   unfilledColumns,
   type ColumnFill,
 } from "../../_lib/step-forms";
-import { STEP_INPUTS_READ, STEP_INPUTS_UNREAD, useStepInputs } from "../../_lib/use-step-inputs";
+import { STEP_INPUTS_READ, STEP_INPUTS_UNREAD, inputsPlace, useStepInputs } from "../../_lib/use-step-inputs";
 import { ReadFailed } from "../../../_components/read-failed";
 import type { StepPlace } from "./view";
 
@@ -60,7 +60,7 @@ const COULD_NOT_REFRESH = "Couldn't read the signal's columns. Try again.";
 const ROW_GRID = "sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_2rem]";
 
 /** An OpenBower step's columns: a row per column of `signal` the step fills,
- * what fills it picked on the row (the post's fields, other steps' outputs).
+ * what fills it picked on the row (the post's fields, earlier steps' outputs).
  * "+ Add a column" lists the signal's columns not filled yet, with Add all;
  * an added Text column's From is preset when a field matches it by name (a
  * column of another type is picked by the person).
@@ -91,7 +91,7 @@ export function ColumnsField({
   const insertAt = place.insertAt ?? null;
   // This step's place: the steps ranked below it come before it.
   const before = place.insertAt ?? place.rank;
-  const read = useStepInputs(watchId, WatchActionKindSchema.enum.bower, place.stepId ?? null);
+  const read = useStepInputs(watchId, WatchActionKindSchema.enum.bower, inputsPlace(place));
   const inputs = read.status === STEP_INPUTS_READ.OK ? read.inputs : null;
   const columns = signal.columns ?? [];
   const gone = goneColumns(columns, rows);
@@ -238,7 +238,7 @@ export function ColumnsField({
 }
 
 /** One row: what fills the column (picked here, from the post's fields and
- * other steps' outputs) and the column, its type under it. One the signal no
+ * earlier steps' outputs) and the column, its type under it. One the signal no
  * longer has shows its key struck through and says so; it still saves. */
 function ColumnRowEditor({
   row,

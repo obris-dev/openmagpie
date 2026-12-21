@@ -1,7 +1,7 @@
 """A step's input map may name another step's output (`{"step": <id>, "field":
-<name>}`): every save checks it names a step of the watch with that output,
-wherever it sits (no ordering rule), and a step another one takes outputs
-from can't be removed or lose that field. The checks read the chain in
+<name>}`): every save checks it names a step of the watch with that output that
+runs before it, and a step another one takes outputs from can't be
+removed or lose that field. The checks read the chain in
 Python, never the stored configs by query."""
 
 from collections.abc import Mapping
@@ -171,11 +171,6 @@ class StepInputCheckTests(TestCase):
         self.assertIn("fields.who", resp.json()["actions"]["0"]["config"])
         self.assertTrue(WatchAction.objects.filter(id=self.extract_id).exists())
 
-    def test_order_does_not_matter_a_delivery_may_come_first(self) -> None:
-        extract = {**_extract("company", "role"), "id": self.extract_id}
-        resp = self._put_watch([_webhook({"who": self._ref("company")}), extract])
-        self.assertEqual(resp.status_code, 200, resp.content)
-
     def test_a_create_mapping_a_step_is_refused_before_the_watch_is_made(self) -> None:
         before = Watch.objects.count()
         body = {"name": "w2", "feed_ids": [], "actions": [_extract("company"), _webhook({"who": self._ref("company")})]}
@@ -257,17 +252,23 @@ class StepInputsEndpointTests(TestCase):
             (older.status_code, older.json()), (200, self.client.get(f"/v1/actions/{self.ids[1]}/fields").json())
         )
 
-    def test_lists_every_other_step_with_outputs_wherever_it_sits(self) -> None:
+    def test_lists_the_steps_with_outputs_above_it(self) -> None:
         resp = self.client.get(f"/v1/actions/{self.ids[1]}/fields")
         self.assertEqual(resp.status_code, 200, resp.content)
         body = resp.json()
         self.assertEqual(body["item"], [])  # no feeds yet: no item fields
-        # Step 2 (the one asking) runs before the last Extract: that one runs after it.
+        # Step 2 (the one asking) runs before the last Extract: only the first is listed.
         self.assertEqual(
             [(step["step"], step["rank"], step["kind"], step["fields"], step["runs_after"]) for step in body["steps"]],
-            [(self.ids[0], 0, "extract", ["company", "role"], False), (self.ids[2], 2, "extract", ["pay"], True)],
+            [(self.ids[0], 0, "extract", ["company", "role"], False)],
         )
-        self.assertEqual(body["steps"][1]["outputs"], [{"field": "pay", "label": "Pay", "column_type": None}])
+        self.assertEqual(
+            body["steps"][0]["outputs"],
+            [
+                {"field": "company", "label": "Company", "column_type": None},
+                {"field": "role", "label": "Role", "column_type": None},
+            ],
+        )
 
     def test_lists_every_item_field_the_watchs_sources_declare_not_only_cell_ones(self) -> None:
         # An RSS source's items carry `categories` (a list): a webhook can send

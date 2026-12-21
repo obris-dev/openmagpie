@@ -163,7 +163,8 @@ describe("a signal's columns in the step", () => {
   });
 
   it("never presets from a step after this one, which hasn't run for the item yet", () => {
-    // This step goes first, so the Extract step comes after it.
+    // This step goes first, so the Extract step comes after it: only an API
+    // from before the order rule still lists it.
     expect(presetSource(COLUMNS[2]!, INPUTS, 0)).toBeNull();
   });
 

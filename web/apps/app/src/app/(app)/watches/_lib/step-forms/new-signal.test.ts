@@ -96,7 +96,7 @@ describe("a new signal's starting columns", () => {
   });
 
   it("are read, and saved, at the step's place: a saved step by id, a new one by rank, none when it goes last", () => {
-    expect(connectPlace({ stepId: "s1" })).toEqual({ step_id: "s1" });
+    expect(connectPlace({ stepId: "s1", rank: 2 })).toEqual({ step_id: "s1" });
     expect(connectPlace({ insertAt: 1 })).toEqual({ rank: 1 });
     expect(connectPlace({ insertAt: 3, atEnd: true })).toEqual({});
   });

@@ -1,7 +1,8 @@
 """One step's routes: `WatchActionsView`, the chain-level
 `/v1/watches/<id>/actions` (list + add at a rank), and `ActionDetailView`
 (read / edit / remove) at `/v1/actions/<action_id>`, addressed by the step's
-own id, and what a step's input map can name: `ActionInputsView` at
+own id, `ActionMoveView` (`/v1/actions/<action_id>/move`, to another place in
+its chain), and what a step's input map can name: `ActionInputsView` at
 `/v1/actions/<action_id>/fields` for a saved step, `WatchInputsView` at
 `/v1/watches/<id>/fields?kind=` for one not added yet. Split from `views/watch.py` (the watch's own routes) to keep each under the
 length cap."""
@@ -14,7 +15,7 @@ from rest_framework.response import Response
 
 from common.api_params import parse_rank, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
-from openmagpie_schema.watch import build_watch_action_input
+from openmagpie_schema.watch import StepMoveInput, build_watch_action_input
 
 from ..api import (
     ActionScopedAPIView,
@@ -25,12 +26,15 @@ from ..api import (
     refuse_dropped_setting,
     step_in_use,
     step_input_refused,
+    step_out_of_order,
 )
+from ..models import WatchAction
 from ..policy import PolicyError, kind_change_refusal, policy_error_body
 from ..registry import known_kinds, parse_config
 from ..serializers.steps import resource_names_of, watch_action_mutation, watch_action_wire
 from ..services.watches._actions import ChainFullError, ConcurrentChainError
-from ..services.watches._step_input_checks import StepInputError, StepInUseError
+from ..services.watches._chain_errors import MoveRankError
+from ..services.watches._step_input_checks import StepInputError, StepInUseError, StepOrderError
 
 
 def _validate_kind(kind: object) -> Response | None:
@@ -172,6 +176,8 @@ class ActionDetailView(ActionScopedAPIView):
             return step_input_refused(exc)
         except PolicyError as exc:
             return Response(policy_error_body(exc), status=status.HTTP_400_BAD_REQUEST)
+        except ConcurrentChainError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         return Response(
             watch_action_mutation(updated, dry_run=dry_run).model_dump(mode="json"), status=status.HTTP_200_OK
         )
@@ -186,9 +192,37 @@ class ActionDetailView(ActionScopedAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class ActionMoveView(ActionScopedAPIView):
+    """`POST /v1/actions/<id>/move` (`StepMoveInput`): the step to another
+    place in its chain, `?dry_run=true` checking it without saving. Answers
+    the step at its new rank (`WatchActionMutationResponse`)."""
+
+    def post(self, request, action_id: str):
+        # A step whose kind this server doesn't know can't be shown, so it isn't
+        # moved either: 404, as reading it is (`ActionDetailView.get`).
+        if watch_action_wire(self.action) is None:
+            raise WatchActionNotFound(action_id)
+        try:
+            body = StepMoveInput.model_validate(request.data)
+        except PydanticValidationError as exc:
+            return Response(pydantic_errors_to_drf(exc), status=status.HTTP_400_BAD_REQUEST)
+        dry_run = wants_dry_run(request)
+        try:
+            moved = self.action_svc.move(self.action, rank=body.rank, dry_run=dry_run)
+        except MoveRankError as exc:
+            return Response({"rank": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        except StepOrderError as exc:
+            return step_out_of_order(exc)
+        except ConcurrentChainError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        except WatchAction.DoesNotExist as exc:  # removed between its read and the lock
+            raise WatchActionNotFound(action_id) from exc
+        return Response(watch_action_mutation(moved, dry_run=dry_run).model_dump(mode="json"))
+
+
 class ActionInputsView(ActionScopedAPIView):
     """`GET /v1/actions/<id>/fields` (and its older `/inputs`): what the step's input map can name, the
-    item's fields and other steps' outputs (`StepInputsService.options`)."""
+    item's fields and the outputs of the steps above it (`StepInputsService.options`)."""
 
     def get(self, request, action_id: str):
         options = self.step_inputs_svc.options(self.action)
@@ -198,8 +232,8 @@ class ActionInputsView(ActionScopedAPIView):
 class WatchInputsView(WatchScopedAPIView):
     """`GET /v1/watches/<id>/fields?kind=<kind>[&rank=<n>]`: what a step of
     `kind` added to the watch could take, before it exists (a form adding one
-    lists its choices from here), the item's fields and every step's
-    outputs, the steps that run after it marked when it goes in at `rank`
+    lists its choices from here), the item's fields and the outputs of the
+    steps above where it goes in (`rank`; left out, last)
     (`StepInputsService.options_for`). 400 for a kind missing or not known,
     or a rank that isn't a whole number from 0."""
 

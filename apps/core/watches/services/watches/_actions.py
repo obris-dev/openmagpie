@@ -1,7 +1,8 @@
 """WatchActionService: account-scoped CRUD on the action chain of a path.
 
 Owns a path's `WatchAction` rows: the ordered chain read, whole-chain replace
-(watch create/update), and per-action mutations (add at a rank, remove + renumber).
+(watch create/update), and per-action mutations (add at a rank, edit, remove +
+renumber, and move, `_chain_move.py`).
 
 Rank is dense (0..N-1, contiguous) within a path, unique `(account_id,
 path_id, rank)`. Concurrent chain mutations on one path are serialized by
@@ -28,6 +29,7 @@ from watches.registry import known_kinds, load_config, merge_config
 
 from ._chain_errors import ChainFullError, ConcurrentChainError
 from ._chain_inputs import resolve_prior
+from ._chain_move import ChainMoveMixin
 from ._chain_place import StepLookupMixin
 from ._resources import ResourcesMixin
 from ._step_checks import check_new_step, check_step_edit
@@ -44,7 +46,7 @@ class WatchActionGlobal:
         return {row["kind"]: row["n"] for row in rows}
 
 
-class WatchActionService(ResourcesMixin, StepLookupMixin):
+class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
     """Account-scoped service for a path's WatchAction chain."""
 
     Global = WatchActionGlobal
@@ -90,8 +92,13 @@ class WatchActionService(ResourcesMixin, StepLookupMixin):
         """The chain neighbor of `action` on its path: the next-greater rank
         (`forward`) or the next-smaller. Strictly-greater/less (not `rank +/- 1`) so a
         sparse-rank chain (the planned gap/rebalance) traverses correctly, not
-        dead-ends on a gap; rides `(account, path, rank)` as a range seek."""
-        rank_filter = {"rank__gt": action.rank} if forward else {"rank__lt": action.rank}
+        dead-ends on a gap; rides `(account, path, rank)` as a range seek. From
+        the step's place now, not the row's in memory: a run's step read before
+        a slow judge may have moved since, and its posts go on along the chain
+        as it stands (gone meanwhile, the place it had)."""
+        current = self.chain_for_path(str(action.path_id)).filter(pk=action.pk).values_list("rank", flat=True).first()
+        rank = action.rank if current is None else current
+        rank_filter = {"rank__gt": rank} if forward else {"rank__lt": rank}
         chain = self.chain_for_path(str(action.path_id)).filter(**rank_filter)
         return chain.order_by("rank" if forward else "-rank").first()
 
@@ -264,10 +271,9 @@ class WatchActionService(ResourcesMixin, StepLookupMixin):
         fed to `merge_preserving` so edit-round-trip state (a redacted secret
         the operator left masked) is carried forward.
 
-        No chain lock: rank is irrelevant here (a digest is allowed at any position,
-        head included). The input-map check (`check_edit`) reads the chain
-        unlocked, a race accepted on purpose: a reference a concurrent change
-        leaves dangling reads as a missing input when the step runs. The row write +
+        It takes the chain lock (raising `ConcurrentChainError`), as add, remove
+        and move do: its input-map check (`check_edit`) judges the chain's
+        order, so a move can't slip between the check and the write. The row write +
         window cleanup share one transaction so an edit AWAY from digest can't
         half-apply (config instant but window lingering = stranded runs, since
         claim_due excludes a run while its action has a window). An edit INTO digest
@@ -278,17 +284,22 @@ class WatchActionService(ResourcesMixin, StepLookupMixin):
         row WITHOUT saving or clearing windows - nothing is persisted."""
         if str(action.account_id) != self.account_id:
             raise ValueError(f"action account_id mismatch: {action.account_id!r} not in scope {self.account_id!r}")
-        merged = check_step_edit(self.list_for_path(str(action.path_id)), action, spec)
-        self.apply_config(action, merged)
-        if dry_run:  # validated + merged in memory; persist nothing, touch no window
+        path_id = str(action.path_id)
+        if dry_run:  # validated + merged in memory; persist nothing, touch no window, take no lock
+            self.apply_config(action, check_step_edit(self.list_for_path(path_id), action, spec))
             self.assert_resources([action.resource])
             return action
-        is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
-        with transaction.atomic():
-            self.lock_resources([action.resource])
-            action.save(update_fields=["config", *WatchAction.RESOURCE_FIELDS, "updated_at"])
-            if not is_digest:
-                self._clear_digest_windows([str(action.id)])
+        with path_chain_lock(path_id) as acquired:
+            if not acquired:
+                raise ConcurrentChainError()
+            merged = check_step_edit(self.list_for_path(path_id), action, spec)
+            self.apply_config(action, merged)
+            is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
+            with transaction.atomic():
+                self.lock_resources([action.resource])
+                action.save(update_fields=["config", *WatchAction.RESOURCE_FIELDS, "updated_at"])
+                if not is_digest:
+                    self._clear_digest_windows([str(action.id)])
         return action
 
     def remove(self, action: WatchAction, /) -> None:

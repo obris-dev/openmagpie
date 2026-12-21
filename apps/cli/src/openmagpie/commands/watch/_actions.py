@@ -55,6 +55,9 @@ from ._config import _config_json, _edit_seed_config
 from ._newer_steps import editable_step, say_newer_step, say_newer_steps, step_json, step_record
 from ._render import resource_label
 
+# The change `_run_action_mutation` runs, by name (only an add's preview has no id).
+ACTION_CHANGE = {"ADD": "add", "EDIT": "edit", "MOVE": "move"}
+
 # Default `watch action list` columns, as `HEADER:dot-path` into an action record.
 _ACTION_COLUMNS = [col("ID:id"), col("RANK:rank"), col("KIND:kind"), col("SUMMARY:summary.detail")]
 
@@ -172,7 +175,7 @@ def action_add(
     api = app_ctx().api.watch
     created = _run_action_mutation(
         lambda dr: api.add_action(watch_id, kind, config, rank=rank, dry_run=dr),
-        is_edit=False,
+        change=ACTION_CHANGE["ADD"],
         dry_run=dry_run,
         yes=yes,
     )
@@ -221,7 +224,7 @@ def action_edit(
     kind, config = _parse_action_or_abort(text)
     updated = _run_action_mutation(
         lambda dr: api.edit_action(action_id, kind, config, dry_run=dr),
-        is_edit=True,
+        change=ACTION_CHANGE["EDIT"],
         dry_run=dry_run,
         yes=yes,
     )
@@ -290,14 +293,16 @@ def _parse_action_or_abort(text: str) -> tuple[str, dict[str, Any]]:
 def _run_action_mutation(
     mutate: Callable[[bool], WatchActionMutationResponse],
     *,
-    is_edit: bool,
+    change: str,
     dry_run: bool,
     yes: bool,
     check_preview: Callable[[WatchActionWire], None] | None = None,
 ) -> WatchActionWire | None:
-    """Shared dry-run preview -> confirm -> apply for `watch action add`/`edit`,
-    mirroring `_run_mutation` for whole-watch (`is_edit` plays the role its
-    `watch_id is not None` does). `mutate(dry_run)` calls the api (True for the
+    """Shared dry-run preview -> confirm -> apply for `watch action add`,
+    `edit` (and `config` / `auth`, which edit) and `move`, mirroring
+    `_run_mutation` for whole-watch (`change`, one of `ACTION_CHANGE`, names it
+    in the preview and the prompt; an edit or a move keeps the action's id
+    where `_run_mutation` checks `watch_id is not None`). `mutate(dry_run)` calls the api (True for the
     validate-only preview, False to apply). Returns the applied action node, or
     None on `--dry-run` (nothing applied). The interactive `[y/N]` confirm still
     gates a real apply; `--yes` skips it (required when piped). The response
@@ -305,12 +310,14 @@ def _run_action_mutation(
     since nothing persisted). `check_preview` sees the preview before the
     dry-run stop and the confirm, and refuses (raising) what the server's
     answer shows it can't keep."""
-    noun = "edit" if is_edit else "add"
+    if change not in ACTION_CHANGE.values():
+        raise ValueError(f"_run_action_mutation: unknown change {change!r}")
+    noun, is_new = change, change == ACTION_CHANGE["ADD"]
     preview = mutate(True)
     # Server must honor dry_run (mirrors _run_mutation's guard): the preview must
     # be flagged dry_run, and an ADD preview must not carry an id - an id there
     # means a row persisted (an edit preview keeps the existing action's id).
-    if not preview.dry_run or (preview.action.id and not is_edit):
+    if not preview.dry_run or (preview.action.id and is_new):
         raise _abort_unexpected(
             "asked for a dry run but the server reported a persisted action", preview.action.id, noun="action"
         )
@@ -324,9 +331,11 @@ def _run_action_mutation(
         return None
     if not yes:
         if not sys.stdin.isatty():
+            # Only an add or an edit takes a file, so only they can fall back to $EDITOR.
+            editor = ", or run the command without -f to use $EDITOR" if change != ACTION_CHANGE["MOVE"] else ""
             console.warn(
                 f"Piped input: can't prompt for confirmation. Re-run with --yes to {noun}, "
-                f"--dry-run to validate only, or run the command without -f to use $EDITOR."
+                f"--dry-run to validate only{editor}."
             )
             raise typer.Exit(code=1)
         if not typer.confirm(f"{noun.capitalize()} this action?"):

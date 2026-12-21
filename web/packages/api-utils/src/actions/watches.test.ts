@@ -149,6 +149,10 @@ describe("watchActions", () => {
 
     const [url] = fetchMock.mock.calls[0] as unknown as [string];
     expect(url).toBe("http://api.test/v1/watches/w1/fields?kind=log");
+    // Going in at a place: only the steps above it are listed.
+    await watchActions.stepInputs("w1", "log", 2);
+    const [placed] = fetchMock.mock.calls[1] as unknown as [string];
+    expect(placed).toBe("http://api.test/v1/watches/w1/fields?kind=log&rank=2");
     expect(result.status).toBe("ok");
     if (result.status === "ok") expect(result.data.item?.[0]?.field).toBe("title");
   });

@@ -372,9 +372,9 @@ saved name left as it was keeps its key (one the CLI saved as `Company`
 too), so what reads it isn't broken by an edit. An error lands on its row.
 A list whose rows say where a value comes from (a delivery step's, Log's or
 Webhook's: From, then Name) adds a row from "+ Add a field", a menu of what
-the step can take (the post's fields under "The post", each other step's
-outputs under its "Step 2: Extract", numbered as the chain will be once the
-step is saved), only what isn't in the list yet; a row's name starts as its
+the step can take (the post's fields under "The post", the outputs of each
+step above it under its "Step 2: Extract": a step takes values only from a
+step above it), only what isn't in the list yet; a row's name starts as its
 field's. A row's From is read out with its name box and its ×, so two
 "company" rows are told apart. A new Log or Webhook step starts with the
 post's title and url (every post has them), sent in batches every 15
@@ -695,7 +695,7 @@ chart or number.
   and GitHub's pickers do; never a standing search box, which reads as
   filtering what's already listed; the feed drawer's standing "Add a
   source" box is the one left to move); choices from several places (a step's: the post's fields, each
-  other step's outputs) are listed under a heading each, and words that
+  earlier step's outputs) are listed under a heading each, and words that
   match a heading show its whole group ("step 1", "extract"), the matched
   words in bold (`searchGroups`); each heading names its group for a
   screen reader too, and may carry one action at its right that takes the

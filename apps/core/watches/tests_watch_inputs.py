@@ -103,7 +103,7 @@ class WatchInputsTests(TestCase):
         self.assertEqual(resp.status_code, 404)
         self.assertNotIn("item", resp.json())  # nothing of the watch's fields leaks
 
-    def test_each_output_has_its_label_and_type_and_the_steps_after_are_marked(self) -> None:
+    def test_each_output_has_its_label_and_type_and_only_the_steps_above_are_listed(self) -> None:
         # The chain: Extract (company, role), a webhook, Extract (pay).
         steps = self._inputs("bower").json()["steps"]
         self.assertEqual(
@@ -116,11 +116,11 @@ class WatchInputsTests(TestCase):
         # Added last, nothing runs after it; a log's outputs carry no column type.
         self.assertEqual([step["runs_after"] for step in steps], [False, False])
         self.assertIsNone(self._inputs("log").json()["steps"][0]["outputs"][0]["column_type"])
-        # FAILS (a client working out what runs after) if the server doesn't say.
+        # A step going in at rank 1, or the saved one there: the Extract after it isn't offered.
         placed = self.client.get(f"/v1/watches/{self.watch_id}/fields?kind=bower&rank=1").json()["steps"]
-        self.assertEqual([(step["rank"], step["runs_after"]) for step in placed], [(0, False), (2, True)])
+        self.assertEqual([(step["rank"], step["runs_after"]) for step in placed], [(0, False)])
         own = self.client.get(f"/v1/actions/{self.ids[1]}/fields").json()["steps"]
-        self.assertEqual([(step["rank"], step["runs_after"]) for step in own], [(0, False), (2, True)])
+        self.assertEqual([(step["rank"], step["runs_after"]) for step in own], [(0, False)])
         # Under `rank`, never a 500: "²" passes str.isdigit but not int(), and a rank is never negative.
         for bad in ("x", "²", "-1", "9" * 5000):
             refused = self.client.get(f"/v1/watches/{self.watch_id}/fields?kind=bower&rank={bad}")

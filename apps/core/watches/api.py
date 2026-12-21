@@ -18,7 +18,7 @@ from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView, AccountScopedRequest
-from openmagpie_schema.watch import StepInUseResponse, StepInUseStep
+from openmagpie_schema.watch import StepInUseResponse, StepInUseStep, StepOutOfOrderResponse
 
 from .models import Watch, WatchAction
 from .policy import kind_change_refusal, outdated_client_refusal
@@ -31,7 +31,7 @@ from .services import (
     WatchService,
 )
 from .services.step_inputs import StepInputsService
-from .services.watches._step_input_checks import StepInputError, StepInUseError, step_label
+from .services.watches._step_input_checks import StepInputError, StepInUseError, StepOrderError, step_label
 
 
 class WatchScopedRequest(AccountScopedRequest):
@@ -199,6 +199,16 @@ def chain_full(detail: str) -> Response:
     """The refusal of a step added to a full chain: 400 `chain_full`, so a
     client can tell it from a refused setting without reading the words."""
     return Response({"error": CHAIN_FULL, "detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def step_out_of_order(exc: StepOrderError) -> Response:
+    """The refusal of a move that would put a step above a step whose values
+    it takes, or below one that takes its values: 400
+    `StepOutOfOrderResponse`, naming the steps in the way (a move's body has
+    no setting to put it under)."""
+    steps = [StepInUseStep(id=str(step.id), rank=index, kind=step.kind) for index, step in exc.steps]
+    refusal = StepOutOfOrderResponse(detail=str(exc), steps=steps)
+    return Response(refusal.model_dump(mode="json"), status=status.HTTP_400_BAD_REQUEST)
 
 
 def step_not_testable(detail: str) -> Response:

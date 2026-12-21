@@ -1,4 +1,5 @@
-"""enqueue_next: advance SUCCEEDED run(s) to the next chain action.
+"""enqueue_next: advance SUCCEEDED run(s) to the next chain action, by the
+chain as it stands when the run finishes (a move meanwhile included).
 
 Shared by the drain (per-item) and the digest flush (per-batch) so the
 instant-vs-digest decision lives in one place. Call INSIDE a transaction:
@@ -34,6 +35,8 @@ def enqueue_next_batch(runs: builtins.list[WatchActionRun], action: WatchAction,
     if not runs:
         return
     account_id = str(runs[0].account_id)
+    # By the step's place now (`next_in_chain` reads it): a move meanwhile
+    # carries its posts on along the chain as it stands.
     nxt = WatchActionService(account_id=account_id).next_in_chain(action)
     if nxt is None:
         return

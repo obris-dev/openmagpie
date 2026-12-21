@@ -18,7 +18,7 @@ import {
   type InputRow,
 } from "../../_lib/step-forms";
 import { WHOLE_ITEM } from "../../_lib/steps";
-import { STEP_INPUTS_READ, STEP_INPUTS_UNREAD, useStepInputs } from "../../_lib/use-step-inputs";
+import { STEP_INPUTS_READ, STEP_INPUTS_UNREAD, inputsPlace, useStepInputs } from "../../_lib/use-step-inputs";
 import { ReadFailed } from "../../../_components/read-failed";
 import type { StepPlace } from "./view";
 import { LIST_FRAME, rowClass } from "@/app/_lib/row-list";
@@ -55,13 +55,13 @@ export function InputMapField({
   idPrefix: string;
   autoFocus: boolean;
   watchId: string;
-  /** Which step this is: a saved one's own outputs are left out of what it
-   * can take; a new one's place numbers the others. */
+  /** Which step this is: what it can take is read for its place (only the
+   * steps above it give values). */
   place: StepPlace;
   kind: WatchActionKind;
 }) {
   const insertAt = place.insertAt ?? null;
-  const read = useStepInputs(watchId, kind, place.stepId ?? null);
+  const read = useStepInputs(watchId, kind, inputsPlace(place));
   const inputs = read.status === STEP_INPUTS_READ.OK ? read.inputs : null;
 
   const [query, setQuery] = useState("");

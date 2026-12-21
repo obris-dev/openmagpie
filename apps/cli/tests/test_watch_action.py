@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from openmagpie.commands._shared.errors import _union_error_lines
 from openmagpie.commands.watch import _actions
 from openmagpie.commands.watch._actions import (
+    ACTION_CHANGE,
     _parse_action_or_abort,
     _print_action_detail,
     _run_action_mutation,
@@ -81,7 +82,9 @@ class RunActionMutationTests(unittest.TestCase):
 
     def test_dry_run_stops_before_apply(self) -> None:
         mutate = mock.Mock(return_value=_resp("", dry_run=True))
-        result = _run_action_mutation(mutate, is_edit=False, dry_run=True, yes=False)  # add preview -> no id
+        result = _run_action_mutation(
+            mutate, change=ACTION_CHANGE["ADD"], dry_run=True, yes=False
+        )  # add preview -> no id
         self.assertIsNone(result)  # nothing applied
         mutate.assert_called_once_with(True)  # only the preview ran
 
@@ -92,7 +95,7 @@ class RunActionMutationTests(unittest.TestCase):
                 _resp("01ABC", dry_run=False),
             ]
         )
-        result = _run_action_mutation(mutate, is_edit=True, dry_run=False, yes=True)
+        result = _run_action_mutation(mutate, change=ACTION_CHANGE["EDIT"], dry_run=False, yes=True)
         assert result is not None
         self.assertEqual(result.id, "01ABC")
         self.assertEqual(mutate.call_count, 2)  # preview + apply, no typer.confirm
@@ -102,7 +105,7 @@ class RunActionMutationTests(unittest.TestCase):
         # before the apply call (defense-in-depth, mirrors _run_mutation).
         mutate = mock.Mock(return_value=_resp("01ABC", dry_run=False))
         with self.assertRaises(typer.Exit):
-            _run_action_mutation(mutate, is_edit=True, dry_run=False, yes=True)
+            _run_action_mutation(mutate, change=ACTION_CHANGE["EDIT"], dry_run=False, yes=True)
         mutate.assert_called_once_with(True)  # never reached the apply call
 
     def test_aborts_when_apply_does_not_persist(self) -> None:
@@ -114,7 +117,7 @@ class RunActionMutationTests(unittest.TestCase):
             ]
         )
         with self.assertRaises(typer.Exit):
-            _run_action_mutation(mutate, is_edit=False, dry_run=False, yes=True)
+            _run_action_mutation(mutate, change=ACTION_CHANGE["ADD"], dry_run=False, yes=True)
         self.assertEqual(mutate.call_count, 2)  # reached apply, then aborted
 
 

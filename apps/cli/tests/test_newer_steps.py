@@ -1,6 +1,7 @@
 """A step whose settings this magpie can't read (a newer server's shape): the
 watch still reads and the step says so with a hint to upgrade (not that it's
-corrupt), and every edit of it is refused, `-f` included, with the same hint.
+corrupt), and every edit of it is refused, `-f` included, with the same hint. Every `watch`
+and `watch action` verb is classified, so a new one is decided on purpose.
 
 Stdlib unittest. Run with:
   uv run --package openmagpie python -m unittest discover -s apps/cli/tests
@@ -18,8 +19,18 @@ import typer
 
 from openmagpie.commands._shared.upgrade import UPGRADE_HINT
 from openmagpie.commands._shared.webhook_auth import AuthChoice
-from openmagpie.commands.watch import _action_auth, _action_config, _actions, _crud, _newer_steps, _render
-from openmagpie_schema.watch import WatchView, watch_action_wire_adapter
+from openmagpie.commands.watch import (
+    _action_auth,
+    _action_config,
+    _action_move,
+    _actions,
+    _crud,
+    _newer_steps,
+    _render,
+    watch_app,
+)
+from openmagpie.commands.watch._apps import action_app
+from openmagpie_schema.watch import WatchActionMutationResponse, WatchView, watch_action_wire_adapter
 
 NEWER = "This magpie can't read step act-new's settings: they're newer than this version."
 REFUSED_STEP = "Can't edit step act-new: this magpie can't read its settings, which are newer than this version."
@@ -27,6 +38,35 @@ REFUSED_WATCH = (
     "Can't edit watch w1: this magpie can't read the settings of steps act-new, act-new2, which are newer than "
     "this version."
 )
+REFUSED_WATCH_ONE = (
+    "Can't edit watch w1: this magpie can't read step act-new's settings, which are newer than this version."
+)
+
+# Every `watch` and `watch action` verb, as an edit of a step it can't read
+# treats it. A verb registered later fails `test_every_verb_is_classified`
+# until it's put in one of these.
+REFUSED_VERBS = {"action edit", "action auth", "action config", "watch edit"}
+NOT_EDITS = {
+    # Reads, and a new step's or watch's own settings: nothing of a saved step is replaced.
+    "action list",
+    "action get",
+    "action fields",
+    "action inputs",
+    "action template",
+    "action add",
+    "watch list",
+    "watch get",
+    "watch template",
+    "watch create",
+    # Send none of a saved step's settings this version read: the server applies them to its own read of the step.
+    "action delete",
+    "action test",
+    "action move",
+    "watch delete",
+    "watch pause",
+    "watch resume",
+    "watch connect-bower",
+}
 
 # A webhook step in a shape this version's model doesn't know: an auth kind
 # a later release added.
@@ -211,6 +251,50 @@ class EditsTests(unittest.TestCase):
         for name, (module, run) in runs.items():
             with self.subTest(command=name):
                 self._refused(module, run, REFUSED_WATCH if module is _crud else REFUSED_STEP)
+
+
+class VerbsTests(unittest.TestCase):
+    def test_every_verb_is_classified(self) -> None:
+        def names(group: str, app: typer.Typer) -> set[str]:
+            named = {cmd.name or getattr(cmd.callback, "__name__", "") for cmd in app.registered_commands}
+            return {f"{group} {name.replace('_', '-')}" for name in named}
+
+        # The only group under `watch` is `action`: a new one has its verbs classified here too.
+        self.assertEqual([group.name for group in watch_app.registered_groups], ["action"])
+        self.assertEqual(action_app.registered_groups, [])
+        registered = names("watch", watch_app) | names("action", action_app)
+        self.assertFalse(REFUSED_VERBS & NOT_EDITS)
+        self.assertEqual(registered, REFUSED_VERBS | NOT_EDITS)
+
+    def test_a_whole_watch_edit_names_the_one_step_it_cant_read(self) -> None:
+        api = mock.Mock()
+        api.watch.get.return_value = _watch(NEWER_STEP, OWN)
+        with (
+            mock.patch.object(_crud, "app_ctx", return_value=mock.Mock(api=api)),
+            mock.patch.object(_newer_steps, "console") as console,
+            self.assertRaises(typer.Exit),
+        ):
+            _crud.edit.__wrapped__("w1", file=None, dry_run=False, yes=True)
+        console.error.assert_called_once_with(REFUSED_WATCH_ONE)
+        api.watch.update.assert_not_called()
+
+    def test_a_step_it_cant_read_can_still_be_moved(self) -> None:
+        # A move sends no settings, so nothing this version can't see is replaced.
+        api = mock.Mock()
+        api.watch.move_action.side_effect = lambda _id, rank, *, dry_run: WatchActionMutationResponse.model_validate(
+            {"dry_run": dry_run, "action": {**NEWER_STEP, "rank": rank}}
+        )
+        with (
+            mock.patch.object(_action_move, "app_ctx", return_value=mock.Mock(api=api)),
+            mock.patch.object(_action_move, "console"),
+            mock.patch.object(_actions, "console"),
+            mock.patch.object(_actions, "_print_action_detail"),
+        ):
+            _action_move.action_move.__wrapped__("act-new", rank=1, dry_run=False, yes=True)
+        self.assertEqual(
+            api.watch.move_action.call_args_list,
+            [mock.call("act-new", 1, dry_run=True), mock.call("act-new", 1, dry_run=False)],
+        )
 
 
 if __name__ == "__main__":

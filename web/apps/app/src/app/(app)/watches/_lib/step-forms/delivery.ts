@@ -106,6 +106,7 @@ export const ITEM_FIELDS_HEADING = "The post";
  * one; `null` when editing, where nothing moves. */
 export function stepHeading(step: { rank: number; kind: string }, insertAt: number | null): string {
   const known = WatchActionKindSchema.safeParse(step.kind);
+  // Only an API from before the order rule lists a step at or after a new one's place.
   const moved = insertAt !== null && step.rank >= insertAt ? 1 : 0;
   return stepName(step.rank + 1 + moved, known.success ? kindLabel(known.data) : step.kind);
 }

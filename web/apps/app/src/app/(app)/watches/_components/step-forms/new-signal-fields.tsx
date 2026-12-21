@@ -57,7 +57,7 @@ import {
   type NewColumn,
   type NewSignal,
 } from "../../_lib/step-forms";
-import { STEP_INPUTS_READ, STEP_INPUTS_UNREAD, useStepInputs } from "../../_lib/use-step-inputs";
+import { STEP_INPUTS_READ, STEP_INPUTS_UNREAD, inputsPlace, useStepInputs } from "../../_lib/use-step-inputs";
 import { ReadFailed } from "../../../_components/read-failed";
 import type { StepPlace } from "./view";
 
@@ -246,7 +246,7 @@ function NewSignalColumns({
   place: StepPlace;
 }) {
   const insertAt = place.insertAt ?? null;
-  const read = useStepInputs(watchId, WatchActionKindSchema.enum.bower, place.stepId ?? null);
+  const read = useStepInputs(watchId, WatchActionKindSchema.enum.bower, inputsPlace(place));
   const inputs: StepInputsResponse | null = read.status === STEP_INPUTS_READ.OK ? read.inputs : null;
   const id = (part: string) => `${idPrefix}-${part}`;
   // "+ Add a column" carries the list's own id: a Save with no columns moves
