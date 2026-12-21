@@ -126,7 +126,7 @@ def edit(
     else:
         body_text = _read_file_or_abort(file)
     body = _parse_yaml_or_abort(body_text, WatchInput)
-    # A full-replace PUT resumes a paused watch if the body's is_active is true, and an
+    # A full-replace PUT starts a paused watch if the body's is_active is true, and an
     # -f file that omits it defaults it true, so warn on the flip (the $EDITOR seed
     # carries the current value, so this only fires for a real change).
     flip = _active_flip_note(current=detail.is_active, submitted=body.is_active, noun="watch", resource_id=watch_id)

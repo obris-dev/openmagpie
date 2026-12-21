@@ -243,8 +243,8 @@ step down (see "Editing a watch's steps").
 the title ("Feeds", sentence case, accent) and actions on the right (a time
 range the page's numbers cover goes first, in `PageHeader`'s `range`). A
 page's actions are its main one (`actions`: a feed's Pause / Resume, a
-watch's Pause / Start, since a watch made in the app starts paused and has
-never run) and its
+watch's Pause / Start, as a watch made in the app starts paused, before it
+has ever run) and its
 secondary ones (Edit, Delete, `secondary`): from `sm` up all are buttons,
 the plain ones before the main action and a destructive one last. On a phone
 the title takes its own line, never cut short, and one row sits under it:
@@ -858,18 +858,25 @@ chart or number.
   are kept. A server message shows as its own words (no "Value error, "
   prefix), under the field it's about whenever it names one, so the footer
   note stays for what no field can show.
-- **A button that acts is a verb and a noun, no article:** "Send test",
-  "Check key", "Refresh columns", "Create webhook". A list's adder keeps its
-  article ("Add a step", "Add a field"), and a confirmation keeps its
-  button's verb ("Send test", then "Test sent"). A delivery step's success
-  is "delivered": it counts only once the receiver accepted the post.
+- **A button names its action without an article:** a verb alone where
+  the page already names the thing ("Pause", "Start", "Edit", "Retry"),
+  else a verb and its noun ("Send test", "Check key", "Refresh columns",
+  "Create webhook"). A header button that opens a create drawer is "New"
+  and the thing ("New webhook", then "Create webhook" in its drawer). A
+  list's adder keeps its article ("Add a step", "Add a field"), and a
+  control inside a field reads as the choice it makes ("Keep the saved
+  one"). A test's confirmation keeps its button's verb ("Send test", then
+  "Test sent").
+- **A step that sends to a receiver (Webhook, OpenBower) reads
+  "delivered"** once the receiver answered with a success; while it's
+  queued or retrying it reads Waiting. Log reads "logged".
 - **Say once.** A number appears in one place per view (a section's icons,
   or the footer note), not in a heading, a tally and a button at once.
 
 ## Toasts
 
 `useNotification` for a confirmation the page can't show ("Resyncing", a
-delete that leaves the page), what something the user ran found ("Send a
+delete that leaves the page), what something the user ran found ("Send
 test", "Check key"), or an error with nowhere better to go. When the
 change is visible where it was made (a step appearing in the list, a feed's
 row, a new name in the title), that is the confirmation: no toast. A delete
@@ -878,7 +885,7 @@ or a drawer found it deleted elsewhere: one outcome, one sentence. A confirmatio
 seconds, an error 8; hover, focus and an unfocused window pause the
 countdown. What's wrong with what was typed (a field, or a save the server
 refused) stays in the form (under the field, or on the line above the buttons), never
-only in a toast. What a test or a check found ("Send a
+only in a toast. What a test or a check found ("Send
 test", "Check key") is a notification: a title saying how it went ("Test
 sent", "Test sent: 1 row added", "Test failed", "Key works"), a line per
 reason (the step's words, the receiver's, a column that went out empty),

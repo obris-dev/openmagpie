@@ -2,7 +2,7 @@ import { BowerConfigSchema, BowerResultSchema } from "@magpie/schema";
 import { formatCount } from "@magpie/ui";
 
 import { cadence, inputSource, isDigest, toResource } from "./delivery";
-import { FAILED, SKIPPED, STOPPED, WAITING, done, sealed, type StepContext } from "./view";
+import { DELIVERED, FAILED, SKIPPED, STOPPED, WAITING, sealed, type StepContext } from "./view";
 
 /** Where it sends: a saved signal by name, or its own webhook URL. */
 function target(c: { url?: string | null; signal_id?: string | null }, { resourceName }: StepContext): string {
@@ -19,7 +19,7 @@ function columnCount(columns: Record<string, unknown>): string {
 /** OpenBower: sends each post (or a digest) to an OpenBower signal. */
 export const BOWER_VIEW = sealed({
   label: "OpenBower",
-  outcomes: [done("delivered"), STOPPED, FAILED, SKIPPED, WAITING],
+  outcomes: [DELIVERED, STOPPED, FAILED, SKIPPED, WAITING],
   config: BowerConfigSchema,
   facts: (c, context) => [...(c.signal_id ? [target(c, context)] : []), cadence(c), columnCount(c.columns)],
   // Its own URL as a line of code; a saved signal's is in Settings.

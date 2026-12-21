@@ -25,7 +25,7 @@ function attempt(over: Partial<WatchActionDeliveryWire> = {}): WatchActionDelive
 }
 
 describe("deliveryFacts", () => {
-  it("says where a delivery that went through was delivered and how it was answered", () => {
+  it("says where a delivered attempt went and how it was answered", () => {
     expect(deliveryFacts(attempt({ http_status: 200 }))).toEqual([
       { label: "Delivered to", value: "POST hooks.example.com" },
       { label: "Result", value: "HTTP 200" },

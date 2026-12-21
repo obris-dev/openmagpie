@@ -80,16 +80,16 @@ class DeliveryLinesTests(unittest.TestCase):
             }
         )
 
-    def test_where_it_went_its_batch_and_what_it_sent(self) -> None:
+    def test_where_it_went_its_batch_and_what_it_delivered(self) -> None:
         lines = _delivery_lines(self._view(state="succeeded", sent={"title": "Coach hired", "note": None}))
         self.assertEqual(
             lines,
             [
-                ("sent to", "POST hooks.example.com"),
+                ("delivered to", "POST hooks.example.com"),
                 ("result", "HTTP 200"),
                 ("batch", "12 posts"),
-                ("sent: title", "Coach hired"),
-                ("sent: note", "-"),
+                ("delivered: title", "Coach hired"),
+                ("delivered: note", "-"),
             ],
         )
 
@@ -101,7 +101,7 @@ class DeliveryLinesTests(unittest.TestCase):
 
     def test_a_multi_line_value_prints_on_one_line(self) -> None:
         lines = dict(_delivery_lines(self._view(state="succeeded", sent={"body": "First line.\n\n  Second\tline."})))
-        self.assertEqual(lines["sent: body"], "First line. Second line.")
+        self.assertEqual(lines["delivered: body"], "First line. Second line.")
 
     def test_every_attempt_state_has_words(self) -> None:
         # Every state the contract has, so a new one fails here, not in `get`.
@@ -113,7 +113,7 @@ class DeliveryLinesTests(unittest.TestCase):
 
     def test_an_attempt_reads_by_how_it_went(self) -> None:
         for state, went in (
-            ("succeeded", "sent to"),
+            ("succeeded", "delivered to"),
             ("failed", "tried"),
             ("errored", "tried"),
             ("pending", "sending to"),
@@ -122,9 +122,9 @@ class DeliveryLinesTests(unittest.TestCase):
                 self.assertIn(went, dict(_delivery_lines(self._view(state=state, sent=None))))
 
     def test_an_attempt_with_nothing_read_shows_only_where_it_went(self) -> None:
-        # A kind with no reader, or an attempt with no key for the post: no "sent:" lines.
+        # A kind with no reader, or an attempt with no key for the post: no "delivered:" lines.
         labels = [label for label, _ in _delivery_lines(self._view(state="succeeded", sent=None))]
-        self.assertEqual(labels, ["sent to", "result", "batch"])
+        self.assertEqual(labels, ["delivered to", "result", "batch"])
 
     def test_a_run_from_a_server_without_deliveries_has_no_delivery_lines(self) -> None:
         # An older server sends neither `delivery` nor `sent`.

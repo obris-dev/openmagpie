@@ -1,4 +1,4 @@
-"""Unit tests for `feed`/`watch` pause + resume (the is_active toggle).
+"""Unit tests for the is_active toggle: `feed pause` / `resume`, `watch pause` / `start`.
 
 Stdlib unittest. Run with:
   uv run --package openmagpie python -m unittest discover -s apps/cli/tests
@@ -19,7 +19,8 @@ class FeedInputActiveTests(unittest.TestCase):
 
 
 class PauseResumeCommandTests(unittest.TestCase):
-    """`pause`/`resume` send the one-bit toggle via set_active (PATCH), not a full edit."""
+    """`pause` / `resume` (a feed) and `pause` / `start` (a watch) send the one-bit
+    toggle via set_active (PATCH), not a full edit."""
 
     @mock.patch("openmagpie.commands.feed._lifecycle.console")
     @mock.patch("openmagpie.commands.feed._lifecycle.app_ctx")
@@ -74,6 +75,10 @@ class ActiveFlipNoteTests(unittest.TestCase):
         self.assertIn("magpie feed resume FID", resumed or "")
         paused = _active_flip_note(current=True, submitted=False, noun="watch", resource_id="WID")
         self.assertIn("magpie watch pause WID", paused or "")
+        # A watch is started, not resumed: its verb, and the command `watch --help` lists.
+        started = _active_flip_note(current=False, submitted=True, noun="watch", resource_id="WID")
+        self.assertIn("will start the watch", started or "")
+        self.assertIn("magpie watch start WID", started or "")
 
 
 if __name__ == "__main__":
