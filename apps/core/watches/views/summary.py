@@ -41,7 +41,7 @@ SUMMARY_REACH_SLACK = timedelta(days=2)
 SUMMARY_RANGE_PARAMS = ("completed_since", "completed_until")
 
 
-def _parse_summary_range(request) -> tuple[SummaryRange | None, Response | None]:
+def parse_summary_range(request) -> tuple[SummaryRange | None, Response | None]:
     """The watch summary's range: a `?window=` preset (default the last 7
     days), or `?completed_since=` / `?completed_until=` (when runs finished:
     a relative duration like `36h` or an ISO time, the run list's grammar),
@@ -95,7 +95,7 @@ def _parse_summary_range(request) -> tuple[SummaryRange | None, Response | None]
 class WatchSummaryView(WatchScopedAPIView):
     """GET /v1/watches/<watch_id>/summary: what every step of the watch did
     in the `?window=` preset (default the last 7 days) or the
-    `?completed_since=` / `?completed_until=` range (`_parse_summary_range`;
+    `?completed_since=` / `?completed_until=` range (`parse_summary_range`;
     finished runs by state)
     and its queue (unfinished runs). A fixed number of queries
     whatever the chain's length: the watch, its chain's ids (only the ids,
@@ -103,7 +103,7 @@ class WatchSummaryView(WatchScopedAPIView):
     steps; plus the request's auth and account lookups)."""
 
     def get(self, request, watch_id: str):
-        asked, bad = _parse_summary_range(request)
+        asked, bad = parse_summary_range(request)
         if bad is not None or asked is None:
             return bad
         window, since, until = asked

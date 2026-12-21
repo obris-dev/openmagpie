@@ -120,6 +120,41 @@ class WatchActivityWindow(StrEnum):
     MONTH = "30d"
 
 
+class ActivityList(StrEnum):
+    """Which runs an Activity list holds, across an account's watches
+    (`/v1/activity?outcome=`). Each is a fact about one run, read from its
+    state and its step's kind, never from the watch's chain as it is now:
+      - JUDGED: a filter decided on the item (a filter run that passed or
+        gated it). An item two filters decided on is two judgements.
+      - FILTERED_OUT: a filter held it back (a gated run).
+      - DELIVERED: a step sent it to a receiver (a succeeded webhook or
+        OpenBower run). An item sent to two receivers is two deliveries.
+      - FAILED: a step gave up on it (failed on its last try, or errored).
+      - WAITING: still on its way (a run with no completion: queued,
+        running, retrying, or held while its watch is paused).
+    """
+
+    JUDGED = "judged"
+    FILTERED_OUT = "filtered_out"
+    DELIVERED = "delivered"
+    FAILED = "failed"
+    WAITING = "waiting"
+
+
+class ActivityRowOutcome(StrEnum):
+    """What one Activity row's run was, from the run alone: PASSED (a filter
+    let the item through), FILTERED_OUT, DELIVERED, FAILED or WAITING, as in
+    `ActivityList`. A judged list's rows are PASSED or FILTERED_OUT; every
+    other list's rows carry its own name. Where an item went next is its
+    journey (its run's detail)."""
+
+    PASSED = "passed"
+    FILTERED_OUT = "filtered_out"
+    DELIVERED = "delivered"
+    FAILED = "failed"
+    WAITING = "waiting"
+
+
 class WatchActionRunState(StrEnum):
     """Lifecycle of one WatchActionRun (one action executing one item).
 

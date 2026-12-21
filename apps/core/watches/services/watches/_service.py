@@ -27,6 +27,7 @@ from ._chain_errors import ConcurrentChainError
 from ._cursors import WatchCursorsMixin
 from ._feeds import WatchFeedsMixin
 from ._global import WatchGlobal
+from ._lookup import WatchLookupMixin
 from ._resource_steps import WatchResourceStepsMixin
 
 
@@ -45,7 +46,7 @@ class TooManyFeedsError(ValueError):
     own check, so a caller that skips the serializer can't exceed it."""
 
 
-class WatchService(WatchCursorsMixin, WatchFeedsMixin, WatchResourceStepsMixin):
+class WatchService(WatchCursorsMixin, WatchFeedsMixin, WatchResourceStepsMixin, WatchLookupMixin):
     """Account-scoped service for Watch aggregate reads + writes."""
 
     Global = WatchGlobal

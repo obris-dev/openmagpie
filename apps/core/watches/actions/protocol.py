@@ -121,6 +121,15 @@ def batch_limit(action: object, name: str) -> int | None:
     return getattr(action, name, None)
 
 
+# Optional: `is_filter = True` as a class attribute marks a kind that decides
+# whether an item goes on (a pass GATES the chain); Activity counts its
+# finished runs as judgements. Off the Action protocol, as the batch limits
+# are; `is_filter` reads it.
+def is_filter(action: object) -> bool:
+    """Whether an action decides whether an item goes on; False when unset."""
+    return getattr(action, "is_filter", False) is True
+
+
 class Action(Protocol):
     """A runnable action kind. Declares its `kind` (matches a `WatchActionKind`
     value) and runs against one item (instant / filter) or many (digest) via

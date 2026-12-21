@@ -21,7 +21,8 @@ Split across the subpackage: `_common` (state constants), `_drain`
 surface), `_service` (`WatchActionRunService`, the account-scoped surface).
 """
 
+from ._activity import run_outcome
 from ._drain import WatchActionRunGlobal
 from ._service import WatchActionRunService
 
-__all__ = ["WatchActionRunGlobal", "WatchActionRunService"]
+__all__ = ["WatchActionRunGlobal", "WatchActionRunService", "run_outcome"]

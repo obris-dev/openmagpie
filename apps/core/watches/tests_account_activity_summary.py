@@ -1,0 +1,150 @@
+"""Activity across an account's watches, its summary: `GET /v1/activity/summary`
+counts what the lists list, with each watch's share and the account's setup;
+and the two Activity indexes' conditions, held to their reads."""
+
+from __future__ import annotations
+
+from unittest import mock
+
+import ulid
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from auth_api.operations.signup import SignupOperation
+from openmagpie_schema.watch_enums import ActivityList
+from watches.actions import registry as actions_registry
+from watches.models import WatchActionRun
+from watches.services.runs import WatchActionRunService
+
+from .tests_account_activity import HOUR, RUN, _Watches
+
+
+class ActivitySummaryTests(_Watches):
+    def _summary(self, query: str = "") -> dict:
+        resp = self.client.get(f"/v1/activity/summary?{query}")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        return resp.json()
+
+    def test_the_figures_match_the_lists(self) -> None:
+        self._through()
+        self._through()
+        self._through(delivered=False)
+        self._run(self.filter, RUN.GATED)
+        self._run(self.webhook, RUN.FAILED, attempts=3)
+        self._run(self.log, RUN.SUCCEEDED)
+        figures = self._summary()["figures"]
+        self.assertEqual(figures, {"judged": 4, "filtered_out": 1, "delivered": 2, "failed": 1, "waiting": 1})
+        for outcome in ("judged", "filtered_out", "delivered", "failed", "waiting"):
+            with self.subTest(outcome=outcome):
+                self.assertEqual(len(self._list(f"outcome={outcome}")["items"]), figures[outcome])
+
+    def test_a_post_sent_to_two_receivers_and_judged_twice_counts_each(self) -> None:
+        first, second, hook, other_hook, log = self.fanout_steps
+        item = ulid.ulid()
+        for step in (first, second, hook, other_hook, log):
+            self._run(step, RUN.SUCCEEDED, item=item)
+        share = self._summary(f"watch={self.fanout}")["figures"]
+        self.assertEqual((share["delivered"], share["judged"]), (2, 2))
+
+    def test_a_plugin_filter_counts_as_judged_like_a_built_in_one(self) -> None:
+        class _KeywordGate:
+            kind = "keyword_gate"
+            is_filter = True
+
+        with mock.patch.dict(actions_registry._REGISTRY, {_KeywordGate.kind: _KeywordGate()}):
+            self._run(self.filter, RUN.GATED, kind=_KeywordGate.kind)
+            self._run(self.filter, RUN.SUCCEEDED, kind=_KeywordGate.kind)
+            figures = self._summary()["figures"]
+            self.assertEqual((figures["judged"], figures["filtered_out"]), (2, 1))
+            rows = self._list("outcome=judged")["items"]
+            self.assertEqual(sorted(row["outcome"] for row in rows), ["filtered_out", "passed"])
+            self.assertTrue(self._summary()["setup"]["filter_step"])
+
+    def test_a_chain_edit_doesnt_rewrite_what_happened(self) -> None:
+        # Sent before the Log step was added: the Log never ran for this post.
+        first, second, hook, _, _ = self.fanout_steps
+        item = ulid.ulid()
+        for step in (first, second, hook):
+            self._run(step, RUN.SUCCEEDED, item=item)
+        self.assertEqual(self._summary(f"watch={self.fanout}")["figures"]["delivered"], 1)
+        self.assertEqual(len(self._list(f"outcome=delivered&watch={self.fanout}")["items"]), 1)
+
+    def test_each_watch_with_something_has_its_share(self) -> None:
+        self._through()
+        self._run(self.log, RUN.ERRORED)
+        shares = {row["name"]: row["figures"] for row in self._summary()["watches"]}
+        self.assertEqual(shares["Hiring"]["delivered"], 1)
+        self.assertEqual(shares["Logs"]["failed"], 1)
+        self.assertEqual(self._summary(f"watch={self.logs}")["figures"]["delivered"], 0)
+
+    def test_a_watch_with_nothing_is_left_out_unless_asked_for(self) -> None:
+        self._through()
+        self.assertEqual([row["name"] for row in self._summary()["watches"]], ["Hiring"])
+        asked = self._summary(f"watch={self.logs}")["watches"]
+        self.assertEqual([(row["name"], row["figures"]["delivered"]) for row in asked], [("Logs", 0)])
+
+    def test_setup_says_what_the_account_has(self) -> None:
+        setup = self._summary()["setup"]
+        self.assertEqual(
+            setup,
+            {
+                "feed": False,
+                "watch": True,
+                "live_watch": True,
+                "filter_step": True,
+                "delivery_step": True,
+                "activity": False,
+            },
+        )
+        self._run(self.log, RUN.SUCCEEDED)
+        self.assertTrue(self._summary()["setup"]["activity"])
+
+    def test_another_accounts_watch_is_a_404(self) -> None:
+        other = SignupOperation(email="other@example.com", password="Str0ng-Passw0rd!").run()
+        client = APIClient()
+        client.force_authenticate(user=other)
+        resp = client.get(f"/v1/activity/summary?watch={self.logs}")
+        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.json()["error"], "not_found")
+
+    def test_a_bad_range_is_a_400_under_its_param(self) -> None:
+        resp = self.client.get("/v1/activity/summary?window=forever")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("window", resp.json())
+
+
+class ActivityIndexTests(_Watches):
+    def test_the_queue_index_covers_exactly_the_waiting_reads(self) -> None:
+        # The planner only uses a partial index whose condition the query
+        # implies: if the waiting reads and the index's condition drift
+        # apart, they silently fall back to a scan. Held together here.
+        index = next(i for i in WatchActionRun._meta.indexes if i.name == "watchrun_acct_queue_idx")
+        assert index.condition is not None
+        self.assertEqual(dict(index.condition.children), {"completed_at__isnull": True})
+        svc = WatchActionRunService(account_id=self.webhook.account_id)
+        with CaptureQueriesContext(connection) as page:
+            svc.queue_page(limit=1)
+        with CaptureQueriesContext(connection) as counts:
+            svc.activity_counts(since=timezone.now() - HOUR, until=None)
+        self.assertIn('"completed_at" IS NULL', page.captured_queries[0]["sql"])
+        self.assertIn('"completed_at" IS NULL', counts.captured_queries[-1]["sql"])
+
+    def test_the_finished_index_covers_exactly_the_finished_reads(self) -> None:
+        # Partial on finished runs: every read of it must imply that (a range
+        # on when the run finished), or the planner can't use it.
+        index = next(i for i in WatchActionRun._meta.indexes if i.name == "watchrun_acct_state_kind_idx")
+        assert index.condition is not None
+        self.assertEqual(dict(index.condition.children), {"completed_at__isnull": False})
+        svc = WatchActionRunService(account_id=self.webhook.account_id)
+        since = timezone.now() - HOUR
+        with CaptureQueriesContext(connection) as reads:
+            for listed in ActivityList:
+                if listed != ActivityList.WAITING:
+                    svc.activity_page(listed, since=since, until=None, limit=1)
+            svc.activity_counts(since=since, until=None)
+        finished = [q["sql"] for q in reads.captured_queries if '"state"' in q["sql"]]
+        self.assertEqual(len(finished), 5)
+        for sql in finished:
+            self.assertIn('"completed_at" >=', sql)

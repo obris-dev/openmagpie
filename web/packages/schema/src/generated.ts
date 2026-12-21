@@ -2,6 +2,24 @@
 // Source: openmagpie-schema (Pydantic) -> packages/openmagpie-schema/schema.json -> zod.
 import { z } from "zod";
 
+export const ActivityFiguresSchema = z.object({ "delivered": z.number().int().default(0), "failed": z.number().int().default(0), "filtered_out": z.number().int().default(0), "judged": z.number().int().default(0), "waiting": z.number().int().default(0) }).describe("Runs per list (`ActivityList`): finished in the summary's range,\nexcept `waiting`, which is the queue now (no range). Events, not items:\nan item sent to two receivers is two deliveries, and an item two filters\ndecided on is two judgements. `judged` includes the filter runs\n`filtered_out` counts, so the figures don't add up to a total.");
+export type ActivityFigures = z.infer<typeof ActivityFiguresSchema>;
+
+export const ActivityRowOutcomeSchema = z.enum(["passed","filtered_out","delivered","failed","waiting"]).describe("What one Activity row's run was, from the run alone: PASSED (a filter\nlet the item through), FILTERED_OUT, DELIVERED, FAILED or WAITING, as in\n`ActivityList`. A judged list's rows are PASSED or FILTERED_OUT; every\nother list's rows carry its own name. Where an item went next is its\njourney (its run's detail).");
+export type ActivityRowOutcome = z.infer<typeof ActivityRowOutcomeSchema>;
+
+export const ActivitySetupSchema = z.object({ "activity": z.boolean().default(false), "delivery_step": z.boolean().default(false), "feed": z.boolean().default(false), "filter_step": z.boolean().default(false), "live_watch": z.boolean().default(false), "watch": z.boolean().default(false) }).describe("What the account has, for a first-run guide: a feed, a watch, a live\nwatch, a filter step, a step that sends to a receiver, and any activity\nat all. Account-wide, whatever the summary's `?watch=`.");
+export type ActivitySetup = z.infer<typeof ActivitySetupSchema>;
+
+export const ActivityStepSchema = z.object({ "id": z.string(), "kind": z.string(), "rank": z.number().int(), "resource_name": z.union([z.string(), z.null()]).default(null) }).describe("A step as an Activity row names it: its kind (open: a plugin's kind is\nany string), its place in the chain (`rank`, from 0), and the name of the\nsaved resource it sends to (null when none, or gone). Its settings are\nits own read (`/v1/actions/<id>`).");
+export type ActivityStep = z.infer<typeof ActivityStepSchema>;
+
+export const ActivityWatchSchema = z.object({ "id": z.string(), "is_active": z.boolean(), "name": z.string() }).describe("A watch as an Activity row or figure names it.");
+export type ActivityWatch = z.infer<typeof ActivityWatchSchema>;
+
+export const ActivityWatchFiguresSchema = z.object({ "figures": ActivityFiguresSchema.optional(), "id": z.string(), "is_active": z.boolean(), "name": z.string() }).describe("One watch's share of the figures.");
+export type ActivityWatchFigures = z.infer<typeof ActivityWatchFiguresSchema>;
+
 export const ApiKeyAuthSchema = z.object({ "header": z.string().regex(new RegExp("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")), "key": z.string().min(1), "kind": z.literal("api_key") });
 export type ApiKeyAuth = z.infer<typeof ApiKeyAuthSchema>;
 
@@ -277,6 +295,9 @@ export type WebhookWire = z.infer<typeof WebhookWireSchema>;
 export const YouTubeSearchSourceSpecSchema = z.object({ "count": z.number().int().gte(1).lte(50).default(20), "kind": z.literal("youtube_search").default("youtube_search"), "query": z.string().min(1) }).describe("Identity of one YouTube search stream. Bound to YouTubeSearchConnector.\n\n`query` is REQUIRED and NON-BLANK so a source always carries a server-side\npre-filter before any per-item LLM cost. `count` caps the per-cycle fetch\n(bounded at 50, the client's search cap).");
 export type YouTubeSearchSourceSpec = z.infer<typeof YouTubeSearchSourceSpecSchema>;
 
+export const ActivitySummarySchema = z.object({ "figures": ActivityFiguresSchema.optional(), "setup": ActivitySetupSchema.optional(), "since": z.iso.datetime({ offset: true }), "until": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "watches": z.array(ActivityWatchFiguresSchema).optional(), "window": z.union([WatchActivityWindowSchema, z.null()]).default(null) }).describe("`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith runs finished in the range or waiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` None: up to now).");
+export type ActivitySummary = z.infer<typeof ActivitySummarySchema>;
+
 export const BackfillJobSchema = z.object({ "completed_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "completed_since": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "completed_until": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "deleted": z.number().int().default(0), "enqueued": z.number().int().default(0), "error": z.string().default(""), "id": z.string(), "kind": z.union([WatchActionKindSchema, z.string()]).default(""), "matched": z.number().int().default(0), "occurred_since": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "occurred_until": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "present": z.number().int().default(0), "pruned": z.number().int().default(0), "replace": z.boolean().default(false), "source_action_id": z.string().default(""), "source_is_head": z.boolean().default(false), "started_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "state": WatchActionBackfillStateSchema, "target_action_id": z.string() }).describe("A queued backfill's definition + progress.\n\nThe counts are 0 until `process_due_backfills` runs the job, then reflect what\nit actually did: `matched` source passes in the window, `present`/`pruned`\nsplit, `deleted` terminal runs removed (target + downstream, when `replace`),\n`enqueued` fresh target runs created. `source_action_id` is empty for a\nchain-head target (see `BackfillPreview`).\n\n`kind` is the target action's kind (a `WatchActionKind`; `| str` tolerates a\nsince-removed kind, mirroring the run wire). The four window bounds are the\nresolved absolute datetimes (None = unbounded on that side). `error` carries the\nreason when `state` is FAILED; a FAILED job is retryable while `completed_at` is\nunset and terminal once it's set (the attempts cap was hit), mirroring a run.");
 export type BackfillJob = z.infer<typeof BackfillJobSchema>;
 
@@ -496,6 +517,12 @@ export const WebhookActionWireSchema = z.object({ "config": z.union([WebhookConf
 /**A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`): that resource's name, null when it's gone. Read only.*/
 "resource_name": z.union([z.string(), z.null()]).describe("A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`): that resource's name, null when it's gone. Read only.").default(null), "summary": WatchActionConfigSummarySchema.optional() });
 export type WebhookActionWire = z.infer<typeof WebhookActionWireSchema>;
+
+export const ActivityItemSchema = z.object({ "outcome": ActivityRowOutcomeSchema, "run": z.union([z.discriminatedUnion("kind", [SemanticFilterRunWireSchema, ExtractRunWireSchema, LogRunWireSchema, WebhookRunWireSchema, BowerRunWireSchema]), PluginRunWireSchema]) }).describe("One run of an item in a watch and what it was (`outcome`). The item,\nits feed, the step and the watch are in the response's side tables, by\nthe run's ids.");
+export type ActivityItem = z.infer<typeof ActivityItemSchema>;
+
+export const ActivityListResponseSchema = z.object({ "actions": z.record(z.string(), ActivityStepSchema).optional(), "feed_items": z.record(z.string(), RunFeedItemSchema).optional(), "feeds": z.record(z.string(), RunFeedSchema).optional(), "items": z.array(ActivityItemSchema).optional(), "next_cursor": z.union([z.string(), z.null()]).default(null), "watches": z.record(z.string(), ActivityWatchSchema).optional() }).describe("`GET /v1/activity?outcome=`: the runs with that outcome across the\naccount's watches (or one, `?watch=`), newest first, paged by\n`next_cursor` (null exactly when nothing is left). The side tables are\nkeyed by the runs' ids: `watches` by `watch_id`, `actions` by `action_id`\n(the step: its kind, its place, what it sends to), `feed_items` by\n`feed_item_id`, `feeds` by the item's `feed_id`. Any entry may be absent\n(a deleted watch or step, a pruned item or feed) and the row renders by\nid.");
+export type ActivityListResponse = z.infer<typeof ActivityListResponseSchema>;
 
 export const BowerActionInputSchema = z.object({ "config": BowerConfigSchema, "id": z.string().default(""), "kind": z.literal("bower").default("bower"), "rank": z.union([z.number().int(), z.null()]).default(null) });
 export type BowerActionInput = z.infer<typeof BowerActionInputSchema>;

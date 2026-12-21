@@ -29,7 +29,6 @@ from feeds.models import FeedItem
 from feeds.services import FeedItemService
 from openmagpie_schema.watch import StepTestResponse
 from openmagpie_schema.watch_actions import DeliveryConfigBase, MissingInput, MissingReason
-from watches.actions import registry as action_registry
 from watches.actions._delivery_action import DeliveryAction, TargetUnavailableError
 from watches.actions.protocol import ActionContext, ActionItem
 from watches.delivery_key import delivery_key_of
@@ -48,17 +47,6 @@ class NoSuchStepError(Exception):
 
     def __init__(self, kind: str, step_id: str) -> None:
         super().__init__(f"this watch has no {kind} step {step_id}: leave `id` out for a step not added yet")
-
-
-def delivery_action_for(kind: str) -> DeliveryAction[Any] | None:
-    """The action a step of `kind` sends through, the one answer to which
-    steps can send a test (both test routes ask it); None for a kind that
-    sends nowhere, or one this server doesn't have."""
-    try:
-        action = action_registry.get(kind)
-    except KeyError:
-        return None
-    return action if isinstance(action, DeliveryAction) else None
 
 
 def not_testable(kind: str) -> str:

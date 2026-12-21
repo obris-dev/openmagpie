@@ -24,13 +24,13 @@ from rest_framework.throttling import ScopedRateThrottle
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import StepTestInput
 
+from ..actions.registry import delivery_action_for
 from ..api import ActionScopedAPIView, WatchNotFound, WatchScopedAPIView, step_not_testable, step_settings_unreadable
 from ..models import Watch, WatchPath
 from ..operations.send_test import TEST_THROTTLE_SCOPE
 from ..operations.step_test import (
     NoSuchStepError,
     StepTestOperation,
-    delivery_action_for,
     not_testable,
     step_test_config,
 )

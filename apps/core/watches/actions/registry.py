@@ -7,16 +7,19 @@ registers its impl here ; same shape as `engine.registry` /
 `sources.registry`.
 """
 
+from typing import Any
+
 from pydantic import BaseModel
 
 from common.models import reject_bad_plugin_kind
 from openmagpie_schema.watch_actions import WatchActionConfigBase
 from watches.delivered_item import check_delivered_item_hooks
 
+from ._delivery_action import DeliveryAction
 from .bower import BowerAction
 from .extract import ExtractAction
 from .log import LogAction
-from .protocol import BATCH_LIMITS, Action, batch_limit
+from .protocol import BATCH_LIMITS, Action, batch_limit, is_filter
 from .semantic_filter import SemanticFilterAction
 from .webhook import WebhookAction
 
@@ -37,6 +40,35 @@ def get(kind: str) -> Action:
     registered (a kind that validates as config but has no executor yet ;
     the drain treats that as a permanent ERROR on the run)."""
     return _REGISTRY[kind]
+
+
+def delivery_action_for(kind: str) -> DeliveryAction[Any] | None:
+    """The action a step of `kind` sends through: the one answer to which
+    steps send to a receiver (a step's Send test; Activity reads the same
+    answer through `delivery_action_kinds`). None for a kind that sends nowhere, or one this server
+    doesn't have."""
+    try:
+        action = get(kind)
+    except KeyError:
+        return None
+    return action if isinstance(action, DeliveryAction) else None
+
+
+def delivery_action_kinds() -> frozenset[str]:
+    """The kinds that send to a receiver (a `DeliveryAction`), plugins'
+    included: read live, since a plugin registers at startup."""
+    return frozenset(kind for kind, action in _REGISTRY.items() if isinstance(action, DeliveryAction))
+
+
+def filter_kinds() -> frozenset[str]:
+    """The kinds that decide whether an item goes on (`protocol.is_filter`),
+    plugins' included: read live."""
+    return frozenset(kind for kind, action in _REGISTRY.items() if is_filter(action))
+
+
+def action_kinds() -> frozenset[str]:
+    """Every kind with a runnable action, plugins' included: read live."""
+    return frozenset(_REGISTRY)
 
 
 def register(action: Action) -> None:

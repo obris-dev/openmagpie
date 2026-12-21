@@ -20,6 +20,8 @@ from datetime import datetime
 from rest_framework import status
 from rest_framework.exceptions import APIException
 
+from common.fields import is_valid_ulid
+
 _SEPARATOR = "|"
 
 
@@ -58,7 +60,8 @@ def decode_cursor(raw: str) -> Cursor:
     except (binascii.Error, UnicodeDecodeError, ValueError):
         raise InvalidCursor() from None
     # Cursors this module issues always carry a UTC offset; a hand-made one
-    # without it would be compared in a guessed timezone.
-    if not row_id or at.tzinfo is None:
+    # without it would be compared in a guessed timezone. The id goes into a
+    # query, so anything that isn't one (a NUL fails the database) is refused.
+    if not is_valid_ulid(row_id) or at.tzinfo is None:
         raise InvalidCursor()
     return Cursor(at=at, id=row_id)

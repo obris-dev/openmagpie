@@ -1,7 +1,8 @@
 """WatchActionRunService: account-scoped run reads + writes (enqueue,
 complete, summary). The digest-batch surface (digest_batch /
 complete_batch / fail_batch) is the DigestBatchMixin, the run list the
-RunListingMixin, a watch summary's per-step counts the RunCountsMixin."""
+RunListingMixin, a watch summary's per-step counts the RunCountsMixin, the
+Activity read across an account's watches the AccountActivityMixin."""
 
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from openmagpie_schema.watch_enums import WatchActionRunState
 from watches.models import WatchActionRun
 
 from .._run_batches import DigestBatchMixin
+from ._activity import AccountActivityMixin
 from ._backfill_select import BackfillSelectMixin
 from ._common import _ENQUEUE_CHUNK, _PENDING, _RUNNING, completion_ts, retry_at
 from ._counts import RunCountsMixin
@@ -30,7 +32,7 @@ logger = logging.getLogger("watches")
 _QUEUE_STATES = frozenset({WatchActionRunState.PENDING, WatchActionRunState.RUNNING, WatchActionRunState.FAILED})
 
 
-class ActivitySummary(NamedTuple):
+class ActionRunSummary(NamedTuple):
     """`summary_for_action` result. Named (not a bare tuple) so the view reads
     by attribute and a future bucket doesn't shift positional unpacks."""
 
@@ -40,12 +42,15 @@ class ActivitySummary(NamedTuple):
     retrying: int
 
 
-class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMixin, RunCountsMixin):
+class WatchActionRunService(
+    DigestBatchMixin, RunListingMixin, BackfillSelectMixin, RunCountsMixin, AccountActivityMixin
+):
     """Account-scoped run reads + writes (enqueue, complete). The digest-batch
     surface (digest_batch / complete_batch / fail_batch) is DigestBatchMixin; an
     action's run list is RunListingMixin; the backfill source-selection +
     terminal-delete surface is BackfillSelectMixin; a watch summary's per-step
-    counts are RunCountsMixin."""
+    counts are RunCountsMixin; the Activity read across an account's watches
+    is AccountActivityMixin."""
 
     Global = WatchActionRunGlobal
 
@@ -301,7 +306,7 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         *,
         since: datetime,
         until: datetime | None = None,
-    ) -> ActivitySummary:
+    ) -> ActionRunSummary:
         """Activity for one action: `(evaluated, pending, running, retrying)`.
         `evaluated` is a per-terminal-state `{state: count}` (enum-keyed) of
         runs JUDGED in [since, until), windowed on `completed_at` (evaluation
@@ -325,7 +330,7 @@ class WatchActionRunService(DigestBatchMixin, RunListingMixin, BackfillSelectMix
         unbucketed = {str(state): n for state, n in queue.items() if state not in _QUEUE_STATES}
         if unbucketed:
             logger.error("unfinished runs of action %s with no backlog bucket, by state: %s", action_id, unbucketed)
-        return ActivitySummary(
+        return ActionRunSummary(
             evaluated=dict(counts.finished),
             pending=queue.get(WatchActionRunState.PENDING, 0),
             running=queue.get(WatchActionRunState.RUNNING, 0),

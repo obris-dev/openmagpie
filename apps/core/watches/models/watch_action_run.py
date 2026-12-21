@@ -111,6 +111,31 @@ class WatchActionRun(BaseModel):
                 fields=["account_id", "action_id", "completed_at", "state"],
                 name="watchrun_activity_state_idx",
             ),
+            # Activity across an account's watches (AccountActivityMixin's
+            # `activity_page` and `activity_counts`): one (state, kind) slice, newest first by when it finished, paged by
+            # (completed_at, id). Each list reads one slice per (state, kind) it
+            # covers and stops at the page; the summary's counts group the
+            # range by (watch, state, kind). State and kind lead as equalities
+            # so the slice is already in time order. `watch_id` trails as a key
+            # column, not a covering payload: a `?watch=` page checks it on each
+            # entry and reads the table only for matches. Partial on finished
+            # runs, all its reads' `completed_at >= since` implies: a queued run
+            # enters it once, when it finishes, and its claims and retries never
+            # touch it (the queue is `watchrun_acct_queue_idx`'s).
+            models.Index(
+                fields=["account_id", "state", "kind", "-completed_at", "-id", "watch_id"],
+                name="watchrun_acct_state_kind_idx",
+                condition=models.Q(completed_at__isnull=False),
+            ),
+            # Activity's waiting list (AccountActivityMixin's `queue_page`, and
+            # the queue count in `activity_counts`): the account's queue, newest queued first by id, paged by id. Only
+            # unfinished runs are in it, so it's as small as the queue;
+            # `watch_id` trails for `?watch=`.
+            models.Index(
+                fields=["account_id", "-id", "watch_id"],
+                name="watchrun_acct_queue_idx",
+                condition=models.Q(completed_at__isnull=True),
+            ),
             # Telemetry heartbeat rollup (count_by_state_since): a cross-tenant
             # GROUP BY state over a completed_at window. DELIBERATELY account-
             # agnostic (a Global scan, like watchrun_state_sched_idx) -- the

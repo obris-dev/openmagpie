@@ -70,6 +70,8 @@ from openmagpie_schema.send_test import TestSendResponse
 from openmagpie_schema.source_kinds import SourceKindListResponse
 from openmagpie_schema.telemetry import TelemetryState
 from openmagpie_schema.watch import (
+    ActivityListResponse,
+    ActivitySummary,
     BowerActionInput,
     BowerConnectExisting,
     BowerConnectNew,
@@ -192,6 +194,9 @@ CONTRACT_MODELS = [
     WatchActionDeliveryView,
     WatchActionDeliveryListResponse,
     WatchRunSummary,
+    # Where posts got to across an account's watches, and the range's figures
+    ActivityListResponse,
+    ActivitySummary,
     BowerConnectExisting,
     BowerConnectNew,
     BowerConnectStepNotSavedResponse,
