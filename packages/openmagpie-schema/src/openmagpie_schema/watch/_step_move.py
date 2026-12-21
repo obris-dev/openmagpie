@@ -17,9 +17,13 @@ class StepMoveInput(BaseModel):
     (0-based, at most the chain's last); the steps between shift by one. A
     step only runs after the steps whose values it takes, and before the
     steps that take its values: a move that breaks that is refused, coded
-    `step_out_of_order`."""
+    `step_out_of_order`. `from_rank`, when sent, is where the client saw the
+    step: a move of a step that has since gone elsewhere is refused (409),
+    so a list read before another change doesn't send a step somewhere it
+    wasn't dropped."""
 
     rank: int = Field(ge=0)
+    from_rank: int | None = Field(default=None, ge=0)
 
     model_config = {"extra": "ignore"}
 

@@ -33,7 +33,7 @@ from ..policy import PolicyError, kind_change_refusal, policy_error_body
 from ..registry import known_kinds, parse_config
 from ..serializers.steps import resource_names_of, watch_action_mutation, watch_action_wire
 from ..services.watches._actions import ChainFullError, ConcurrentChainError
-from ..services.watches._chain_errors import MoveRankError
+from ..services.watches._chain_errors import MoveRankError, StepMovedError
 from ..services.watches._step_input_checks import StepInputError, StepInUseError, StepOrderError
 
 
@@ -208,12 +208,12 @@ class ActionMoveView(ActionScopedAPIView):
             return Response(pydantic_errors_to_drf(exc), status=status.HTTP_400_BAD_REQUEST)
         dry_run = wants_dry_run(request)
         try:
-            moved = self.action_svc.move(self.action, rank=body.rank, dry_run=dry_run)
+            moved = self.action_svc.move(self.action, rank=body.rank, from_rank=body.from_rank, dry_run=dry_run)
         except MoveRankError as exc:
             return Response({"rank": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         except StepOrderError as exc:
             return step_out_of_order(exc)
-        except ConcurrentChainError as exc:
+        except (ConcurrentChainError, StepMovedError) as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         except WatchAction.DoesNotExist as exc:  # removed between its read and the lock
             raise WatchActionNotFound(action_id) from exc

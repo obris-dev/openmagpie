@@ -5,7 +5,18 @@ import type { StepConfig, StepForm } from "./view";
 
 export type { StepConfig, StepForm, TestOff } from "./view";
 export { newStepRank, type StepPlace } from "./place";
-export { MOVE_REFUSED, STEP_MENU, moveFailure, movesOf, rankForGap, refusedSteps, reordered } from "./move";
+export { MOVE_REFUSED, REMOVE_FAILED, STEP_MENU } from "./menu-words";
+export {
+  moveFailure,
+  moveRefusal,
+  movesOf,
+  rankForGap,
+  refusedSteps,
+  reordered,
+  shownSteps,
+  withoutFailed,
+  type PendingMove,
+} from "./move";
 export { STEP_SAVE, stepSaveOf, type StepSave } from "./save-words";
 export { engineOf, engineValue } from "./engine";
 export { FILTER_FIELD, FILTER_FORM, type FilterValues } from "./filter";

@@ -71,5 +71,6 @@ export { TAB_ROW_HEIGHT, tabClasses } from "./tab-classes";
 export type { PanelTab } from "./panel-tabs";
 export type { TimeFormat } from "./local-time-format";
 export { Sidebar, SidebarHeadScript, SIDEBAR_COLLAPSE_KEY } from "./sidebar";
+export { GripIcon } from "./grip-icon";
 export { WebhookIcon } from "./webhook-icon";
 export type { SidebarBackLink, SidebarNavItem, SidebarNavSection, SidebarUserNavItem } from "./sidebar";

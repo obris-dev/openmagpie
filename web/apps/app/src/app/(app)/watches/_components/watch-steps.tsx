@@ -13,13 +13,14 @@ import { bindStep, countOutcomes, shownOutcome, stepName, stepOutcomes, stepPref
 import type { RangeQuery } from "../_lib/range";
 import { useWatch } from "../_lib/watch-context";
 import { useRange } from "../_lib/use-range";
+import { useStepMove } from "../_lib/use-step-move";
 import { ADD_AT, AddStepDialog, AddStepMenu, InsertLine } from "./add-step-menu";
 import { Chips } from "./named-list";
 import { StepActions } from "./step-actions";
 import { StepDragList, StepDragRow, useDragging } from "./step-drag";
 import { editableKind } from "./step-forms";
 import { StepNumber } from "./step-number";
-import { useStepControls, useStepMove } from "./use-step-controls";
+import { StepEditors, useStepControls } from "./use-step-controls";
 
 /** The Steps tab: the watch's chain, in the order each post runs through it.
  * The numbers are that order. How each kind of step reads comes from the
@@ -32,10 +33,12 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
   const watch = useWatch();
   // The page's range: a step's page opens on the same one.
   const range = useRange().query;
-  const steps = watch.actions ?? [];
+  // The steps as the list shows them: moves not yet in a read laid over it.
+  const { steps, move, refused, said } = useStepMove();
+  // A watch's only step has nowhere to go: no grip, no grab hand.
+  const movable = steps.length > 1;
   const runs = new Map(summary?.steps?.map((counts) => [counts.id, counts]));
   const controls = useStepControls({ watchId: watch.id, watchName: watch.name });
-  const { move, refused } = useStepMove();
   // A kind being picked from a step's menu: for before step `before` (null:
   // after the last).
   const [picking, setPicking] = useState<{ before: number | null } | null>(null);
@@ -48,7 +51,7 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
 
   const editors = (
     <>
-      {controls.editors}
+      <StepEditors controls={controls} />
       <AddStepDialog
         open={picking !== null}
         onClose={() => setPicking(null)}
@@ -103,18 +106,19 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
                 id={step.id}
                 index={index}
                 last={number === steps.length}
+                movable={movable}
                 refused={refused.has(step.id)}
                 className={cn(LINK_ROW, "flex gap-4 py-4")}
               >
                 {!full && <AddLine before={number} onPick={(picked) => add(picked, number)} />}
-                <StepNumber n={number} grip />
+                <StepNumber n={number} grip={movable} />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                     <Link
                       href={webRoutes.watchStep(watch.id, step.id, range)}
                       {...ROW_LINK_ATTR}
                       // The row drags by mouse, so it shows the grab hand, not a link's pointer.
-                      className={cn(ROW_LINK, "cursor-grab font-semibold text-foreground")}
+                      className={cn(ROW_LINK, movable && "cursor-grab", "font-semibold text-foreground")}
                     >
                       {/* The number beside it is hidden from screen readers, so
                           the link names its step: "Step 2: Webhook". */}
@@ -159,6 +163,10 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
           })}
         </ol>
       </StepDragList>
+      {/* Where a moved step went, for a screen reader (a sighted reader sees the order). */}
+      <p role="status" className="sr-only">
+        {said}
+      </p>
       <div className="pt-3">
         {full ? (
           <p className="text-sm text-muted">At most {PATH_MAX_ACTIONS} steps</p>

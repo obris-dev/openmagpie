@@ -35,7 +35,7 @@ export function StepActions({
       {onEdit && (
         <Button variant="ghost" size="sm" onClick={onEdit} aria-label={`Edit ${name}`} className="gap-1.5 max-sm:size-11">
           <PencilIcon aria-hidden className="size-4" />
-          <span className="max-sm:sr-only">Edit</span>
+          <span className="max-sm:sr-only">{STEP_MENU.EDIT}</span>
         </Button>
       )}
       <Dropdown>

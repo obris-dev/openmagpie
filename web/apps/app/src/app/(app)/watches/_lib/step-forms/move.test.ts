@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FAILURE, RESULT, type ApiResult } from "@magpie/api-utils";
 
-import { moveFailure, movesOf, rankForGap, refusedSteps, reordered } from ".";
+import { moveFailure, moveRefusal, movesOf, rankForGap, refusedSteps, reordered, shownSteps, withoutFailed } from ".";
 
 const STEPS = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
 
@@ -52,6 +52,38 @@ describe("moving a step", () => {
     expect(refusedSteps(refused({ code: "step_out_of_order", body }))).toEqual(["a"]);
     expect(refusedSteps(refused({ httpStatus: 409, body: { detail: "someone else is changing this watch's steps" } }))).toEqual([]);
     expect(refusedSteps({ status: RESULT.OK, data: null })).toEqual([]);
+  });
+
+  it("shows the moves not yet in a read over it, in turn, each counted from the order before it", () => {
+    const ids = (steps: { id: string }[]) => steps.map((step) => step.id);
+    const pending = (key: number, id: string, rank: number, saved = false) => ({ key, id, rank, saved });
+    // Two quick "Move step down" on b: the second counts from the first.
+    expect(ids(shownSteps(STEPS, [pending(1, "b", 2), pending(2, "b", 3)]))).toEqual(["a", "c", "d", "b"]);
+    // A step gone from the read is passed over; a rank past the end lands last.
+    expect(ids(shownSteps(STEPS.slice(0, 3), [pending(1, "d", 0), pending(2, "a", 9)]))).toEqual(["b", "c", "a"]);
+    // A move that didn't save goes back with the moves made over it, not the ones made after.
+    const moves = [pending(1, "a", 1, true), pending(2, "b", 3), pending(3, "c", 0), pending(4, "d", 0)];
+    expect(withoutFailed(moves, 2, 3).map((move) => move.key)).toEqual([1, 4]);
+  });
+
+  it("says why a refused move can't go there, numbering the steps as the list shows them", () => {
+    const named = STEPS.map((step, index) => ({ id: step.id, name: `Step ${index + 1}: ${step.id.toUpperCase()}` }));
+    const refusal = (ids: string[]) =>
+      refused({
+        message: "server words",
+        body: { error: "step_out_of_order", detail: "server words", steps: ids.map((id) => ({ id, rank: 0, kind: "log" })) },
+      });
+    // C takes from B; moving C to the top would run it first.
+    expect(moveRefusal(named, "c", 0, refusal(["b"]))).toBe(
+      "Step 3: C takes values from Step 2: B, which has to run before it. To move it there, first change what it sends.",
+    );
+    // C and D take from A; moving A last would run it after them.
+    expect(moveRefusal(named, "a", 3, refusal(["c", "d"]))).toBe(
+      "Step 3: C and Step 4: D take values from Step 1: A, which has to run before them. To move it there, first change what they send.",
+    );
+    // A step the list doesn't have, or no steps named: the server's words.
+    expect(moveRefusal(named, "a", 3, refusal(["x"]))).toBe("server words");
+    expect(moveRefusal(named, "a", 3, refused({ message: "server words" }))).toBe("server words");
   });
 
   it("says the server's words, or a rank past the end under rank", () => {

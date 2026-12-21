@@ -7,7 +7,7 @@ import { PageHeader } from "../../_components/page-header";
 import type { StepWire } from "../_lib/steps";
 import { STEP_MENU } from "../_lib/step-forms";
 import { editableKind } from "./step-forms";
-import { useStepControls } from "./use-step-controls";
+import { StepEditors, useStepControls } from "./use-step-controls";
 
 /** A step page's header with its actions, as the feed page's: Edit (where
  * the step's kind has a form; the same drawer as the watch page, and saving
@@ -54,7 +54,7 @@ export function StepHeader({
         parent={parent}
         title={name}
         secondary={[
-          ...(kind ? [{ label: "Edit", onSelect: () => controls.open({ kind, number, step }) }] : []),
+          ...(kind ? [{ label: STEP_MENU.EDIT, onSelect: () => controls.open({ kind, number, step }) }] : []),
           {
             label: STEP_MENU.REMOVE,
             onSelect: () => controls.remove({ id: step.id, name, waiting, last }),
@@ -62,7 +62,7 @@ export function StepHeader({
           },
         ]}
       />
-      {controls.editors}
+      <StepEditors controls={controls} />
     </>
   );
 }

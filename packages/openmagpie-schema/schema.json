@@ -5282,8 +5282,21 @@
       "type": "object"
     },
     "StepMoveInput": {
-      "description": "`POST /v1/actions/{id}/move`: `rank` is the step's place once moved\n(0-based, at most the chain's last); the steps between shift by one. A\nstep only runs after the steps whose values it takes, and before the\nsteps that take its values: a move that breaks that is refused, coded\n`step_out_of_order`.",
+      "description": "`POST /v1/actions/{id}/move`: `rank` is the step's place once moved\n(0-based, at most the chain's last); the steps between shift by one. A\nstep only runs after the steps whose values it takes, and before the\nsteps that take its values: a move that breaks that is refused, coded\n`step_out_of_order`. `from_rank`, when sent, is where the client saw the\nstep: a move of a step that has since gone elsewhere is refused (409),\nso a list read before another change doesn't send a step somewhere it\nwasn't dropped.",
       "properties": {
+        "from_rank": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From Rank"
+        },
         "rank": {
           "minimum": 0,
           "title": "Rank",
