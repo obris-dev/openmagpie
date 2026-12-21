@@ -324,8 +324,8 @@ with a preview) and keeps its drawer form; it shares the same time-zone math.
 offers Edit and Remove step; see "A step's activity"), not in a separate edit
 view. "+ Add a step" sits on the line where the step would go: above the
 first step and between any two (shown on hover or keyboard focus; not on a
-phone, which has no hover, where a step's menu has "Add a step above" and "Add
-a step below", opening the same kinds in a dialog), and quietly after the
+phone, which has no hover, where a step's menu has "Add step above" and "Add
+step below", opening the same kinds in a dialog), and quietly after the
 last; a watch with no steps shows it as the empty state's button. It opens a menu of the step kinds, each
 with a line saying what it does; a kind without a form yet is listed greyed
 with "Not available yet". Picking one opens that kind's drawer, empty, and
@@ -336,6 +336,22 @@ reason). A saved step the form can't show in full (a setting newer than the
 app, or settings that didn't come) opens to a line saying so, naming what
 it can't show, with no Save: a guess would change or drop them on save. Each kind's drawer comes from one form registry, keyed by kind like
 the read registry, so a new kind fails the type check until it's listed.
+A step's menu reads Add step above, Add step below, Move step up, Move step
+down, Remove step: each item names the step, the same shape throughout. A
+move it can't make (up at the top, down at the bottom) isn't offered, as a
+kind with no form shows no Edit: its place is the reason, in sight. A move
+saves as it's made and reads the page again, with no toast (the new order is
+the confirmation), and the focus stays on the moved step's ⋯. On a wide
+screen a step is also dragged by mouse: a grip left of its number on hover
+lifts it, a copy follows the pointer just below and right of it while its
+own place dims, the rows don't move, and the accent line the add points use
+marks where it would land; letting go saves, Escape puts it back. A phone
+and a keyboard move a step from its menu (the grip is hidden from a screen
+reader). A step takes values only from steps above it, so a move that
+breaks that is refused: the step goes back, the error toast says the
+server's words, and the steps it names are tinted red for as long as the
+toast shows. A step's own page offers no move: the order shows on the
+watch page, so that's where it changes.
 Remove step is in each step's menu, and its confirm says what goes with it
 ("Its 4 waiting posts won't be processed. The steps after it move up.").
 A watch holds at most 128 steps; at the cap the add points give way to a

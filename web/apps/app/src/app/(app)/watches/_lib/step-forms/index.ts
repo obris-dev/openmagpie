@@ -5,6 +5,7 @@ import type { StepConfig, StepForm } from "./view";
 
 export type { StepConfig, StepForm, TestOff } from "./view";
 export { newStepRank, type StepPlace } from "./place";
+export { MOVE_REFUSED, STEP_MENU, moveFailure, movesOf, rankForGap, refusedSteps, reordered } from "./move";
 export { STEP_SAVE, stepSaveOf, type StepSave } from "./save-words";
 export { engineOf, engineValue } from "./engine";
 export { FILTER_FIELD, FILTER_FORM, type FilterValues } from "./filter";

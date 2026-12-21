@@ -98,6 +98,13 @@ export const watchActions = {
   /** Remove one step; the steps after it move up. */
   removeStep: (stepId: string) => http.delete(apiRoutes.actions.detail(stepId)),
 
+  /** Move one step to `rank` (its place once moved); the steps between shift
+   * by one. Refused (a 400 `StepOutOfOrderResponse`, naming the steps in the
+   * way) when it would run before a step whose values it takes, or after one
+   * taking its values. */
+  moveStep: (stepId: string, rank: number) =>
+    http.post(apiRoutes.actions.move(stepId), WatchActionMutationResponseSchema, { rank }),
+
   /** A page of one step's runs, newest first, narrowed by `filter` (an
    * outcome tab's). */
   stepRuns: (stepId: string, after?: string | null, filter?: StepRunsFilter, signal?: AbortSignal) =>

@@ -90,7 +90,7 @@ export function InsertLine({ before, onPick }: { before: number; onPick: (kind: 
   );
 }
 
-/** The kinds as a list to pick from, for a step's menu's "Add a step above /
+/** The kinds as a list to pick from, for a step's menu's "Add step above /
  * below" (the dialog a phone uses in place of the line's menu). */
 export function AddStepDialog({
   open,
