@@ -32,7 +32,7 @@ class ActivitySeriesTests(_Watches):
         self.assertEqual(series["step"], "day")
         self.assertEqual(len(series["points"]), 8)  # a partial first and last day
         figures = self.client.get("/v1/activity/summary?window=7d").json()["figures"]
-        for key in ("judged", "filtered_out", "delivered", "failed"):
+        for key in ("entered", "filtered_out", "delivered", "failed"):
             with self.subTest(key=key):
                 self.assertEqual(sum(point[key] for point in series["points"]), figures[key])
 
@@ -48,6 +48,15 @@ class ActivitySeriesTests(_Watches):
                 hit = [p for p in points if p["filtered_out"]]
                 self.assertEqual(len(hit), 1)
                 self.assertEqual(datetime.fromisoformat(hit[0]["start"]).astimezone(ZoneInfo(tz)).date(), day)
+
+    def test_entered_lands_on_the_day_the_post_came_in_not_the_day_it_finished(self) -> None:
+        run = self._run(self.filter, RUN.GATED, ago=3 * DAY)
+        WatchActionRun.objects.filter(id=run.id).update(completed_at=timezone.now() - DAY)
+        points = self._series("window=7d&tz=UTC")["points"]
+        entered_on = [p["start"][:10] for p in points if p["entered"]]
+        filtered_on = [p["start"][:10] for p in points if p["filtered_out"]]
+        self.assertEqual(entered_on, [(timezone.now() - 3 * DAY).astimezone(UTC).date().isoformat()])
+        self.assertEqual(filtered_on, [(timezone.now() - DAY).astimezone(UTC).date().isoformat()])
 
     def test_two_days_or_less_is_by_the_hour(self) -> None:
         self._run(self.filter, RUN.GATED, ago=3 * HOUR)

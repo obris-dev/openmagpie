@@ -2,13 +2,12 @@
 complete, summary). The digest-batch surface (digest_batch /
 complete_batch / fail_batch) is the DigestBatchMixin, the run list the
 RunListingMixin, a watch summary's per-step counts the RunCountsMixin, the
-Activity read across an account's watches the AccountActivityMixin."""
+Activity read across an account's watches the AccountActivityMixin, queueing
+a stream of items at once the BatchEnqueueMixin."""
 
 from __future__ import annotations
 
-import itertools
 import logging
-from collections.abc import Iterable
 from datetime import datetime
 from typing import NamedTuple
 
@@ -20,9 +19,10 @@ from watches.models import WatchActionRun
 from .._run_batches import DigestBatchMixin
 from ._activity import AccountActivityMixin
 from ._backfill_select import BackfillSelectMixin
-from ._common import _ENQUEUE_CHUNK, _PENDING, _RUNNING, completion_ts, retry_at
+from ._common import _PENDING, _RUNNING, completion_ts, retry_at
 from ._counts import RunCountsMixin
 from ._drain import WatchActionRunGlobal
+from ._enqueue_many import BatchEnqueueMixin
 from ._listing import RunListingMixin
 
 logger = logging.getLogger("watches")
@@ -43,9 +43,10 @@ class ActionRunSummary(NamedTuple):
 
 
 class WatchActionRunService(
-    DigestBatchMixin, RunListingMixin, BackfillSelectMixin, RunCountsMixin, AccountActivityMixin
+    BatchEnqueueMixin, DigestBatchMixin, RunListingMixin, BackfillSelectMixin, RunCountsMixin, AccountActivityMixin
 ):
-    """Account-scoped run reads + writes (enqueue, complete). The digest-batch
+    """Account-scoped run reads + writes (enqueue, complete). Queueing a stream
+    of items at once is BatchEnqueueMixin; the digest-batch
     surface (digest_batch / complete_batch / fail_batch) is DigestBatchMixin; an
     action's run list is RunListingMixin; the backfill source-selection +
     terminal-delete surface is BackfillSelectMixin; a watch summary's per-step
@@ -87,7 +88,10 @@ class WatchActionRunService(
         scheduled_at: datetime,
         prior_run_id: str = "",
     ) -> WatchActionRun | None:
-        """Create a PENDING run for (watch, action, feed_item). `kind` is the
+        """Create one PENDING run for (watch, feed_item, action). The pipeline
+        queues through `enqueue_many` (the trigger, a backfill) and
+        `enqueue_advance_batch` (the drain); this is for one run at a time,
+        and its default blank `prior_run_id` makes it an entry. `kind` is the
         action's kind, denormalized onto the run so its typed result stays
         renderable even if the action is later deleted. Idempotent
         on that triple (unique constraint) ; returns the new run, or None if
@@ -97,12 +101,11 @@ class WatchActionRunService(
 
         Uses get_or_create, not a bare exists()+create: that was TOCTOU (a
         concurrent enqueue of the same triple between the check and the
-        insert would raise IntegrityError). The drain calls this INSIDE its
-        completion transaction, where a raised IntegrityError would roll the
-        whole completion back ; get_or_create wraps the insert in a
-        savepoint and absorbs the conflict (re-fetching the winner), so the
-        outer transaction survives. Same race-safety enqueue_many gets from
-        ignore_conflicts."""
+        insert would raise IntegrityError). Called inside an outer
+        transaction, a raised IntegrityError would roll it all back ;
+        get_or_create wraps the insert in a savepoint and absorbs the
+        conflict (re-fetching the winner), so the outer transaction survives.
+        Same race-safety enqueue_many gets from ignore_conflicts."""
         run, created = WatchActionRun.objects.get_or_create(
             account_id=self.account_id,
             watch_id=watch_id,
@@ -111,89 +114,6 @@ class WatchActionRunService(
             defaults={"kind": kind, "state": _PENDING, "scheduled_at": scheduled_at, "prior_run_id": prior_run_id},
         )
         return run if created else None
-
-    def enqueue_many(
-        self,
-        *,
-        watch_id: str,
-        action_id: str,
-        kind: str,
-        feed_item_ids: Iterable[str],
-        scheduled_at: datetime,
-    ) -> int:
-        """Batch-enqueue PENDING runs of one action over a STREAM of feed
-        item ids (the trigger window). Returns the count of NEW runs. `kind` is
-        the action's kind, denormalized onto each run so its typed result stays
-        renderable even if the action is later deleted.
-
-        Consumes the iterable in `_ENQUEUE_CHUNK`-sized chunks so memory
-        stays O(chunk) regardless of window size (the caller passes an
-        id-only keyset iterator), and `batched` re-chunks ANY iterable, so
-        even a caller that hands in a fully-materialized list is still
-        processed a chunk at a time. Per chunk: one SELECT of the ids that
-        already have a run for this action (idempotent re-scan), one
-        bulk_create of the rest with `ignore_conflicts` as a race belt
-        against a concurrent trigger ; the unique
-        (account, watch, action, feed_item) constraint makes a
-        double-insert a silent no-op. The 'new' count comes from the
-        pre-filter; under a real race it may over-count by the few rows the
-        DB silently dropped, which is fine for a progress total."""
-        created = 0
-        # strict=False: the final chunk is intentionally short (a window is
-        # rarely an exact multiple of the chunk size). strict=True would
-        # raise on the remainder.
-        for chunk in itertools.batched(feed_item_ids, _ENQUEUE_CHUNK, strict=False):
-            created += self._enqueue_chunk(
-                watch_id=watch_id, action_id=action_id, kind=kind, feed_item_ids=chunk, scheduled_at=scheduled_at
-            )
-        return created
-
-    def _enqueue_chunk(
-        self,
-        *,
-        watch_id: str,
-        action_id: str,
-        kind: str,
-        feed_item_ids: tuple[str, ...],
-        scheduled_at: datetime,
-    ) -> int:
-        """One chunk: SELECT existing ids, bulk_create the rest. Returns
-        the count of new rows.
-
-        Precondition: len(feed_item_ids) <= _ENQUEUE_CHUNK ; the chunk
-        feeds an `IN (...)` whose bind-param count must stay under the
-        backend ceiling (SQLite caps at 999). `enqueue_many` guarantees
-        this via batched() ; the guard catches a direct/out-of-band caller
-        before the DB throws a cryptic 'too many SQL variables'. Because
-        the chunk is bounded, one bulk_create is one INSERT ; no
-        `batch_size` split needed."""
-        if len(feed_item_ids) > _ENQUEUE_CHUNK:
-            raise ValueError(f"chunk of {len(feed_item_ids)} exceeds _ENQUEUE_CHUNK={_ENQUEUE_CHUNK}")
-        have = set(
-            WatchActionRun.objects.filter(
-                account_id=self.account_id,
-                watch_id=watch_id,
-                action_id=action_id,
-                feed_item_id__in=feed_item_ids,
-            ).values_list("feed_item_id", flat=True)
-        )
-        rows = [
-            WatchActionRun(
-                account_id=self.account_id,
-                watch_id=watch_id,
-                action_id=action_id,
-                kind=kind,
-                feed_item_id=fid,
-                state=_PENDING,
-                scheduled_at=scheduled_at,
-            )
-            for fid in feed_item_ids
-            if fid not in have
-        ]
-        if not rows:
-            return 0
-        WatchActionRun.objects.bulk_create(rows, ignore_conflicts=True)
-        return len(rows)
 
     def complete(
         self,
@@ -279,8 +199,8 @@ class WatchActionRunService(
 
     def for_item(self, feed_item_id: str, /, *, watch_id: str, action_ids: list[str]) -> dict[str, WatchActionRun]:
         """One post's runs across a watch's steps (a run's journey), by step
-        id: at most one each, by the unique `(account_id, watch_id, action_id,
-        feed_item_id)`, so ONE query on that index, bounded by `action_ids`."""
+        id: at most one each, by the unique `(account_id, watch_id,
+        feed_item_id, action_id)`, so ONE query on that index, bounded by `action_ids`."""
         runs = WatchActionRun.objects.filter(
             account_id=self.account_id, watch_id=watch_id, action_id__in=action_ids, feed_item_id=feed_item_id
         )
@@ -291,7 +211,7 @@ class WatchActionRunService(
     ) -> dict[tuple[str, str], WatchActionRun]:
         """Each `(step id, item id)` pair's run, for the steps a step takes inputs
         from and the items it's running on (`for_item` for many items): ONE
-        query on the unique `(account_id, watch_id, action_id, feed_item_id)`
+        query on the unique `(account_id, watch_id, feed_item_id, action_id)`
         index, bounded by both lists (a run's batch and its input map), loading
         only what an input reads."""
         runs = WatchActionRun.objects.filter(

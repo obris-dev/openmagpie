@@ -1,5 +1,6 @@
 import type { WatchActionRunListResponse } from "@magpie/schema";
 
+import type { Noun } from "../../_components/list-footer";
 import type { RunWire } from "./steps";
 
 type RunPost = NonNullable<WatchActionRunListResponse["feed_items"]>[string];
@@ -29,10 +30,23 @@ export function runTitle({ post }: RunRow): string {
   return post === undefined ? "Post no longer stored" : post.title.trim() || "Untitled post";
 }
 
+/** What a list of runs counts, for its footer and empty line. */
+export const RUN_NOUN: Noun = { one: "run", many: "runs" };
+
+/** A run's time as a row names it: an exact moment (`moment`), or how long
+ * ago for a run still waiting. */
+export type RunTime = { moment: boolean; label: "Processed" | "Queued" | "Entered"; iso: string };
+
 /** A run's one time, named: when it was processed once it's done, when it
  * was queued while it waits. The row and the drawer both say it this way,
  * so it's never mistaken for the post's own time (when it was published). */
-export function runTime(run: RunWire): { finished: boolean; label: "Processed" | "Queued"; iso: string } | null {
-  if (run.completed_at) return { finished: true, label: "Processed", iso: run.completed_at };
-  return run.created_at ? { finished: false, label: "Queued", iso: run.created_at } : null;
+export function runTime(run: RunWire): RunTime | null {
+  if (run.completed_at) return { moment: true, label: "Processed", iso: run.completed_at };
+  return run.created_at ? { moment: false, label: "Queued", iso: run.created_at } : null;
+}
+
+/** When a run's post came into its watch (the run was queued), as a moment:
+ * the time Activity's Entered list orders and ranges its rows by. */
+export function entryTime(run: RunWire): RunTime | null {
+  return run.created_at ? { moment: true, label: "Entered", iso: run.created_at } : null;
 }

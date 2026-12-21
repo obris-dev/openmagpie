@@ -15,9 +15,9 @@ type Param = string | string[] | undefined;
 /** Activity across the account's watches: a list per outcome (`?outcome=`,
  * none is Delivered) over the range the URL asks for (`since` / `until`),
  * narrowed to one watch (`?watch=`). The counts come from one summary read
- * (the account's, so the watch filter can list every watch with something
- * in the range and the card can compare them; narrowed to one watch, that
- * watch's own as well, for its changes), and the list reads the summary's
+ * (the account's, so By watch can list every watch with something in the
+ * range; narrowed to one watch, that watch's own as well, for its figures),
+ * and the list reads the summary's
  * resolved range, so a tab lists exactly what its count counts.
  * An unknown list is a 404, as is a watch that isn't the account's; a failed
  * list read leaves the list with a retry, a failed summary read the tabs
@@ -42,7 +42,7 @@ export default async function ActivityRoute({
       : { since: asked.since ?? RANGE_PRESET.LAST_7_DAYS, until: asked.until };
   const [page, narrowed] = await Promise.all([
     fetchActivityPageWithCookie(cookie, list, { ...range, watch: watchId }),
-    // Narrowed to one watch: its own figures, their changes, and its name
+    // Narrowed to one watch: its own figures and its name
     // (the account's summary lists only watches with something in the range).
     watchId ? fetchActivitySummaryWithCookie(cookie, { ...asked, watch: watchId }) : null,
   ]);

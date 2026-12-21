@@ -1,25 +1,18 @@
 import type { ActivityList } from "@magpie/api-utils";
-import type { ActivityFigures, ActivityWatchFigures } from "@magpie/schema";
+import type { ActivityWatchFigures } from "@magpie/schema";
 import { formatCount } from "@magpie/ui";
 
 /** The lists a chart draws: every one but waiting, which is the queue now. */
 export type ChartedList = Exclude<ActivityList, "waiting">;
 
 /** Each charted list's color, a theme token: what's sent and what failed in
- * their status colors, what was filtered out muted, judging in the accent. */
+ * their status colors, what was filtered out muted, what entered in the accent. */
 export const FIGURE_COLOR: Record<ChartedList, string> = {
-  judged: "var(--role-accent)",
+  entered: "var(--role-accent)",
   filtered_out: "color-mix(in oklab, var(--role-muted) 45%, transparent)",
   delivered: "var(--role-success)",
   failed: "var(--role-danger)",
 };
-
-/** One watch's share as its row reads it: how much of what its filters
- * judged they held back, as a whole percent (null when nothing was judged). */
-export function filteredShare(figures: ActivityFigures): number | null {
-  const judged = figures.judged ?? 0;
-  return judged > 0 ? Math.round((100 * (figures.filtered_out ?? 0)) / judged) : null;
-}
 
 /** How many rows the card's By watch box holds before it scrolls; with more
  * watches than that, it gets a search. */
@@ -38,10 +31,10 @@ export function sharesCount(shown: number, total: number): string {
 }
 
 /** The watches in By watch's order: most of the picked figure first (the
- * chart above shows that figure), then most judged, then by name. */
+ * chart above shows that figure), then most entered, then by name. */
 export function sortShares(watches: readonly ActivityWatchFigures[], picked: ActivityList): ActivityWatchFigures[] {
   const of = (watch: ActivityWatchFigures, key: ActivityList) => watch.figures?.[key] ?? 0;
   return [...watches].sort(
-    (a, b) => of(b, picked) - of(a, picked) || of(b, "judged") - of(a, "judged") || a.name.localeCompare(b.name),
+    (a, b) => of(b, picked) - of(a, picked) || of(b, "entered") - of(a, "entered") || a.name.localeCompare(b.name),
   );
 }

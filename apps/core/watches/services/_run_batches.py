@@ -53,14 +53,15 @@ class DigestBatchMixin:
 
         Idempotent like `enqueue()`: `bulk_create(ignore_conflicts=True)` emits
         INSERT ... ON CONFLICT DO NOTHING, so the unique
-        (account, watch, action, feed_item) constraint silently drops a re-
+        (account, watch, feed_item, action) constraint silently drops a re-
         enqueue / concurrent insert WITHOUT raising — the same race-safety
         `enqueue`'s get_or_create gives, which matters because the caller runs
         this INSIDE its completion txn (a raised IntegrityError would roll it
         back). No `created` count is returned (the advance caller doesn't use
         one) ; bulk_create's default batch size splits the INSERT under the
-        backend's bind-param ceiling. Distinct from `enqueue_many` (trigger
-        fan-IN: one action over many feed items, no prior-run link)."""
+        backend's bind-param ceiling. Distinct from `enqueue_many` (the trigger's
+        or a backfill's: one action over many feed items, its prior runs
+        looked up per chunk)."""
         objs = [
             WatchActionRun(
                 account_id=self.account_id,

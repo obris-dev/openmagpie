@@ -49,7 +49,8 @@ def retry_at_sql(now: datetime) -> ExpressionWrapper:
     return ExpressionWrapper(Value(now) + Greatest(F("attempts"), 1) * Value(backoff), output_field=DateTimeField())
 
 
-# Trigger-enqueue chunk: feed-item ids per SELECT-have + bulk_create round.
+# Queueing chunk (`enqueue_many`: the trigger's, a backfill's): feed-item ids
+# per SELECT-have + `_priors` + bulk_create round.
 # Bounds BOTH the in-memory footprint (the `have` set + row list) AND the
 # INSERT size — same unit of work, so ONE constant (splitting invites drift).
 # Chunk <= this, so bulk_create needs no own `batch_size`: one chunk = one

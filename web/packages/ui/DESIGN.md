@@ -665,10 +665,10 @@ have yet.
 
 **Activity** (the home) is a step's activity across every watch, read as
 analytics (after Octolens, Resend and Plausible): one hairline card over the
-list of runs. The card holds, between hairlines, the figures, the picked
+list. The card holds, between hairlines, the figures, the picked
 figure over time, and each watch's share. The figures are the tabs
 (`FigureStrip`), each the range's count big (20px semibold) over its
-word in small muted lowercase (judged, filtered out, delivered, failed),
+word in small muted lowercase (entered, filtered out, delivered, failed),
 linking to its list and switching in place as tabs do; the open one tinted
 with the wash and underlined in the accent, a failed count above 0 in red.
 Four across from `sm`, two by two on a phone. Under them, the picked
@@ -677,10 +677,11 @@ days or less, in the reader's own days) as one series of bars in that
 figure's color (see "Charts"); waiting, the queue now, has no chart. Then
 "By watch", the page's watch selector (shown when there's more than one
 watch, or when narrowed to one): a row per watch with something in the
-range, most of the picked figure first (then most judged), its name (the
-eye) and how many its filters judged, a bar of what became of them
-(filtered out, delivered, failed; folded away on a phone), then "63%
-filtered out | 6 delivered | 0 failed". A row narrows the page to its
+range, most of the picked figure first (then most entered), its name (the
+eye) and how many posts entered it, a bar of how its finished runs split
+(filtered out, delivered, failed; folded away on a phone), then "8
+filtered out | 6 delivered | 0 failed" (counts, never a percent: the posts
+that entered and the runs that finished in a range aren't the same posts). A row narrows the page to its
 watch. "All watches" is always the top row; the one the page shows is
 tinted (All watches until a watch is picked), and a picked watch is kept
 just under it. The box
@@ -690,29 +691,35 @@ It lists 50 watches at most, then "Search to find the other 262": the
 search covers every watch. Beside "By watch", how many it lists ("By watch
 | 12 watches", "3 of 12 watches" when a search or the cap leaves some out),
 so it's clear when there's more.
-Under the card, the list's name as a small heading ("Delivered"), then its runs.
+Under the card, the list's name as a small heading ("Delivered"), then its rows.
 Waiting, the queue now and empty most of the time, gets a cell only while
 it holds runs (an odd last cell takes the row on a phone). It opens on
-Delivered. The list's footer counts against its figure ("5 of 25 runs"). The range picker
+Delivered. Entered counts posts, each once, when it came into the watch
+(filtered out, delivered and failed count runs when they finished; waiting
+is the queue now); a backfill that replaces a
+watch's first step enters its posts again when it runs. The list's footer counts against its figure ("5
+of 25 runs"; Entered's "posts"). The range picker
 sits with the title; a new range or watch keeps the tab and closes an open
 run. A row reads as a step's run row does, its meta line naming the watch
-first (watch | feed | the run's time, named), the watch and the feed each
+first (watch | feed | the run's time, named; on Entered, when the post came
+in: "Entered Dec 1, 9:00 AM"), the watch and the feed each
 after its nav icon (the eye, the feed's) and linking to its page (the
 watch's keeps the range), as a watch's step counts link: above the row's
 own link, underlined on hover, and its dot and word say
-what that run was: a judged list's rows are Passed or Filtered out, the
-others carry the list's own word, and a paused watch's waiting run reads
-Paused. The rest of the row opens the same run drawer a step's page opens
-(`?run=<id>`); a run whose step was removed since opens nothing. Each
-list's numbers are runs, not posts: a post sent to two receivers is two
+what that run was: an Entered row says what the post's first step did
+(Passed, Filtered out, Delivered, Failed, Waiting or Skipped; a log or
+extract step that ran reads Passed), the others carry the list's own word, and a
+paused watch's waiting run reads Paused. The rest of the row opens the same run drawer a step's page opens
+(`?run=<id>`); a run whose step was removed since opens nothing. Every
+list but Entered counts runs, not posts: a post sent to two receivers is two
 deliveries.
 
 **Charts** come from `@magpie/ui/charts` (Recharts, behind its own entry so
 nothing else loads it): one series at a time, the figure picked, in that
 figure's color from the theme's tokens (delivered and failed in their status
-colors, filtered out muted, judged in the accent), so dark mode needs nothing
+colors, filtered out muted, entered in the accent), so dark mode needs nothing
 of its own. A light horizontal grid, muted 12px ticks, no animation. A bar's
-tooltip says its point in words ("Dec 7: 17 judged") in a hairline box, 6px
+tooltip says its point in words ("Dec 7: 17 entered") in a hairline box, 6px
 radius, no shadow, and a screen reader gets the same words as a table. A
 chart reads in the reader's own time zone.
 

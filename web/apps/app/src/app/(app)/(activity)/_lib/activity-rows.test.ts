@@ -2,7 +2,15 @@ import type { ActivityListResponse } from "@magpie/schema";
 import { STATUS_TONE } from "@magpie/ui";
 import { describe, expect, it } from "vitest";
 
-import { ACTIVITY_LISTS, FIRST_LIST, activityRowsOf, emptyListTitle, isActivityList, rowStatus } from "./activity-rows";
+import {
+  ACTIVITY_LISTS,
+  FIRST_LIST,
+  LIST_ROWS,
+  activityRowsOf,
+  emptyListTitle,
+  isActivityList,
+  rowStatus,
+} from "./activity-rows";
 
 function run(id: string, extra: Record<string, unknown> = {}) {
   return {
@@ -53,6 +61,7 @@ describe("rowStatus", () => {
     expect(rowStatus(delivered!)).toEqual({ label: "Delivered", tone: STATUS_TONE.POSITIVE });
     expect(rowStatus({ ...delivered!, outcome: "failed" })).toEqual({ label: "Failed", tone: STATUS_TONE.DANGER });
     expect(rowStatus({ ...delivered!, outcome: "passed" }).label).toBe("Passed");
+    expect(rowStatus({ ...delivered!, outcome: "skipped" })).toEqual({ label: "Skipped", tone: STATUS_TONE.NEUTRAL });
   });
 
   it("reads a waiting run of a paused watch as Paused, of a live one as Waiting", () => {
@@ -64,7 +73,7 @@ describe("rowStatus", () => {
 
 describe("the lists", () => {
   it("are the summary's figures, in tab order, opening on Delivered", () => {
-    expect(ACTIVITY_LISTS).toEqual(["judged", "filtered_out", "delivered", "failed", "waiting"]);
+    expect(ACTIVITY_LISTS).toEqual(["entered", "filtered_out", "delivered", "failed", "waiting"]);
     expect(FIRST_LIST).toBe("delivered");
     expect(isActivityList("filtered_out")).toBe(true);
     expect(isActivityList("passed")).toBe(false);
@@ -74,5 +83,16 @@ describe("the lists", () => {
   it("say an empty list's range, except waiting, which is the queue now", () => {
     expect(emptyListTitle("filtered_out", "in the last 7 days")).toBe("No runs filtered out in the last 7 days");
     expect(emptyListTitle("waiting", "in the last 7 days")).toBe("No runs waiting");
+    expect(emptyListTitle("entered", "in the last 7 days")).toBe("No posts entered in the last 7 days");
+  });
+
+  it("count posts on Entered, timed by when each came in, and runs on the rest", () => {
+    const [delivered] = activityRowsOf(PAGE).items;
+    expect(LIST_ROWS.entered.noun.many).toBe("posts");
+    expect(LIST_ROWS.entered.time(delivered!.run)).toMatchObject({ label: "Entered", iso: "2026-12-20T10:00:00Z" });
+    for (const list of ACTIVITY_LISTS.filter((l) => l !== "entered")) {
+      expect(LIST_ROWS[list].noun.many).toBe("runs");
+      expect(LIST_ROWS[list].time(delivered!.run)).toMatchObject({ label: "Processed", iso: "2026-12-20T10:01:00Z" });
+    }
   });
 });
