@@ -292,21 +292,10 @@
       "type": "object"
     },
     "ActivitySummary": {
-      "description": "`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith runs finished in the range or waiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` None: up to now). `previous` is the same figures over the\nrange of the same length just before (waiting left at 0: the queue is\nnow), for each figure's change; null when that range would reach back\nfurther than a range may.",
+      "description": "`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith runs finished in the range or waiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` None: up to now).",
       "properties": {
         "figures": {
           "$ref": "#/$defs/ActivityFigures"
-        },
-        "previous": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ActivityFigures"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
         },
         "setup": {
           "$ref": "#/$defs/ActivitySetup"

@@ -1,6 +1,5 @@
-"""Activity over time: the summary's `previous` figures (the range of the same
-length just before, for each figure's change) and `GET /v1/activity/series`,
-the figures per hour or day in the reader's time zone, every bucket present."""
+"""Activity over time: `GET /v1/activity/series`, the figures per hour or day
+in the reader's time zone, every bucket present."""
 
 from __future__ import annotations
 
@@ -14,29 +13,6 @@ from watches.models import WatchActionRun
 from .tests_account_activity import HOUR, RUN, _Watches
 
 DAY = timedelta(days=1)
-
-
-class ActivityPreviousTests(_Watches):
-    def _summary(self, query: str) -> dict:
-        resp = self.client.get(f"/v1/activity/summary?{query}")
-        self.assertEqual(resp.status_code, 200, resp.content)
-        return resp.json()
-
-    def test_previous_is_the_range_of_the_same_length_just_before(self) -> None:
-        self._run(self.filter, RUN.GATED, ago=2 * HOUR)  # this week
-        self._run(self.filter, RUN.GATED, ago=8 * DAY)  # the week before
-        self._run(self.filter, RUN.GATED, ago=20 * DAY)  # neither
-        self._run(self.webhook, RUN.PENDING, ago=None)  # the queue is now, never "previous"
-        body = self._summary("window=7d")
-        self.assertEqual(body["figures"]["filtered_out"], 1)
-        self.assertEqual(body["previous"]["filtered_out"], 1)
-        self.assertEqual(body["previous"]["waiting"], 0)
-        narrowed = self._summary(f"window=7d&watch={self.logs}")
-        self.assertEqual(narrowed["previous"]["filtered_out"], 0)
-
-    def test_previous_is_null_when_it_would_reach_back_past_a_year(self) -> None:
-        self.assertIsNone(self._summary("completed_since=300d")["previous"])
-        self.assertIsNotNone(self._summary("completed_since=100d")["previous"])
 
 
 class ActivitySeriesTests(_Watches):

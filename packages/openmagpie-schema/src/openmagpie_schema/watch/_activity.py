@@ -101,16 +101,12 @@ class ActivitySummary(BaseModel):
     and the account's setup. `window` is the
     preset asked (`?window=`, default the last 7 days), None for a range
     asked by `completed_since` / `completed_until`; `since` / `until` its
-    bounds (`until` None: up to now). `previous` is the same figures over the
-    range of the same length just before (waiting left at 0: the queue is
-    now), for each figure's change; null when that range would reach back
-    further than a range may."""
+    bounds (`until` None: up to now)."""
 
     window: WatchActivityWindow | None = None
     since: datetime
     until: datetime | None = None
     figures: ActivityFigures = Field(default_factory=ActivityFigures)
-    previous: ActivityFigures | None = None
     watches: list[ActivityWatchFigures] = Field(default_factory=list)
     setup: ActivitySetup = Field(default_factory=ActivitySetup)
 

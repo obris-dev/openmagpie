@@ -667,9 +667,7 @@ have yet.
 analytics (after Octolens, Resend and Plausible): one hairline card over the
 list of runs. The card holds, between hairlines, the figures, the picked
 figure over time, and each watch's share. The figures are the tabs
-(`FigureStrip`), each the range's count big (20px semibold), its change
-against the range before beside it, muted ("▲ 18%": up is good for some
-figures and bad for others; none when there's nothing to compare), over its
+(`FigureStrip`), each the range's count big (20px semibold) over its
 word in small muted lowercase (judged, filtered out, delivered, failed),
 linking to its list and switching in place as tabs do; the open one tinted
 with the wash and underlined in the accent, a failed count above 0 in red.

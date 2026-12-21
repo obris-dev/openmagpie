@@ -225,10 +225,10 @@ class AccountActivityMixin:
         )
 
     def activity_counts(
-        self, *, since: datetime, until: datetime | None, watch_id: str | None = None, queue: bool = True
+        self, *, since: datetime, until: datetime | None, watch_id: str | None = None
     ) -> dict[str, Counter[ActivityList]]:
-        """Each watch's runs per list: finished in [since, until), and (with
-        `queue`) the queue now for waiting. Two grouped queries: the finished
+        """Each watch's runs per list: finished in [since, until), and the
+        queue now for waiting. Two grouped queries: the finished
         runs by (watch, state, kind), one index scan over every run the
         account finished in the range, and the queue by watch. A watch with
         nothing is absent. Counts what the lists list, slice for slice."""
@@ -238,8 +238,6 @@ class AccountActivityMixin:
         grouped = finished.values("watch_id", "state", "kind").annotate(n=Count("id"))
         for watch, state, kind, n in grouped.values_list("watch_id", "state", "kind", "n"):
             fold.add(counts[str(watch)], state, kind, n)
-        if not queue:
-            return counts
         queue_runs = self._runs(watch_id).filter(completed_at__isnull=True)
         for watch, n in queue_runs.values("watch_id").annotate(n=Count("id")).values_list("watch_id", "n"):
             counts[str(watch)][ActivityList.WAITING] += n

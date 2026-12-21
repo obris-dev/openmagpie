@@ -49,7 +49,6 @@ export function ActivityPage({
         list={list}
         watchId={watchId}
         counts={counts}
-        previous={shown?.previous ?? null}
         shares={watches}
         range={range}
         initialPage={initialPage}

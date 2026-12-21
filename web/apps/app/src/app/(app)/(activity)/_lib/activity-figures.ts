@@ -14,17 +14,6 @@ export const FIGURE_COLOR: Record<ChartedList, string> = {
   failed: "var(--role-danger)",
 };
 
-/** A figure's change against the same figure over the range before, as a
- * percent ("▲ 18%", "▼ 2%", "0%"); null when there's nothing before to
- * compare against (unread, or 0). Shown muted: up is good for some figures
- * and bad for others. */
-export function figureChange(now: number, before: number | undefined): string | null {
-  if (!before) return null;
-  const percent = Math.round(((now - before) / before) * 100);
-  if (percent === 0) return "0%";
-  return `${percent > 0 ? "▲" : "▼"} ${Math.abs(percent)}%`;
-}
-
 /** One watch's share as its row reads it: how much of what its filters
  * judged they held back, as a whole percent (null when nothing was judged). */
 export function filteredShare(figures: ActivityFigures): number | null {

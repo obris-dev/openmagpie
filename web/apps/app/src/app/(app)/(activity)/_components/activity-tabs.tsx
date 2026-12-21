@@ -10,7 +10,6 @@ import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { useRange } from "@/app/_lib/use-range";
 import type { RunRange } from "../../watches/_lib/steps";
 import { ACTIVITY_LISTS, ACTIVITY_TABS, isActivityList, type ActivityRow } from "../_lib/activity-rows";
-import { figureChange } from "../_lib/activity-figures";
 import { ActivityChart } from "./activity-chart";
 import { ActivityRunDrawer } from "./activity-run-drawer";
 import { FigureStrip } from "./figure-strip";
@@ -27,7 +26,6 @@ export function ActivityTabs({
   list: initialList,
   watchId,
   counts,
-  previous,
   shares,
   range,
   initialPage,
@@ -37,8 +35,6 @@ export function ActivityTabs({
   watchId: string | undefined;
   /** The range's counts (one watch's when narrowed); null when unread. */
   counts: ActivityFigures | null;
-  /** The same figures over the range before, for each one's change; null when unread or out of reach. */
-  previous: ActivityFigures | null;
   /** Each watch's share, for the card's By watch box, the page's watch selector. */
   shares: readonly ActivityWatchFigures[];
   /** The range the counts cover, which every tab's list is read with. */
@@ -61,7 +57,6 @@ export function ActivityTabs({
       label: ACTIVITY_TABS[key].toLowerCase(),
       href: webRoutes.activity({ ...pageView, outcome: key }),
       ...(counts ? { count: counts[key] ?? 0 } : {}),
-      change: key === "waiting" || !counts ? null : figureChange(counts[key] ?? 0, previous?.[key]),
       current: key === list,
       danger: key === "failed",
     }),

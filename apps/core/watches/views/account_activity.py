@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
-from datetime import timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.utils import timezone
@@ -38,7 +37,7 @@ from ..serializers.audit import run_feed_item_wire, run_feed_wire, watch_action_
 from ..serializers.steps import resource_names_of
 from ..services.activity_setup import ActivitySetupService
 from ..services.runs import run_outcome
-from .summary import SUMMARY_MAX_DAYS, SUMMARY_REACH_SLACK, parse_summary_range
+from .summary import parse_summary_range
 
 
 def _figures(counts: Counter[ActivityList]) -> ActivityFigures:
@@ -168,21 +167,9 @@ def _total(counts: dict[str, Counter[ActivityList]]) -> Counter[ActivityList]:
 class ActivitySummaryView(_ActivityView):
     """GET /v1/activity/summary: the range's figures across the account's
     watches (or `?watch=`'s), each watch with something in the range (or the
-    one asked) by name, the previous range's figures for each one's change,
-    and the account's setup (account-wide). A fixed number of queries: the
-    two grouped counts, the previous range's, the watches (none more when
+    one asked) by name, and the account's setup (account-wide). A fixed
+    number of queries: the two grouped counts, the watches (none more when
     `?watch=` is asked: its watch is read once), the setup's checks."""
-
-    def _previous(self, since, until, watch_id: str | None) -> ActivityFigures | None:
-        """The figures over the range of the same length just before this
-        one (no queue: it's now); None when it would reach back further than
-        a range may."""
-        now = timezone.now()
-        start = since - ((until or now) - since)
-        if now - start > timedelta(days=SUMMARY_MAX_DAYS) + SUMMARY_REACH_SLACK:
-            return None
-        counts = self.run_svc.activity_counts(since=start, until=since, watch_id=watch_id, queue=False)
-        return _figures(_total(counts))
 
     def get(self, request):
         scope = self.watch_scope()
@@ -205,7 +192,6 @@ class ActivitySummaryView(_ActivityView):
             since=asked.since,
             until=asked.until,
             figures=_figures(_total(counts)),
-            previous=self._previous(asked.since, asked.until, watch_id),
             watches=watches,
             setup=ActivitySetupService(account_id=request.account_id).setup(),
         )
