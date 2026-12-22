@@ -1,35 +1,41 @@
-import { ApiError, fieldErrors } from "@magpie/api-utils";
+import { ApiError, GENERIC_FAILURE, UNREACHABLE_FAILURE, fieldErrors, refusalOf } from "@magpie/api-utils";
+
+import { REQUIRED } from "@/app/_lib/form-copy";
+import { splitRefusalBy } from "@/app/_lib/form-check";
 
 /** The fields a sign-in or sign-up form shows an error under. */
-export type AuthField = "email" | "password";
+export const AUTH_FIELD = { EMAIL: "email", PASSWORD: "password" } as const;
+export type AuthField = (typeof AUTH_FIELD)[keyof typeof AUTH_FIELD];
+const SHOWN: readonly string[] = Object.values(AUTH_FIELD);
 
-/** What a refused sign-in or sign-up says, and where (DESIGN.md: errors sit
- * under the field they belong to): each field's message, and the one for the
- * box above the form (an email already taken, wrong credentials, or a reason
- * no field shows). */
-export type AuthRefusal = { fields: Partial<Record<AuthField, string>>; form: string };
+/** What a sign-in or sign-up form says is wrong, and where (DESIGN.md: errors
+ * sit under the field they belong to): each field's message, and the box's
+ * above the form (a reason no field shows, the server not answering). */
+export type AuthRefusal = { fields: Partial<Record<AuthField, string>>; footer: string };
 
-const AUTH_FIELDS: readonly AuthField[] = ["email", "password"];
-
-/** Split what the server refused: its field errors (`{"password": ["This
- * password is too common."]}`) under their fields, any other message (its
- * `detail`, or a field the form doesn't show) in the box, and `fallback` when
- * nothing came back to say (no answer, or an error of our own). */
-export function authRefusal(err: unknown, fallback: string): AuthRefusal {
-  if (!(err instanceof ApiError)) return { fields: {}, form: fallback };
-  const fields: AuthRefusal["fields"] = {};
-  let unshown = "";
-  for (const [key, message] of Object.entries(fieldErrors(err.body))) {
-    if ((AUTH_FIELDS as readonly string[]).includes(key)) fields[key as AuthField] ??= message;
-    else unshown ||= message;
+/** A refused sign-in or sign-up, split as every form splits a refusal
+ * (`splitRefusalBy`), by the request funnel's rule (`refusalOf`: only a 400's
+ * or 409's words are for the reader, the rest read as the general line): the
+ * server's field errors under their fields (`{"password": ["This password is
+ * too common."]}`, `{"email": ["An account with this email already exists.
+ * Sign in instead."]}`), any other reason in the box. A request that never
+ * got an answer says the server couldn't be reached. Sign-in's wrong
+ * credentials (a 401) are the form's own words, said before this. */
+export function authRefusal(err: unknown): AuthRefusal {
+  if (!(err instanceof ApiError)) {
+    // `fetch` rejects with a TypeError when there's no answer at all.
+    return { fields: {}, footer: err instanceof TypeError ? UNREACHABLE_FAILURE : GENERIC_FAILURE };
   }
-  const detail = detailOf(err.body);
-  const form = detail || unshown || (Object.keys(fields).length > 0 ? "" : fallback);
-  return { fields, form };
+  const { message, body } = refusalOf(err.status, err.body);
+  return splitRefusalBy(fieldErrors(body), message, (key) => SHOWN.includes(key));
 }
 
-function detailOf(body: unknown): string {
-  if (typeof body !== "object" || body === null || !("detail" in body)) return "";
-  const { detail } = body as { detail: unknown };
-  return typeof detail === "string" ? detail : "";
+/** The fields still empty, each "Required" under it (DESIGN.md: a required
+ * field left empty says so when the button is pressed), checked before the
+ * form is sent. */
+export function missingFields(values: Record<AuthField, string>): AuthRefusal["fields"] {
+  const missing: AuthRefusal["fields"] = {};
+  if (!values.email.trim()) missing.email = REQUIRED;
+  if (!values.password) missing.password = REQUIRED;
+  return missing;
 }

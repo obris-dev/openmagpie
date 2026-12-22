@@ -56,6 +56,17 @@ def _err(code: AuthErrorCode, detail: str, status_code: int) -> Response:
     return Response(error_body(code, detail), status=status_code)
 
 
+EMAIL_TAKEN_WORDS = "An account with this email already exists. Sign in instead."
+
+
+def _email_taken() -> Response:
+    """Sign-up's 409 for an email already in use: the code and words every
+    client reads, and the same words under `email`, the field it's about
+    (the sign-up form shows them there)."""
+    body = {**error_body(AuthErrorCode.EMAIL_TAKEN, EMAIL_TAKEN_WORDS), "email": [EMAIL_TAKEN_WORDS]}
+    return Response(body, status=status.HTTP_409_CONFLICT)
+
+
 def _refusal(refused: RefreshRefused) -> Response:
     """A refused rotation on the wire: 409 when it is retryable (the session is
     intact), 401 when the token is dead."""
@@ -100,11 +111,7 @@ class SignupView(APIView):
         # where two concurrent signups both pass this check before either
         # commits.
         if UserService.Global.email_exists(email):
-            return _err(
-                AuthErrorCode.EMAIL_TAKEN,
-                "an account with this email already exists",
-                status.HTTP_409_CONFLICT,
-            )
+            return _email_taken()
 
         # Wrap the User+Account+UserProfile creation AND the token mint
         # in one transaction so a token-mint failure rolls back the new
@@ -115,11 +122,7 @@ class SignupView(APIView):
                 user = SignupOperation(email=email, password=password).run()
                 return _browser_auth_response(user, status_code=status.HTTP_201_CREATED)
         except EmailAlreadyExists:
-            return _err(
-                AuthErrorCode.EMAIL_TAKEN,
-                "an account with this email already exists",
-                status.HTTP_409_CONFLICT,
-            )
+            return _email_taken()
 
 
 class LoginView(APIView):
@@ -140,7 +143,7 @@ class LoginView(APIView):
         if base_user is None or not base_user.is_active:
             return _err(
                 AuthErrorCode.INVALID_CREDENTIALS,
-                "email or password is incorrect",
+                "The email or password is incorrect.",
                 status.HTTP_401_UNAUTHORIZED,
             )
         user = cast(User, base_user)

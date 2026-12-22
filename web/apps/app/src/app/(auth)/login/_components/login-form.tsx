@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Input, Label, PasswordInput, ThemedLogo } from "@magpie/ui";
+import { Button, Input, Label, PasswordInput, ThemedLogo, fieldMessageId } from "@magpie/ui";
 import {
   ApiError,
   authActions,
@@ -13,7 +13,7 @@ import {
 import { useAuthStore } from "@magpie/auth";
 import { AuthFooter } from "@/app/(auth)/_components/auth-footer";
 import { FieldError } from "@/app/(auth)/_components/field-error";
-import { authRefusal, type AuthRefusal } from "@/app/(auth)/_lib/auth-refusal";
+import { authRefusal, missingFields, type AuthRefusal } from "@/app/(auth)/_lib/auth-refusal";
 
 const REMEMBERED_EMAIL_KEY = "magpie_remembered_email";
 
@@ -47,8 +47,8 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
-  // What the server refused, under its field (a blank email, one that isn't
-  // an address); typing in a field clears its own.
+  // What's wrong under each field: Required, or what the server refused (an
+  // address that isn't one); typing in a field clears its own.
   const [refused, setRefused] = useState<AuthRefusal["fields"]>({});
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -56,6 +56,14 @@ export function LoginForm() {
     setIsSubmitting(true);
     setError("");
     setRefused({});
+
+    const missing = missingFields({ email, password });
+    if (missing.email || missing.password) {
+      setRefused(missing);
+      document.getElementById(missing.email ? "email" : "password")?.focus();
+      setIsSubmitting(false);
+      return;
+    }
 
     try {
       const result = await authActions.login({ email, password });
@@ -69,13 +77,15 @@ export function LoginForm() {
       setUser(result.user);
       router.push(safeNext(searchParams.get("next")));
     } catch (err) {
+      // Wrong credentials: the form's own words (the funnel's rule reads a
+      // 401's as no reason at all).
       if (err instanceof ApiError && err.status === 401) {
         setError("Unable to sign in. Please check your credentials and try again.");
         return;
       }
-      const refusal = authRefusal(err, "Something went wrong. Please try again.");
+      const refusal = authRefusal(err);
       setRefused(refusal.fields);
-      setError(refusal.form);
+      setError(refusal.footer);
     } finally {
       setIsSubmitting(false);
     }
@@ -114,7 +124,7 @@ export function LoginForm() {
                   autoComplete="email"
                   required
                   invalid={Boolean(refused.email)}
-                  aria-describedby={refused.email ? "email-error" : undefined}
+                  aria-describedby={refused.email ? fieldMessageId("email") : undefined}
                   value={email}
                   onChange={(e) => {
                     setTypedEmail(e.target.value);
@@ -122,7 +132,7 @@ export function LoginForm() {
                   }}
                 />
               </div>
-              <FieldError id="email-error" message={refused.email} />
+              <FieldError htmlFor="email" message={refused.email} />
             </div>
 
             <div>
@@ -134,7 +144,7 @@ export function LoginForm() {
                   autoComplete="current-password"
                   required
                   invalid={Boolean(refused.password)}
-                  aria-describedby={refused.password ? "password-error" : undefined}
+                  aria-describedby={refused.password ? fieldMessageId("password") : undefined}
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
@@ -142,7 +152,7 @@ export function LoginForm() {
                   }}
                 />
               </div>
-              <FieldError id="password-error" message={refused.password} />
+              <FieldError htmlFor="password" message={refused.password} />
             </div>
 
             <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-ink/80 select-none dark:text-paper/80">
