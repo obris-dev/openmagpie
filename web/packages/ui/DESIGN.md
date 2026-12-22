@@ -26,11 +26,19 @@ the same rules.
   buttons, inputs, nav items, tiles, tags, skeletons, empty states and
   panels. Only what floats (menus, popovers, tooltips, toasts, a dragged
   step's copy) is rounder; a chart's tooltip is the exception, a hairline
-  box at 6px with no shadow (see "Charts"). (The
+  box at 6px with no shadow (see "Charts"). Round on purpose: a status dot,
+  the "+ Add a step" pill on the line between steps, and Activity's guide
+  (its numbered circles, its progress bars, its placeholder rows' lines),
+  with the halo around its current step in `signal-soft`. (The
   sign-in screens keep their own centered-card layout for now.)
-- **Accent.** `text-accent` (signal at a readable step) for links that lead
-  somewhere in the app (a detail's parent link), the current nav item's
-  icon, and the current step's number (below). Names that link to a detail
+- **Accent.** `text-accent` (signal at a readable step) is for text only:
+  links that lead somewhere in the app (a detail's parent link), the
+  guide's current step number. Fills and
+  selection marks take the brand teal, `signal`, the same in both themes:
+  a primary button, the open tab's underline (`tabClasses`, Activity's
+  figures), a selected step's number, the guide's done steps, the Entered
+  figure's bars, the range picker's days, the line that adds or drops a
+  step between steps, the current nav item's icon. Names that link to a detail
   stay `text-foreground` and underline on hover. A row that is itself the
   link (a watch's steps, a step's runs, a run's journey) doesn't underline:
   while its link is hovered (not something else in it, like a run's title
@@ -38,7 +46,7 @@ the same rules.
   light, 6% paper on dark), a little wider than its column and inside its
   hairlines, so nothing moves. The selected row of such a list (the run
   being read, in its journey) holds that tint and isn't a link (you're
-  there already), and its number fills with the accent (`SELECTED_ROW`,
+  there already), and its number fills with the brand teal (`SELECTED_ROW`,
   `StepNumber`'s `current`).
 - **Leaving the app.** A link to another site (a post on its source) opens
   in a new tab and starts with the outbound icon (`OutboundLink`: Heroicons'
@@ -338,7 +346,10 @@ step below", opening the same kinds in a dialog), and quietly after the
 last; a watch with no steps shows it as the empty state's button. It opens a menu of the step kinds, each
 with a line saying what it does; a kind without a form yet is listed greyed
 with "Not available yet". Picking one opens that kind's drawer, empty, and
-saving adds the step at that place. Edit on a step opens the same drawer,
+saving adds the step at that place. A link can ask for one at the end of
+the chain (`?add=`, from Activity): `step` opens the menu as a click would,
+`filter` the filter's drawer, `delivery` the kinds that deliver in a dialog;
+the address then drops the ask. Edit on a step opens the same drawer,
 filled, and saving keeps the step's id, so its runs and counts carry on; a
 step whose kind has no form shows no Edit (never a disabled one without a
 reason). A saved step the form can't show in full (a setting newer than the
@@ -364,7 +375,7 @@ has nowhere to go). A press that moves turns into a drag;
 one that doesn't still opens the step, and one with a modifier key is the
 browser's (a new tab, the link's own menu). A copy follows the pointer just
 below and right of it while its own place dims, the rows don't move, and
-the accent line the add points use marks where it would land, the one
+the teal line the add points use marks where it would land, the one
 nearest the pointer; letting go saves (and never opens the step), letting go
 well off the list or pressing Escape puts it back. A touch screen doesn't
 drag (it scrolls and taps): it and a keyboard move a step from its menu,
@@ -652,7 +663,7 @@ numbered as the watch page numbers them, each with what that step did with
 the post (its outcome as a dot and a word, its note on one line, extract's
 values too). A step's run is a link row to that run on its own step's page;
 the run being read is the selected row instead (its number filled with the
-accent, the row tinted, not a link). A step with no run for the post reads
+brand teal, the row tinted, not a link). A step with no run for the post reads
 "Not yet" while an earlier step still holds it, and "Didn't process"
 otherwise (whatever the reason: an earlier step stopped it, or the step
 came after it went by). While the watch is paused, the step where the post
@@ -675,7 +686,7 @@ figure over time, and each watch's share. The figures are the tabs
 (`FigureStrip`), each the range's count big (20px semibold) over its
 word in small muted lowercase (entered, filtered out, delivered, failed),
 linking to its list and switching in place as tabs do; the open one tinted
-with the wash and underlined in the accent, a failed count above 0 in red.
+with the wash and underlined in the brand teal, a failed count above 0 in red.
 Four across from `sm` (five while Waiting has a cell), two by two on a phone. Under them, the picked
 figure over the range ("Delivered per day", per hour for a range of two
 days or less, in the reader's own days) as one series of bars in that
@@ -729,13 +740,47 @@ read), a drawer of its own shows a skeleton past the slow-read delay, says
 "This run is no longer here." for one that's gone, or Couldn't load with
 Retry, never closing on its own. Every
 list but Entered counts runs, not posts: a post sent to two receivers is two
-deliveries.
+deliveries. An empty Delivered when no watch delivers anywhere says "No watch
+delivers anywhere yet" with Add a delivery, and an empty Filtered out when no
+watch has a filter "No watch has a filter yet" with Add a filter (the plain
+fact otherwise): with one watch the button goes to it, ready to add one
+(`?add=`, see "Editing a watch's steps"), as it does to the watch the page
+is narrowed to; with several it's a menu of them to pick from. With no
+watch to offer, the fact stands alone.
+
+Until the account's first activity, Activity is the first-run guide instead
+of the card and the list (no range: there's nothing in one yet): one
+hairline card, "Get started" with how far along ("1 of 3 done" and three
+bars), the steps down the left as numbered circles on a line, and on the
+right (under them on a phone, on the wash) a picture of what the current
+step makes, drawn the way the app draws it. Each step is its name over what
+it gets you; the first not done is current (its circle ringed in the brand
+teal, the page's one button), done ones are a check filled in the brand teal
+(`signal`, a primary button's fill, the same in both themes) and their name alone
+(never naming a feed or watch: there may be several), later ones muted.
+1 Add a feed, "Collect posts from the communities you follow." (New feed:
+Feeds with its New feed drawer open, `?new=1`), pictured as the kinds of
+source a feed follows; 2 Build a watch, "Find the posts worth your time and
+send them where you work." (New watch, likewise; done once a watch has a
+step, so with a stepless watch it's Add a step, to that watch with its Add a
+step menu open, or with several a menu of them to pick which, as an empty
+list's Add a filter does), pictured as your feeds into a
+filter and a delivery, out to where you work; 3 Start it, "Start catching
+posts as they're published." (Open watch, to the paused watch with its Start
+button marked as the page's main action and focused, `?start=1`, until it's
+clicked; Open watches when it can't tell which), pictured as the list the page
+becomes, its posts drawn as placeholder bars (never made-up posts). All
+done, the same picture faded under "Waiting for the first posts", pulsing
+slowly (held still when the reader asks for reduced motion). It shows while
+the account has no run at all, so the first run ends it (deleting every watch
+that ran, and with them their runs, brings it back).
 
 **Charts** come from `@magpie/ui/charts` (Recharts, behind its own entry so
 nothing else loads it): one series at a time, the figure picked, in that
 figure's color from the theme's tokens (delivered and failed in their status
-colors, filtered out muted, entered in the accent), so dark mode needs nothing
-of its own. A light horizontal grid, muted 12px ticks, no animation. A bar's
+colors, filtered out muted, entered in the brand teal, `signal`, as a primary
+button's fill, never the text accent), so dark mode needs nothing of its
+own. A light horizontal grid, muted 12px ticks, no animation. A bar's
 tooltip says its point in words ("Dec 7: 17 entered") in a hairline box, 6px
 radius, no shadow, and a screen reader gets the same words as a table. A
 chart reads in the reader's own time zone.
@@ -975,6 +1020,9 @@ form, as a save's does.
   state is just the line: one place to add, not two. A page header's action
   ("New watch") is the page's, so an empty list may still offer it.
 - **A whole page:** `PageState` (icon, title, one sentence, one action).
+- **A new account's first page:** Activity's first-run guide (see "Activity"),
+  steps that each link to where they're done, opening what does it there (a
+  New drawer, the Add a step menu) or marking it (Start).
 
 ## Deleted elsewhere
 

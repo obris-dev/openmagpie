@@ -3,6 +3,7 @@ import {
   ActivityRowStatusSchema,
   type ActivityListResponse,
   type ActivityRowStatus,
+  type ActivitySetup,
   type ActivityStep,
   type ActivityWatch,
 } from "@magpie/schema";
@@ -11,6 +12,7 @@ import { STATUS_TONE, type StatusTone } from "@magpie/ui";
 import { PAUSED } from "@/app/_lib/status";
 import type { Noun } from "@/app/_lib/noun";
 import { RUN_NOUN, entryTime, runTime, type RunRow, type RunTime } from "../../watches/_lib/run-rows";
+import { ROLE_WORDS, STEP_ROLE, type AddableRole } from "../../watches/_lib/step-forms";
 import type { RunWire } from "../../watches/_lib/steps";
 
 /** The stages posts reach (the API's `?stage=`), each a list and a figure:
@@ -50,10 +52,11 @@ const POSTS: Noun = { one: "post", many: "posts" };
  * the API use. Entered lists posts (each the one run where its post came
  * in) by when they came in, the rest runs by when they were processed (or
  * queued, while waiting). What's sent and what failed take their status
- * colors, what was filtered out muted, what entered the accent. Keyed by
- * every list the summary's figures count, so the contract holds the set. */
+ * colors, what was filtered out muted, what entered the brand teal (a
+ * primary button's fill, the same in both themes). Keyed by every list the
+ * summary's figures count, so the contract holds the set. */
 export const LISTS: { [L in ActivityList]: ListSpec<L> } = {
-  entered: { label: "Entered", noun: POSTS, time: entryTime, color: "var(--role-accent)" },
+  entered: { label: "Entered", noun: POSTS, time: entryTime, color: "var(--color-signal)" },
   filtered_out: {
     label: "Filtered out",
     noun: RUN_NOUN,
@@ -118,6 +121,12 @@ export function activityRowsOf(page: ActivityListResponse): { items: ActivityRow
   };
 }
 
+/** A run status's dot and word, as a row says it (also Activity's guide,
+ * picturing the rows to come). */
+export function runStatus(status: ActivityRowStatus): { label: string; tone: StatusTone } {
+  return ROW_STATUS[status];
+}
+
 /** A row's dot and word. A waiting run of a paused watch reads Paused: its
  * watch holds it, as on a step's page. */
 export function rowStatus(row: ActivityRow): { label: string; tone: StatusTone } {
@@ -140,4 +149,23 @@ export function stageLabel(list: ActivityList, { watchPaused = false }: StageOpt
 export function emptyListTitle(list: ActivityList, rangePhrase: string, options: StageOptions = {}): string {
   const what = `No ${LISTS[list].noun.many} ${stageLabel(list, options).toLowerCase()}`;
   return list === STAGE.WAITING ? what : `${what} ${rangePhrase}`.trim();
+}
+
+/** What an empty list is missing, when it's a kind of step no watch has: the
+ * list can't fill until one does. */
+export type MissingStep = { title: string; label: string; role: AddableRole };
+
+/** An empty Delivered when no watch delivers anywhere, or an empty Filtered
+ * out when no watch has a filter: that's what to say (and add) in place of
+ * the plain fact. Every other empty list is just empty (Entered fills with
+ * or without a filter). */
+export function missingStep(list: ActivityList, setup: ActivitySetup | null): MissingStep | null {
+  if (!setup) return null;
+  if (list === STAGE.DELIVERED && !setup.delivery_step) {
+    return { title: "No watch delivers anywhere yet", label: ROLE_WORDS[STEP_ROLE.DELIVERY].add, role: STEP_ROLE.DELIVERY };
+  }
+  if (list === STAGE.FILTERED_OUT && !setup.filter_step) {
+    return { title: "No watch has a filter yet", label: ROLE_WORDS[STEP_ROLE.FILTER].add, role: STEP_ROLE.FILTER };
+  }
+  return null;
 }

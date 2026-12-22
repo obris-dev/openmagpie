@@ -1,5 +1,5 @@
 import { cn } from "./cn";
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 
 export type ButtonVariant =
   | "primary"
@@ -9,6 +9,8 @@ export type ButtonVariant =
   | "danger";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  /** The button element (to focus it). */
+  ref?: Ref<HTMLButtonElement>;
   variant?: ButtonVariant;
   size?: "sm" | "md" | "lg";
   /** Disable the button + leave the rendered children intact (no spinner).

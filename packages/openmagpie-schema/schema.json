@@ -220,7 +220,7 @@
       "type": "string"
     },
     "ActivitySetup": {
-      "description": "What the account has, for a first-run guide: a feed, a watch, a live\nwatch, a filter step, a step that sends to a receiver, and any activity\nat all. Account-wide, whatever the summary's `?watch=`.",
+      "description": "What the account has, for a first-run guide: a feed, a watch, a watch\nwith a step (any kind: a watch with none never runs), a live watch, a\nfilter step, a step that sends to a receiver, and any activity at all.\nAccount-wide, whatever the summary's `?watch=`.",
       "properties": {
         "activity": {
           "default": false,
@@ -245,6 +245,11 @@
         "live_watch": {
           "default": false,
           "title": "Live Watch",
+          "type": "boolean"
+        },
+        "step": {
+          "default": false,
+          "title": "Step",
           "type": "boolean"
         },
         "watch": {
@@ -6303,7 +6308,7 @@
       "type": "object"
     },
     "WatchActionKind": {
-      "description": "The kind of node in a watch's action chain ; selects the impl + the\nconfig/result contract.\n\nThree families:\n  - FILTER:   semantic_filter ; gates the chain (a pass=false GATES).\n  - EXTRACT:  extract ; hydrates declared fields onto the run's result.\n              Gates nothing, delivers nothing ; always advances.\n  - DELIVERY: webhook, bower, log ; emit the item outward. Delivery cadence\n              (instant vs digest) is a `delivery` field in the action's\n              config, NOT a separate kind.",
+      "description": "The kind of node in a watch's action chain ; selects the impl + the\nconfig/result contract.\n\nIts families:\n  - FILTER:   semantic_filter ; gates the chain (a pass=false GATES).\n  - EXTRACT:  extract ; hydrates declared fields onto the run's result.\n              Gates nothing, delivers nothing ; always advances.\n  - DELIVERY: webhook, bower ; send the item to a receiver.\n  - log writes the item to the server log: neither gates nor sends.\nDelivery cadence (instant vs digest), on webhook, bower and log, is a\n`delivery` field in the action's config, NOT a separate kind.",
       "enum": [
         "semantic_filter",
         "extract",

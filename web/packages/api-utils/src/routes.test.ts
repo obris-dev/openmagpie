@@ -1,7 +1,7 @@
 // safeNext: a `?next=` value may only ever lead to a path on this origin.
 import { describe, expect, it } from "vitest";
 
-import { safeNext, stepRunsParams, apiRoutes, webRoutes } from "./routes";
+import { ADD_ASK, safeNext, stepRunsParams, apiRoutes, webRoutes } from "./routes";
 
 const ORIGIN = "http://localhost:3001";
 
@@ -72,6 +72,16 @@ describe("a step's runs and tabs", () => {
     ).toBe(
       "/v1/watches/w1/summary?completed_since=2026-12-01T00%3A00%3A00.000Z&completed_until=2026-12-08T00%3A00%3A00.000Z",
     );
+  });
+});
+
+describe("Activity's links that open something", () => {
+  it("opens Feeds and Watches with their New drawer, and a watch ready to add or start", () => {
+    expect(webRoutes.feedsNew).toBe("/feeds?new=1");
+    expect(webRoutes.watchesNew).toBe("/watches?new=1");
+    expect(webRoutes.watchAdd("w 1", ADD_ASK.DELIVERY)).toBe("/watches/w%201?add=delivery");
+    expect(webRoutes.watchAdd("w1", ADD_ASK.STEP)).toBe("/watches/w1?add=step");
+    expect(webRoutes.watchStart("w1")).toBe("/watches/w1?start=1");
   });
 });
 

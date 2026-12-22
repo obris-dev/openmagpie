@@ -139,7 +139,7 @@ function NavItems({
             title={collapsible ? item.name : undefined}
             className={cn(
               item.current
-                ? "bg-wash text-foreground [&>svg]:text-accent"
+                ? "bg-wash text-foreground [&>svg]:text-signal"
                 : "text-muted hover:bg-wash hover:text-foreground",
               "flex items-center gap-x-3 rounded-sm px-2 py-1.5 text-sm font-medium",
               collapsible && "[[data-sidebar=collapsed]_&]:justify-center",

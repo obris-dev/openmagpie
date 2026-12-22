@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { watchActions, webRoutes } from "@magpie/api-utils";
+import { usePathname, useSearchParams } from "next/navigation";
+import { START_PARAM, watchActions, webRoutes } from "@magpie/api-utils";
 import type { WatchView } from "@magpie/schema";
 import {
   Button,
@@ -17,6 +17,7 @@ import {
 
 import { ensureOk } from "@/app/_lib/ensure-ok";
 import { activeStatus } from "@/app/_lib/status";
+import { useOpenOnLoad } from "@/app/_lib/use-open-on-load";
 import { PageFrame } from "../../_components/page-frame";
 import { HEADER_BUTTON_CLASS, PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING, Tabs } from "../../_components/tabs";
@@ -59,6 +60,21 @@ export function WatchShell({
   const stepCount = watch.actions?.length ?? 0;
   const feedCount = watch.feeds?.length ?? 0;
 
+  // Opened from Activity's guide to start it (`?start=1`): Start is the
+  // page's main action until it's clicked, and has the focus.
+  const startButton = useRef<HTMLButtonElement>(null);
+  const [startAsked, setStartAsked] = useState(false);
+  useOpenOnLoad(
+    useSearchParams().get(START_PARAM) !== null,
+    () => {
+      // Already live: nothing to start.
+      if (watch.is_active) return;
+      setStartAsked(true);
+      startButton.current?.focus();
+    },
+    webRoutes.watch(watch.id, range),
+  );
+
   async function setActive(active: boolean) {
     setSwitching(true);
     const res = await watchActions.setActive(watch.id, active);
@@ -94,10 +110,15 @@ export function WatchShell({
           range={onSteps ? <RangePicker /> : undefined}
           actions={
             <Button
-              variant="outline"
+              ref={startButton}
+              variant={startAsked ? "primary" : "outline"}
               size="sm"
               loading={switching}
-              onClick={() => void setActive(!watch.is_active)}
+              onClick={() => {
+                // The ask is answered: Start goes back to its usual look.
+                setStartAsked(false);
+                void setActive(!watch.is_active);
+              }}
               className={HEADER_BUTTON_CLASS}
             >
               {watch.is_active ? "Pause" : "Start"}

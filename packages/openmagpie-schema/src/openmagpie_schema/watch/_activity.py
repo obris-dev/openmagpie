@@ -87,12 +87,14 @@ class ActivityWatchFigures(ActivityWatch):
 
 
 class ActivitySetup(BaseModel):
-    """What the account has, for a first-run guide: a feed, a watch, a live
-    watch, a filter step, a step that sends to a receiver, and any activity
-    at all. Account-wide, whatever the summary's `?watch=`."""
+    """What the account has, for a first-run guide: a feed, a watch, a watch
+    with a step (any kind: a watch with none never runs), a live watch, a
+    filter step, a step that sends to a receiver, and any activity at all.
+    Account-wide, whatever the summary's `?watch=`."""
 
     feed: bool = False
     watch: bool = False
+    step: bool = False
     live_watch: bool = False
     filter_step: bool = False
     delivery_step: bool = False

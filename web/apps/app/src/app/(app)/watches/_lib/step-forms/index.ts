@@ -1,3 +1,4 @@
+import { ADD_ASK, type AddAsk } from "@magpie/api-utils";
 import type { WatchActionKind } from "@magpie/schema";
 import { formatCount } from "@magpie/ui";
 
@@ -135,17 +136,60 @@ export function editedFields<D>(form: Pick<StepForm<D, unknown>, "fieldOf">, bef
   return keys.filter((key) => before[key] !== after[key]).map((key) => form.fieldOf[key]);
 }
 
+/** What a step does in its chain: keeps or drops posts (a filter), sends
+ * them to a receiver (a delivery), or neither. A link can ask a watch's page
+ * to add one of a role (`?add=filter`, `?add=delivery`). */
+export const STEP_ROLE = { FILTER: "filter", DELIVERY: "delivery", OTHER: "other" } as const;
+export type StepRole = (typeof STEP_ROLE)[keyof typeof STEP_ROLE];
+
 /** Every built-in kind in the order the Add a step menu lists them, with the
- * line under its name. Typed over the generated kind enum, so a kind added to
- * the contract fails the type check here until it's listed. Which ones have a
- * form yet is the form registry's (`_components/step-forms`). */
-export const STEP_KINDS: Record<WatchActionKind, { description: string; noun: string; one: string }> = {
-  semantic_filter: { description: "Keep the posts that match what you describe", noun: "filter", one: "a filter" },
-  extract: { description: "Pull named fields out of each post", noun: "extract step", one: "an extract step" },
-  webhook: { description: "Send each post to a URL", noun: "webhook step", one: "a webhook step" },
-  bower: { description: "Send each post to an OpenBower signal", noun: "OpenBower step", one: "an OpenBower step" },
-  log: { description: "Write each post to the server log", noun: "log step", one: "a log step" },
+ * line under its name and its role. Typed over the generated kind enum, so a
+ * kind added to the contract fails the type check here until it's listed.
+ * Which ones have a form yet is the form registry's (`_components/step-forms`). */
+export const STEP_KINDS: Record<WatchActionKind, { description: string; noun: string; one: string; role: StepRole }> = {
+  semantic_filter: {
+    description: "Keep the posts that match what you describe",
+    noun: "filter",
+    one: "a filter",
+    role: STEP_ROLE.FILTER,
+  },
+  extract: {
+    description: "Pull named fields out of each post",
+    noun: "extract step",
+    one: "an extract step",
+    role: STEP_ROLE.OTHER,
+  },
+  webhook: { description: "Send each post to a URL", noun: "webhook step", one: "a webhook step", role: STEP_ROLE.DELIVERY },
+  bower: {
+    description: "Send each post to an OpenBower signal",
+    noun: "OpenBower step",
+    one: "an OpenBower step",
+    role: STEP_ROLE.DELIVERY,
+  },
+  log: { description: "Write each post to the server log", noun: "log step", one: "a log step", role: STEP_ROLE.OTHER },
 };
+
+/** The kinds of one role, in the Add a step menu's order. */
+export function kindsOf(role: StepRole): WatchActionKind[] {
+  return (Object.keys(STEP_KINDS) as WatchActionKind[]).filter((kind) => STEP_KINDS[kind].role === role);
+}
+
+/** A role a link can ask a step for (`?add=filter`): the `ADD_ASK` values
+ * other than any step, each a step role. */
+export type AddableRole = Exclude<AddAsk, typeof ADD_ASK.STEP> & StepRole;
+
+/** The words for a step of one role: `add`, its button on an empty list and
+ * its chooser's title on the watch page; `line`, what it does, as the Add a
+ * step menu says it of a kind (Activity's guide pictures a watch with them). */
+export const ROLE_WORDS: Record<AddableRole, { add: string; line: string }> = {
+  [STEP_ROLE.FILTER]: { add: "Add a filter", line: STEP_KINDS.semantic_filter.description },
+  [STEP_ROLE.DELIVERY]: { add: "Add a delivery", line: "Send each post where you work" },
+};
+
+/** Whether a link's `?add=` names a role a step can be added for. */
+export function isAddableRole(value: string | null): value is AddableRole {
+  return value === ADD_ASK.FILTER || value === ADD_ASK.DELIVERY;
+}
 
 /** A refused step save's messages: those under a setting the form shows
  * (`config.<field>`), by field, and the first one no field shows (the

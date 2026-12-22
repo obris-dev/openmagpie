@@ -38,6 +38,9 @@
   --color-signal-700: #00777f;
   --color-signal-800: #005e64;
   --color-signal-900: #00474c;
+  /* The brand teal see-through, a halo around what it marks (the guide's
+     current step), the same over either theme's ground. */
+  --color-signal-soft: rgb(0 183 195 / 0.15);
 
   /* Neutrals derived from ink/paper for surfaces, borders, muted text. */
   --color-paper-soft: #f3f1ea;
@@ -136,7 +139,7 @@
   --color-track: var(--role-track);
   --color-hairline: var(--role-hairline);
   --color-edge: var(--role-edge);
-  /* accent = brand color as TEXT (links, the current nav item): the raw
+  /* accent = brand color as TEXT (links): the raw
      signal teal is too light to read on white, so light mode takes a
      darker step of the scale. */
   --color-accent: var(--role-accent);

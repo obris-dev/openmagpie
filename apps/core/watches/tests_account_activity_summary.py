@@ -20,7 +20,7 @@ from watches.actions import registry as actions_registry
 from watches.models import WatchActionRun
 from watches.services.runs import WatchActionRunService
 
-from .tests_account_activity import HOUR, RUN, _Watches
+from .tests_account_activity import HOUR, LOG, RUN, _Watches
 
 UTC_ZONE = ZoneInfo("UTC")
 
@@ -103,6 +103,7 @@ class ActivitySummaryTests(_Watches):
             {
                 "feed": False,
                 "watch": True,
+                "step": True,
                 "live_watch": True,
                 "filter_step": True,
                 "delivery_step": True,
@@ -111,6 +112,20 @@ class ActivitySummaryTests(_Watches):
         )
         self._run(self.log, RUN.SUCCEEDED)
         self.assertTrue(self._summary()["setup"]["activity"])
+
+    def test_a_watch_counts_as_a_step_only_once_it_has_one(self) -> None:
+        other = SignupOperation(email="first-run@example.com", password="Str0ng-Passw0rd!").run()
+        client = APIClient()
+        client.force_authenticate(user=other)
+        resp = client.post("/v1/watches", {"name": "Empty", "feed_ids": [], "actions": []}, format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        setup = client.get("/v1/activity/summary").json()["setup"]
+        self.assertEqual((setup["watch"], setup["step"]), (True, False))
+        resp = client.post(f"/v1/watches/{resp.json()['id']}/actions", LOG, format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        setup = client.get("/v1/activity/summary").json()["setup"]
+        # A log step: a step, neither a filter nor a delivery.
+        self.assertEqual((setup["step"], setup["filter_step"], setup["delivery_step"]), (True, False, False))
 
     def test_another_accounts_watch_is_a_404(self) -> None:
         other = SignupOperation(email="other@example.com", password="Str0ng-Passw0rd!").run()

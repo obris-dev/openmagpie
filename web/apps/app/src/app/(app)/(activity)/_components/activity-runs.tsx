@@ -24,7 +24,15 @@ import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
 import { runTitle } from "../../watches/_lib/run-rows";
 import { RunWhen } from "../../watches/_components/step-runs";
-import { LISTS, activityRowsOf, emptyListTitle, rowStatus, type ActivityRow } from "../_lib/activity-rows";
+import {
+  LISTS,
+  activityRowsOf,
+  emptyListTitle,
+  rowStatus,
+  type ActivityRow,
+  type MissingStep,
+} from "../_lib/activity-rows";
+import { AddStepButton, type AddableWatch } from "./add-step-button";
 
 /** How a row opens its run's drawer: the link (`?run=<id>`, a real URL, so a
  * new tab works) and what a plain click does instead of navigating. */
@@ -50,6 +58,8 @@ export function ActivityRuns({
   rangeQuery,
   total,
   watchPaused,
+  missing,
+  addable,
   initialPage,
   opener,
 }: {
@@ -65,6 +75,10 @@ export function ActivityRuns({
   total?: number;
   /** Narrowed to a paused watch: an empty Waiting says Paused. */
   watchPaused: boolean;
+  /** The kind of step no watch has, which this list can't fill without: an
+   * empty list says so, with a button to add one (to `addable`'s watches). */
+  missing: MissingStep | null;
+  addable: readonly AddableWatch[];
   initialPage: ActivityListResponse | null;
   opener: ActivityOpener;
 }) {
@@ -84,7 +98,16 @@ export function ActivityRuns({
           <Skeleton className="h-5 w-2/3" />
         </div>
       )}
-      {items !== null && items.length === 0 && <EmptyState title={emptyListTitle(list, range, { watchPaused })} />}
+      {items !== null &&
+        items.length === 0 &&
+        (missing ? (
+          <EmptyState title={missing.title}>
+            {/* No watch to add it to (unread): the fact alone, no empty slot. */}
+            {addable.length > 0 && <AddStepButton label={missing.label} add={missing.role} addable={addable} />}
+          </EmptyState>
+        ) : (
+          <EmptyState title={emptyListTitle(list, range, { watchPaused })} />
+        ))}
       {items !== null && items.length > 0 && (
         <ul className="divide-y divide-hairline">
           {items.map((row) => (

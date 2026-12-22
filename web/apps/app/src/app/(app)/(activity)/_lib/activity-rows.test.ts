@@ -10,6 +10,7 @@ import {
   emptyListTitle,
   stageLabel,
   isActivityList,
+  missingStep,
   rowStatus,
 } from "./activity-rows";
 
@@ -102,5 +103,39 @@ describe("the lists", () => {
       expect(LISTS[list].noun.many).toBe("runs");
       expect(LISTS[list].time(delivered!.run)).toMatchObject({ label: "Processed", iso: "2026-12-20T10:01:00Z" });
     }
+  });
+});
+
+describe("missingStep", () => {
+  const setup = {
+    feed: true,
+    watch: true,
+    step: true,
+    live_watch: true,
+    filter_step: true,
+    delivery_step: true,
+    activity: true,
+  };
+
+  it("says an empty Delivered or Filtered out is missing the kind of step no watch has", () => {
+    expect(missingStep("delivered", { ...setup, delivery_step: false })).toEqual({
+      title: "No watch delivers anywhere yet",
+      label: "Add a delivery",
+      role: "delivery",
+    });
+    expect(missingStep("filtered_out", { ...setup, filter_step: false })).toEqual({
+      title: "No watch has a filter yet",
+      label: "Add a filter",
+      role: "filter",
+    });
+  });
+
+  it("leaves every other list, and a setup it couldn't read, to the plain fact", () => {
+    expect(missingStep("delivered", setup)).toBeNull();
+    expect(missingStep("filtered_out", setup)).toBeNull();
+    // Posts enter with or without a filter.
+    expect(missingStep("entered", { ...setup, filter_step: false, delivery_step: false })).toBeNull();
+    expect(missingStep("failed", { ...setup, delivery_step: false })).toBeNull();
+    expect(missingStep("delivered", null)).toBeNull();
   });
 });
