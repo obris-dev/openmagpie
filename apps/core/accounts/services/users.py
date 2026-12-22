@@ -27,11 +27,15 @@ class UserGlobal:
         return User.objects.exists()
 
     @staticmethod
-    def signup_open() -> bool:
+    def signup_open(*, users_exist: bool | None = None) -> bool:
         """Whether this server takes a new account now: always when sign-up is
         open, else (FIRST) only while it has none, so its first visitor becomes
-        its owner. Sign-up refuses otherwise, and `/v1/instance` says so."""
-        return settings.ACCOUNTS_SIGNUP is AccountsSignup.OPEN or not UserGlobal.any_exist()
+        its owner. Sign-up refuses otherwise, and `/v1/instance` says so.
+        `users_exist`: an `any_exist()` the caller already read (asked only
+        when it matters, otherwise)."""
+        if settings.ACCOUNTS_SIGNUP == AccountsSignup.OPEN:
+            return True
+        return not (UserGlobal.any_exist() if users_exist is None else users_exist)
 
     @staticmethod
     def email_exists(email: str) -> bool:

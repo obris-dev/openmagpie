@@ -34,9 +34,12 @@ class InstanceInfo(BaseModel):
     `signup_open`: whether a new account can be made here now (a server that
     takes only its first account closes once it has one). `first_account`:
     this server has no account yet, so whoever signs up first owns it; the
-    web app sends a signed-out visitor to sign-up. Both default to an older
-    server's behavior (sign-up open, accounts present)."""
+    web app sends a signed-out visitor to sign-up. Each is null when the
+    server couldn't read it (its database was unreachable), so a client
+    decides what to do without it rather than trusting a guess. Absent (an
+    older server), they default to that server's behavior: sign-up open,
+    accounts present."""
 
     deployment: DeploymentMode
-    signup_open: bool = True
-    first_account: bool = False
+    signup_open: bool | None = True
+    first_account: bool | None = False

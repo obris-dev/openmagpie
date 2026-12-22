@@ -5,18 +5,23 @@
 # One line per pass, at the openmagpie.ai CronJobs' cadences (the
 # deployments repo), plus the telemetry heartbeat and the orphaned-secrets
 # sweep. supercronic runs each line on its own, so a slow pass never holds
-# up another; every pass is a SingleFlightCommand, so a tick that lands
-# while the last one is still running skips instead of doubling up. Times
-# are the container's clock, UTC.
-*/5 * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py poll_due_feeds
-*/5 * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py process_due_watches
-* * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py process_due_runs
-* * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py process_due_digests
-* * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py process_due_backfills
-* * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py clean_deleted_feeds
-* * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py send_outbound_emails
-17 3 * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py clear_expired_tokens
-47 3 * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py clean_orphaned_secrets
+# up another, and skips a line's tick while its last run is still going.
+# The passes are SingleFlightCommands too, so two runs never overlap even
+# across processes; the heartbeat throttles itself instead.
+#
+# Seven fields, seconds first (second minute hour day month weekday year):
+# the every-minute passes start at different seconds, so their Python
+# processes don't all boot at once on a small box. Times are the
+# container's clock, UTC.
+0 */5 * * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py poll_due_feeds
+30 */5 * * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py process_due_watches
+5 * * * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py process_due_runs
+15 * * * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py process_due_digests
+25 * * * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py process_due_backfills
+35 * * * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py clean_deleted_feeds
+45 * * * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py send_outbound_emails
+0 17 3 * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py clear_expired_tokens
+0 47 3 * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py clean_orphaned_secrets
 # Hourly; the command itself keeps it to one a day, and sends nothing when
 # telemetry is off.
-30 * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py emit_telemetry_heartbeat
+0 30 * * * * * uv run --no-sync --package openmagpie-core python apps/core/manage.py emit_telemetry_heartbeat

@@ -10,16 +10,20 @@ import sys
 from io import StringIO
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from django.core.management import call_command
+from django.db import DatabaseError
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APIClient
 
 from accounts.constants import AccountsSignup
+from accounts.services import UserService
 from auth_api.authentication import enforce_cookie_origin
 from auth_api.cookies import AUTH_COOKIE_NAME
 from auth_api.operations.signup import SignupOperation
+from openmagpie_schema.instance import DeploymentMode
 
 CORE_DIR = Path(__file__).resolve().parents[1]
 PASSWORD = "Str0ng-Passw0rd!"
@@ -54,9 +58,8 @@ def _selfhost_settings(**env: str) -> dict:
         "ENGINE_BASE_URL": "http://llm.invalid/v1",
         **env,
     }
-    out = subprocess.run(
-        [sys.executable, "-c", code], cwd=CORE_DIR, env=run_env, capture_output=True, text=True, check=True
-    )
+    out = subprocess.run([sys.executable, "-c", code], cwd=CORE_DIR, env=run_env, capture_output=True, text=True)
+    assert out.returncode == 0, f"the selfhost settings didn't load:\n{out.stderr}"
     return json.loads(out.stdout.strip().splitlines()[-1])
 
 
@@ -71,8 +74,12 @@ class SelfhostSettingsTests(SimpleTestCase):
         self.assertFalse(loaded["dev"])
         self.assertTrue(loaded["selfhost"])
 
-    def test_named_hosts_are_the_only_ones_served(self) -> None:
-        self.assertEqual(_selfhost_settings(ALLOWED_HOSTS="magpie.example.com")["hosts"], ["magpie.example.com"])
+    def test_named_hosts_are_served_with_the_installs_own(self) -> None:
+        # Its health check calls 127.0.0.1 and the web app's server calls `core`.
+        self.assertEqual(
+            _selfhost_settings(ALLOWED_HOSTS="magpie.example.com")["hosts"],
+            ["magpie.example.com", "core", "localhost", "127.0.0.1"],
+        )
 
 
 @override_settings(**SELFHOST_REQUESTS)
@@ -92,6 +99,20 @@ class SameOriginTests(TestCase):
         elsewhere = RequestFactory().post("/v1/watches", HTTP_ORIGIN="http://evil.example", **BEHIND_PROXY)
         with self.assertRaises(PermissionDenied):
             enforce_cookie_origin(elsewhere)
+
+    @override_settings(
+        APP_BASE_URL="https://app.example.com",
+        ALLOWED_HOSTS=["testserver"],
+        USE_X_FORWARDED_HOST=False,
+    )
+    def test_a_server_with_its_own_domains_ignores_a_forged_forwarded_host(self) -> None:
+        # Not behind the install's proxy (cloud): X-Forwarded-Host doesn't make
+        # another origin this server's own.
+        forged = RequestFactory().post(
+            "/v1/watches", HTTP_ORIGIN="http://evil.example", HTTP_X_FORWARDED_HOST="evil.example"
+        )
+        with self.assertRaises(PermissionDenied):
+            enforce_cookie_origin(forged)
 
     @override_settings(AUTH_COOKIE_SECURE=None)
     def test_session_cookies_are_secure_exactly_over_https(self) -> None:
@@ -125,6 +146,24 @@ class SignupModeTests(TestCase):
         self.assertEqual(self._signup("owner@example.com").status_code, 201)
         self.assertEqual(self._signup("friend@example.com").status_code, 201)
         self.assertTrue(self._instance()["signup_open"])
+
+    @override_settings(OPENMAGPIE_DEPLOYMENT=DeploymentMode.HOSTED)
+    def test_the_hosted_site_says_it_takes_no_accounts_without_reading_the_database(self) -> None:
+        with self.assertNumQueries(0):
+            info = self._instance()
+        self.assertEqual(info, {"deployment": "hosted", "signup_open": False, "first_account": False})
+
+    def test_an_unreadable_database_says_so_instead_of_guessing(self) -> None:
+        with mock.patch.object(UserService.Global, "any_exist", side_effect=DatabaseError("down")):
+            info = self._instance()
+        self.assertEqual(info, {"deployment": "self_hosted", "signup_open": None, "first_account": None})
+
+    @override_settings(ACCOUNTS_SIGNUP=AccountsSignup.FIRST)
+    def test_a_closed_sign_up_refuses_before_reading_what_was_sent(self) -> None:
+        SignupOperation(email="owner@example.com", password=PASSWORD).run()
+        refused = self.client.post("/v1/auth/signup", {"email": "not an email"}, format="json")
+        self.assertEqual(refused.status_code, 403, refused.content)
+        self.assertEqual(refused.json()["error"], "signup_closed")
 
     @override_settings(ACCOUNTS_SIGNUP=AccountsSignup.FIRST)
     def test_first_only_closes_once_the_server_has_its_owner(self) -> None:

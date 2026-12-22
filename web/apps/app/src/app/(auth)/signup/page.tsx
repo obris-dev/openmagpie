@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getInstanceInfo } from "@magpie/api-utils";
+import { SignupClosed } from "./_components/signup-closed";
 import { SignupForm } from "./_components/signup-form";
 
 export const metadata: Metadata = {
@@ -14,5 +15,7 @@ export default async function SignupPage() {
   // Read per request, never at build: the server's answer changes.
   await connection();
   const instance = await getInstanceInfo();
-  return <SignupForm signupOpen={instance?.signup_open ?? true} />;
+  // Closed only when the server says so; one that couldn't tell (null) or
+  // didn't answer shows sign-up, which the server still refuses if closed.
+  return instance?.signup_open === false ? <SignupClosed /> : <SignupForm />;
 }

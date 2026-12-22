@@ -11,10 +11,7 @@ import { FieldError } from "@/app/(auth)/_components/field-error";
 
 const MIN_PASSWORD = 8;
 
-/** `signupOpen`: whether the server takes a new account; when it doesn't (a
- * self-hosted install that has its owner), the page says so instead of
- * offering a form the server would refuse. */
-export function SignupForm({ signupOpen }: { signupOpen: boolean }) {
+export function SignupForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = searchParams.get("next");
@@ -63,34 +60,6 @@ export function SignupForm({ signupOpen }: { signupOpen: boolean }) {
     } finally {
       setIsSubmitting(false);
     }
-  }
-
-  if (!signupOpen) {
-    return (
-      <div className="flex min-h-dvh flex-1 flex-col justify-center py-12 sm:px-6 lg:px-8">
-        <div className="sm:mx-auto sm:w-full sm:max-w-md">
-          <div className="flex justify-center">
-            <ThemedLogo height={52} />
-          </div>
-          <h2 className="mt-6 text-center text-2xl leading-9 font-bold tracking-tight text-ink dark:text-paper">
-            Sign-up is closed
-          </h2>
-        </div>
-        <div className="mt-10 sm:mx-auto sm:w-full sm:max-w-[480px]">
-          <div className="bg-paper px-6 py-12 shadow sm:rounded-lg sm:px-12 dark:bg-ink-soft">
-            <p className="text-sm text-ink/80 dark:text-paper/80">
-              This server takes no new accounts. Ask whoever runs it for one.
-            </p>
-            <div className="mt-6">
-              <Button fullWidth onClick={() => router.push(withNext(webRoutes.login, next))}>
-                Sign in
-              </Button>
-            </div>
-          </div>
-        </div>
-        <AuthFooter />
-      </div>
-    );
   }
 
   return (

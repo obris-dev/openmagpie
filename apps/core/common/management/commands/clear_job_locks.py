@@ -65,10 +65,10 @@ class Command(BaseCommand):
         discovered = self._discover_jobs()
         jobs: list[str] = list(requested)
         if options["all"]:
-            # --all on a SHARED (cloud) cache frees every job lock cluster-wide,
-            # including ones a live run on another machine holds. A targeted
+            # --all on a server's SHARED cache frees every job lock, including
+            # ones a live run in another process or machine holds. A targeted
             # --job <name> stays precise, so gate only the blanket clear, and
-            # only in cloud: require an explicit --yes (non-interactive, so it
+            # only off dev: require an explicit --yes (non-interactive, so it
             # still scripts / wires into make down-jobs locally).
             if not settings.IS_DEV and not options["dry_run"] and not options["yes"]:
                 raise CommandError(

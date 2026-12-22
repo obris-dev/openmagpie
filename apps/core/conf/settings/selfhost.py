@@ -16,7 +16,9 @@ host.
 
 What this sets, each overridable in the install's .env:
 - Any Host is served (ALLOWED_HOSTS, unset): the install has no fixed name.
-  List the names to accept only those.
+  List the names to accept only those (a domain install, say); the install's
+  own names (core, localhost, 127.0.0.1, which its health check and web app
+  use) are always accepted.
 - Links into the app (the CLI's sign-in link) are built from the request, and
   the cookie check accepts the request's own origin (APP_BASE_URL / BASE_URL
   stay unset; common/web_urls.py, auth_api/authentication.py).
@@ -24,13 +26,18 @@ What this sets, each overridable in the install's .env:
   (AUTH_COOKIE_SECURE=auto): plain HTTP at an IP on your network, HTTPS once
   the install has a domain. The proxy says which (X-Forwarded-Proto), and
   terminates TLS itself, so nothing here redirects.
-- Sign-up is open, as everywhere (ACCOUNTS_SIGNUP=open). On a fresh server the
-  web app sends its first visitor to sign-up. ACCOUNTS_SIGNUP=first closes
-  sign-up once the server has its first account, for a single-owner install
-  reachable by people who shouldn't have one.
-- Left at base.py's defaults: webhooks and sources may reach your own network
-  and plain-HTTP URLs (the WEBHOOK_* / SOURCE_* gates, off), and there's no
-  short-link domain and no outbound email (both are the hosted site's).
+- Sign-up is open (ACCOUNTS_SIGNUP=open). On a fresh server the web app sends
+  its first visitor to sign-up.
+
+Who can reach the install is the operator's call; these close it down:
+- ACCOUNTS_SIGNUP=first: only the server's first account, then sign-up closes
+  (an install reachable by people who shouldn't have an account).
+- ALLOWED_HOSTS=<names>: serve only those names (with its own, above).
+- WEBHOOK_BLOCK_PRIVATE_IPS / SOURCE_BLOCK_PRIVATE_IPS=true, and
+  WEBHOOK_REQUIRE_HTTPS=true: keep webhooks and sources off private and
+  plain-HTTP addresses (off by default, so they can reach your own network).
+- Left at base.py's defaults: no short-link domain and no outbound email
+  (both are the hosted site's).
 """
 
 import os
@@ -49,8 +56,11 @@ from .base import *  # noqa: F403
 DEBUG = False
 
 # Any Host unless the operator names them: the install is reached by IP,
-# hostname or domain, none of which it knows in advance.
-ALLOWED_HOSTS = env_list("ALLOWED_HOSTS") or ["*"]
+# hostname or domain, none of which it knows in advance. Named, the install's
+# own names stay: its health check calls 127.0.0.1 and the web app's server
+# calls `core`.
+_INTERNAL_HOSTS = ["core", "localhost", "127.0.0.1"]
+ALLOWED_HOSTS = [*named, *_INTERNAL_HOSTS] if (named := env_list("ALLOWED_HOSTS")) else ["*"]
 
 # Behind the install's proxy: the address and scheme the browser used come
 # from its forwarded headers (Caddy sets both).

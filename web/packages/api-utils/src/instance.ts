@@ -3,8 +3,11 @@ import { DeploymentModeSchema, InstanceInfoSchema, type InstanceInfo } from "@ma
 import { fetchJson } from "./request";
 import { apiRoutes } from "./routes";
 
-// The mode is operator config, so one lookup per worker per window is enough; a
-// changed mode shows within it.
+// The mode and sign-up setting are operator config, so one lookup per worker per
+// window is enough; a changed setting shows within it. "No account yet" isn't
+// config: it ends the moment the first account exists, so it's never cached
+// (a server is only in that state while it's being set up), and neither is an
+// answer the server couldn't read (null): the next request asks again.
 const INSTANCE_CACHE_MS = 60_000;
 // Bounds the request that pays for a cache miss when the API hangs instead of
 // refusing.
@@ -14,7 +17,8 @@ let cached: { info: InstanceInfo | null; expiresAt: number } | null = null;
 
 /** The server's public instance facts, held in module memory for
  * INSTANCE_CACHE_MS. Null when the API is unreachable, slow, or off contract;
- * a null is not cached, so the next request asks again. */
+ * a null is not cached, so the next request asks again, and neither is a
+ * server with no account yet or one that couldn't read its sign-up facts. */
 export async function getInstanceInfo(): Promise<InstanceInfo | null> {
   if (cached && cached.expiresAt > Date.now()) return cached.info;
   const fetched = await fetchJson(apiRoutes.instance, {
@@ -24,7 +28,8 @@ export async function getInstanceInfo(): Promise<InstanceInfo | null> {
   if (!fetched?.res.ok) return null;
   const parsed = InstanceInfoSchema.safeParse(fetched.body);
   if (!parsed.success) return null;
-  cached = { info: parsed.data, expiresAt: Date.now() + INSTANCE_CACHE_MS };
+  const settled = parsed.data.first_account === false && parsed.data.signup_open !== null;
+  if (settled) cached = { info: parsed.data, expiresAt: Date.now() + INSTANCE_CACHE_MS };
   return parsed.data;
 }
 

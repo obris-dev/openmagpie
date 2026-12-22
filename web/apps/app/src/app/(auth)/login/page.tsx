@@ -14,5 +14,7 @@ export default async function LoginPage() {
   // Read per request, never at build: the server's answer changes.
   await connection();
   const instance = await getInstanceInfo();
-  return <LoginForm signupOpen={instance?.signup_open ?? true} />;
+  // Closed only when the server says so; one that couldn't tell (null) or
+  // didn't answer shows sign-up, which the server still refuses if closed.
+  return <LoginForm signupOpen={instance?.signup_open !== false} />;
 }

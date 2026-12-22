@@ -38,6 +38,22 @@ describe("the page gate", () => {
     expect((await visit("/signup")).location).toBeNull();
   });
 
+  it("leaves sign-in alone on a server that has accounts", async () => {
+    instance.info = SELF_HOSTED;
+    expect((await visit("/login")).location).toBeNull();
+  });
+
+  it("carries where the visitor was going from sign-in to sign-up", async () => {
+    instance.info = { ...SELF_HOSTED, first_account: true };
+    expect((await visit("/login?next=%2Ffeeds")).location).toBe("http://192.168.1.50/signup?next=%2Ffeeds");
+  });
+
+  it("keeps the sign-in gate when the server couldn't tell whether it has an account", async () => {
+    instance.info = { ...SELF_HOSTED, signup_open: null, first_account: null };
+    expect((await visit("/feeds")).location).toBe("http://192.168.1.50/login?next=%2Ffeeds");
+    expect((await visit("/login")).location).toBeNull();
+  });
+
   it("lets a signed-in visitor through", async () => {
     instance.info = { ...SELF_HOSTED, first_account: true };
     expect((await visit("/feeds", "auth_session=1")).location).toBeNull();
@@ -47,8 +63,10 @@ describe("the page gate", () => {
     expect((await visit("/feeds")).location).toBe("http://192.168.1.50/login?next=%2Ffeeds");
   });
 
-  it("shows the self-host page for every path on the hosted site", async () => {
+  it("shows the self-host page for every path on the hosted site, sign-in included", async () => {
     instance.info = { ...SELF_HOSTED, deployment: "hosted" };
     expect((await visit("/feeds")).rewrite).toBe("http://192.168.1.50/self-host");
+    instance.info = { ...SELF_HOSTED, deployment: "hosted", first_account: true };
+    expect((await visit("/login")).rewrite).toBe("http://192.168.1.50/self-host");
   });
 });
