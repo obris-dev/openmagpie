@@ -29,7 +29,9 @@ function readRememberedEmail(): string | null {
   }
 }
 
-export function LoginForm() {
+/** `signupOpen`: whether the server takes a new account, so "Create account"
+ * is offered (a self-hosted install closes sign-up once it has its owner). */
+export function LoginForm({ signupOpen }: { signupOpen: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const setUser = useAuthStore((s) => s.setUser);
@@ -173,30 +175,32 @@ export function LoginForm() {
             </div>
           </form>
 
-          <div className="mt-6">
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-ink/15 dark:border-paper/15" />
-              </div>
-              <div className="relative flex justify-center text-sm leading-6">
-                <span className="bg-paper px-6 text-ink/60 dark:bg-ink-soft dark:text-paper/60">
-                  Don&apos;t have an account?
-                </span>
-              </div>
-            </div>
-
+          {signupOpen && (
             <div className="mt-6">
-              <Button
-                variant="secondary"
-                fullWidth
-                onClick={() =>
-                  router.push(withNext(webRoutes.signup, searchParams.get("next")))
-                }
-              >
-                Create account
-              </Button>
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-ink/15 dark:border-paper/15" />
+                </div>
+                <div className="relative flex justify-center text-sm leading-6">
+                  <span className="bg-paper px-6 text-ink/60 dark:bg-ink-soft dark:text-paper/60">
+                    Don&apos;t have an account?
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-6">
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  onClick={() =>
+                    router.push(withNext(webRoutes.signup, searchParams.get("next")))
+                  }
+                >
+                  Create account
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 

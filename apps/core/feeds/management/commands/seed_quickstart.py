@@ -1,8 +1,9 @@
 """Seed the quickstart's feed + watch into a local dev account.
 
-A local-development tool: it refuses to run when DJANGO_ENV=cloud (so it
-is safe anywhere that is not cloud) and needs no auth, so a fresh clone
-reaches a real match in one command. It builds from the template in
+A local-development tool: it refuses to run anywhere but dev
+(DJANGO_ENV=local), since on a server its well-known sign-in would be
+reachable, and needs no auth, so a fresh clone reaches a real match in one
+command. It builds from the template in
 config/templates/quickstart/, personalized with the subreddits / instructions /
 threshold the user chose, and dumps the result to config/quickstart/. The seed
 only creates data (account, user, feed, watch); ticking the pipeline is a
@@ -88,8 +89,8 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        if settings.IS_CLOUD:
-            raise CommandError("seed_quickstart refuses to run when DJANGO_ENV=cloud")
+        if not settings.IS_DEV:
+            raise CommandError("seed_quickstart only runs in local dev (DJANGO_ENV=local)")
 
         # Read-only id lookup (no create) so `make local-seed` can echo a
         # paste-ready `activity list --action <id>` after the tick. Nothing

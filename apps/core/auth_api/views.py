@@ -35,10 +35,11 @@ from accounts.services import UserService
 
 from .auth_backends import extract_request_token
 from .authentication import enforce_cookie_origin, request_is_cli_token
-from .constants import AuthErrorCode, error_body
-from .cookies import access_cookie, delete_session_cookies, refresh_cookie, set_session_cookies
+from .constants import AuthErrorCode
+from .cookies import access_cookie, delete_session_cookies, refresh_cookie
 from .operations import EmailAlreadyExists, SignupOperation
 from .permissions import AccountsOffered
+from .responses import SIGNUP_CLOSED_WORDS, browser_auth_response, email_taken, err, refusal, session_response
 from .serializers import (
     CliTokenCreateSerializer,
     CliTokenSerializer,
@@ -52,46 +53,6 @@ from .services.cli_tokens import CliTokenService
 from .services.tokens import RefreshInFlight, RefreshRefused, TokenService
 
 
-def _err(code: AuthErrorCode, detail: str, status_code: int) -> Response:
-    return Response(error_body(code, detail), status=status_code)
-
-
-EMAIL_TAKEN_WORDS = "An account with this email already exists. Sign in instead."
-
-
-def _email_taken() -> Response:
-    """Sign-up's 409 for an email already in use: the code and words every
-    client reads, and the same words under `email`, the field it's about
-    (the sign-up form shows them there)."""
-    body = {**error_body(AuthErrorCode.EMAIL_TAKEN, EMAIL_TAKEN_WORDS), "email": [EMAIL_TAKEN_WORDS]}
-    return Response(body, status=status.HTTP_409_CONFLICT)
-
-
-def _refusal(refused: RefreshRefused) -> Response:
-    """A refused rotation on the wire: 409 when it is retryable (the session is
-    intact), 401 when the token is dead."""
-    status_code = status.HTTP_409_CONFLICT if isinstance(refused, RefreshInFlight) else status.HTTP_401_UNAUTHORIZED
-    return _err(refused.code, refused.detail, status_code)
-
-
-def _browser_auth_response(user: User, *, status_code: int = status.HTTP_200_OK) -> Response:
-    """Mint a fresh token pair, return `{user}` + both session cookies.
-
-    Neither token is in the body: both ride HttpOnly cookies, so page script
-    never holds rotation material.
-    """
-    access, refresh, ttl = TokenService.Global.mint_pair(user)
-    return _session_response(user, access.token, ttl, refresh.token, status_code=status_code)
-
-
-def _session_response(
-    user: User, access_token: str, ttl: int, refresh_token: str, *, status_code: int = status.HTTP_200_OK
-) -> Response:
-    response = Response({"user": auth_user_wire(user).model_dump(mode="json")}, status=status_code)
-    set_session_cookies(response, access_token, ttl, refresh_token)
-    return response
-
-
 class SignupView(APIView):
     """POST /v1/auth/signup, create user + sign in via cookie."""
 
@@ -101,6 +62,11 @@ class SignupView(APIView):
     permission_classes = [AccountsOffered]
 
     def post(self, request):
+        # Checked first: a closed server says so whatever was sent. Two first
+        # visitors racing can both get in, which on a fresh install is the
+        # owner and whoever they let in at the same moment.
+        if not UserService.Global.signup_open():
+            return err(AuthErrorCode.SIGNUP_CLOSED, SIGNUP_CLOSED_WORDS, status.HTTP_403_FORBIDDEN)
         serializer = SignupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         email = serializer.validated_data["email"]
@@ -111,7 +77,7 @@ class SignupView(APIView):
         # where two concurrent signups both pass this check before either
         # commits.
         if UserService.Global.email_exists(email):
-            return _email_taken()
+            return email_taken()
 
         # Wrap the User+Account+UserProfile creation AND the token mint
         # in one transaction so a token-mint failure rolls back the new
@@ -120,9 +86,9 @@ class SignupView(APIView):
         try:
             with transaction.atomic():
                 user = SignupOperation(email=email, password=password).run()
-                return _browser_auth_response(user, status_code=status.HTTP_201_CREATED)
+                return browser_auth_response(request, user, status_code=status.HTTP_201_CREATED)
         except EmailAlreadyExists:
-            return _email_taken()
+            return email_taken()
 
 
 class LoginView(APIView):
@@ -141,13 +107,13 @@ class LoginView(APIView):
 
         base_user = authenticate(request, username=email, password=password)
         if base_user is None or not base_user.is_active:
-            return _err(
+            return err(
                 AuthErrorCode.INVALID_CREDENTIALS,
                 "The email or password is incorrect.",
                 status.HTTP_401_UNAUTHORIZED,
             )
         user = cast(User, base_user)
-        return _browser_auth_response(user)
+        return browser_auth_response(request, user)
 
 
 class LogoutView(APIView):
@@ -207,15 +173,15 @@ class SessionRefreshView(APIView):
         enforce_cookie_origin(django_request)
         presented = refresh_cookie(django_request)
         if not presented:
-            return _err(AuthErrorCode.MISSING_REFRESH_TOKEN, "no refresh cookie", status.HTTP_401_UNAUTHORIZED)
+            return err(AuthErrorCode.MISSING_REFRESH_TOKEN, "no refresh cookie", status.HTTP_401_UNAUTHORIZED)
         try:
             access, refresh, ttl = TokenService.Global.rotate(presented)
         except RefreshRefused as refused:
-            response = _refusal(refused)
+            response = refusal(refused)
             if not isinstance(refused, RefreshInFlight):
                 delete_session_cookies(response)
             return response
-        return _session_response(cast(User, access.user), access.token, ttl, refresh.token)
+        return session_response(request, cast(User, access.user), access.token, ttl, refresh.token)
 
 
 class MeView(APIView):
@@ -246,7 +212,7 @@ class TokensRefreshView(APIView):
         try:
             access, new_refresh, ttl = TokenService.Global.rotate(refresh_token)
         except RefreshRefused as refused:
-            return _refusal(refused)
+            return refusal(refused)
         user = cast(User, access.user)
         return Response(TokenPairSerializer.build(user, access, new_refresh, ttl).data)
 
@@ -292,7 +258,7 @@ class CliTokensView(APIView):
 
     def post(self, request):
         if request_is_cli_token(request):
-            return _err(
+            return err(
                 AuthErrorCode.PAT_CANNOT_MINT,
                 "personal access tokens can't mint other tokens; sign in with the browser "
                 "login, or use the issue_cli_token command on the server",
@@ -323,7 +289,7 @@ class CliTokenDetailView(APIView):
 
     def delete(self, request, token_id: str):
         if not CliTokenService.Global.revoke(request.user, token_id):
-            return _err(
+            return err(
                 AuthErrorCode.NOT_FOUND,
                 "no such token for this user",
                 status.HTTP_404_NOT_FOUND,

@@ -13,13 +13,14 @@ from typing import Any
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import connection
+from django.db import DatabaseError, connection
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_http_methods
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.services import UserService
 from openmagpie_schema.instance import InstanceInfo
 
 
@@ -81,4 +82,24 @@ class InstanceView(APIView):
     permission_classes: list = []
 
     def get(self, request: Request) -> Response:
-        return Response(InstanceInfo(deployment=settings.OPENMAGPIE_DEPLOYMENT).model_dump(mode="json"))
+        return Response(_instance_info().model_dump(mode="json"))
+
+
+def _instance_info() -> InstanceInfo:
+    """The facts `/v1/instance` serves. The hosted site offers no accounts, so
+    it says so without reading the database. Elsewhere one read of whether any
+    account exists answers both sign-up facts; with the database unreachable,
+    both are null (couldn't read) and the deployment still answers, so the
+    web app knows which site it is and decides the rest itself."""
+    deployment = settings.OPENMAGPIE_DEPLOYMENT
+    if deployment.is_hosted:
+        return InstanceInfo(deployment=deployment, signup_open=False, first_account=False)
+    try:
+        users_exist = UserService.Global.any_exist()
+    except DatabaseError:
+        return InstanceInfo(deployment=deployment, signup_open=None, first_account=None)
+    return InstanceInfo(
+        deployment=deployment,
+        signup_open=UserService.Global.signup_open(users_exist=users_exist),
+        first_account=not users_exist,
+    )

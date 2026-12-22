@@ -55,12 +55,17 @@ def request_is_cli_token(request: Request) -> bool:
     return getattr(request, "auth", None) == CLI_TOKEN_AUTH
 
 
-def _allowed_origins() -> set[str]:
-    """Origins permitted to submit cookie-auth mutating requests.
+def _allowed_origins(django_request) -> set[str]:
+    """Origins permitted to submit cookie-auth mutating requests: this API's
+    own origin (the request's, behind a proxy its X-Forwarded-Host and -Proto:
+    a self-hosted install serves the app and API from one address, whatever
+    it's reached at), APP_BASE_URL when set, and CORS_ALLOWED_ORIGINS.
 
     Pulled directly from settings each call so test overrides take effect.
     """
-    origins = {settings.APP_BASE_URL.rstrip("/")}
+    origins = {django_request.build_absolute_uri("/").rstrip("/")}
+    if settings.APP_BASE_URL:
+        origins.add(settings.APP_BASE_URL.rstrip("/"))
     for o in getattr(settings, "CORS_ALLOWED_ORIGINS", []):
         origins.add(o.rstrip("/"))
     return origins
@@ -107,7 +112,7 @@ def enforce_cookie_origin(django_request) -> None:
     if django_request.method in _SAFE_METHODS:
         return
     origin = (django_request.META.get("HTTP_ORIGIN") or "").rstrip("/")
-    if not origin or origin not in _allowed_origins():
+    if not origin or origin not in _allowed_origins(django_request):
         raise exceptions.PermissionDenied("request Origin not in the allowed list")
 
 

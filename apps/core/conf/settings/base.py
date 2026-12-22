@@ -5,6 +5,7 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from accounts.constants import AccountsSignup
 from common.env import env_bool, env_enum, env_list
 from openmagpie_schema.instance import DeploymentMode
 from plugins.db.config import load_db_config
@@ -29,27 +30,37 @@ SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 # secret (the vault) with a new key, writes it here and starts core again).
 SECRETS_ENCRYPTION_KEY = env_fernet_key("SECRETS_ENCRYPTION_KEY")
 
-# Two environments: "cloud" (hosted -> conf.settings.cloud) and "local" (dev ->
-# conf.settings.local). Unset defaults to "cloud" so a deploy that forgets
-# DJANGO_ENV fails SAFE into locked-down settings; dev opts into "local" via
-# .env (see apps/core/.env.example). The wsgi/asgi/manage entrypoints pick the
-# settings module with the same "cloud" default.
+# Three environments: "cloud" (a deployed server behind its own domains ->
+# conf.settings.cloud), "selfhost" (the self-hosted install, one address behind
+# its proxy -> conf.settings.selfhost) and "local" (dev -> conf.settings.local).
+# Unset defaults to "cloud" so a deploy that forgets DJANGO_ENV fails SAFE into
+# locked-down settings; dev opts into "local" via .env (see
+# apps/core/.env.example). The wsgi/asgi/manage entrypoints pick the settings
+# module with the same "cloud" default. The locked-down defaults below follow
+# `not IS_DEV`, so any environment that isn't explicitly dev gets them.
 DJANGO_ENV = os.environ.get("DJANGO_ENV", "cloud")
+IS_DEV = DJANGO_ENV == "local"
 IS_CLOUD = DJANGO_ENV == "cloud"
+IS_SELFHOST = DJANGO_ENV == "selfhost"
 
-# `.env.example`'s key is public, so secrets sealed with it aren't secret: a
-# cloud deploy (DJANGO_ENV=cloud) refuses it (local dev may run on it; the quickstart writes a
-# fresh one).
-if IS_CLOUD and SECRETS_ENCRYPTION_KEY == EXAMPLE_FERNET_KEY:
+# `.env.example`'s key is public, so secrets sealed with it aren't secret:
+# anything but dev refuses it (local dev may run on it; the quickstart and the
+# self-host install write a fresh one).
+if not IS_DEV and SECRETS_ENCRYPTION_KEY == EXAMPLE_FERNET_KEY:
     raise ImproperlyConfigured(
         f"SECRETS_ENCRYPTION_KEY holds .env.example's key, which everyone has. Generate your own: {GENERATE_FERNET_KEY}"
     )
 
 # Who runs this instance, served to clients by `/v1/instance`. Separate from
-# DJANGO_ENV: a self-hoster's production server is `cloud` too, so only the
+# DJANGO_ENV: a self-hoster's server runs `selfhost` or `cloud` too, so only the
 # openmagpie.ai deployment sets `hosted`. An unknown value stops boot rather
 # than falling back to a mode the operator didn't pick.
 OPENMAGPIE_DEPLOYMENT = env_enum("OPENMAGPIE_DEPLOYMENT", DeploymentMode, DeploymentMode.SELF_HOSTED)
+
+# Who can create an account (accounts.constants.AccountsSignup): anyone by
+# default; `first` takes only a server's first account (a single-owner
+# install reachable by people who shouldn't have one).
+ACCOUNTS_SIGNUP = env_enum("ACCOUNTS_SIGNUP", AccountsSignup, AccountsSignup.OPEN)
 
 DJANGO_APPS = [
     "django.contrib.auth",
@@ -109,16 +120,14 @@ AUTH_USER_MODEL = "accounts.User"
 #
 # PLUGIN_ENTRYPOINT_ALLOW gates `openmagpie.plugins` entry-point discovery.
 # Loading an entry point runs arbitrary code at boot, so the default follows the
-# repo's fail-safe posture (see IS_CLOUD above): the `cloud` env defaults to an
+# repo's fail-safe posture (see IS_DEV above): anything but dev defaults to an
 # empty allowlist (no installed plugin loads until it is named), while `local`
-# defaults to None (load every installed plugin). Because any production deploy
-# runs DJANGO_ENV=cloud (there is no separate self-host-prod module), a
-# self-hosted production instance is `cloud` too and must name its plugins; only
-# `local` (dev) loads all by default. Setting OPENMAGPIE_PLUGIN_ALLOW overrides
+# defaults to None (load every installed plugin), so only dev loads all by
+# default. Setting OPENMAGPIE_PLUGIN_ALLOW overrides
 # either default. Both env vars are comma-separated and OPENMAGPIE_-namespaced.
 PLUGIN_HOOKS = env_list("OPENMAGPIE_PLUGIN_HOOKS")
 PLUGIN_ENTRYPOINT_ALLOW: list[str] | None = resolve_entrypoint_allow(
-    os.environ.get("OPENMAGPIE_PLUGIN_ALLOW"), default_when_unset=[] if IS_CLOUD else None
+    os.environ.get("OPENMAGPIE_PLUGIN_ALLOW"), default_when_unset=None if IS_DEV else []
 )
 # Dotted urlconf module paths a fork mounts UNDER the API version prefix (conf.urls);
 # the module writes version-relative routes. Lets a fork add REST endpoints with zero
@@ -311,9 +320,16 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
 # The browser session cookies, `auth_token`, `auth_refresh` and the
 # `auth_session` hint (set by auth_api.cookies). Secure-by-default in base; local.py loosens it for
-# plain-HTTP dev. Domain is unset (host-only) unless the web app and API are on
-# different hosts, which common/session_scope.py checks at startup.
-AUTH_COOKIE_SECURE = env_bool("AUTH_COOKIE_SECURE", "true")
+# plain-HTTP dev, and selfhost.py sets "auto": Secure exactly when the request
+# came over HTTPS (None here), for an install served over plain HTTP at its
+# address and over HTTPS once it has a domain. Domain is unset (host-only)
+# unless the web app and API are on different hosts, which
+# common/session_scope.py checks at startup.
+AUTH_COOKIE_SECURE: bool | None = (
+    None
+    if os.environ.get("AUTH_COOKIE_SECURE", "").strip().lower() == "auto"
+    else env_bool("AUTH_COOKIE_SECURE", "true")
+)
 AUTH_COOKIE_DOMAIN = os.environ.get("AUTH_COOKIE_DOMAIN") or None
 
 # OAuth Toolkit: minimal config, Bearer tokens via the password-equivalent

@@ -317,7 +317,7 @@ class SeedQuickstartTests(TestCase):
         self.assertEqual(Feed.objects.count(), 0)
         self.assertFalse(UserService.Global.email_exists("local@openmagpie.local"))
 
-    @override_settings(IS_CLOUD=True)
+    @override_settings(IS_DEV=False)
     def test_gated_to_local(self) -> None:
         with self.assertRaises(CommandError):
             call_command("seed_quickstart", days=3)

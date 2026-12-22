@@ -4,7 +4,7 @@ import os
 from unittest import mock
 
 from django.core.exceptions import ImproperlyConfigured
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
 from auth_api.cookies import AUTH_COOKIE_NAME
@@ -14,7 +14,7 @@ from openmagpie_schema.instance import DeploymentMode, InstanceInfo
 _URL = "/v1/instance"
 
 
-class InstanceViewTests(SimpleTestCase):
+class InstanceViewTests(TestCase):
     def test_defaults_to_self_hosted(self) -> None:
         response = APIClient().get(_URL)
 
@@ -23,7 +23,7 @@ class InstanceViewTests(SimpleTestCase):
 
     @override_settings(OPENMAGPIE_DEPLOYMENT=DeploymentMode.HOSTED)
     def test_reports_hosted(self) -> None:
-        self.assertEqual(APIClient().get(_URL).json(), {"deployment": "hosted"})
+        self.assertEqual(APIClient().get(_URL).json()["deployment"], "hosted")
 
     def test_a_dead_session_cookie_is_not_a_401(self) -> None:
         client = APIClient()

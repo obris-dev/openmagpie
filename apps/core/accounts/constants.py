@@ -1,5 +1,22 @@
 """Constants for the accounts app."""
 
+from enum import StrEnum
+
+
+class AccountsSignup(StrEnum):
+    """Who can create an account here (`ACCOUNTS_SIGNUP`).
+
+    - OPEN: anyone who reaches sign-up.
+    - FIRST: only the first person, on a server with no account yet: its
+      owner signs up, and sign-up closes behind them (an opt-in for a
+      single-owner install reachable by people who shouldn't have an
+      account). OPEN reopens it.
+    """
+
+    OPEN = "open"
+    FIRST = "first"
+
+
 PROFILE_STATUS_PENDING = "pending"
 PROFILE_STATUS_ACCEPTED = "accepted"
 PROFILE_STATUS_ACTIVE = "active"

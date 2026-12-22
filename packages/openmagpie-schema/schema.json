@@ -3095,10 +3095,34 @@
       ]
     },
     "InstanceInfo": {
-      "description": "`GET /v1/instance`: public facts about this server, no sign-in needed.",
+      "description": "`GET /v1/instance`: public facts about this server, no sign-in needed.\n\n`signup_open`: whether a new account can be made here now (a server that\ntakes only its first account closes once it has one). `first_account`:\nthis server has no account yet, so whoever signs up first owns it; the\nweb app sends a signed-out visitor to sign-up. Each is null when the\nserver couldn't read it (its database was unreachable), so a client\ndecides what to do without it rather than trusting a guess. Absent (an\nolder server), they default to that server's behavior: sign-up open,\naccounts present.",
       "properties": {
         "deployment": {
           "$ref": "#/$defs/DeploymentMode"
+        },
+        "first_account": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "title": "First Account"
+        },
+        "signup_open": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": true,
+          "title": "Signup Open"
         }
       },
       "required": [

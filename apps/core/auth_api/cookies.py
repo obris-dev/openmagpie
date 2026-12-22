@@ -51,14 +51,24 @@ def _cookie_domain() -> str | None:
     return getattr(settings, "AUTH_COOKIE_DOMAIN", None) or None
 
 
-def _set(response: HttpResponse, name: str, value: str, max_age: int, path: str = AUTH_COOKIE_PATH) -> None:
+def cookie_secure(request: HttpRequest | Request) -> bool:
+    """Whether the session cookies are Secure: as configured, or, set to
+    "auto" (None), exactly when this request came over HTTPS (behind a proxy,
+    as its X-Forwarded-Proto says, through SECURE_PROXY_SSL_HEADER)."""
+    configured = settings.AUTH_COOKIE_SECURE
+    return request.is_secure() if configured is None else configured
+
+
+def _set(
+    response: HttpResponse, name: str, value: str, max_age: int, *, secure: bool, path: str = AUTH_COOKIE_PATH
+) -> None:
     response.set_cookie(
         name,
         value,
         max_age=max_age,
         httponly=True,
         samesite=AUTH_COOKIE_SAMESITE,
-        secure=getattr(settings, "AUTH_COOKIE_SECURE", True),
+        secure=secure,
         path=path,
         domain=_cookie_domain(),
     )
@@ -70,9 +80,9 @@ def _delete(response: HttpResponse, name: str, path: str = AUTH_COOKIE_PATH) -> 
     response.delete_cookie(name, path=path, domain=_cookie_domain(), samesite=AUTH_COOKIE_SAMESITE)
 
 
-def set_auth_cookie(response: HttpResponse, token_value: str, max_age: int) -> HttpResponse:
+def set_auth_cookie(response: HttpResponse, token_value: str, max_age: int, *, secure: bool) -> HttpResponse:
     """Attach `auth_token=<token>` to the response with the configured TTL."""
-    _set(response, AUTH_COOKIE_NAME, token_value, max_age)
+    _set(response, AUTH_COOKIE_NAME, token_value, max_age, secure=secure)
     return response
 
 
@@ -81,12 +91,12 @@ def delete_auth_cookie(response: HttpResponse) -> HttpResponse:
     return response
 
 
-def set_refresh_cookie(response: HttpResponse, token_value: str) -> HttpResponse:
+def set_refresh_cookie(response: HttpResponse, token_value: str, *, secure: bool) -> HttpResponse:
     """Attach `auth_refresh=<token>` on the session routes and the `auth_session`
     hint on `/`, both kept for the refresh token's lifetime."""
     ttl = refresh_ttl_seconds()
-    _set(response, REFRESH_COOKIE_NAME, token_value, ttl, path=refresh_cookie_path())
-    _set(response, SESSION_HINT_COOKIE_NAME, SESSION_HINT_VALUE, ttl)
+    _set(response, REFRESH_COOKIE_NAME, token_value, ttl, secure=secure, path=refresh_cookie_path())
+    _set(response, SESSION_HINT_COOKIE_NAME, SESSION_HINT_VALUE, ttl, secure=secure)
     return response
 
 
@@ -96,11 +106,14 @@ def delete_refresh_cookie(response: HttpResponse) -> HttpResponse:
     return response
 
 
-def set_session_cookies(response: HttpResponse, access_token: str, access_ttl: int, refresh_token: str) -> HttpResponse:
-    """Both browser session cookies: the access token for requests, the refresh
-    token for resuming once it lapses."""
-    set_auth_cookie(response, access_token, access_ttl)
-    set_refresh_cookie(response, refresh_token)
+def set_session_cookies(
+    request: HttpRequest | Request, response: HttpResponse, access_token: str, access_ttl: int, refresh_token: str
+) -> HttpResponse:
+    """Both browser session cookies, for the request that earned them: the
+    access token for requests, the refresh token for resuming once it lapses."""
+    secure = cookie_secure(request)
+    set_auth_cookie(response, access_token, access_ttl, secure=secure)
+    set_refresh_cookie(response, refresh_token, secure=secure)
     return response
 
 

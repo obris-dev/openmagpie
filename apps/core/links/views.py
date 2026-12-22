@@ -4,9 +4,10 @@ Served at the short domain's ROOT via ShortLinkHostMiddleware (which swaps
 request.urlconf to links.urls for the SHORTLINK_HOST), not under /v1.
 """
 
-from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponseRedirect
 from django.views.decorators.http import require_http_methods
+
+from common.web_urls import app_url
 
 from .services import ShortLinkService
 
@@ -29,4 +30,4 @@ def shortlink_redirect(request: HttpRequest, code: str) -> HttpResponseRedirect:
 @require_http_methods(["GET", "HEAD"])
 def shortlink_root(request: HttpRequest) -> HttpResponseRedirect:
     """The bare short domain (no code): send visitors to the product app."""
-    return HttpResponseRedirect(settings.APP_BASE_URL)
+    return HttpResponseRedirect(app_url("/", request))

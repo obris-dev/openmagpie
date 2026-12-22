@@ -58,8 +58,8 @@ _USER_CODE_LENGTH = 8
 # ── Helpers ────────────────────────────────────────────────────────────
 
 
-def _authorize_url(session_id: str) -> str:
-    return app_url(AUTH_DEVICE, session_id=session_id)
+def _authorize_url(request: HttpRequest, session_id: str) -> str:
+    return app_url(AUTH_DEVICE, request, session_id=session_id)
 
 
 def _client_ip(request: HttpRequest) -> str | None:
@@ -132,7 +132,7 @@ class DeviceSessionsCreateView(APIView):
         return Response(
             {
                 "session_id": session_id,
-                "authorize_url": _authorize_url(session_id),
+                "authorize_url": _authorize_url(request._request, session_id),
                 "user_code": user_code,
                 "device_secret": device_secret,
                 "expires_in": settings.DEVICE_SESSION_PENDING_TTL_SECONDS,

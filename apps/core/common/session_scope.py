@@ -17,8 +17,10 @@ _MIN_PARENT_LABELS = 2
 
 def check_session_cookie_scope() -> None:
     """Raise ImproperlyConfigured when the API's session cookie can't reach the
-    web app's host. A hosted deployment offers no sessions, so it is exempt."""
-    if settings.OPENMAGPIE_DEPLOYMENT.is_hosted:
+    web app's host. A hosted deployment offers no sessions, so it is exempt,
+    and so is a server with either URL unset (a self-hosted install): its app
+    and API share one address, whatever that is."""
+    if settings.OPENMAGPIE_DEPLOYMENT.is_hosted or not (settings.APP_BASE_URL and settings.BASE_URL):
         return
     api, app = _host(settings.BASE_URL), _host(settings.APP_BASE_URL)
     if api == app:  # ports don't scope cookies
