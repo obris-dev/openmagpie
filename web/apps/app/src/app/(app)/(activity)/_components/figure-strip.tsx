@@ -18,7 +18,7 @@ export type Figure = {
 /** Activity's figures, which are also its tabs (DESIGN.md, "Activity"): the
  * top of the Activity card, cells between hairlines, each a big count over
  * its word, linking to its list; the open one tinted and underlined in the
- * accent, a danger count in red. Four across from `sm`, two by two on a phone (an odd last cell
+ * accent, a danger count in red. Four across from `sm` (five while Waiting has a cell), two by two on a phone (an odd last cell
  * takes the row). Switches in place, as tabs do (`useSwitchInPlace`). A
  * count left out (the figures couldn't be read) leaves the word alone. */
 export function FigureStrip({ figures, label, prepare }: { figures: Figure[]; label: string; prepare?: PrepareSwitch }) {
@@ -35,7 +35,7 @@ export function FigureStrip({ figures, label, prepare }: { figures: Figure[]; la
           >
             <Link
               href={figure.href}
-              onClick={(event) => void select(event, figure.href)}
+              onClick={(event) => void select(event, figure.href, figure.current)}
               aria-current={figure.current ? "page" : undefined}
               className={cn(
                 "relative block px-4 py-3 hover:bg-wash/60 focus-visible:-outline-offset-2",

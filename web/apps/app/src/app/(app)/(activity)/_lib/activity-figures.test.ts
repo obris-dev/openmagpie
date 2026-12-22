@@ -72,11 +72,23 @@ describe("the chart", () => {
   });
 
   it("draws each point's count of the figure, in the reader's day or hour, with its words", () => {
-    expect(chartPoints(series("day"), "entered")).toEqual([
+    expect(chartPoints(series("day"), "entered", "America/New_York")).toEqual([
       { key: "2026-12-07T05:00:00Z", value: 17, tick: "Dec 7", words: "Dec 7: 17 entered" },
     ]);
-    const [hour] = chartPoints(series("hour"), "filtered_out");
+    const [hour] = chartPoints(series("hour"), "filtered_out", "America/New_York");
     expect(hour).toMatchObject({ value: 3, tick: "12:00 AM", words: "Dec 7, 12:00 AM: 3 filtered out" });
+  });
+
+  it("labels a series in another zone than the reader's (the UTC fallback) in its own zone", () => {
+    const utc: ActivitySeries = {
+      tz: "UTC",
+      bucket: "day",
+      points: [{ start: "2026-12-07T00:00:00Z", entered: 4, filtered_out: 0, delivered: 0, failed: 0 }],
+    };
+    // Read in Los Angeles this midnight is Dec 6; the bar is UTC's Dec 7.
+    expect(chartPoints(utc, "entered", "America/Los_Angeles")).toMatchObject([{ tick: "Dec 7", words: "Dec 7: 4 entered" }]);
+    const [hour] = chartPoints({ ...utc, bucket: "hour" }, "entered", "America/Los_Angeles");
+    expect(hour).toMatchObject({ tick: "12:00 AM UTC" });
   });
 });
 

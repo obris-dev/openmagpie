@@ -24,7 +24,7 @@ import { WatchContext } from "../_lib/watch-context";
 import { DeleteWatchDialog } from "./delete-watch-dialog";
 import { useWatchTitle } from "./watch-title";
 import { useRange } from "@/app/_lib/use-range";
-import { RangeExact, RangePicker } from "@/app/(app)/_components/range-picker";
+import { RangeExact, RangePicker } from "../../_components/range-picker";
 
 /** One watch's frame (see DESIGN.md, "Detail"), built like a feed's: the
  * header with its name (renamed in place), Pause / Start and Delete, the Details column, and the Steps /

@@ -2,7 +2,7 @@
 for the Activity read (`/v1/activity`, `/v1/activity/summary`; its series
 over time is `_series.py`).
 
-Read from the runs, never from the chains: each outcome is a fact about one
+Read from the runs, never from the chains: each stage is a fact about one
 run, its state and its step's `kind` (on the run since it was queued), so a
 chain edited since doesn't rewrite what already happened (`ActivityList`).
 A gated run is an item filtered out, one that gave up (failed on its last try,
@@ -42,7 +42,7 @@ from common.keyset import Cursor
 from openmagpie_schema.watch_enums import (
     FAILED_STATES,
     ActivityList,
-    ActivityRowOutcome,
+    ActivityRowStatus,
     WatchActionRunState,
 )
 from watches.actions.registry import action_kinds, delivery_action_kinds
@@ -109,24 +109,24 @@ class _Fold:
             raise ValueError(f"no Activity list counts a {state} run")
 
 
-def run_outcome(run: WatchActionRun) -> ActivityRowOutcome:
+def run_status(run: WatchActionRun) -> ActivityRowStatus:
     """What a listed run was, from the run alone. A succeeded run of a step
     that sends to no receiver passed (a filter let the item through; a log or
     extract step, listed as where an item entered, handled it). Every
-    finished state has an outcome (an entered list holds a first step's run
+    finished state has a status (an entered list holds a first step's run
     in any of them); raises for a finished run in a state it doesn't know."""
     if run.completed_at is None:
-        return ActivityRowOutcome.WAITING
+        return ActivityRowStatus.WAITING
     if run.state == _RUN.GATED:
-        return ActivityRowOutcome.FILTERED_OUT
+        return ActivityRowStatus.FILTERED_OUT
     if run.state in _GAVE_UP:
-        return ActivityRowOutcome.FAILED
+        return ActivityRowStatus.FAILED
     if run.state == _RUN.SUCCEEDED and run.kind in delivery_action_kinds():
-        return ActivityRowOutcome.DELIVERED
+        return ActivityRowStatus.DELIVERED
     if run.state == _RUN.SUCCEEDED:
-        return ActivityRowOutcome.PASSED
+        return ActivityRowStatus.PASSED
     if run.state == _RUN.SKIPPED:
-        return ActivityRowOutcome.SKIPPED
+        return ActivityRowStatus.SKIPPED
     raise ValueError(f"no Activity list holds a {run.state} {run.kind} run")
 
 

@@ -27,9 +27,9 @@ and its mixins: `_enqueue_many` (queueing a stream of items),
 account's watches) and `_series` (its figures over time); `_windows` (the run windows a backfill or export reads).
 """
 
-from ._activity import page_time, run_outcome
+from ._activity import page_time, run_status
 from ._drain import WatchActionRunGlobal
 from ._series import series_zone
 from ._service import WatchActionRunService
 
-__all__ = ["WatchActionRunGlobal", "WatchActionRunService", "page_time", "run_outcome", "series_zone"]
+__all__ = ["WatchActionRunGlobal", "WatchActionRunService", "page_time", "run_status", "series_zone"]

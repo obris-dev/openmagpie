@@ -1,23 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { RESULT, activityActions, webRoutes, type ActivityList } from "@magpie/api-utils";
+import { activityActions, webRoutes, type ActivityList } from "@magpie/api-utils";
 import type { ActivityFigures, ActivityListResponse, ActivityWatchFigures } from "@magpie/schema";
 import { cn } from "@magpie/ui";
 
-import { SLOW_READ_MS } from "@/app/_lib/slow-read";
+import type { RunRange } from "@/app/_lib/range";
 import { useRange } from "@/app/_lib/use-range";
-import type { RunRange } from "../../watches/_lib/steps";
-import { ACTIVITY_LISTS, LISTS, isActivityList, type ActivityRow } from "../_lib/activity-rows";
-import { ActivityChart } from "./activity-chart";
+import { useRunInUrl } from "@/app/_lib/use-run-in-url";
+import { useTabPages } from "@/app/_lib/use-tab-pages";
+import { ACTIVITY_LISTS, STAGE, isActivityList, isCharted, stageLabel, type ActivityRow } from "../_lib/activity-rows";
+import { ActivityChart, useActivitySeries } from "./activity-chart";
 import { ActivityRunDrawer } from "./activity-run-drawer";
 import { FigureStrip } from "./figure-strip";
-import { ActivityRuns, type ActivityOpener } from "./activity-runs";
+import { ActivityRuns } from "./activity-runs";
 import { WatchShares } from "./watch-shares";
 
 /** Activity's lists, each opened by its figure (the range's count over its
- * word), as tabs open a step's lists. The open one is the URL's `?outcome=`.
+ * word), as tabs open a step's lists. The open one is the URL's `?stage=`.
  * Switching stays on the page (`FigureStrip` `prepare`), as on a step's page: the next tab's first page is read while the current
  * list stays up, then the URL and the list change together; only a read
  * slower than `SLOW_READ_MS` dims the list meanwhile. Each tab's first page
@@ -28,6 +28,7 @@ export function ActivityTabs({
   counts,
   shares,
   range,
+  watchPaused,
   initialPage,
 }: {
   /** The tab the page opened on, and its first page. */
@@ -39,76 +40,43 @@ export function ActivityTabs({
   shares: readonly ActivityWatchFigures[];
   /** The range the counts cover, which every tab's list is read with. */
   range: RunRange;
+  /** Narrowed to a paused watch: its Waiting reads Paused. */
+  watchPaused: boolean;
   initialPage: ActivityListResponse | null;
 }) {
   const params = useSearchParams();
   const shown = useRange();
   // The server checked the tab the page opened on; later ones come from these tabs (or Back to them).
-  const raw = params.get("outcome") || null;
+  const raw = params.get("stage") || null;
   const list = raw !== null && isActivityList(raw) ? raw : initialList;
   const runId = params.get("run") || null;
   const view = { since: range.since, until: range.until ?? undefined, watch: watchId };
   const pageView = { ...shown.query, watch: watchId };
   // Waiting is the queue now, empty most of the time: its figure shows
   // while it holds runs (or when it's the list open).
-  const tabs = ACTIVITY_LISTS.filter((key) => key !== "waiting" || key === list || (counts?.waiting ?? 0) > 0).map(
+  const tabs = ACTIVITY_LISTS.filter((key) => isCharted(key) || key === list || (counts?.waiting ?? 0) > 0).map(
     (key) => ({
       key,
-      label: LISTS[key].label.toLowerCase(),
-      href: webRoutes.activity({ ...pageView, outcome: key }),
+      label: stageLabel(key, { watchPaused }).toLowerCase(),
+      href: webRoutes.activity({ ...pageView, stage: key }),
       ...(counts ? { count: counts[key] ?? 0 } : {}),
       current: key === list,
-      danger: key === "failed",
+      danger: key === STAGE.FAILED,
     }),
   );
 
-  const [pages, setPages] = useState<Map<ActivityList, ActivityListResponse>>(
-    () => new Map(initialPage ? [[initialList, initialPage]] : []),
+  // Each tab's first page, read this visit (as a step's page does).
+  const { pages, slow, prepare } = useTabPages<ActivityList, ActivityListResponse>(
+    initialPage ? [initialList, initialPage] : null,
+    (key, signal) => activityActions.list(key, null, view, signal),
   );
-  const [slow, setSlow] = useState(false);
-  const slowTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(slowTimer.current), []);
 
-  /** Get a tab ready: its first page, unless it was read this visit. A
-   * failed read still lets it switch: the new list retries in place. Every
-   * switch first ends the one before's dimming (its read is dropped). */
-  async function prepare(href: string, signal: AbortSignal) {
-    clearTimeout(slowTimer.current);
-    setSlow(false);
-    const target = tabs.find((tab) => tab.href === href);
-    if (!target || pages.has(target.key)) return;
-    slowTimer.current = setTimeout(() => setSlow(true), SLOW_READ_MS);
-    const res = await activityActions.list(target.key, null, view, signal);
-    if (signal.aborted) return;
-    clearTimeout(slowTimer.current);
-    setSlow(false);
-    if (res.status === RESULT.OK) setPages((had) => new Map(had).set(target.key, res.data));
-  }
+  // A run's drawer, open while the URL names it (`?run=`), as on a step's page.
+  const drawer = useRunInUrl<ActivityRow>(runId, (id) =>
+    webRoutes.activity({ ...pageView, stage: list, run: id ?? undefined }),
+  );
 
-  // A run's drawer, open while the URL names it (`?run=`), as on a step's
-  // page: a row opens it in place and hands over what it shows; closing goes
-  // Back when this page opened it, else drops `run` from the current entry.
-  const [seeds, setSeeds] = useState<Map<string, ActivityRow>>(() => new Map());
-  const openedHere = useRef(false);
-  useEffect(() => {
-    if (runId === null) openedHere.current = false;
-  }, [runId]);
-  const opener: ActivityOpener = {
-    href: (id) => webRoutes.activity({ ...pageView, outcome: list, run: id }),
-    open: (row, href) => {
-      setSeeds((had) => new Map(had).set(row.run.id, row));
-      openedHere.current = true;
-      window.history.pushState(null, "", href);
-    },
-  };
-  function closeRun() {
-    if (openedHere.current) {
-      openedHere.current = false;
-      window.history.back();
-      return;
-    }
-    window.history.replaceState(null, "", webRoutes.activity({ ...pageView, outcome: list }));
-  }
+  const series = useActivitySeries(view);
 
   return (
     // One block: the page frame spaces its children apart, and the card,
@@ -118,14 +86,18 @@ export function ActivityTabs({
           time (waiting is the queue now: no chart), and By watch, the watch
           selector, when there's more than one watch or the page is narrowed. */}
       <div className="divide-y divide-hairline overflow-hidden rounded-sm border border-hairline">
-        <FigureStrip label="Activity" figures={tabs} prepare={prepare} />
-        {list !== "waiting" && <ActivityChart list={list} view={view} />}
+        <FigureStrip
+          label="Activity"
+          figures={tabs}
+          prepare={(href, signal) => prepare(tabs.find((tab) => tab.href === href)?.key, signal)}
+        />
+        {isCharted(list) && <ActivityChart list={list} read={series} />}
         {(watchId || shares.length > 1) && (
-          <WatchShares watches={shares} picked={list} watchId={watchId} view={{ ...shown.query, outcome: list }} />
+          <WatchShares watches={shares} picked={list} watchId={watchId} view={{ ...shown.query, stage: list }} />
         )}
       </div>
       {/* The list's name, under the card: which figure's rows these are. */}
-      <h2 className="pt-6 pb-3 text-sm font-semibold text-foreground">{LISTS[list].label}</h2>
+      <h2 className="pt-6 pb-3 text-sm font-semibold text-foreground">{stageLabel(list, { watchPaused })}</h2>
       <div aria-busy={slow} className={cn("transition-opacity", slow && "opacity-50")}>
         {/* Keyed by tab: the list reads its first page once, so a new tab
             mounts a new list rather than mixing pages. */}
@@ -135,12 +107,15 @@ export function ActivityTabs({
           view={view}
           range={shown.text.phrase}
           rangeQuery={shown.query}
-          total={counts ? (counts[list] ?? 0) : undefined}
+          watchPaused={watchPaused}
+          // A finished list's count covers the same range as its rows; the
+          // queue moves after it's counted, so Waiting's footer has no total.
+          total={counts && isCharted(list) ? (counts[list] ?? 0) : undefined}
           initialPage={pages.get(list) ?? null}
-          opener={opener}
+          opener={drawer.opener}
         />
       </div>
-      <ActivityRunDrawer runId={runId} seed={runId ? (seeds.get(runId) ?? null) : null} onClose={closeRun} />
+      <ActivityRunDrawer runId={runId} seed={drawer.seed} onClose={drawer.close} />
     </div>
   );
 }

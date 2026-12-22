@@ -102,7 +102,7 @@ describe("fetchActivityPageWithCookie", () => {
     answer(200, { items: [], next_cursor: null });
     const { fetchActivityPageWithCookie } = await import("./server");
     expect(await fetchActivityPageWithCookie("auth_token=t", "delivered")).toMatchObject({ status: "ok" });
-    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("http://api.test/v1/activity?limit=50&outcome=delivered");
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("http://api.test/v1/activity?limit=50&stage=delivered");
     answer(404, { error: "not_found", detail: "no watch w9" });
     expect(await fetchActivityPageWithCookie("auth_token=t", "delivered", { watch: "w9" })).toEqual({
       status: "missing",

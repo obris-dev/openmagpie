@@ -92,6 +92,6 @@ export const StepRunsFilterSchema = z.object({
 });
 export type StepRunsFilter = z.infer<typeof StepRunsFilterSchema>;
 
-/** One Activity list (`/v1/activity?outcome=`): the names the summary's
+/** One Activity list, a stage posts reach (`/v1/activity?stage=`): the names the summary's
  * figures count, so the contract holds the set. */
 export type ActivityList = keyof ActivityFigures;

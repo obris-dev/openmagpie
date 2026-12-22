@@ -4,7 +4,7 @@ are (`AccountActivityMixin`'s fold and querysets), so the buckets add up.
 
 A bucket is the instant its local hour or day starts. An hour's is computed
 the same way in the query and here: the moment less the local minutes past
-the hour (every zone's offset is whole minutes), so the hour a fall-back
+the hour (every zone's offset today is a multiple of 15 minutes), so the hour a fall-back
 repeats is two buckets and a half-hour zone's hours start at :30. A day's is
 its local midnight (`TruncDay` in the zone).
 
@@ -25,15 +25,18 @@ from django.db import connection
 from django.db.models import Count, DateTimeField, Func, Value
 from django.db.models.functions import TruncDay
 
+from openmagpie_schema.run_windows import SUMMARY_MAX_DAYS, SUMMARY_REACH_SLACK
 from openmagpie_schema.watch_enums import ActivityList, ActivitySeriesBucket
 
 from ._activity import AccountActivityMixin, _Fold
 
-# A summary range reaches a year back at most (views/summary.py's
-# SUMMARY_MAX_DAYS, an end past now read as now): the most a series spans.
-_MAX_SPAN = timedelta(days=370)
-# How far apart two local hour starts can be in UTC minutes (a zone's offset
-# is a multiple of 15 minutes), what `_hour_starts` steps by.
+# The most a series spans: a summary range's furthest reach (an end past now
+# reads as now), with its slack.
+_MAX_SPAN = timedelta(days=SUMMARY_MAX_DAYS) + SUMMARY_REACH_SLACK
+# The longest range a series buckets by the hour; longer ones go by the day.
+_HOURLY_MAX = timedelta(days=2)
+# What `_buckets` steps by to find each local hour's start: a zone's offset
+# is a multiple of 15 minutes, so every hour start lies on one of these.
 _OFFSET_STEP = timedelta(minutes=15)
 
 
@@ -59,8 +62,8 @@ def series_zone(name: str) -> ZoneInfo:
 
 
 def series_bucket(since: datetime, until: datetime) -> ActivitySeriesBucket:
-    """A series' bucket: an hour for a range of two days or less, else a day."""
-    return ActivitySeriesBucket.HOUR if until - since <= timedelta(days=2) else ActivitySeriesBucket.DAY
+    """A series' bucket: an hour for a range of `_HOURLY_MAX` or less, else a day."""
+    return ActivitySeriesBucket.HOUR if until - since <= _HOURLY_MAX else ActivitySeriesBucket.DAY
 
 
 class _LocalHourStart(Func):
@@ -87,14 +90,14 @@ def _hour_start(at: datetime, tz: ZoneInfo) -> datetime:
     return at.replace(second=0, microsecond=0) - timedelta(minutes=local.minute)
 
 
-def _buckets(since: datetime, until: datetime, tz: ZoneInfo, step: ActivitySeriesBucket) -> list[datetime]:
+def _buckets(since: datetime, until: datetime, tz: ZoneInfo, bucket: ActivitySeriesBucket) -> list[datetime]:
     """Every bucket's start, as an instant, from the one holding `since` to the
     one holding the moment before `until`, in `tz`: each local hour's start
     (so a fall-back day has 25), or each local midnight. Raises for a span
     past `_MAX_SPAN`."""
     if until - since > _MAX_SPAN:
         raise ValueError(f"a series spans at most {_MAX_SPAN.days} days, not {until - since}")
-    if step == ActivitySeriesBucket.HOUR:
+    if bucket == ActivitySeriesBucket.HOUR:
         starts = [_hour_start(since, tz)]
         at = starts[0] + _OFFSET_STEP
         while at < until:
@@ -120,28 +123,28 @@ class ActivitySeriesMixin(AccountActivityMixin):
         hour for two days or less, else a day), folded as `activity_counts`
         folds them, so the buckets add up to the figures. Two grouped queries
         (finished runs, entries); at most `_MAX_SPAN` of days (`_buckets`)."""
-        step = series_bucket(since, until)
+        bucket = series_bucket(since, until)
 
-        def bucket(column: str):
-            if step == ActivitySeriesBucket.HOUR:
+        def bucket_of(column: str):
+            if bucket == ActivitySeriesBucket.HOUR:
                 return _LocalHourStart(column, Value(tz.key))
             return TruncDay(column, tzinfo=tz)
 
         entered = (
             self._entered(since=since, until=until, watch_id=watch_id)
-            .annotate(bucket=bucket("created_at"))
+            .annotate(bucket=bucket_of("created_at"))
             .values("bucket")
             .annotate(n=Count("id"))
             .values_list("bucket", "n")
         )
         grouped = (
             self._finished_slices(since=since, until=until, watch_id=watch_id)
-            .annotate(bucket=bucket("completed_at"))
+            .annotate(bucket=bucket_of("completed_at"))
             .values("bucket", "state", "kind")
             .annotate(n=Count("id"))
             .values_list("bucket", "state", "kind", "n")
         )
-        starts = [start.astimezone(UTC) for start in _buckets(since, until, tz, step)]
+        starts = [start.astimezone(UTC) for start in _buckets(since, until, tz, bucket)]
         by_start: dict[datetime, Counter[ActivityList]] = {start: Counter() for start in starts}
 
         def at(key: datetime) -> Counter[ActivityList]:
@@ -160,4 +163,4 @@ class ActivitySeriesMixin(AccountActivityMixin):
             fold.add(at(start), state, kind, n)
         for start, n in entered:
             at(start)[ActivityList.ENTERED] += n
-        return step, [(start.astimezone(tz), counted) for start, counted in by_start.items()]
+        return bucket, [(start.astimezone(tz), counted) for start, counted in by_start.items()]

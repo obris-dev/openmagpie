@@ -29,12 +29,13 @@ export function BarSeries({
 }: {
   data: readonly BarDatum[];
   color: string;
-  /** What the chart is ("Delivered per day"), for a screen reader. */
+  /** What the chart is ("Delivered per day"): its table's caption, for a
+   * screen reader (the caller shows it, hidden from one). */
   label: string;
   height?: number;
 }) {
   return (
-    <figure aria-label={label} className="m-0">
+    <figure className="m-0">
       <div aria-hidden style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart

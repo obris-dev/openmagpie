@@ -8,6 +8,7 @@ import {
   LISTS,
   activityRowsOf,
   emptyListTitle,
+  stageLabel,
   isActivityList,
   rowStatus,
 } from "./activity-rows";
@@ -31,8 +32,8 @@ function run(id: string, extra: Record<string, unknown> = {}) {
 
 const PAGE = {
   items: [
-    { outcome: "delivered", run: run("r1") },
-    { outcome: "waiting", run: run("r2", { watch_id: "w2", action_id: "removed", feed_item_id: "gone", completed_at: null }) },
+    { status: "delivered", run: run("r1") },
+    { status: "waiting", run: run("r2", { watch_id: "w2", action_id: "removed", feed_item_id: "gone", completed_at: null }) },
   ],
   next_cursor: "c1",
   watches: {
@@ -48,7 +49,7 @@ describe("activityRowsOf", () => {
   it("joins each run to its post, feed, watch and step, keeping the cursor", () => {
     const { items, next_cursor } = activityRowsOf(PAGE);
     expect(next_cursor).toBe("c1");
-    expect(items[0]).toMatchObject({ outcome: "delivered", feedName: "Jobs", watch: { name: "Hiring" }, step: { rank: 1 } });
+    expect(items[0]).toMatchObject({ status: "delivered", feedName: "Jobs", watch: { name: "Hiring" }, step: { rank: 1 } });
     expect(items[0]?.post?.title).toBe("A post");
     // A pruned post and a step not in the table are absent, not errors.
     expect(items[1]).toMatchObject({ post: undefined, feedName: undefined, step: undefined });
@@ -56,18 +57,18 @@ describe("activityRowsOf", () => {
 });
 
 describe("rowStatus", () => {
-  it("says each outcome as a word and a tone", () => {
+  it("says each status as a word and a tone", () => {
     const [delivered] = activityRowsOf(PAGE).items;
     expect(rowStatus(delivered!)).toEqual({ label: "Delivered", tone: STATUS_TONE.POSITIVE });
-    expect(rowStatus({ ...delivered!, outcome: "failed" })).toEqual({ label: "Failed", tone: STATUS_TONE.DANGER });
-    expect(rowStatus({ ...delivered!, outcome: "passed" }).label).toBe("Passed");
-    expect(rowStatus({ ...delivered!, outcome: "skipped" })).toEqual({ label: "Skipped", tone: STATUS_TONE.NEUTRAL });
+    expect(rowStatus({ ...delivered!, status: "failed" })).toEqual({ label: "Failed", tone: STATUS_TONE.DANGER });
+    expect(rowStatus({ ...delivered!, status: "passed" }).label).toBe("Passed");
+    expect(rowStatus({ ...delivered!, status: "skipped" })).toEqual({ label: "Skipped", tone: STATUS_TONE.NEUTRAL });
   });
 
   it("reads a waiting run of a paused watch as Paused, of a live one as Waiting", () => {
     const [live, held] = activityRowsOf(PAGE).items;
     expect(rowStatus(held!).label).toBe("Paused");
-    expect(rowStatus({ ...live!, outcome: "waiting" }).label).toBe("Waiting");
+    expect(rowStatus({ ...live!, status: "waiting" }).label).toBe("Waiting");
   });
 });
 
@@ -83,6 +84,13 @@ describe("the lists", () => {
   it("say an empty list's range, except waiting, which is the queue now", () => {
     expect(emptyListTitle("filtered_out", "in the last 7 days")).toBe("No runs filtered out in the last 7 days");
     expect(emptyListTitle("waiting", "in the last 7 days")).toBe("No runs waiting");
+  });
+
+  it("says a paused watch's Waiting as Paused, its cell, heading and empty line", () => {
+    expect(stageLabel("waiting", { watchPaused: true })).toBe("Paused");
+    expect(stageLabel("waiting")).toBe("Waiting");
+    expect(stageLabel("failed", { watchPaused: true })).toBe("Failed");
+    expect(emptyListTitle("waiting", "in the last 7 days", { watchPaused: true })).toBe("No runs paused");
     expect(emptyListTitle("entered", "in the last 7 days")).toBe("No posts entered in the last 7 days");
   });
 

@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Activity | OpenMagpie" };
 
 type Param = string | string[] | undefined;
 
-/** Activity across the account's watches: a list per outcome (`?outcome=`,
+/** Activity across the account's watches: a list per stage (`?stage=`,
  * none is Delivered) over the range the URL asks for (`since` / `until`),
  * narrowed to one watch (`?watch=`). The counts come from one summary read
  * (the account's, so By watch can list every watch with something in the
@@ -26,11 +26,11 @@ type Param = string | string[] | undefined;
 export default async function ActivityRoute({
   searchParams,
 }: {
-  searchParams: Promise<{ outcome?: Param; since?: Param; until?: Param; watch?: Param }>;
+  searchParams: Promise<{ stage?: Param; since?: Param; until?: Param; watch?: Param }>;
 }) {
-  const { outcome, since, until, watch } = await searchParams;
-  if (Array.isArray(outcome) || Array.isArray(watch)) notFound();
-  const list: ActivityList = outcome ? (isActivityList(outcome) ? outcome : notFound()) : FIRST_LIST;
+  const { stage, since, until, watch } = await searchParams;
+  if (Array.isArray(stage) || Array.isArray(watch)) notFound();
+  const list: ActivityList = stage ? (isActivityList(stage) ? stage : notFound()) : FIRST_LIST;
   const watchId = watch || undefined;
   const asked = rangeOf(searchReader({ since, until }));
   const cookie = (await cookies()).toString();

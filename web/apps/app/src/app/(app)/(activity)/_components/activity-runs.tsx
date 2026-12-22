@@ -18,6 +18,7 @@ import { EmptyState, MetaLine, Skeleton, StatusDot, cn } from "@magpie/ui";
 import { isPlainClick } from "@/app/_lib/plain-click";
 import { ABOVE_ROW_LINK, LINK_ROW, ROW_LINK, ROW_LINK_ATTR } from "@/app/_lib/row-link";
 import { TOUCH_TARGET } from "@/app/_lib/touch";
+import type { RowOpener } from "@/app/_lib/use-run-in-url";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
@@ -27,7 +28,7 @@ import { LISTS, activityRowsOf, emptyListTitle, rowStatus, type ActivityRow } fr
 
 /** How a row opens its run's drawer: the link (`?run=<id>`, a real URL, so a
  * new tab works) and what a plain click does instead of navigating. */
-export type ActivityOpener = { href: (runId: string) => string; open: (row: ActivityRow, href: string) => void };
+export type ActivityOpener = RowOpener<ActivityRow>;
 
 async function readRows(
   list: ActivityList,
@@ -48,6 +49,7 @@ export function ActivityRuns({
   range,
   rangeQuery,
   total,
+  watchPaused,
   initialPage,
   opener,
 }: {
@@ -61,6 +63,8 @@ export function ActivityRuns({
   /** How many rows the list holds (its figure), for the footer; unknown
    * when the figures couldn't be read. */
   total?: number;
+  /** Narrowed to a paused watch: an empty Waiting says Paused. */
+  watchPaused: boolean;
   initialPage: ActivityListResponse | null;
   opener: ActivityOpener;
 }) {
@@ -80,7 +84,7 @@ export function ActivityRuns({
           <Skeleton className="h-5 w-2/3" />
         </div>
       )}
-      {items !== null && items.length === 0 && <EmptyState title={emptyListTitle(list, range)} />}
+      {items !== null && items.length === 0 && <EmptyState title={emptyListTitle(list, range, { watchPaused })} />}
       {items !== null && items.length > 0 && (
         <ul className="divide-y divide-hairline">
           {items.map((row) => (

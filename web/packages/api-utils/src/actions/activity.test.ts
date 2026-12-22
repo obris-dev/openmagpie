@@ -22,7 +22,7 @@ describe("activityActions", () => {
     const result = await activityActions.list("filtered_out", "c9", { since: "30d", watch: "w1" });
 
     const [url] = fetchMock.mock.calls[0] as unknown as [string];
-    expect(url).toBe("http://api.test/v1/activity?limit=50&outcome=filtered_out&completed_since=30d&watch=w1&after=c9");
+    expect(url).toBe("http://api.test/v1/activity?limit=50&stage=filtered_out&completed_since=30d&watch=w1&after=c9");
     expect(result.status).toBe("ok");
   });
 
@@ -34,7 +34,7 @@ describe("activityActions", () => {
     await activityActions.list("waiting");
 
     const [url] = fetchMock.mock.calls[0] as unknown as [string];
-    expect(url).toBe("http://api.test/v1/activity?limit=50&outcome=waiting");
+    expect(url).toBe("http://api.test/v1/activity?limit=50&stage=waiting");
   });
 
   it("reads the figures over time in the reader's zone, over the range and watch", async () => {

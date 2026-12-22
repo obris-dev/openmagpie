@@ -14,7 +14,12 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 
-from openmagpie_schema.run_windows import RUN_WINDOW_DEFAULT_SPAN, resolve_window_value
+from openmagpie_schema.run_windows import (
+    RUN_WINDOW_DEFAULT_SPAN,
+    SUMMARY_MAX_DAYS,
+    SUMMARY_REACH_SLACK,
+    resolve_window_value,
+)
 from openmagpie_schema.watch import WatchRunSummary, WatchStepRunCounts
 from openmagpie_schema.watch_enums import WatchActivityWindow
 
@@ -34,15 +39,12 @@ class SummaryRange(NamedTuple):
     now: datetime
 
 
-# How far back a summary's range can reach: its counts group every run the
-# chain finished (Activity's entered: was created) in the range, so an older start is refused rather than a
-# whole history scanned on the request path. The web's range picker stops at
-# the same day (`MAX_RANGE_DAYS` in watches/_lib/range.ts), counted in the
-# reader's calendar days, so its earliest start can be a little more than 365
-# times 24 hours back (late in the day, across a daylight saving change, or on
-# a clock a little ahead of this one): the slack accepts those.
-SUMMARY_MAX_DAYS = 365
-SUMMARY_REACH_SLACK = timedelta(days=2)
+# A summary's counts group every run the chain finished (Activity's entered:
+# was created) in its range, so a start past SUMMARY_MAX_DAYS
+# (`openmagpie_schema.run_windows`) is refused rather than a whole history
+# scanned on the request path. The web's range picker stops at the same day
+# (`MAX_RANGE_DAYS` in web/apps/app/src/app/_lib/range.ts), counted in the
+# reader's calendar days, which SUMMARY_REACH_SLACK accepts.
 SUMMARY_RANGE_PARAMS = ("completed_since", "completed_until")
 
 

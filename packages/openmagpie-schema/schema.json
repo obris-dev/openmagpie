@@ -1,7 +1,7 @@
 {
   "$defs": {
     "ActivityFigures": {
-      "description": "Each list's count (`ActivityList`): `entered` is the items that entered\na watch in the summary's range (when their first run there was created),\nthe others the runs that finished in it, except `waiting`, which is the\nqueue now (no range). The two are on different clocks, so `filtered_out`\nisn't a share of `entered`. An item enters a watch once (again only when\na backfill replaces its first step); deliveries are events (an item sent\nto two receivers is two deliveries).",
+      "description": "Each list's count (`ActivityList`): `entered` is the items that entered\na watch in the summary's range (when their run there with no prior run,\ntheir entry, was created),\nthe others the runs that finished in it, except `waiting`, which is the\nqueue now (no range). The two are on different clocks, so `filtered_out`\nisn't a share of `entered`. An item enters a watch once (again only when\na `replace` backfill deletes its entry, which also moves the replaced\nruns' finished counts to when it ran); deliveries are events (an item sent\nto two receivers is two deliveries).",
       "properties": {
         "delivered": {
           "default": 0,
@@ -33,11 +33,8 @@
       "type": "object"
     },
     "ActivityItem": {
-      "description": "One run of an item in a watch and what it was (`outcome`). The item,\nits feed, the step and the watch are in the response's side tables, by\nthe run's ids.",
+      "description": "One run of an item in a watch and what it was (`status`). The item,\nits feed, the step and the watch are in the response's side tables, by\nthe run's ids.",
       "properties": {
-        "outcome": {
-          "$ref": "#/$defs/ActivityRowOutcome"
-        },
         "run": {
           "anyOf": [
             {
@@ -74,17 +71,20 @@
             }
           ],
           "title": "Run"
+        },
+        "status": {
+          "$ref": "#/$defs/ActivityRowStatus"
         }
       },
       "required": [
-        "outcome",
+        "status",
         "run"
       ],
       "title": "ActivityItem",
       "type": "object"
     },
     "ActivityListResponse": {
-      "description": "`GET /v1/activity?outcome=`: the runs on that list across the\naccount's watches (or one, `?watch=`), newest first (entered by when\ncreated, waiting by when queued, the rest by when finished), paged by\n`next_cursor` (null exactly when nothing is left). The side tables are\nkeyed by the runs' ids: `watches` by `watch_id`, `actions` by `action_id`\n(the step: its kind, its place, what it sends to), `feed_items` by\n`feed_item_id`, `feeds` by the item's `feed_id`. Any entry may be absent\n(a deleted watch or step, a pruned item or feed) and the row renders by\nid.",
+      "description": "`GET /v1/activity?stage=`: the runs on that list across the\naccount's watches (or one, `?watch=`), newest first (entered by when\ncreated, waiting by when queued, the rest by when finished), paged by\n`next_cursor` (null exactly when nothing is left). The side tables are\nkeyed by the runs' ids: `watches` by `watch_id`, `actions` by `action_id`\n(the step: its kind, its place, what it sends to), `feed_items` by\n`feed_item_id`, `feeds` by the item's `feed_id`. Any entry may be absent\n(a deleted watch or step, a pruned item or feed) and the row renders by\nid.",
       "properties": {
         "actions": {
           "additionalProperties": {
@@ -172,7 +172,7 @@
       "title": "ActivityPoint",
       "type": "object"
     },
-    "ActivityRowOutcome": {
+    "ActivityRowStatus": {
       "description": "What one Activity row's run was, from the run alone: PASSED (a step that\nsends to no receiver ran on the item: a filter let it through, a log or\nextract step handled it), FILTERED_OUT, DELIVERED, FAILED or WAITING, as\nin `ActivityList`, or SKIPPED (a step that chose not to run on it). An\nentered list's rows are what the item's first step did, any of these;\nevery other list's rows carry its own name. Where an item went next is\nits journey (its run's detail).",
       "enum": [
         "passed",
@@ -182,7 +182,7 @@
         "waiting",
         "skipped"
       ],
-      "title": "ActivityRowOutcome",
+      "title": "ActivityRowStatus",
       "type": "string"
     },
     "ActivitySeries": {

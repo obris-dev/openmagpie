@@ -5,7 +5,7 @@ import { rangeKey } from "@/app/_lib/range";
 import { PageFrame, PAGE_WIDTH } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
 import { RangeExact, RangePicker } from "../../_components/range-picker";
-import type { RunRange } from "../../watches/_lib/steps";
+import type { RunRange } from "@/app/_lib/range";
 import { ActivityTabs } from "./activity-tabs";
 
 /** Activity (DESIGN.md, "Activity"): what happened across the account's
@@ -50,6 +50,7 @@ export function ActivityPage({
         counts={counts}
         shares={watches}
         range={range}
+        watchPaused={watchRow?.is_active === false}
         initialPage={initialPage}
       />
     </PageFrame>

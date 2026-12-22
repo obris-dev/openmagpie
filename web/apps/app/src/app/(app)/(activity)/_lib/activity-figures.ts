@@ -3,7 +3,7 @@ import { ActivitySeriesBucketSchema, type ActivitySeries, type ActivityWatchFigu
 import { TIME_FORMAT, formatCount, formatMoment, matchesWords } from "@magpie/ui";
 import type { BarDatum } from "@magpie/ui/charts";
 
-import { LISTS, type ChartedList } from "./activity-rows";
+import { LISTS, STAGE, type ChartedList } from "./activity-rows";
 
 /** A series bucket's width, by name. */
 export const BUCKET = ActivitySeriesBucketSchema.enum;
@@ -24,12 +24,17 @@ export function sharesCount(shown: number, total: number): string {
   return shown < total ? `${formatCount(shown)} of ${formatCount(total)} ${noun}` : `${formatCount(total)} ${noun}`;
 }
 
+/** Names in one fixed collation, so the server's render and the browser's
+ * sort ties alike whatever either's locale. */
+const NAMES = new Intl.Collator("en-US");
+
 /** The watches in By watch's order: most of the picked figure first (the
  * chart above shows that figure), then most entered, then by name. */
 export function sortShares(watches: readonly ActivityWatchFigures[], picked: ActivityList): ActivityWatchFigures[] {
   const of = (watch: ActivityWatchFigures, key: ActivityList) => watch.figures?.[key] ?? 0;
   return [...watches].sort(
-    (a, b) => of(b, picked) - of(a, picked) || of(b, "entered") - of(a, "entered") || a.name.localeCompare(b.name),
+    (a, b) =>
+      of(b, picked) - of(a, picked) || of(b, STAGE.ENTERED) - of(a, STAGE.ENTERED) || NAMES.compare(a.name, b.name),
   );
 }
 
@@ -54,19 +59,22 @@ export function chartLabel(list: ChartedList, series: ActivitySeries): string {
   return `${LISTS[list].label} per ${series.bucket === BUCKET.hour ? "hour" : "day"}`;
 }
 
-/** A series' points as a bar chart draws them, in the reader's time zone:
- * each bar's count of the list, its tick (the day, or the hour), and its
- * words ("Dec 7: 17 entered"). */
-export function chartPoints(series: ActivitySeries, list: ChartedList): BarDatum[] {
+/** A series' points as a bar chart draws them, in the series' time zone
+ * (the reader's, or the UTC fallback's): each bar's count of the list, its
+ * tick (the day, or the hour), and its words ("Dec 7: 17 entered"). */
+export function chartPoints(series: ActivitySeries, list: ChartedList, readerZone: string): BarDatum[] {
   const hourly = series.bucket === BUCKET.hour;
+  // Buckets in another zone than the reader's (the UTC fallback) read in that
+  // zone, so a day's bar is labeled with its own day (an hour names its zone).
+  const zone = series.tz === readerZone ? undefined : series.tz;
   const word = LISTS[list].label.toLowerCase();
   return (series.points ?? []).map((point) => {
     const value = point[list] ?? 0;
     return {
       key: point.start,
       value,
-      tick: formatMoment(point.start, hourly ? TIME_FORMAT.CLOCK : TIME_FORMAT.DAY),
-      words: `${formatMoment(point.start, hourly ? TIME_FORMAT.MINUTE : TIME_FORMAT.DAY)}: ${formatCount(value)} ${word}`,
+      tick: formatMoment(point.start, hourly ? TIME_FORMAT.CLOCK : TIME_FORMAT.DAY, zone),
+      words: `${formatMoment(point.start, hourly ? TIME_FORMAT.MINUTE : TIME_FORMAT.DAY, zone)}: ${formatCount(value)} ${word}`,
     };
   });
 }

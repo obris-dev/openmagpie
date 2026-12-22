@@ -90,7 +90,7 @@ export function Tabs({
             <li key={tab.href} className="shrink-0">
               <Link
                 href={tab.href}
-                onClick={(event) => void select(event, tab.href)}
+                onClick={(event) => void select(event, tab.href, tab.current)}
                 aria-current={current ? "page" : undefined}
                 className={tabClasses(current)}
               >

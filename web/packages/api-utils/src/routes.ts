@@ -31,7 +31,7 @@ export type ActivityView = RangeView & { watch?: string };
 
 /** What the Activity page shows: a list's tab, a range, one watch, and an
  * open run's drawer, each optional. */
-export type ActivityPageView = ActivityView & { outcome?: string; run?: string };
+export type ActivityPageView = ActivityView & { stage?: string; run?: string };
 
 /** The set values of a view, as query params. */
 function viewParams(view: Record<string, string | undefined>): Record<string, string> {
@@ -360,7 +360,7 @@ function activityQuery(view: ActivityView): Record<string, string> {
  * (`activityQuery`). Shared by the browser action and the server read so the
  * two can't spell a param differently. */
 export function activityParams(list: ActivityList, view: ActivityView = {}): Record<string, string> {
-  return { ...LIST_PAGE, outcome: list, ...activityQuery(view) };
+  return { ...LIST_PAGE, stage: list, ...activityQuery(view) };
 }
 
 /** Where a signed-out browser is sent, carrying the page to return to. */

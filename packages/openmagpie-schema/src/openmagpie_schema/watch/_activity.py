@@ -1,8 +1,8 @@
 """Activity across an account's watches: what happened to items in each watch
 (`GET /v1/activity`), the range's figures with each watch's share and the
 account's setup (`GET /v1/activity/summary`), and the figures over time
-(`GET /v1/activity/series`). Each outcome is a fact about one
-run, read from the run alone (`ActivityList`, `ActivityRowOutcome`)."""
+(`GET /v1/activity/series`). Each stage is a fact about one
+run, read from the run alone (`ActivityList`, `ActivityRowStatus`)."""
 
 from __future__ import annotations
 
@@ -10,16 +10,16 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from ..watch_enums import ActivityRowOutcome, ActivitySeriesBucket, WatchActivityWindow
+from ..watch_enums import ActivityRowStatus, ActivitySeriesBucket, WatchActivityWindow
 from ._runs import RunFeed, RunFeedItem, WatchActionRunWire
 
 
 class ActivityItem(BaseModel):
-    """One run of an item in a watch and what it was (`outcome`). The item,
+    """One run of an item in a watch and what it was (`status`). The item,
     its feed, the step and the watch are in the response's side tables, by
     the run's ids."""
 
-    outcome: ActivityRowOutcome
+    status: ActivityRowStatus
     run: WatchActionRunWire
 
 
@@ -44,7 +44,7 @@ class ActivityStep(BaseModel):
 
 
 class ActivityListResponse(BaseModel):
-    """`GET /v1/activity?outcome=`: the runs on that list across the
+    """`GET /v1/activity?stage=`: the runs on that list across the
     account's watches (or one, `?watch=`), newest first (entered by when
     created, waiting by when queued, the rest by when finished), paged by
     `next_cursor` (null exactly when nothing is left). The side tables are
@@ -64,11 +64,13 @@ class ActivityListResponse(BaseModel):
 
 class ActivityFigures(BaseModel):
     """Each list's count (`ActivityList`): `entered` is the items that entered
-    a watch in the summary's range (when their first run there was created),
+    a watch in the summary's range (when their run there with no prior run,
+    their entry, was created),
     the others the runs that finished in it, except `waiting`, which is the
     queue now (no range). The two are on different clocks, so `filtered_out`
     isn't a share of `entered`. An item enters a watch once (again only when
-    a backfill replaces its first step); deliveries are events (an item sent
+    a `replace` backfill deletes its entry, which also moves the replaced
+    runs' finished counts to when it ran); deliveries are events (an item sent
     to two receivers is two deliveries)."""
 
     entered: int = 0

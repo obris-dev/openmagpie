@@ -1,5 +1,5 @@
 """The Activity read across an account's watches: what happened to items
-(`GET /v1/activity?outcome=`), the range's figures with each watch's share
+(`GET /v1/activity?stage=`), the range's figures with each watch's share
 and the account's setup (`GET /v1/activity/summary`), and the figures over
 time (`GET /v1/activity/series`). Each takes `?watch=` to narrow to one
 watch and the summary's range (`parse_summary_range`)."""
@@ -35,7 +35,7 @@ from ..models import Watch, WatchActionRun
 from ..serializers.audit import run_feed_item_wire, run_feed_wire, watch_action_run_wire
 from ..serializers.steps import resource_names_of
 from ..services.activity_setup import ActivitySetupService
-from ..services.runs import page_time, run_outcome, series_zone
+from ..services.runs import page_time, run_status, series_zone
 from .summary import parse_summary_range
 
 
@@ -77,10 +77,10 @@ class _ActivityView(WatchSvcMixin, AccountScopedAPIView):
 
 
 class ActivityListView(_ActivityView):
-    """GET /v1/activity?outcome=: the runs on that list across the
+    """GET /v1/activity?stage=: the runs on that list across the
     account's watches (or `?watch=`'s), newest first by when they finished
     (entered: when they were created; waiting: newest queued first, by id),
-    in the summary's range (waiting: the queue now). Each row is an item's run in a watch, labelled from the run alone (`run_outcome`). Paged by `next_cursor`
+    in the summary's range (waiting: the queue now). Each row is an item's run in a watch, labelled from the run alone (`run_status`). Paged by `next_cursor`
     (`?after=`: an opaque (time, id) cursor, or for waiting the last run's
     id), one row past the page proving there's more. A fixed number of
     queries whatever the page: the page (one query: the list's slices
@@ -88,13 +88,13 @@ class ActivityListView(_ActivityView):
     and their feeds."""
 
     def get(self, request):
-        raw = request.query_params.get("outcome")
+        raw = request.query_params.get("stage")
         try:
             listed = ActivityList(raw)
         except ValueError:
-            problem = "outcome is required" if not raw else f"unknown outcome {raw!r}"
+            problem = "stage is required" if not raw else f"unknown stage {raw!r}"
             return Response(
-                {"outcome": [f"{problem}; known: {choices(ActivityList)}"]}, status=status.HTTP_400_BAD_REQUEST
+                {"stage": [f"{problem}; known: {choices(ActivityList)}"]}, status=status.HTTP_400_BAD_REQUEST
             )
         scope = self.watch_scope()
         watch_id = str(scope.id) if scope is not None else None
@@ -122,10 +122,10 @@ class ActivityListView(_ActivityView):
         return Response(self._page(rows, next_cursor=next_cursor).model_dump(mode="json"))
 
     def _rows(self, runs: list[WatchActionRun]) -> list[ActivityItem]:
-        """Each run's row, labelled by `run_outcome`. A run the serializer
+        """Each run's row, labelled by `run_status`. A run the serializer
         can't render is left out (it logs the first)."""
         return [
-            ActivityItem(outcome=run_outcome(run), run=wire)
+            ActivityItem(status=run_status(run), run=wire)
             for run in runs
             if (wire := watch_action_run_wire(run)) is not None
         ]
@@ -218,7 +218,7 @@ class ActivitySeriesView(_ActivityView):
             tz = series_zone(raw_tz)
         except ValueError as exc:
             return Response({"tz": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
-        size, buckets = self.run_svc.activity_series(
+        bucket, counts = self.run_svc.activity_series(
             since=asked.since,
             until=asked.until or asked.now,
             tz=tz,
@@ -226,7 +226,7 @@ class ActivitySeriesView(_ActivityView):
         )
         series = ActivitySeries(
             tz=raw_tz,
-            bucket=size,
-            points=[ActivityPoint(start=start, **_counted(counted, waiting=False)) for start, counted in buckets],
+            bucket=bucket,
+            points=[ActivityPoint(start=start, **_counted(counted, waiting=False)) for start, counted in counts],
         )
         return Response(series.model_dump(mode="json"))

@@ -1,5 +1,11 @@
 import type { ActivityList } from "@magpie/api-utils";
-import type { ActivityListResponse, ActivityRowOutcome, ActivityStep, ActivityWatch } from "@magpie/schema";
+import {
+  ActivityRowStatusSchema,
+  type ActivityListResponse,
+  type ActivityRowStatus,
+  type ActivityStep,
+  type ActivityWatch,
+} from "@magpie/schema";
 import { STATUS_TONE, type StatusTone } from "@magpie/ui";
 
 import { PAUSED } from "@/app/_lib/status";
@@ -7,8 +13,26 @@ import type { Noun } from "@/app/_lib/noun";
 import { RUN_NOUN, entryTime, runTime, type RunRow, type RunTime } from "../../watches/_lib/run-rows";
 import type { RunWire } from "../../watches/_lib/steps";
 
+/** The stages posts reach (the API's `?stage=`), each a list and a figure:
+ * what the per-list rules compare against. */
+export const STAGE = {
+  ENTERED: "entered",
+  FILTERED_OUT: "filtered_out",
+  DELIVERED: "delivered",
+  FAILED: "failed",
+  WAITING: "waiting",
+} as const satisfies Record<string, ActivityList>;
+
+/** What a row's run was (`ActivityRowStatus`). */
+const ROW = ActivityRowStatusSchema.enum;
+
 /** The lists a chart draws: every one but waiting, which is the queue now. */
-export type ChartedList = Exclude<ActivityList, "waiting">;
+export type ChartedList = Exclude<ActivityList, typeof STAGE.WAITING>;
+
+/** Whether a list has a chart (every one but waiting). */
+export function isCharted(list: ActivityList): list is ChartedList {
+  return list !== STAGE.WAITING;
+}
 
 /** Everything one list says: its word (its tab, its heading, its chart), what
  * its rows are (its footer, empty line and loading text), the time a row
@@ -45,15 +69,15 @@ export const LISTS: { [L in ActivityList]: ListSpec<L> } = {
 export const ACTIVITY_LISTS = Object.keys(LISTS) as ActivityList[];
 
 /** The list the page opens on when the URL names none. */
-export const FIRST_LIST: ActivityList = "delivered";
+export const FIRST_LIST = STAGE.DELIVERED;
 
-/** Whether a URL's `?outcome=` names a list. */
+/** Whether a URL's `?stage=` names a list. */
 export function isActivityList(value: string): value is ActivityList {
   return Object.hasOwn(LISTS, value);
 }
 
 /** What a run was, as its row says it: a word and the dot's tone. */
-const ROW_OUTCOME: Record<ActivityRowOutcome, { label: string; tone: StatusTone }> = {
+const ROW_STATUS: Record<ActivityRowStatus, { label: string; tone: StatusTone }> = {
   passed: { label: "Passed", tone: STATUS_TONE.POSITIVE },
   filtered_out: { label: "Filtered out", tone: STATUS_TONE.NEUTRAL },
   delivered: { label: "Delivered", tone: STATUS_TONE.POSITIVE },
@@ -66,7 +90,7 @@ const ROW_OUTCOME: Record<ActivityRowOutcome, { label: string; tone: StatusTone 
  * them), what it was, and its watch and step from the page's side tables
  * (absent when deleted since). */
 export type ActivityRow = RunRow & {
-  outcome: ActivityRowOutcome;
+  status: ActivityRowStatus;
   watch: ActivityWatch | undefined;
   step: ActivityStep | undefined;
 };
@@ -79,13 +103,13 @@ export function activityRowsOf(page: ActivityListResponse): { items: ActivityRow
   const watches = page.watches ?? {};
   const steps = page.actions ?? {};
   return {
-    items: (page.items ?? []).map(({ outcome, run }) => {
+    items: (page.items ?? []).map(({ status, run }) => {
       const post = posts[run.feed_item_id];
       return {
         run,
         post,
         feedName: post ? feeds[post.feed_id]?.name : undefined,
-        outcome,
+        status,
         watch: watches[run.watch_id],
         step: steps[run.action_id],
       };
@@ -97,13 +121,23 @@ export function activityRowsOf(page: ActivityListResponse): { items: ActivityRow
 /** A row's dot and word. A waiting run of a paused watch reads Paused: its
  * watch holds it, as on a step's page. */
 export function rowStatus(row: ActivityRow): { label: string; tone: StatusTone } {
-  if (row.outcome === "waiting" && row.watch?.is_active === false) return PAUSED;
-  return ROW_OUTCOME[row.outcome];
+  if (row.status === ROW.waiting && row.watch?.is_active === false) return PAUSED;
+  return ROW_STATUS[row.status];
+}
+
+/** Whether the page shows one watch, paused: its queue isn't waiting to go. */
+export type StageOptions = { watchPaused?: boolean };
+
+/** A list's word, as its cell, heading and empty line say it: a paused
+ * watch's waiting runs are held, so its Waiting reads Paused, as a step's
+ * page says it. */
+export function stageLabel(list: ActivityList, { watchPaused = false }: StageOptions = {}): string {
+  return watchPaused && list === STAGE.WAITING ? PAUSED.label : LISTS[list].label;
 }
 
 /** An empty list's one line, as a step's page says it: what it covers over
  * the range (waiting is the queue now, no range). */
-export function emptyListTitle(list: ActivityList, rangePhrase: string): string {
-  const what = `No ${LISTS[list].noun.many} ${LISTS[list].label.toLowerCase()}`;
-  return list === "waiting" ? what : `${what} ${rangePhrase}`.trim();
+export function emptyListTitle(list: ActivityList, rangePhrase: string, options: StageOptions = {}): string {
+  const what = `No ${LISTS[list].noun.many} ${stageLabel(list, options).toLowerCase()}`;
+  return list === STAGE.WAITING ? what : `${what} ${rangePhrase}`.trim();
 }

@@ -40,9 +40,9 @@ class ActivitySummaryTests(_Watches):
         self._run(self.log, RUN.SUCCEEDED)
         figures = self._summary()["figures"]
         self.assertEqual(figures, {"entered": 5, "filtered_out": 1, "delivered": 2, "failed": 1, "waiting": 1})
-        for outcome in ("entered", "filtered_out", "delivered", "failed", "waiting"):
-            with self.subTest(outcome=outcome):
-                self.assertEqual(len(self._list(f"outcome={outcome}")["items"]), figures[outcome])
+        for stage in ("entered", "filtered_out", "delivered", "failed", "waiting"):
+            with self.subTest(stage=stage):
+                self.assertEqual(len(self._list(f"stage={stage}")["items"]), figures[stage])
 
     def test_a_post_enters_once_and_each_delivery_counts(self) -> None:
         first, second, hook, other_hook, log = self.fanout_steps
@@ -62,8 +62,8 @@ class ActivitySummaryTests(_Watches):
             self._run(self.filter, RUN.SUCCEEDED, kind=_KeywordGate.kind)
             figures = self._summary()["figures"]
             self.assertEqual((figures["entered"], figures["filtered_out"]), (2, 1))
-            rows = self._list("outcome=entered")["items"]
-            self.assertEqual(sorted(row["outcome"] for row in rows), ["filtered_out", "passed"])
+            rows = self._list("stage=entered")["items"]
+            self.assertEqual(sorted(row["status"] for row in rows), ["filtered_out", "passed"])
             self.assertTrue(self._summary()["setup"]["filter_step"])
 
     def test_a_chain_edit_doesnt_rewrite_what_happened(self) -> None:
@@ -73,7 +73,7 @@ class ActivitySummaryTests(_Watches):
         for step in (first, second, hook):
             self._run(step, RUN.SUCCEEDED, item=item)
         self.assertEqual(self._summary(f"watch={self.fanout}")["figures"]["delivered"], 1)
-        self.assertEqual(len(self._list(f"outcome=delivered&watch={self.fanout}")["items"]), 1)
+        self.assertEqual(len(self._list(f"stage=delivered&watch={self.fanout}")["items"]), 1)
 
     def test_each_watch_with_something_has_its_share(self) -> None:
         self._through()

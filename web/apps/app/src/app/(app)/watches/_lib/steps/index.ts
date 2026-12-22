@@ -2,6 +2,7 @@ import { WatchActionKindSchema, type WatchActionKind, type WatchStepRunCounts } 
 import type { StepRunsFilter } from "@magpie/api-utils";
 import { STATUS_TONE, type StatusTone } from "@magpie/ui";
 
+import type { RunRange } from "@/app/_lib/range";
 import { PAUSED } from "@/app/_lib/status";
 import { BOWER_VIEW } from "./bower";
 import { EXTRACT_VIEW } from "./extract";
@@ -209,9 +210,6 @@ export function outcomeTitle(outcome: Pick<Outcome, "label">): string {
   return outcome.label.charAt(0).toUpperCase() + outcome.label.slice(1);
 }
 
-/** The range a step page's counts cover: the summary's `since` and, for a
- * range that has ended (yesterday), its `until`. */
-export type RunRange = { since: string; until?: string | null };
 
 /** The run list's filter for a step page's tab, so a tab lists exactly
  * what its count counts. A finished outcome is its states within the range

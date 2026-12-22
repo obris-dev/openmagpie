@@ -122,8 +122,8 @@ class WatchActivityWindow(StrEnum):
 
 
 class ActivityList(StrEnum):
-    """Which runs an Activity list holds, across an account's watches
-    (`/v1/activity?outcome=`). Each is a fact about one run, read from the
+    """Which runs an Activity list holds, across an account's watches: the
+    stage its posts reached (`/v1/activity?stage=`). Each is a fact about one run, read from the
     run alone, never from the watch's chain as it is now:
       - ENTERED: the item came into the watch (its entry, the run with no
         prior run: every other run names an earlier run of the item there,
@@ -153,7 +153,7 @@ class ActivitySeriesBucket(StrEnum):
     DAY = "day"
 
 
-class ActivityRowOutcome(StrEnum):
+class ActivityRowStatus(StrEnum):
     """What one Activity row's run was, from the run alone: PASSED (a step that
     sends to no receiver ran on the item: a filter let it through, a log or
     extract step handled it), FILTERED_OUT, DELIVERED, FAILED or WAITING, as

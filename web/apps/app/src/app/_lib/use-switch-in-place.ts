@@ -14,14 +14,16 @@ export type PrepareSwitch = (href: string, signal: AbortSignal) => Promise<void>
  * at once, with no server render and no jump. A switch still waiting is
  * dropped when you move on: a later click aborts it (and its read), so does
  * leaving the page, and if the URL changed meanwhile (a run opened, Back)
- * the switch is skipped. The links stay real: a new-tab click (a modifier
+ * the switch is skipped. The link to the view already shown (`current`)
+ * adds no history entry, its URL replacing the current one's (it still drops
+ * a switch waiting). The links stay real: a new-tab click (a modifier
  * key) opens one, and Back, Forward and a copied link work as for any URL.
  * Without `prepare`, a click navigates as any link does. Returns the click
  * handler for each link, given its `href`. */
 export function useSwitchInPlace(prepare?: PrepareSwitch) {
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
-  return async (event: MouseEvent<HTMLAnchorElement>, href: string) => {
+  return async (event: MouseEvent<HTMLAnchorElement>, href: string, current = false) => {
     if (!prepare || !isPlainClick(event)) return;
     event.preventDefault();
     pending.current?.abort();
@@ -32,6 +34,7 @@ export function useSwitchInPlace(prepare?: PrepareSwitch) {
     if (switching.signal.aborted) return;
     pending.current = null;
     if (window.location.href !== from) return;
-    window.history.pushState(null, "", href);
+    if (current) window.history.replaceState(null, "", href);
+    else window.history.pushState(null, "", href);
   };
 }

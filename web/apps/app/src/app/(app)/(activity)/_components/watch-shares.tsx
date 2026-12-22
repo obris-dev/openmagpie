@@ -8,10 +8,10 @@ import type { ActivityWatchFigures } from "@magpie/schema";
 import { CompactCount, MetaLine, cn, fieldClasses, formatCount } from "@magpie/ui";
 
 import { SHARES_SHOWN, shareRows, sharesCount } from "../_lib/activity-figures";
-import { LISTS } from "../_lib/activity-rows";
+import { LISTS, STAGE } from "../_lib/activity-rows";
 
 /** The figures a row counts after its watch's name, in this order. */
-const ROW_COUNTS = ["filtered_out", "delivered", "failed"] as const;
+const ROW_COUNTS = [STAGE.FILTERED_OUT, STAGE.DELIVERED, STAGE.FAILED] as const;
 
 /** A one-line row's height in pixels: its 20px line (`leading-5`), 16px of
  * padding and the 1px hairline under it. All watches is always one line; a
@@ -131,7 +131,7 @@ export function WatchShares({
                   items={ROW_COUNTS.map((key) => ({
                     key,
                     content: (
-                      <span className={key === "failed" && (figures.failed ?? 0) > 0 ? "text-danger" : undefined}>
+                      <span className={key === STAGE.FAILED && (figures.failed ?? 0) > 0 ? "text-danger" : undefined}>
                         <CompactCount n={figures[key] ?? 0} />
                         {"\u00a0"}
                         {LISTS[key].label.toLowerCase()}
