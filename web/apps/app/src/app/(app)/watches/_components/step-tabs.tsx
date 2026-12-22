@@ -103,12 +103,14 @@ export function StepTabs({
 
   /** Get a tab ready: its first page, unless it was read this visit. `Tabs`
    * changes the URL when this resolves. A failed read still lets it switch:
-   * the new list retries in place. */
+   * the new list retries in place. Every switch first ends the one before's
+   * dimming (its read is dropped). */
   async function prepare(href: string, signal: AbortSignal) {
+    clearTimeout(slowTimer.current);
+    setSlow(false);
     const target = tabs.find((tab) => tab.href === href);
     const cacheKey = target ? (target.key ?? ALL) : null;
     if (!target || cacheKey === null || pages.has(cacheKey)) return;
-    clearTimeout(slowTimer.current);
     slowTimer.current = setTimeout(() => setSlow(true), SLOW_READ_MS);
     const next = target.key === null ? null : stepOutcome(step, target.key);
     const res = await watchActions.stepRuns(step.id, null, outcomeFilter(next, range), signal);

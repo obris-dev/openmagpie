@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 
@@ -177,7 +176,10 @@ class ActivitySummaryView(_ActivityView):
         asked, bad = parse_summary_range(request)
         if bad is not None or asked is None:
             return bad
-        counts = self.run_svc.activity_counts(since=asked.since, until=asked.until, watch_id=watch_id)
+        # A range to now ends at the moment it was resolved: the figures, and
+        # the list and series a reader asks for with this `until`, all stop there.
+        until = asked.until or asked.now
+        counts = self.run_svc.activity_counts(since=asked.since, until=until, watch_id=watch_id)
         # The asked watch is already read; the rest by the ids the counts name.
         named = {str(scope.id): _watch_row(scope)} if scope is not None else self.watch_rows(set(counts))
         watches = sorted(
@@ -190,7 +192,7 @@ class ActivitySummaryView(_ActivityView):
         summary = ActivitySummary(
             window=asked.window,
             since=asked.since,
-            until=asked.until,
+            until=until,
             figures=_figures(_total(counts)),
             watches=watches,
             setup=ActivitySetupService(account_id=request.account_id).setup(),
@@ -218,7 +220,7 @@ class ActivitySeriesView(_ActivityView):
             return Response({"tz": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         size, buckets = self.run_svc.activity_series(
             since=asked.since,
-            until=asked.until or timezone.now(),
+            until=asked.until or asked.now,
             tz=tz,
             watch_id=str(scope.id) if scope is not None else None,
         )

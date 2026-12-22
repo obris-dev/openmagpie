@@ -106,7 +106,9 @@ class ActivitySummary(BaseModel):
     and the account's setup. `window` is the
     preset asked (`?window=`, default the last 7 days), None for a range
     asked by `completed_since` / `completed_until`; `since` / `until` its
-    bounds (`until` None: up to now), on when runs finished, and for
+    bounds (`until` the moment the figures were counted to, for a range to
+    now, so a list or series read with it stops at the same instant), on when
+    runs finished, and for
     `entered` on when they were created."""
 
     window: WatchActivityWindow | None = None

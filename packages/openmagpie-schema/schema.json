@@ -293,7 +293,7 @@
       "type": "object"
     },
     "ActivitySummary": {
-      "description": "`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith something in the range (items that entered, runs that finished) or\nwaiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` None: up to now), on when runs finished, and for\n`entered` on when they were created.",
+      "description": "`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith something in the range (items that entered, runs that finished) or\nwaiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` the moment the figures were counted to, for a range to\nnow, so a list or series read with it stops at the same instant), on when\nruns finished, and for\n`entered` on when they were created.",
       "properties": {
         "figures": {
           "$ref": "#/$defs/ActivityFigures"

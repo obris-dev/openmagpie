@@ -13,14 +13,17 @@ import { LISTS } from "../_lib/activity-rows";
 /** The figures a row counts after its watch's name, in this order. */
 const ROW_COUNTS = ["filtered_out", "delivered", "failed"] as const;
 
-/** A row's height in pixels: its 20px line (`leading-5`), 16px of padding
- * and the 1px hairline under it. The box is sized in rows from it. */
+/** A one-line row's height in pixels: its 20px line (`leading-5`), 16px of
+ * padding and the 1px hairline under it. All watches is always one line; a
+ * watch's row is too from `sm`, and on a phone puts its counts on a second
+ * 16px line (`leading-4`) 2px under the name: 55px. The box is sized in rows
+ * from these, so its last row shows cut in half at either width. */
 const ROW_PX = 37;
 
 /** A row of the box, the link and its look: the picked watch holds the tint.
  * Its focus ring draws inside it, since the box scrolls and the card clips. */
 const ROW =
-  "flex items-center gap-4 px-4 py-2 text-sm leading-5 text-foreground hover:bg-wash/60 focus-visible:-outline-offset-2";
+  "flex items-center px-4 py-2 text-sm leading-5 text-foreground hover:bg-wash/60 focus-visible:-outline-offset-2";
 
 /** Activity's watch selector, the card's "By watch" (DESIGN.md, "Activity"):
  * a row per watch with something in the range (its name and how many posts
@@ -76,8 +79,10 @@ export function WatchShares({
         )}
       </div>
       <ul
-        className="divide-y divide-hairline overflow-y-auto border-t border-hairline"
-        style={{ maxHeight: (SHARES_SHOWN + 1.5) * ROW_PX }}
+        // All watches, then SHARES_SHOWN and a half watch rows at this
+        // width's height (`--watch-row`: 55px on a phone, ROW_PX from `sm`).
+        className="divide-y divide-hairline overflow-y-auto border-t border-hairline [--watch-row:55px] sm:[--watch-row:37px]"
+        style={{ maxHeight: `calc(${ROW_PX}px + ${SHARES_SHOWN + 0.5} * var(--watch-row))` }}
       >
         <li>
           <Link
@@ -104,7 +109,8 @@ export function WatchShares({
                 aria-current={current ? "page" : undefined}
                 className={cn(
                   ROW,
-                  "grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1.4fr)_minmax(4rem,1fr)_auto]",
+                  // A phone: the name on one line, the counts on the next.
+                  "grid grid-cols-1 gap-x-4 gap-y-0.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(4rem,1fr)_auto] sm:gap-y-0",
                   current && "bg-wash/70",
                 )}
               >
@@ -121,7 +127,7 @@ export function WatchShares({
                   ))}
                 </span>
                 <MetaLine
-                  className="text-xs whitespace-nowrap text-muted tabular-nums"
+                  className="text-xs leading-4 whitespace-nowrap text-muted tabular-nums"
                   items={ROW_COUNTS.map((key) => ({
                     key,
                     content: (

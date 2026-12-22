@@ -683,7 +683,8 @@ figure's color (see "Charts"); waiting, the queue now, has no chart. Then
 watch, or when narrowed to one): a row per watch with something in the
 range, most of the picked figure first (then most entered), its name (the
 eye) and how many posts entered it, a bar of how its finished runs split
-(filtered out, delivered, failed; folded away on a phone), then "8
+(filtered out, delivered, failed; folded away on a phone, where the counts
+take a second line under the name), then "8
 filtered out | 6 delivered | 0 failed" (counts, never a percent: the posts
 that entered and the runs that finished in a range aren't the same posts). A row narrows the page to its
 watch. "All watches" is always the top row; the one the page shows is
@@ -716,7 +717,11 @@ what that run was: an Entered row says what the post's first step did
 (Passed, Filtered out, Delivered, Failed, Waiting or Skipped; a log or
 extract step that ran reads Passed), the others carry the list's own word, and a
 paused watch's waiting run reads Paused. The rest of the row opens the same run drawer a step's page opens
-(`?run=<id>`); a run whose step was removed since opens nothing. Every
+(`?run=<id>`); a run whose step was removed since has no link, and a link
+to one opens a drawer saying so. Until a run's drawer can open (its watch
+read), a drawer of its own shows a skeleton past the slow-read delay, says
+"This run is no longer here." for one that's gone, or Couldn't load with
+Retry, never closing on its own. Every
 list but Entered counts runs, not posts: a post sent to two receivers is two
 deliveries.
 

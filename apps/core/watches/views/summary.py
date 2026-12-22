@@ -24,11 +24,14 @@ from .audit import _parse_window, _window_bounds
 
 class SummaryRange(NamedTuple):
     """A watch summary's resolved range: the preset it was asked by (None
-    for one asked by its bounds) and the bounds."""
+    for one asked by its bounds), the bounds, and the moment it was resolved
+    against (`now`: a range to now ends there, so every read of it ends at
+    the same instant)."""
 
     window: WatchActivityWindow | None
     since: datetime
     until: datetime | None
+    now: datetime
 
 
 # How far back a summary's range can reach: its counts group every run the
@@ -63,7 +66,7 @@ def parse_summary_range(request) -> tuple[SummaryRange | None, Response | None]:
     if not raw:
         window, bad = _parse_window(request)
         since, until = _window_bounds(window, now)
-        return SummaryRange(window, since, until), bad
+        return SummaryRange(window, since, until, now), bad
     if request.query_params.get("window"):
         return refuse("window", "ask for a window or for completed_since / completed_until, not both")
     bounds: dict[str, datetime] = {}
@@ -96,7 +99,7 @@ def parse_summary_range(request) -> tuple[SummaryRange | None, Response | None]:
         return refuse("completed_until", "must be after completed_since")
     if until is not None and until >= now:
         until = None  # nothing has happened after now: an end past it is "up to now"
-    return SummaryRange(None, since, until), None
+    return SummaryRange(None, since, until, now), None
 
 
 class WatchSummaryView(WatchScopedAPIView):
@@ -113,7 +116,7 @@ class WatchSummaryView(WatchScopedAPIView):
         asked, bad = parse_summary_range(request)
         if bad is not None or asked is None:
             return bad
-        window, since, until = asked
+        window, since, until, _ = asked
         chain = self.watch_svc.initial_action_ids(self.watch)
         counts = self.run_svc.counts_for_actions(chain, since=since, until=until)
         steps = [

@@ -14,6 +14,7 @@ account-scoped like its host (reads `self.account_id`).
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import Counter
 from datetime import UTC, datetime, time, timedelta
 from functools import cache
@@ -140,17 +141,19 @@ class ActivitySeriesMixin(AccountActivityMixin):
             .annotate(n=Count("id"))
             .values_list("bucket", "state", "kind", "n")
         )
-        by_start: dict[datetime, Counter[ActivityList]] = {
-            start.astimezone(UTC): Counter() for start in _buckets(since, until, tz, step)
-        }
+        starts = [start.astimezone(UTC) for start in _buckets(since, until, tz, step)]
+        by_start: dict[datetime, Counter[ActivityList]] = {start: Counter() for start in starts}
 
-        def at(start: datetime) -> Counter[ActivityList]:
-            counted = by_start.get(start.astimezone(UTC))
-            if counted is None:
-                # The queries keep to [since, until): a bucket outside them is
-                # a bucketing bug, not data to drop.
-                raise ValueError(f"run bucket {start.isoformat()} outside {since.isoformat()} to {until.isoformat()}")
-            return counted
+        def at(key: datetime) -> Counter[ActivityList]:
+            # The bar holding the query's bucket: the last start at or before
+            # it. Across a half-hour clock change a run's hour start can fall
+            # between two bars' starts; it still belongs to the earlier one.
+            index = bisect_right(starts, key.astimezone(UTC)) - 1
+            if index < 0:
+                # The queries keep to [since, until): a bucket before the first
+                # bar is a bucketing bug, not data to drop.
+                raise ValueError(f"run bucket {key.isoformat()} before {since.isoformat()}")
+            return by_start[starts[index]]
 
         fold = _Fold()
         for start, state, kind, n in grouped:

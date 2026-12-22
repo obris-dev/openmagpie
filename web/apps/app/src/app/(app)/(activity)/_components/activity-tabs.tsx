@@ -70,11 +70,13 @@ export function ActivityTabs({
   useEffect(() => () => clearTimeout(slowTimer.current), []);
 
   /** Get a tab ready: its first page, unless it was read this visit. A
-   * failed read still lets it switch: the new list retries in place. */
+   * failed read still lets it switch: the new list retries in place. Every
+   * switch first ends the one before's dimming (its read is dropped). */
   async function prepare(href: string, signal: AbortSignal) {
+    clearTimeout(slowTimer.current);
+    setSlow(false);
     const target = tabs.find((tab) => tab.href === href);
     if (!target || pages.has(target.key)) return;
-    clearTimeout(slowTimer.current);
     slowTimer.current = setTimeout(() => setSlow(true), SLOW_READ_MS);
     const res = await activityActions.list(target.key, null, view, signal);
     if (signal.aborted) return;

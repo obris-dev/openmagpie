@@ -63,6 +63,18 @@ class ActivitySeriesTests(_Watches):
         self.assertEqual(entered_on, [(timezone.now() - 3 * DAY).astimezone(UTC).date().isoformat()])
         self.assertEqual(filtered_on, [(timezone.now() - DAY).astimezone(UTC).date().isoformat()])
 
+    def test_a_range_to_now_ends_where_the_summary_counted_to(self) -> None:
+        # "Last 48 hours" is two days to the instant: hourly. The summary says
+        # where it counted to, and a series read with that end matches it.
+        self._run(self.filter, RUN.GATED, ago=3 * HOUR)
+        self.assertEqual(self._series("completed_since=48h&tz=UTC")["bucket"], "hour")
+        summary = self.client.get("/v1/activity/summary?completed_since=48h").json()
+        self.assertIsNotNone(summary["until"])
+        query = f"completed_since={summary['since']}&completed_until={summary['until']}&tz=UTC".replace("+", "%2B")
+        series = self._series(query)
+        self.assertEqual(series["bucket"], "hour")
+        self.assertEqual(sum(point["filtered_out"] for point in series["points"]), summary["figures"]["filtered_out"])
+
     def test_two_days_or_less_is_by_the_hour(self) -> None:
         self._run(self.filter, RUN.GATED, ago=3 * HOUR)
         series = self._series("completed_since=24h&tz=UTC")
@@ -124,6 +136,14 @@ class ActivitySeriesTests(_Watches):
         self._at("2026-04-04T14:10:00+00:00", "2026-04-04T16:10:00+00:00")
         hours = self._hours("2026-04-04T13:00:00Z", "2026-04-04T18:00:00Z", "Australia/Lord_Howe")
         self.assertEqual(hours, [("2026-04-05T01:00:00+11:00", 1), ("2026-04-05T02:00:00+10:30", 1)])
+        # Inside the half hour the change repeats (+11 to +10:30) or skips
+        # (+10:30 to +11): each run lands in the bar it fell in.
+        self._at("2026-04-04T15:10:00+00:00")
+        hours = self._hours("2026-04-04T13:00:00Z", "2026-04-04T18:00:00Z", "Australia/Lord_Howe")
+        self.assertEqual(hours, [("2026-04-05T01:00:00+11:00", 2), ("2026-04-05T02:00:00+10:30", 1)])
+        self._at("2026-10-03T15:40:00+00:00")
+        hours = self._hours("2026-10-03T13:00:00Z", "2026-10-03T18:00:00Z", "Australia/Lord_Howe")
+        self.assertEqual(hours, [("2026-10-04T01:00:00+10:30", 1)])
         self._at("2026-04-04T16:50:00+00:00")  # India, +05:30 all year: 22:20 local
         self.assertEqual(
             self._hours("2026-04-04T16:00:00Z", "2026-04-04T18:00:00Z", "Asia/Kolkata")[-1][0][11:16], "22:00"
