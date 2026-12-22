@@ -1,0 +1,20 @@
+# The install's one address (OPENMAGPIE_ADDRESS in .env): ":80" serves plain
+# HTTP at any IP or name; a domain (magpie.example.com) serves HTTPS with a
+# certificate Caddy gets and renews itself, and redirects HTTP to it. The
+# domain must point at this machine, with ports 80 and 443 reachable.
+#
+# Caddy sets X-Forwarded-For, -Proto and -Host for core, replacing any a
+# client sent, so core builds its links from the address the browser used.
+{$OPENMAGPIE_ADDRESS::80} {
+	encode zstd gzip
+
+	handle /v1/* {
+		reverse_proxy core:8000
+	}
+	handle /healthz {
+		reverse_proxy core:8000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

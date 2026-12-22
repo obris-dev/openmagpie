@@ -28,6 +28,35 @@ if [ -t 1 ]; then RED="$(printf '\033[0;31m')"; NC="$(printf '\033[0m')"; else R
 info() { printf '%s\n' "  $1"; }
 fail() { printf '\n%s\n\n' "  ${RED}x $1${NC}" >&2; exit 1; }
 
+# From 0.20.0 a release also ships as a self-hosted install: published images
+# in their own folder, opened at this machine's address. Offered to a git
+# install at a release tag (the images exist for tags, not branches), on a
+# terminal; it installs alongside, then moves this one's database, key and
+# settings in (magpie-admin import), leaving this checkout stopped and as it
+# was. Also offered when already up to date: the upgrade that brings this
+# runs the previous version of this script (the shell keeps reading the file
+# it started), so the next `make upgrade` is where it's first seen.
+offer_selfhost() {
+    [ -f selfhost/magpie-admin.sh ] && [ -t 1 ] && [ -r /dev/tty ] || return 0
+    # A release (images are published for those, not for -rc tags or branches).
+    printf '%s' "${target:-}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || return 0
+    printf '\n%s\n' "  This is a development install (a git checkout, the dev stack, reached at localhost)."
+    printf '%s\n' "  Move it to the self-hosted install, opened at this machine's address? Its data, key and"
+    printf '%s' "  settings come along; this checkout is stopped, not changed. [y/N] "
+    IFS= read -r _move < /dev/tty || _move=""
+    case "$_move" in
+        y | Y | yes)
+            # The upgrade is done either way: a move that stops says why
+            # above, and this checkout is as it was.
+            # install.sh asks where (never into a checkout).
+            OPENMAGPIE_SOURCE="$ROOT" OPENMAGPIE_VERSION="$target" \
+                OPENMAGPIE_IMPORT_FROM="$ROOT" sh ./scripts/install.sh \
+                || info "The move stopped (above says why). This checkout's data is as it was; if it was stopped, docker compose up -d and make up-jobs here bring it back. To try again: OPENMAGPIE_IMPORT_FROM=$ROOT sh $ROOT/scripts/install.sh"
+            ;;
+        *) info "Kept as is. To move it later: OPENMAGPIE_IMPORT_FROM=$ROOT sh $ROOT/scripts/install.sh" ;;
+    esac
+}
+
 # Settings a release requires that this .env lacks, added before anything else:
 # the upgrade INTO such a release ran the older script, which couldn't add
 # them, so core stopped at boot; this run repairs that, even with the code
@@ -82,6 +111,7 @@ finishing=0
 if [ -n "$target_sha" ] && [ "$(git rev-parse HEAD)" = "$target_sha" ]; then
     if [ "$env_was_missing" = 0 ] && core_running && manage migrate --check >/dev/null 2>&1; then
         info "Already up to date (v${current_version}). Nothing to upgrade."
+        offer_selfhost
         exit 0
     fi
     info "Already at v${current_version}; finishing the upgrade (rebuild, migrations, CLI)..."
@@ -132,3 +162,6 @@ sh ./scripts/install-local-cli.sh || info "Skipped CLI refresh; the stack is upg
 
 new_version="$(cat version.txt 2>/dev/null || echo '?')"
 info "Upgraded to v${new_version}."
+
+
+offer_selfhost

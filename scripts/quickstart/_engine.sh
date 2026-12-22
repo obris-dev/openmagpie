@@ -20,12 +20,19 @@
 # probe came back empty - "no LLM reached" alone left a tester with a healthy
 # `ollama serve` but no model pulled with no way to tell. uv's own chatter (sync
 # progress, warnings) is swallowed; it isn't actionable here.
+# Run the probe (engine.scripts.probe) on URL $1, the key in ENGINE_PROBE_KEY:
+# from a checkout's apps/core. The self-hosted install, which has no checkout,
+# defines its own (the core image's copy) after sourcing this file.
+engine_probe_run() {
+    ( cd apps/core || exit 1; uv run --package openmagpie-core python -m engine.scripts.probe "$1" )
+}
+
 engine_probe_models() {
     ENGINE_PROBE_REASON=""
     _perr="$(mktemp 2>/dev/null || printf '/tmp/openmagpie-probe.%s' "$$")"
     # Pass the key via ENGINE_PROBE_KEY (env), NOT a positional arg, so it never
     # lands in process argv where `ps`/`/proc/<pid>/cmdline` would leak it.
-    _pout="$( ( cd apps/core || exit 1; ENGINE_PROBE_KEY="${2:-}" uv run --package openmagpie-core python -m engine.scripts.probe "$1" ) 2>"$_perr" || true )"
+    _pout="$(ENGINE_PROBE_KEY="${2:-}" engine_probe_run "$1" 2>"$_perr" || true)"
     # The probe namespaces its diagnostic with `probe: ` so it's findable amid
     # whatever uv prints; take the first one (the probe emits at most one).
     ENGINE_PROBE_REASON="$(sed -n 's/^probe: //p' "$_perr" 2>/dev/null | sed -n '1p')"
@@ -103,7 +110,7 @@ pick_model() {
 # model from its /v1/models. Non-interactive: keep whatever .env has (the example
 # defaults boot fine). The API key is never echoed.
 configure_engine() {
-    _envf="apps/core/.env"
+    _envf="${ENV_FILE:-apps/core/.env}"
     [ -t 1 ] && [ -r /dev/tty ] || return 0
 
     _cur_url="$(env_get_default ENGINE_BASE_URL)"
@@ -134,10 +141,17 @@ configure_engine() {
         printf '%s\n' "    - type ${_KEY}skip${_OFF} to set this up later (the stack still boots; nothing gets scored until an LLM is configured)"
     fi
     _skipped=0
+    # An address typed at the retry question (below) is tried as it is.
+    _next_url=""
     while : ; do
-        printf '  URL [%s]: ' "$_default" > /dev/tty
-        IFS= read -r _in_url < /dev/tty || _in_url=""
-        _url="$(printf '%s' "${_in_url:-$_default}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+        if [ -n "$_next_url" ]; then
+            _url="$_next_url"
+            _next_url=""
+        else
+            printf '  URL [%s]: ' "$_default" > /dev/tty
+            IFS= read -r _in_url < /dev/tty || _in_url=""
+            _url="$(printf '%s' "${_in_url:-$_default}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+        fi
 
         # Blank keeps the existing key (used by BOTH the probe below and the
         # write), so a returning hosted user who presses Enter doesn't blank their
@@ -193,9 +207,21 @@ configure_engine() {
         esac
         _auth="${_url#*://}"
         _auth="${_auth%%/*}"
+        # No port on a plain http:// address (a local or LAN server, where
+        # it's almost always needed; a hosted https:// one needs none): name
+        # Ollama's on this host, and offer it as the next try.
+        _suggest=""
         case "$_auth" in
             *:*) ;;
-            *) printf '      - port: add it (e.g. :11434 Ollama, :8000 vLLM, :1234 LM Studio, :8080 llama.cpp)\n' > /dev/tty ;;
+            *)
+                case "$_url" in
+                    http://*)
+                        _suggest="http://$_auth:11434/v1"
+                        printf '      - port: none given. Ollama'"'"'s is 11434: %s (vLLM :8000, LM Studio :1234, llama.cpp :8080)\n' \
+                            "${_KEY}${_suggest}${_OFF}" > /dev/tty
+                        ;;
+                esac
+                ;;
         esac
         case "$_url" in
             */v1 | */v1/) ;;
@@ -217,9 +243,13 @@ configure_engine() {
         fi
         printf '    Re-enter the endpoint, or type "skip" to continue without one [retry]: ' > /dev/tty
         IFS= read -r _ans < /dev/tty || _ans="skip"
+        _ans="$(printf '%s' "$_ans" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
         case "$_ans" in
             skip | SKIP) _skipped=1; break ;;
-            *) _default="$_url" ;;  # re-loop with what they typed pre-filled
+            # An address typed here: tried next, as it is.
+            http://* | https://*) _next_url="$_ans"; _default="$_ans" ;;
+            # Re-loop with the port suggestion pre-filled, or what they typed.
+            *) _default="${_suggest:-$_url}" ;;
         esac
     done
 

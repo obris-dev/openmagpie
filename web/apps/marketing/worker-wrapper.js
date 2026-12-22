@@ -1,7 +1,7 @@
 // Custom Worker entry wrapping the OpenNext-generated handler.
 //
-// Intercepts `curl`/`wget` requests to the root path and serves the quickstart
-// installer (scripts/quickstart/bootstrap.sh, copied to public/install.sh at
+// Intercepts `curl`/`wget` requests to the root path and serves the installer
+// (scripts/install.sh, the self-hosted install, copied to public/install.sh at
 // build time), so the documented one-liner works:
 //
 //   curl -fsSL https://openmagpie.ai | sh

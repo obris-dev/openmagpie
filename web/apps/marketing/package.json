@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev -p 3000",
-    "copy-installer": "cp \"$(git rev-parse --show-toplevel)/scripts/quickstart/bootstrap.sh\" public/install.sh",
+    "copy-installer": "cp \"$(git rev-parse --show-toplevel)/scripts/install.sh\" public/install.sh",
     "gen-llms-full": "node scripts/gen-llms-full.mjs",
     "prebuild": "pnpm run copy-installer && pnpm run gen-llms-full",
     "build": "NEXT_PUBLIC_GITHUB_STARS=\"$(node scripts/fetch-github-stars.mjs)\" next build",
