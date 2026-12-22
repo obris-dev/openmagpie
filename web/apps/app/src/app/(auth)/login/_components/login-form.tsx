@@ -12,6 +12,8 @@ import {
 } from "@magpie/api-utils";
 import { useAuthStore } from "@magpie/auth";
 import { AuthFooter } from "@/app/(auth)/_components/auth-footer";
+import { FieldError } from "@/app/(auth)/_components/field-error";
+import { authRefusal, type AuthRefusal } from "@/app/(auth)/_lib/auth-refusal";
 
 const REMEMBERED_EMAIL_KEY = "magpie_remembered_email";
 
@@ -45,11 +47,15 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+  // What the server refused, under its field (a blank email, one that isn't
+  // an address); typing in a field clears its own.
+  const [refused, setRefused] = useState<AuthRefusal["fields"]>({});
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSubmitting(true);
     setError("");
+    setRefused({});
 
     try {
       const result = await authActions.login({ email, password });
@@ -63,13 +69,13 @@ export function LoginForm() {
       setUser(result.user);
       router.push(safeNext(searchParams.get("next")));
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.status === 401
-          ? "Unable to sign in. Please check your credentials and try again."
-          : err instanceof ApiError
-            ? err.message
-            : "Something went wrong. Please try again.",
-      );
+      if (err instanceof ApiError && err.status === 401) {
+        setError("Unable to sign in. Please check your credentials and try again.");
+        return;
+      }
+      const refusal = authRefusal(err, "Something went wrong. Please try again.");
+      setRefused(refusal.fields);
+      setError(refusal.form);
     } finally {
       setIsSubmitting(false);
     }
@@ -107,10 +113,16 @@ export function LoginForm() {
                   type="email"
                   autoComplete="email"
                   required
+                  invalid={Boolean(refused.email)}
+                  aria-describedby={refused.email ? "email-error" : undefined}
                   value={email}
-                  onChange={(e) => setTypedEmail(e.target.value)}
+                  onChange={(e) => {
+                    setTypedEmail(e.target.value);
+                    setRefused((shown) => ({ ...shown, email: undefined }));
+                  }}
                 />
               </div>
+              <FieldError id="email-error" message={refused.email} />
             </div>
 
             <div>
@@ -121,10 +133,16 @@ export function LoginForm() {
                   name="password"
                   autoComplete="current-password"
                   required
+                  invalid={Boolean(refused.password)}
+                  aria-describedby={refused.password ? "password-error" : undefined}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setRefused((shown) => ({ ...shown, password: undefined }));
+                  }}
                 />
               </div>
+              <FieldError id="password-error" message={refused.password} />
             </div>
 
             <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-ink/80 select-none dark:text-paper/80">
