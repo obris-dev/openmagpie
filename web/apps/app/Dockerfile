@@ -20,8 +20,10 @@ ENV PNPM_HOME=/pnpm
 # corepack takes the pnpm version from the workspace manifest's
 # packageManager. Every package the lock names is downloaded from the lock
 # alone, so no member manifest is copied here and a new workspace package
-# needs no line in this file. The store is a build cache mount, so a lock
-# change re-downloads only what's new.
+# needs no line in this file. The store is a build cache mount: on a builder
+# that keeps it, a lock change downloads only what's new. A builder that
+# restores this layer from a remote cache (CI) gets the mount empty, which is
+# why the install below prefers the store rather than requiring it.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     corepack enable && corepack prepare --activate \
@@ -41,12 +43,12 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_POSTHOG_HOST=$NEXT_PUBLIC_POSTHOG_HOST \
     NEXT_TELEMETRY_DISABLED=1
 COPY . .
-# Offline: everything was fetched above; this only links the app and its
-# workspace packages (marketing, blog and email-render are left out by the
-# filter).
+# Links the app and its workspace packages from the store fetched above
+# (marketing, blog and email-render are left out by the filter), downloading
+# only what an empty cache mount lacks.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     test -n "$NEXT_PUBLIC_API_URL" || { echo "NEXT_PUBLIC_API_URL is required (\"/\" for the API on the page's own origin)" >&2; exit 1; }; \
-    pnpm install --offline --frozen-lockfile --filter @magpie/app... \
+    pnpm install --prefer-offline --frozen-lockfile --filter @magpie/app... \
     && pnpm --filter @magpie/app exec next build
 
 # ---------- runtime ----------

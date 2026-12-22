@@ -16,6 +16,8 @@ describe("the API base", () => {
 
   it("is the page's own origin for a self-hosted install (NEXT_PUBLIC_API_URL=/)", () => {
     vi.stubEnv("NEXT_PUBLIC_API_URL", SAME_ORIGIN_API);
+    // The shipped case: a production build.
+    vi.stubEnv("NODE_ENV", "production");
     expect(resolveApiBase()).toBe("");
     expect(buildApiUrl("/v1/me")).toBe("/v1/me");
     // In the browser, the request funnel calls the same relative path.

@@ -171,9 +171,9 @@ export const SAME_ORIGIN_API = "/";
  * Resolve the API origin (no trailing slash) at CALL time: empty for an API
  * on the page's own origin (`SAME_ORIGIN_API`). Throws in production when
  * NEXT_PUBLIC_API_URL is unset (a misconfigured build), falls back to
- * localhost in dev. Resolving lazily (vs. fetch-wrapper's eager module-load
- * `API_BASE`) keeps importers of this module side-effect-free, so the
- * marketing site can build a URL without tripping the prod throw at import.
+ * localhost in dev. Resolving lazily keeps importers of this module
+ * side-effect-free, so the marketing site can build a URL without tripping
+ * the prod throw at import.
  */
 export function resolveApiBase(): string {
   if (process.env.NEXT_PUBLIC_API_URL === SAME_ORIGIN_API) return "";
@@ -182,16 +182,18 @@ export function resolveApiBase(): string {
   if (process.env.NODE_ENV === "production") {
     throw new Error(
       "NEXT_PUBLIC_API_URL is required in production. " +
-        "Set it at build time to the API origin (e.g. https://api.example.com).",
+        "Set it at build time to the API origin (e.g. https://api.example.com), " +
+          'or "/" for the API on the page\'s own origin.',
     );
   }
   return "http://localhost:8000";
 }
 
 /**
- * Build an absolute API URL from a route path (e.g. `apiRoutes.waitlist`).
- * Absolute URLs pass through unchanged, matching `apiFetch`. This is the one
- * place base + path are joined for browser fetches.
+ * Build the URL a browser fetches for a route path (e.g.
+ * `apiRoutes.waitlist`): absolute, or relative to the page for an API on its
+ * own origin. Absolute URLs pass through unchanged, matching `apiFetch`. This
+ * is the one place base + path are joined for browser fetches.
  */
 export function buildApiUrl(path: string): string {
   return path.startsWith("http") ? path : `${resolveApiBase()}${path}`;

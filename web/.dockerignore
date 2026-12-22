@@ -14,6 +14,8 @@
 **/.env
 **/.env.*
 !**/.env.example
+# wrangler's local secrets
+**/.dev.vars
 
 # A host-side Workers build (OpenNext's output, wrangler's state) never rides
 # into an image.

@@ -92,6 +92,7 @@ jobs:
               - 'web/pnpm-lock.yaml'
               - 'web/pnpm-workspace.yaml'
               - 'web/package.json'
+              - 'web/.dockerignore'
               - 'version.txt'
               - '.github/workflows/images.yml'
             # The app (the self-hosted web UI): its source and every workspace

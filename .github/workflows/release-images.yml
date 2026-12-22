@@ -7,7 +7,8 @@ name: release-images
 # re-tagging a specific earlier build as a version, or repairing a tag
 # by hand. It copies existing manifests (no rebuild), and only after
 # every image's source is confirmed to exist, so a version is
-# never applied to some images and not the others.
+# never applied to some images and not the others. A commit from before
+# openmagpie-web was published has no web image, so it can't be tagged here.
 
 on:
   workflow_dispatch:
