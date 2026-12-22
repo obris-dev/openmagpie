@@ -88,7 +88,7 @@ jobs:
       - name: shellcheck (scripts are POSIX sh)
         run: |
           command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y shellcheck; }
-          find scripts -name '*.sh' -print0 | xargs -0 -r shellcheck -s sh
+          find scripts selfhost -name '*.sh' -print0 | xargs -0 -r shellcheck -s sh
       # Fail if a model change has no committed migration — compares models.py
       # against the migration files (the autodetector), no DB involved.
       # --check implies no-write on Django >=4.2, so no --dry-run needed.

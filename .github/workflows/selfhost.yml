@@ -1,0 +1,112 @@
+name: selfhost
+
+# The self-hosted install, end to end: build the core and web images from this
+# commit, install them the way `curl | sh` does (scripts/install.sh, the
+# install files copied from the checkout), then check the result through its
+# one address. Runs when anything the install is made of changes.
+on:
+  pull_request:
+    # The install's own files, plus the core and web images' inputs (the
+    # filters images.yml builds them on).
+    paths:
+      - "selfhost/**"
+      - "scripts/install.sh"
+      - "scripts/upgrade.sh"
+      - "scripts/quickstart/_lib.sh"
+      - "scripts/quickstart/_engine.sh"
+      - "apps/core/**"
+      - "packages/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".python-version"
+      - "version.txt"
+      - "web/apps/app/**"
+      - "web/packages/**"
+      - "web/pnpm-lock.yaml"
+      - "web/pnpm-workspace.yaml"
+      - "web/package.json"
+      - "web/.dockerignore"
+      - ".github/workflows/selfhost.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OPENMAGPIE_VERSION: ci
+      OPENMAGPIE_DIR: ${{ github.workspace }}/../openmagpie-install
+      # No usage telemetry from CI (the install writes it into .env).
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Built as images.yml builds them, reading (never writing) the layer
+      # cache its builds on main keep.
+      - name: Build the core image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/core/Dockerfile
+          load: true
+          tags: ghcr.io/obris-dev/openmagpie-core:ci
+          cache-from: type=gha,scope=openmagpie-core
+
+      - name: Build the web image
+        uses: docker/build-push-action@v6
+        with:
+          context: web
+          file: web/apps/app/Dockerfile
+          build-args: NEXT_PUBLIC_API_URL=/
+          load: true
+          tags: ghcr.io/obris-dev/openmagpie-web:ci
+          cache-from: type=gha,scope=openmagpie-web
+
+      - name: Install
+        run: OPENMAGPIE_SOURCE="$GITHUB_WORKSPACE" sh scripts/install.sh
+
+      - name: Check it
+        working-directory: ${{ env.OPENMAGPIE_DIR }}
+        run: |
+          set -eu
+          base=http://127.0.0.1
+          # Core answers through Caddy, at any address.
+          curl -fsS "$base/healthz"
+          curl -fsS -H "Host: 10.1.2.3" "$base/healthz" >/dev/null
+          # A fresh server sends its first visitor to sign-up.
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' "$base/feeds")" = "$base/signup?next=%2Ffeeds"
+          # Signing up and in at a non-localhost address, over plain HTTP.
+          body='{"email":"owner@example.com","password":"Plum-Harbor-Lantern-42"}'
+          code="$(curl -s -o /dev/null -D signup-headers -w '%{http_code}' -c jar -H 'Host: 10.1.2.3' \
+            -H 'Origin: http://10.1.2.3' -H 'Content-Type: application/json' -d "$body" "$base/v1/auth/signup")"
+          test "$code" = 201
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b jar -H 'Host: 10.1.2.3' "$base/v1/auth/me")" = 200
+          # The session cookie is set, and not Secure over HTTP (a browser
+          # would drop a Secure one), read from the response itself.
+          grep -qi '^set-cookie: auth_token=' signup-headers
+          if grep -i '^set-cookie: auth_token=' signup-headers | grep -qi '; *secure'; then
+            echo "auth_token is Secure over plain HTTP"; exit 1
+          fi
+          # The web app serves its pages.
+          curl -fsS "$base/login" | grep -q "Sign in"
+          # The cron service runs its passes.
+          sleep 70
+          docker compose logs cron | grep -q 'process_due_runs'
+          if docker compose logs cron | grep -q 'level=error'; then
+            echo "a cron pass failed"; exit 1
+          fi
+
+      - name: Logs
+        if: failure()
+        working-directory: ${{ env.OPENMAGPIE_DIR }}
+        run: docker compose ps --all && docker compose logs --tail 80
+
+      - name: Clean up
+        if: always()
+        working-directory: ${{ env.OPENMAGPIE_DIR }}
+        run: docker compose down -v || true

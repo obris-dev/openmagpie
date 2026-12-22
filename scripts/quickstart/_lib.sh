@@ -30,12 +30,14 @@ env_get() {
     grep "^$1=" "$2" 2>/dev/null | tail -1 | cut -d= -f2-
 }
 
-# Read KEY=$1 from apps/core/.env, falling back to apps/core/.env.example - the
-# SINGLE source for the shipped defaults, so the scripts don't re-hardcode (and
-# drift from) the default URL/model that already live in .env.example.
+# Read KEY=$1 from the env file, falling back to its example - the SINGLE
+# source for the shipped defaults, so the scripts don't re-hardcode (and drift
+# from) the default URL/model that already live there. A checkout's are
+# apps/core/.env and .env.example; the self-hosted install sets ENV_FILE and
+# ENV_EXAMPLE_FILE to its own.
 env_get_default() {
-    _v="$(env_get "$1" apps/core/.env)"
-    [ -n "$_v" ] || _v="$(env_get "$1" apps/core/.env.example)"
+    _v="$(env_get "$1" "${ENV_FILE:-apps/core/.env}")"
+    [ -n "$_v" ] || _v="$(env_get "$1" "${ENV_EXAMPLE_FILE:-apps/core/.env.example}")"
     printf '%s' "$_v"
 }
 

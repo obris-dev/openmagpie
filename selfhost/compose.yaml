@@ -1,0 +1,171 @@
+# OpenMagpie, self-hosted: the published images at one version, behind Caddy
+# on one address. `magpie-admin install` puts this file in its own folder
+# with the Caddyfile and a .env (the version, the secrets, the LLM), then
+# starts it; DEPLOY.md has the services, the commands and every setting.
+#
+# Upgrading is a new OPENMAGPIE_VERSION and `docker compose pull && docker
+# compose up -d` (`magpie-admin upgrade` does both): `setup` migrates the
+# database before core, cron and the web start.
+# Its own project name, never a checkout's: a git checkout's compose project
+# is its folder's name (usually "openmagpie"), and two stacks under one name
+# replace each other's containers. Its containers and volumes are named for it.
+name: openmagpie-selfhost
+
+x-core: &core
+  image: ghcr.io/obris-dev/openmagpie-core:${OPENMAGPIE_VERSION:?set OPENMAGPIE_VERSION in .env}
+  env_file: .env
+  environment:
+    DJANGO_ENV: selfhost
+    POSTGRES_HOST: db
+  # Reach an LLM running on this machine (ENGINE_BASE_URL's default):
+  # Docker Desktop maps host.docker.internal itself, Linux needs this line.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: openmagpie
+      POSTGRES_USER: openmagpie
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openmagpie -d openmagpie"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Once per start, before anything reads the database: the migrations, the
+  # cache table core's health check uses, and the CLI's sign-in app.
+  setup:
+    <<: *core
+    command:
+      - sh
+      - -c
+      - >-
+        uv run --no-sync --package openmagpie-core python apps/core/manage.py migrate --noinput &&
+        uv run --no-sync --package openmagpie-core python apps/core/manage.py createcachetable &&
+        uv run --no-sync --package openmagpie-core python apps/core/manage.py bootstrap_oauth_app
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # The API (gunicorn, the image's own command).
+  core:
+    <<: *core
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  # The background passes (polling feeds, running watches, sending), on the
+  # schedule in the image's apps/core/crontab.
+  cron:
+    <<: *core
+    command: ["supercronic", "/app/apps/core/crontab"]
+    # On a stop (an upgrade, a restore), supercronic waits for the running
+    # passes: a minute lets most finish rather than be killed mid-pass.
+    stop_grace_period: 60s
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  # The web app, calling the API on its own address; its server reaches core
+  # directly. Its health check reads a static file, so it says whether the web
+  # is up, not whether core is.
+  web:
+    image: ghcr.io/obris-dev/openmagpie-web:${OPENMAGPIE_VERSION:?set OPENMAGPIE_VERSION in .env}
+    environment:
+      API_INTERNAL_URL: http://core:8000
+    depends_on:
+      core:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/favicon.svg').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  # The one address: /v1 and /healthz to core, everything else to the web.
+  # Plain HTTP on port 80 at any IP or name; set OPENMAGPIE_ADDRESS to a domain
+  # and it serves HTTPS with a certificate it gets and renews itself.
+  caddy:
+    image: caddy:2.10-alpine
+    ports:
+      - "${OPENMAGPIE_HTTP_PORT:-80}:80"
+      - "${OPENMAGPIE_HTTPS_PORT:-443}:443"
+    environment:
+      OPENMAGPIE_ADDRESS: ${OPENMAGPIE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Says where the install is opened, in the logs, each time it starts. The
+  # other services can't see this machine's network address; one on the
+  # host's network can. It prints, then idles (a service that exits fails
+  # `up --wait`). On Docker Desktop the host's network is Docker's own VM,
+  # whose address (192.168.65.x) is no use: it says localhost there.
+  address:
+    image: caddy:2.10-alpine
+    network_mode: host
+    environment:
+      OPENMAGPIE_ADDRESS: ${OPENMAGPIE_ADDRESS:-:80}
+      OPENMAGPIE_HTTP_PORT: ${OPENMAGPIE_HTTP_PORT:-80}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        case "$$OPENMAGPIE_ADDRESS" in
+          :*)
+            ip="$$(ip route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($$i == "src") print $$(i + 1) }')"
+            case "$$ip" in "" | 192.168.65.*) ip=localhost ;; esac
+            url="http://$$ip"
+            [ "$$OPENMAGPIE_HTTP_PORT" = 80 ] || url="$$url:$$OPENMAGPIE_HTTP_PORT"
+            ;;
+          http://* | https://*) url="$$OPENMAGPIE_ADDRESS" ;;
+          *) url="https://$$OPENMAGPIE_ADDRESS" ;;
+        esac
+        echo "OpenMagpie is running at $$url"
+        trap 'exit 0' TERM INT
+        while :; do sleep 86400 & wait $$!; done
+    depends_on:
+      caddy:
+        condition: service_started
+    restart: unless-stopped
+
+  # Optional: fetches pages behind anti-bot challenges for sources that need
+  # it. `docker compose --profile challenge up -d`, then
+  # SOURCE_CHALLENGE_BYPASS_URL=http://flaresolverr:8191/v1 in .env.
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:v3.3.21
+    profiles: ["challenge"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

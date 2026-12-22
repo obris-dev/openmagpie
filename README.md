@@ -12,7 +12,7 @@
 
 <p align="center">
   <b><a href="https://www.openmagpie.ai/">openmagpie.ai</a></b> |
-  <a href="#quickstart">Quickstart</a> |
+  <a href="#install">Install</a> |
   <a href="apps/cli/README.md">CLI reference</a> |
   <a href="CHANGELOG.md">Changelog</a>
 </p>
@@ -41,12 +41,42 @@ OpenMagpie listens wherever communities are having those conversations.
 - **Communities you're in (roadmap):** Slack workspaces and LinkedIn you already belong to, so you catch relevant threads in the groups where you participate, no admin or app install required.
 - **Public discussion (soon to be added):** Facebook, TikTok, and Instagram.
 
-## Quickstart
+## Install
 
-One command for your first real match (needs Docker and uv; it clones the repo and runs the quickstart for you):
+One command on the machine that will run it (needs Docker with Compose v2):
 
 ```bash
 curl -fsSL https://openmagpie.ai | sh
+```
+
+It makes an `openmagpie-server` folder in your home directory, writes its settings (with secrets of its own), asks where your LLM is, pulls the published images for the newest release and starts them. Then open the address it prints, `http://<this machine's address>`, from any browser that can reach the machine, and create your account. The first visitor to a fresh install lands on sign-up.
+
+Prefer not to pipe a script into `sh`? The install is a compose file and a `.env`:
+
+```bash
+mkdir ~/openmagpie-server && cd ~/openmagpie-server
+v=vX.Y.Z    # the release to run: one from https://github.com/obris-dev/openmagpie/releases
+for f in compose.yaml Caddyfile env.example; do
+  curl -fsSLO "https://raw.githubusercontent.com/obris-dev/openmagpie/$v/selfhost/$f"
+done
+cp env.example .env && chmod 600 .env
+# then set in .env: OPENMAGPIE_VERSION=$v, and a secret each from
+#   DJANGO_SECRET_KEY        openssl rand -base64 48
+#   SECRETS_ENCRYPTION_KEY   openssl rand -base64 32 | tr '+/' '-_'
+#   POSTGRES_PASSWORD        openssl rand -hex 24
+docker compose up -d
+```
+
+It serves plain HTTP on port 80; set `OPENMAGPIE_ADDRESS` in `.env` to a domain pointed at the machine and it serves HTTPS with a certificate it gets itself. The CLI talks to the same address: `pipx install openmagpie`, then `magpie --server http://<address> auth login`. [DEPLOY.md](DEPLOY.md) covers the services, every setting, backups, upgrades and moving an older install in.
+
+## Develop it (the quickstart)
+
+To work on OpenMagpie itself, run the quickstart from a clone: the dev stack (built from source, hot reload, reached at `localhost`) with an example account, feed and watch (needs Docker and uv):
+
+```bash
+git clone https://github.com/obris-dev/openmagpie.git
+cd openmagpie
+./scripts/quickstart/run.sh
 ```
 
 Once setup finishes, keep processing new posts in the background:
@@ -56,23 +86,11 @@ make up-jobs        # run the schedulers in the background
 tail -f .jobs/*.log # watch them work
 ```
 
-<img src="assets/quickstart.gif" alt="The quickstart from curl to first matches: prerequisites check, LLM setup prompts, personalizing the listener (which subreddits, what to flag, how strict), then the seeded backlog scoring and the ready summary" width="900">
+<img src="assets/quickstart.gif" alt="The quickstart from a clone to first matches: prerequisites check, LLM setup prompts, personalizing the listener (which subreddits, what to flag, how strict), then the seeded backlog scoring and the ready summary" width="900">
 
-Prefer to not generate seed data? `SKIP_DATA_SEED=1` brings up the stack without sample data:
+Prefer to not generate seed data? `SKIP_DATA_SEED=1 ./scripts/quickstart/run.sh` brings up the stack without sample data.
 
-```bash
-curl -fsSL https://openmagpie.ai | SKIP_DATA_SEED=1 sh
-```
-
-Prefer to clone first?
-
-```bash
-git clone https://github.com/obris-dev/openmagpie.git
-cd openmagpie
-./scripts/quickstart/run.sh
-```
-
-Either way it walks you through your first listener (which subreddits to watch, what to flag in plain language, how strict), seeds it, and once an LLM is reachable runs the pipeline once so the first matches print straight to the logs, tagged `[quickstart]`. Matches show up in the terminal and the CLI activity log, not the web UI yet. Your feed and watch are saved as editable YAML in `config/quickstart/` (see [config/README.md](config/README.md) for editing and reusing them). Want more posts to start with? `DAYS=7 ./scripts/quickstart/seed.sh` backfills a week instead of a day. See [examples/README.md](examples/README.md) for ready-made starters to apply by hand. Or have an AI assistant interview you and build the config: copy the prompt in [Set it up with an AI assistant](examples/README.md#set-it-up-with-an-ai-assistant).
+It walks you through your first listener (which subreddits to watch, what to flag in plain language, how strict), seeds it, and once an LLM is reachable runs the pipeline once so the first matches print straight to the logs, tagged `[quickstart]`. Matches show up in the terminal, the web app's Activity page (`http://localhost:3001`) and the CLI activity log. Your feed and watch are saved as editable YAML in `config/quickstart/` (see [config/README.md](config/README.md) for editing and reusing them). Want more posts to start with? `DAYS=7 ./scripts/quickstart/seed.sh` backfills a week instead of a day. See [examples/README.md](examples/README.md) for ready-made starters to apply by hand. Or have an AI assistant interview you and build the config: copy the prompt in [Set it up with an AI assistant](examples/README.md#set-it-up-with-an-ai-assistant).
 
 ### Prereq: an OpenAI-compatible LLM endpoint
 
@@ -129,13 +147,32 @@ Run `make help` for the full target list (`make up` / `down`, `make logs`, `make
 
 ### Upgrading
 
-The quickstart pins your checkout to the latest release. When a newer one ships, upgrade in place from your install directory:
+An install (`curl | sh`) moves to the newest release, or the one you name:
+
+```bash
+magpie-admin upgrade          # or a release you name: magpie-admin upgrade vX.Y.Z
+```
+
+It fetches that release's install files, pulls its images and restarts; migrations run before anything else starts, and your data and `.env` stay. By hand, in the install's folder:
+
+```bash
+v=vX.Y.Z    # the release to move to: one from https://github.com/obris-dev/openmagpie/releases
+for f in compose.yaml Caddyfile; do
+  curl -fsSLO "https://raw.githubusercontent.com/obris-dev/openmagpie/$v/selfhost/$f"
+done
+# set OPENMAGPIE_VERSION=$v in .env, then:
+docker compose pull && docker compose up -d
+```
+
+A quickstart checkout upgrades in place from its directory:
 
 ```bash
 make upgrade                  # or: ./scripts/upgrade.sh
 ```
 
 It stops any in-flight job pass, advances the checkout to the latest release tag, rebuilds the stack, applies migrations, and refreshes the `magpie` CLI. If an upgrade stops partway (for example a release that needs a new setting in `apps/core/.env`), run `make upgrade` again: it adds what's missing and finishes the job. If you run the background tickers (`make up-jobs`), run `make down-jobs` first and `make up-jobs` after: a ticker can otherwise start a pass into the old container mid-rebuild, and that pass is killed with it. **Your data is preserved** (the database volume persists, migrations are additive, and it never re-seeds). For the bleeding edge instead of a release, `OPENMAGPIE_BRANCH=main make upgrade`.
+
+A quickstart checkout used as a server (before 0.20.0 that was the only install) moves to the self-hosted install with `magpie-admin import`, and `make upgrade` offers it once the checkout is on a release that has one (run it again after the upgrade that gets it there). It installs alongside, then copies the checkout's database, encryption key, LLM and settings in, and asks you to change the quickstart's example password if it's still set. The checkout is stopped, not changed: `docker compose up -d` and `make up-jobs` in it bring it back. [DEPLOY.md](DEPLOY.md#moving-a-git-install-in) has the details.
 
 ### If your encryption key leaks
 
@@ -145,7 +182,7 @@ Connections and saved webhooks are stored encrypted under `SECRETS_ENCRYPTION_KE
 make rotate-secrets-key       # makes a new key, re-encrypts what's stored, updates apps/core/.env
 ```
 
-Core is stopped while it runs; if it's interrupted, run it again to finish (core won't start until you do). A new key doesn't undo a leak of your database along with the old key: in that case, also replace the credentials themselves where they were issued.
+Core is stopped while it runs; if it's interrupted, run it again to finish (core won't start until you do). On a self-hosted install, the key is in the install's `.env`: see [Changing the encryption key](DEPLOY.md#changing-the-encryption-key). A new key doesn't undo a leak of your database along with the old key: in that case, also replace the credentials themselves where they were issued.
 
 ## How it works
 

@@ -6,7 +6,7 @@
   // (openmagpie.ai + www -> this worker), and env/secrets via `wrangler secret`
   // / dashboard vars. A self-hoster overrides `name` + their own domain.
   // worker-wrapper.js wraps the OpenNext handler (.open-next/worker.js): it
-  // serves the quickstart installer on a curl/wget request to /, and delegates
+  // serves the installer (scripts/install.sh) on a curl/wget request to /, and delegates
   // everything else to Next.js. See worker-wrapper.js.
   "main": "worker-wrapper.js",
   "name": "openmagpie-marketing",
