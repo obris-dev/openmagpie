@@ -15,8 +15,15 @@ from rest_framework.test import APIClient
 
 from auth_api.operations.signup import SignupOperation
 from common.keyset import encode_cursor
-from openmagpie_schema.watch_enums import ActivityList, WatchActionKind, WatchActionRunState, choices
+from openmagpie_schema.watch_enums import (
+    TERMINAL_STATES,
+    ActivityList,
+    WatchActionKind,
+    WatchActionRunState,
+    choices,
+)
 from watches.models import WatchAction, WatchActionRun
+from watches.services.runs import page_time
 
 RUN = WatchActionRunState
 HOUR = timedelta(hours=1)
@@ -60,10 +67,13 @@ class _Watches(TestCase):
         attempts: int = 1,
         kind: str | None = None,
     ) -> WatchActionRun:
-        """A run of `step` for `item` (a new post by default), finished `ago`
-        (None: not finished)."""
+        """A run of `step` for `item` (a new post by default), created and
+        finished `ago` (None: created now, not finished). A first step's run is
+        where its post entered the watch (no prior run); a later step's has a
+        prior run (a stand-in id), as the drain gives it."""
+        first = not WatchAction.objects.filter(path_id=step.path_id, rank__lt=step.rank).exists()
         now = timezone.now()
-        return WatchActionRun.objects.create(
+        run = WatchActionRun.objects.create(
             account_id=step.account_id,
             watch_id=self.watch_of[str(step.id)],
             action_id=str(step.id),
@@ -73,7 +83,12 @@ class _Watches(TestCase):
             attempts=attempts,
             scheduled_at=now,
             completed_at=None if ago is None else now - ago,
+            prior_run_id="" if first else ulid.ulid(),
         )
+        if ago is not None:
+            WatchActionRun.objects.filter(id=run.id).update(created_at=now - ago)
+            run.refresh_from_db()
+        return run
 
     def _through(self, *, delivered: bool = True) -> str:
         """A post the filter passed and the webhook then delivered (or is
@@ -118,24 +133,61 @@ class ActivityListTests(_Watches):
         self.assertEqual({row["outcome"] for row in rows}, {"waiting"})
         self.assertEqual(len(rows), 3)
 
-    def test_judged_rows_are_each_filters_own_decision(self) -> None:
+    def test_entered_rows_are_what_each_posts_first_step_did(self) -> None:
         delivered = self._through()
         sending = self._through(delivered=False)
         stopped = self._run(self.filter, RUN.GATED).feed_item_id
-        self._run(self.log, RUN.SUCCEEDED)  # no filter: never judged
-        rows = self._list("outcome=judged")["items"]
-        decided = {row["run"]["feed_item_id"]: (row["outcome"], row["run"]["action_id"]) for row in rows}
+        logged = self._run(self.log, RUN.SUCCEEDED).feed_item_id  # a log first: it passed the post on
+        arriving = self._run(self.filter, RUN.PENDING, ago=None).feed_item_id  # entered, still waiting
+        self._run(self.webhook, RUN.FAILED, attempts=3)  # a later step's run: not where a post entered
+        rows = self._list("outcome=entered")["items"]
+        first = {row["run"]["feed_item_id"]: (row["outcome"], row["run"]["action_id"]) for row in rows}
         passed = ("passed", str(self.filter.id))
-        self.assertEqual(decided, {delivered: passed, sending: passed, stopped: ("filtered_out", str(self.filter.id))})
+        self.assertEqual(
+            first,
+            {
+                delivered: passed,
+                sending: passed,
+                stopped: ("filtered_out", str(self.filter.id)),
+                logged: ("passed", str(self.log.id)),
+                arriving: ("waiting", str(self.filter.id)),
+            },
+        )
 
-    def test_two_filters_are_two_judged_rows(self) -> None:
+    def test_a_first_step_in_any_finished_state_lists_as_entered(self) -> None:
+        # The entered list holds a first step's run whatever became of it.
+        for state in sorted(TERMINAL_STATES):
+            self._run(self.filter, state)
+        outcomes = sorted(row["outcome"] for row in self._list("outcome=entered")["items"])
+        self.assertEqual(outcomes, ["failed", "filtered_out", "passed", "skipped"])
+
+    def test_each_list_names_its_page_time_and_an_unknown_one_raises(self) -> None:
+        run = self._run(self.filter, RUN.GATED)
+        self.assertEqual(page_time(ActivityList.ENTERED, run), run.created_at)
+        self.assertEqual(page_time(ActivityList.FILTERED_OUT, run), run.completed_at)
+        for listed in (ActivityList.WAITING, "judged"):
+            with self.subTest(listed=listed), self.assertRaises(ValueError):
+                page_time(listed, run)  # ty: ignore[invalid-argument-type]
+
+    def test_a_post_enters_once_however_many_steps_it_runs(self) -> None:
         first, second, *_ = self.fanout_steps
         item = ulid.ulid()
         self._run(first, RUN.SUCCEEDED, ago=3 * HOUR, item=item)
         self._run(second, RUN.GATED, ago=2 * HOUR, item=item)
-        rows = self._list(f"outcome=judged&watch={self.fanout}")["items"]
-        decided = [(row["run"]["action_id"], row["outcome"]) for row in rows]
-        self.assertEqual(decided, [(str(second.id), "filtered_out"), (str(first.id), "passed")])
+        rows = self._list(f"outcome=entered&watch={self.fanout}")["items"]
+        self.assertEqual([(row["run"]["action_id"], row["outcome"]) for row in rows], [(str(first.id), "passed")])
+
+    def test_entered_pages_and_keeps_to_the_range_by_when_the_post_came_in(self) -> None:
+        # Came in 10 days ago, finished an hour ago: entered then, not now.
+        late = self._run(self.filter, RUN.GATED, ago=10 * 24 * HOUR)
+        WatchActionRun.objects.filter(id=late.id).update(completed_at=timezone.now() - HOUR)
+        self.assertEqual(self._list("outcome=entered")["items"], [])
+        oldest, middle, newest = (self._run(self.filter, RUN.GATED, ago=n * HOUR) for n in (3, 2, 1))
+        page = self._list("outcome=entered&limit=2")
+        self.assertEqual([row["run"]["id"] for row in page["items"]], [str(newest.id), str(middle.id)])
+        rest = self._list(f"outcome=entered&limit=2&after={page['next_cursor']}")
+        self.assertEqual([row["run"]["id"] for row in rest["items"]], [str(oldest.id)])
+        self.assertIsNone(rest["next_cursor"])
 
     def test_failed_pages_across_step_kinds_in_time_order(self) -> None:
         oldest = self._run(self.webhook, RUN.FAILED, ago=3 * HOUR, attempts=3)
@@ -241,7 +293,7 @@ class ActivityListTests(_Watches):
             for _ in range(n):
                 self._through()
             with CaptureQueriesContext(connection) as ctx:
-                self._list("outcome=judged")
+                self._list("outcome=entered")
             return len(ctx.captured_queries)
 
         self.assertEqual(queries(2), queries(6))

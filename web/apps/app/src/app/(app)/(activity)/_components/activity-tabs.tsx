@@ -3,16 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { RESULT, activityActions, webRoutes, type ActivityList } from "@magpie/api-utils";
-import type { ActivityFigures, ActivityListResponse } from "@magpie/schema";
+import type { ActivityFigures, ActivityListResponse, ActivityWatchFigures } from "@magpie/schema";
 import { cn } from "@magpie/ui";
 
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import { useRange } from "@/app/_lib/use-range";
 import type { RunRange } from "../../watches/_lib/steps";
-import { ACTIVITY_LISTS, ACTIVITY_TABS, isActivityList, type ActivityRow } from "../_lib/activity-rows";
+import { ACTIVITY_LISTS, LISTS, isActivityList, type ActivityRow } from "../_lib/activity-rows";
+import { ActivityChart } from "./activity-chart";
 import { ActivityRunDrawer } from "./activity-run-drawer";
 import { FigureStrip } from "./figure-strip";
 import { ActivityRuns, type ActivityOpener } from "./activity-runs";
+import { WatchShares } from "./watch-shares";
 
 /** Activity's lists, each opened by its figure (the range's count over its
  * word), as tabs open a step's lists. The open one is the URL's `?outcome=`.
@@ -24,6 +26,7 @@ export function ActivityTabs({
   list: initialList,
   watchId,
   counts,
+  shares,
   range,
   initialPage,
 }: {
@@ -32,6 +35,8 @@ export function ActivityTabs({
   watchId: string | undefined;
   /** The range's counts (one watch's when narrowed); null when unread. */
   counts: ActivityFigures | null;
+  /** Each watch's share, for the card's By watch box, the page's watch selector. */
+  shares: readonly ActivityWatchFigures[];
   /** The range the counts cover, which every tab's list is read with. */
   range: RunRange;
   initialPage: ActivityListResponse | null;
@@ -49,7 +54,7 @@ export function ActivityTabs({
   const tabs = ACTIVITY_LISTS.filter((key) => key !== "waiting" || key === list || (counts?.waiting ?? 0) > 0).map(
     (key) => ({
       key,
-      label: ACTIVITY_TABS[key].toLowerCase(),
+      label: LISTS[key].label.toLowerCase(),
       href: webRoutes.activity({ ...pageView, outcome: key }),
       ...(counts ? { count: counts[key] ?? 0 } : {}),
       current: key === list,
@@ -104,11 +109,22 @@ export function ActivityTabs({
   }
 
   return (
-    // One block: the page frame spaces its children apart, and the figures
-    // sit on their list.
+    // One block: the page frame spaces its children apart, and the card,
+    // the list's heading and the list read as one.
     <div>
-      <FigureStrip label="Activity" figures={tabs} prepare={prepare} />
-      <div aria-busy={slow} className={cn("pt-3 transition-opacity", slow && "opacity-50")}>
+      {/* The card (DESIGN.md, "Activity"): the figures, the picked one over
+          time (waiting is the queue now: no chart), and By watch, the watch
+          selector, when there's more than one watch or the page is narrowed. */}
+      <div className="divide-y divide-hairline overflow-hidden rounded-sm border border-hairline">
+        <FigureStrip label="Activity" figures={tabs} prepare={prepare} />
+        {list !== "waiting" && <ActivityChart list={list} view={view} />}
+        {(watchId || shares.length > 1) && (
+          <WatchShares watches={shares} picked={list} watchId={watchId} view={{ ...shown.query, outcome: list }} />
+        )}
+      </div>
+      {/* The list's name, under the card: which figure's rows these are. */}
+      <h2 className="pt-6 pb-3 text-sm font-semibold text-foreground">{LISTS[list].label}</h2>
+      <div aria-busy={slow} className={cn("transition-opacity", slow && "opacity-50")}>
         {/* Keyed by tab: the list reads its first page once, so a new tab
             mounts a new list rather than mixing pages. */}
         <ActivityRuns

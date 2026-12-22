@@ -15,9 +15,11 @@ type Param = string | string[] | undefined;
 /** Activity across the account's watches: a list per outcome (`?outcome=`,
  * none is Delivered) over the range the URL asks for (`since` / `until`),
  * narrowed to one watch (`?watch=`). The counts come from one summary read
- * (the account's, so the watch filter can list every watch with something
- * in the range; one watch's counts are its share), and the list reads the
- * summary's resolved range, so a tab lists exactly what its count counts.
+ * (the account's, so By watch can list every watch with something in the
+ * range; narrowed, the watch's own row), and the list reads the summary's
+ * resolved range, so a tab lists exactly what its count counts. A watch the
+ * account's summary doesn't list (nothing in the range) is read on its own,
+ * over the same resolved range, for its name.
  * An unknown list is a 404, as is a watch that isn't the account's; a failed
  * list read leaves the list with a retry, a failed summary read the tabs
  * without counts. */
@@ -39,21 +41,20 @@ export default async function ActivityRoute({
     summary.status === RESULT.OK
       ? { since: summary.data.since, until: summary.data.until ?? undefined }
       : { since: asked.since ?? RANGE_PRESET.LAST_7_DAYS, until: asked.until };
-  const [page, quiet] = await Promise.all([
+  const listed = summary.status === RESULT.OK ? summary.data.watches?.find((w) => w.id === watchId) : undefined;
+  const [page, narrowed] = await Promise.all([
     fetchActivityPageWithCookie(cookie, list, { ...range, watch: watchId }),
-    // The asked watch by name when it has nothing in the range (the
-    // account's summary lists only watches with something): its own share.
-    watchId && summary.status === RESULT.OK && !summary.data.watches?.some((w) => w.id === watchId)
-      ? fetchActivitySummaryWithCookie(cookie, { ...asked, watch: watchId })
-      : null,
+    // Narrowed to a watch the account's summary doesn't list: its own read,
+    // for its name (and a 404 for a watch that isn't the account's).
+    watchId && !listed ? fetchActivitySummaryWithCookie(cookie, { ...range, watch: watchId }) : null,
   ]);
-  if (page.status === RESULT.MISSING || quiet?.status === RESULT.MISSING) notFound();
-  const askedWatch = quiet?.status === RESULT.OK ? (quiet.data.watches?.[0] ?? null) : null;
+  if (page.status === RESULT.MISSING || narrowed?.status === RESULT.MISSING) notFound();
+  const watchRow = listed ?? (narrowed?.status === RESULT.OK ? narrowed.data.watches?.[0] : undefined);
   return (
     <ActivityPage
       list={list}
       watchId={watchId}
-      askedWatch={askedWatch}
+      watchRow={watchRow ?? null}
       summary={summary.status === RESULT.OK ? summary.data : null}
       range={range}
       initialPage={page.status === RESULT.OK ? page.data : null}

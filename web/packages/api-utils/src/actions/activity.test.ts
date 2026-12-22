@@ -36,4 +36,16 @@ describe("activityActions", () => {
     const [url] = fetchMock.mock.calls[0] as unknown as [string];
     expect(url).toBe("http://api.test/v1/activity?limit=50&outcome=waiting");
   });
+
+  it("reads the figures over time in the reader's zone, over the range and watch", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ tz: "America/New_York", bucket: "day", points: [] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { activityActions } = await import("./activity");
+
+    const result = await activityActions.series({ since: "30d", watch: "w1" }, "America/New_York");
+
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toBe("http://api.test/v1/activity/series?completed_since=30d&watch=w1&tz=America%2FNew_York");
+    expect(result.status).toBe("ok");
+  });
 });

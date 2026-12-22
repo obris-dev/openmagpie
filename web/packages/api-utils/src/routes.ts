@@ -24,8 +24,9 @@ export type RangeView = { since?: string; until?: string };
  * drawer, each optional. */
 export type StepView = RangeView & { outcome?: string; run?: string };
 
-/** What Activity reads over: a range (when runs finished; the waiting list
- * ignores it) and one watch, each optional. */
+/** What Activity reads over: a range (when runs finished; for the entered
+ * list, when its posts came in; the waiting list ignores it) and one watch,
+ * each optional. */
 export type ActivityView = RangeView & { watch?: string };
 
 /** What the Activity page shows: a list's tab, a range, one watch, and an
@@ -126,11 +127,11 @@ export const apiRoutes = {
     /** The range's figures across the account's watches (or one), each
      * watch's share, and what the account has set up. */
     summary: (view: ActivityView = {}) =>
-      withView(`/${VERSION}/activity/summary`, {
-        completed_since: view.since,
-        completed_until: view.until,
-        watch: view.watch,
-      }),
+      withView(`/${VERSION}/activity/summary`, activityQuery(view)),
+    /** The figures over time, a point per hour or day in the reader's time
+     * zone `tz` (an IANA name), over the view's range and watch. */
+    series: (view: ActivityView, tz: string) =>
+      withView(`/${VERSION}/activity/series`, { ...activityQuery(view), tz }),
   },
   // A watch step (an action), addressed by its own id.
   actions: {
@@ -344,17 +345,22 @@ export function stepRunsParams(filter: StepRunsFilter = {}): Record<string, stri
   };
 }
 
-/** An Activity list's query params: which list, its range (the server's
- * `completed_since` / `completed_until`) and watch. Shared by the browser
- * action and the server read so the two can't spell a param differently. */
-export function activityParams(list: ActivityList, view: ActivityView = {}): Record<string, string> {
+/** An Activity view as the server's query params: its range (the server's
+ * `completed_since` / `completed_until`) and watch, each left out when unset.
+ * The one spelling the summary, the series and a list (`activityParams`) use. */
+function activityQuery(view: ActivityView): Record<string, string> {
   return {
-    ...LIST_PAGE,
-    outcome: list,
     ...(view.since ? { completed_since: view.since } : {}),
     ...(view.until ? { completed_until: view.until } : {}),
     ...(view.watch ? { watch: view.watch } : {}),
   };
+}
+
+/** An Activity list's query params: which list, then its view
+ * (`activityQuery`). Shared by the browser action and the server read so the
+ * two can't spell a param differently. */
+export function activityParams(list: ActivityList, view: ActivityView = {}): Record<string, string> {
+  return { ...LIST_PAGE, outcome: list, ...activityQuery(view) };
 }
 
 /** Where a signed-out browser is sent, carrying the page to return to. */

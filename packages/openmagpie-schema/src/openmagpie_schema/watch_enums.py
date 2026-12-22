@@ -107,11 +107,12 @@ class WatchActionDeliveryState(StrEnum):
 
 
 class WatchActivityWindow(StrEnum):
-    """Bounded time windows for the action-activity summary, selected by a
-    client and resolved to concrete `(since, until)` bounds SERVER-side (one
-    source of truth, server clock). Applied by run EVALUATION time
-    (`completed_at`). No unbounded 'all' value: a count is always over a
-    finite range. Default is `WEEK`.
+    """Bounded time windows for the action-activity and Activity summaries,
+    selected by a client and resolved to concrete `(since, until)` bounds
+    SERVER-side (one source of truth, server clock). Applied by run
+    EVALUATION time (`completed_at`); Activity's entered by when its runs
+    were created. No unbounded 'all' value: a count is always over a finite
+    range. Default is `WEEK`.
     """
 
     DAY = "24h"
@@ -122,10 +123,13 @@ class WatchActivityWindow(StrEnum):
 
 class ActivityList(StrEnum):
     """Which runs an Activity list holds, across an account's watches
-    (`/v1/activity?outcome=`). Each is a fact about one run, read from its
-    state and its step's kind, never from the watch's chain as it is now:
-      - JUDGED: a filter decided on the item (a filter run that passed or
-        gated it). An item two filters decided on is two judgements.
+    (`/v1/activity?outcome=`). Each is a fact about one run, read from the
+    run alone, never from the watch's chain as it is now:
+      - ENTERED: the item came into the watch (its entry, the run with no
+        prior run: every other run names an earlier run of the item there,
+        the one that caused it or its entry). An item enters a watch once,
+        again only when a `replace` backfill deletes its entry; listed and counted by when the run was created, the other
+        finished lists by when they finished.
       - FILTERED_OUT: a filter held it back (a gated run).
       - DELIVERED: a step sent it to a receiver (a succeeded webhook or
         OpenBower run). An item sent to two receivers is two deliveries.
@@ -134,25 +138,36 @@ class ActivityList(StrEnum):
         running, retrying, or held while its watch is paused).
     """
 
-    JUDGED = "judged"
+    ENTERED = "entered"
     FILTERED_OUT = "filtered_out"
     DELIVERED = "delivered"
     FAILED = "failed"
     WAITING = "waiting"
 
 
+class ActivitySeriesBucket(StrEnum):
+    """How long one point of Activity's counts over time covers: an hour for a
+    range of two days or less, else a day, each in the reader's time zone."""
+
+    HOUR = "hour"
+    DAY = "day"
+
+
 class ActivityRowOutcome(StrEnum):
-    """What one Activity row's run was, from the run alone: PASSED (a filter
-    let the item through), FILTERED_OUT, DELIVERED, FAILED or WAITING, as in
-    `ActivityList`. A judged list's rows are PASSED or FILTERED_OUT; every
-    other list's rows carry its own name. Where an item went next is its
-    journey (its run's detail)."""
+    """What one Activity row's run was, from the run alone: PASSED (a step that
+    sends to no receiver ran on the item: a filter let it through, a log or
+    extract step handled it), FILTERED_OUT, DELIVERED, FAILED or WAITING, as
+    in `ActivityList`, or SKIPPED (a step that chose not to run on it). An
+    entered list's rows are what the item's first step did, any of these;
+    every other list's rows carry its own name. Where an item went next is
+    its journey (its run's detail)."""
 
     PASSED = "passed"
     FILTERED_OUT = "filtered_out"
     DELIVERED = "delivered"
     FAILED = "failed"
     WAITING = "waiting"
+    SKIPPED = "skipped"
 
 
 class WatchActionRunState(StrEnum):

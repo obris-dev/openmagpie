@@ -1,12 +1,15 @@
 """WatchActionRunService: enqueue + claim + complete watch-action runs.
 
 The stateful queue under the trigger/drain crons:
-  - the TRIGGER (`process_due_watches`) calls `enqueue` to create the
-    first PENDING run for a new feed item.
+  - the TRIGGER (`process_due_watches`) calls `enqueue_many` to create
+    the first PENDING run for new feed items (a backfill queues through
+    it too); each run's prior run comes from `_priors`, blank only where
+    an item enters its watch.
   - the DRAIN (`process_due_runs`) calls `Global.reap_stale`, then
     `Global.claim_due` (a CAS that flips PENDING/FAILED -> RUNNING and
     burns an attempt), runs the action, and calls `complete` (terminal
-    state + result) ; on SUCCEEDED it `enqueue`s the next chain action.
+    state + result) ; on SUCCEEDED it queues the next chain action
+    (`enqueue_advance_batch`, the finished run as its prior run).
 
 Both `claim_due` and `complete` are compare-and-swap UPDATEs keyed on
 (state, attempts), so the row IS the lock at BOTH ends: overlapping drains
@@ -18,11 +21,15 @@ left RUNNING and recovered by `reap_stale`. Retries are bounded by
 
 Split across the subpackage: `_common` (state constants), `_drain`
 (`WatchActionRunGlobal` + the `_due` filter, the cross-tenant cron
-surface), `_service` (`WatchActionRunService`, the account-scoped surface).
+surface), `_service` (`WatchActionRunService`, the account-scoped surface)
+and its mixins: `_enqueue_many` (queueing a stream of items),
+`_backfill_select`, `_counts`, `_listing`, `_activity` (Activity across an
+account's watches) and `_series` (its figures over time); `_windows` (the run windows a backfill or export reads).
 """
 
-from ._activity import run_outcome
+from ._activity import page_time, run_outcome
 from ._drain import WatchActionRunGlobal
+from ._series import series_zone
 from ._service import WatchActionRunService
 
-__all__ = ["WatchActionRunGlobal", "WatchActionRunService", "run_outcome"]
+__all__ = ["WatchActionRunGlobal", "WatchActionRunService", "page_time", "run_outcome", "series_zone"]

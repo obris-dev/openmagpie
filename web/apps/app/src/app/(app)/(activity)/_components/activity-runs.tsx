@@ -21,11 +21,9 @@ import { TOUCH_TARGET } from "@/app/_lib/touch";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
-import { runTime, runTitle } from "../../watches/_lib/run-rows";
+import { runTitle } from "../../watches/_lib/run-rows";
 import { RunWhen } from "../../watches/_components/step-runs";
-import { activityRowsOf, emptyListTitle, rowStatus, type ActivityRow } from "../_lib/activity-rows";
-
-const RUN_NOUN = { one: "run", many: "runs" };
+import { LISTS, activityRowsOf, emptyListTitle, rowStatus, type ActivityRow } from "../_lib/activity-rows";
 
 /** How a row opens its run's drawer: the link (`?run=<id>`, a real URL, so a
  * new tab works) and what a plain click does instead of navigating. */
@@ -60,7 +58,7 @@ export function ActivityRuns({
   range: string;
   /** The page's range as its URL has it, which a watch's link keeps. */
   rangeQuery: RangeView;
-  /** How many runs the list holds (its figure), for the footer; unknown
+  /** How many rows the list holds (its figure), for the footer; unknown
    * when the figures couldn't be read. */
   total?: number;
   initialPage: ActivityListResponse | null;
@@ -77,7 +75,7 @@ export function ActivityRuns({
     <div>
       {items === null && !failed && (
         <div className="space-y-3" role="status">
-          <span className="sr-only">Loading runs…</span>
+          <span className="sr-only">Loading {LISTS[list].noun.many}…</span>
           <Skeleton className="h-5 w-full" />
           <Skeleton className="h-5 w-2/3" />
         </div>
@@ -86,11 +84,11 @@ export function ActivityRuns({
       {items !== null && items.length > 0 && (
         <ul className="divide-y divide-hairline">
           {items.map((row) => (
-            <ActivityItem key={row.run.id} row={row} rangeQuery={rangeQuery} opener={opener} />
+            <ActivityItem key={row.run.id} row={row} list={list} rangeQuery={rangeQuery} opener={opener} />
           ))}
         </ul>
       )}
-      <ListFooter shown={items?.length ?? 0} total={total} noun={RUN_NOUN} {...rows} />
+      <ListFooter shown={items?.length ?? 0} total={total} noun={LISTS[list].noun} {...rows} />
     </div>
   );
 }
@@ -114,9 +112,20 @@ function MetaLink({ href, icon: Icon, children }: { href: string; icon: typeof E
   );
 }
 
-function ActivityItem({ row, rangeQuery, opener }: { row: ActivityRow; rangeQuery: RangeView; opener: ActivityOpener }) {
+function ActivityItem({
+  row,
+  list,
+  rangeQuery,
+  opener,
+}: {
+  row: ActivityRow;
+  /** The list it's on: an Entered row says when its post came in, the time that list goes by. */
+  list: ActivityList;
+  rangeQuery: RangeView;
+  opener: ActivityOpener;
+}) {
   const { run, post, feedName, watch, step } = row;
-  const when = runTime(run);
+  const when = LISTS[list].time(run);
   const title = runTitle(row);
   const href = opener.href(run.id);
   const open = (event: MouseEvent<HTMLAnchorElement>) => {

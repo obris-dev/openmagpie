@@ -1,13 +1,15 @@
 """The Activity read across an account's watches: what happened to items
-(`GET /v1/activity?outcome=`), and the range's figures with each watch's share
-and the account's setup (`GET /v1/activity/summary`). Both take `?watch=` to
-narrow to one watch and the summary's range (`parse_summary_range`)."""
+(`GET /v1/activity?outcome=`), the range's figures with each watch's share
+and the account's setup (`GET /v1/activity/summary`), and the figures over
+time (`GET /v1/activity/series`). Each takes `?watch=` to narrow to one
+watch and the summary's range (`parse_summary_range`)."""
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
 
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 
@@ -20,6 +22,8 @@ from openmagpie_schema.watch import (
     ActivityFigures,
     ActivityItem,
     ActivityListResponse,
+    ActivityPoint,
+    ActivitySeries,
     ActivityStep,
     ActivitySummary,
     ActivityWatch,
@@ -32,18 +36,18 @@ from ..models import Watch, WatchActionRun
 from ..serializers.audit import run_feed_item_wire, run_feed_wire, watch_action_run_wire
 from ..serializers.steps import resource_names_of
 from ..services.activity_setup import ActivitySetupService
-from ..services.runs import run_outcome
+from ..services.runs import page_time, run_outcome, series_zone
 from .summary import parse_summary_range
 
 
+def _counted(counts: Counter[ActivityList], *, waiting: bool = True) -> dict[str, int]:
+    """Each list's count by its name, the figures' fields (one per list; a
+    point has no waiting, the queue being now)."""
+    return {listed.value: counts[listed] for listed in ActivityList if waiting or listed != ActivityList.WAITING}
+
+
 def _figures(counts: Counter[ActivityList]) -> ActivityFigures:
-    return ActivityFigures(
-        judged=counts[ActivityList.JUDGED],
-        filtered_out=counts[ActivityList.FILTERED_OUT],
-        delivered=counts[ActivityList.DELIVERED],
-        failed=counts[ActivityList.FAILED],
-        waiting=counts[ActivityList.WAITING],
-    )
+    return ActivityFigures(**_counted(counts))
 
 
 def _watch_row(watch: Watch) -> ActivityWatch:
@@ -51,7 +55,7 @@ def _watch_row(watch: Watch) -> ActivityWatch:
 
 
 class _ActivityView(WatchSvcMixin, AccountScopedAPIView):
-    """What both reads share: the `?watch=` they narrow to."""
+    """What the reads share: the `?watch=` they narrow to."""
 
     def watch_rows(self, ids: Iterable[str]) -> dict[str, ActivityWatch]:
         """The named watches among `ids`, by id; one query. A watch deleted
@@ -76,12 +80,12 @@ class _ActivityView(WatchSvcMixin, AccountScopedAPIView):
 class ActivityListView(_ActivityView):
     """GET /v1/activity?outcome=: the runs on that list across the
     account's watches (or `?watch=`'s), newest first by when they finished
-    (waiting: newest queued first, by id), in the summary's range (waiting:
-    the queue now). Each row is an item's run in a watch, labelled from the run alone (`run_outcome`). Paged by `next_cursor`
+    (entered: when they were created; waiting: newest queued first, by id),
+    in the summary's range (waiting: the queue now). Each row is an item's run in a watch, labelled from the run alone (`run_outcome`). Paged by `next_cursor`
     (`?after=`: an opaque (time, id) cursor, or for waiting the last run's
     id), one row past the page proving there's more. A fixed number of
-    queries whatever the page: the page (one query over the list's
-    slices), then the watches, the steps, their resources' names, the items
+    queries whatever the page: the page (one query: the list's slices
+    merged, or entered's runs), then the watches, the steps, their resources' names, the items
     and their feeds."""
 
     def get(self, request):
@@ -100,7 +104,7 @@ class ActivityListView(_ActivityView):
             return bad
         limit = parse_limit(request)
         if listed == ActivityList.WAITING:
-            # The queue pages by id; the finished lists by (time, id).
+            # The queue pages by id; the other lists by (time, id) (`page_time`).
             runs = self.run_svc.queue_page(watch_id=watch_id, after=parse_after(request), limit=limit + 1)
         else:
             raw_after = request.query_params.get("after")
@@ -114,7 +118,7 @@ class ActivityListView(_ActivityView):
         if has_more:
             last = runs[-1]
             waiting = listed == ActivityList.WAITING
-            next_cursor = str(last.id) if waiting else encode_cursor(last.completed_at, str(last.id))
+            next_cursor = str(last.id) if waiting else encode_cursor(page_time(listed, last), str(last.id))
         rows = self._rows(runs)
         return Response(self._page(rows, next_cursor=next_cursor).model_dump(mode="json"))
 
@@ -153,11 +157,18 @@ class ActivityListView(_ActivityView):
         )
 
 
+def _total(counts: dict[str, Counter[ActivityList]]) -> Counter[ActivityList]:
+    total: Counter[ActivityList] = Counter()
+    for watch_counts in counts.values():
+        total.update(watch_counts)
+    return total
+
+
 class ActivitySummaryView(_ActivityView):
     """GET /v1/activity/summary: the range's figures across the account's
     watches (or `?watch=`'s), each watch with something in the range (or the
     one asked) by name, and the account's setup (account-wide). A fixed
-    number of queries: the two grouped counts, the watches (none more when
+    number of queries: the three grouped counts (finished, entered, queued), the watches (none more when
     `?watch=` is asked: its watch is read once), the setup's checks."""
 
     def get(self, request):
@@ -176,15 +187,44 @@ class ActivitySummaryView(_ActivityView):
             ),
             key=lambda row: (row.name.lower(), row.id),
         )
-        total: Counter[ActivityList] = Counter()
-        for watch_counts in counts.values():
-            total.update(watch_counts)
         summary = ActivitySummary(
             window=asked.window,
             since=asked.since,
             until=asked.until,
-            figures=_figures(total),
+            figures=_figures(_total(counts)),
             watches=watches,
             setup=ActivitySetupService(account_id=request.account_id).setup(),
         )
         return Response(summary.model_dump(mode="json"))
+
+
+class ActivitySeriesView(_ActivityView):
+    """GET /v1/activity/series?tz=: the summary's figures over time across
+    the account's watches (or `?watch=`'s), over the summary's range, a point
+    per hour (a range of two days or less) or per day in the reader's time
+    zone (`?tz=`, an IANA name; none is UTC). Every bucket is present, so the
+    points add up to the figures. Two grouped queries (finished runs,
+    entries)."""
+
+    def get(self, request):
+        scope = self.watch_scope()
+        asked, bad = parse_summary_range(request)
+        if bad is not None or asked is None:
+            return bad
+        raw_tz = request.query_params.get("tz") or "UTC"
+        try:
+            tz = series_zone(raw_tz)
+        except ValueError as exc:
+            return Response({"tz": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        size, buckets = self.run_svc.activity_series(
+            since=asked.since,
+            until=asked.until or timezone.now(),
+            tz=tz,
+            watch_id=str(scope.id) if scope is not None else None,
+        )
+        series = ActivitySeries(
+            tz=raw_tz,
+            bucket=size,
+            points=[ActivityPoint(start=start, **_counted(counted, waiting=False)) for start, counted in buckets],
+        )
+        return Response(series.model_dump(mode="json"))

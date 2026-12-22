@@ -8,12 +8,16 @@ export type { AuthUser } from "./generated";
 export { DeploymentModeSchema, InstanceInfoSchema } from "./generated";
 export type { DeploymentMode, InstanceInfo } from "./generated";
 
-// Activity across an account's watches: its lists and the range's figures.
+// Activity across an account's watches: its lists, the range's figures and
+// the figures over time.
 export {
   ActivityFiguresSchema,
   ActivityItemSchema,
   ActivityListResponseSchema,
+  ActivityPointSchema,
   ActivityRowOutcomeSchema,
+  ActivitySeriesBucketSchema,
+  ActivitySeriesSchema,
   ActivityStepSchema,
   ActivitySummarySchema,
   ActivityWatchSchema,
@@ -22,7 +26,10 @@ export type {
   ActivityFigures,
   ActivityItem,
   ActivityListResponse,
+  ActivityPoint,
   ActivityRowOutcome,
+  ActivitySeries,
+  ActivitySeriesBucket,
   ActivityStep,
   ActivitySummary,
   ActivityWatch,

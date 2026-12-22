@@ -1,11 +1,16 @@
 {
   "$defs": {
     "ActivityFigures": {
-      "description": "Runs per list (`ActivityList`): finished in the summary's range,\nexcept `waiting`, which is the queue now (no range). Events, not items:\nan item sent to two receivers is two deliveries, and an item two filters\ndecided on is two judgements. `judged` includes the filter runs\n`filtered_out` counts, so the figures don't add up to a total.",
+      "description": "Each list's count (`ActivityList`): `entered` is the items that entered\na watch in the summary's range (when their first run there was created),\nthe others the runs that finished in it, except `waiting`, which is the\nqueue now (no range). The two are on different clocks, so `filtered_out`\nisn't a share of `entered`. An item enters a watch once (again only when\na backfill replaces its first step); deliveries are events (an item sent\nto two receivers is two deliveries).",
       "properties": {
         "delivered": {
           "default": 0,
           "title": "Delivered",
+          "type": "integer"
+        },
+        "entered": {
+          "default": 0,
+          "title": "Entered",
           "type": "integer"
         },
         "failed": {
@@ -16,11 +21,6 @@
         "filtered_out": {
           "default": 0,
           "title": "Filtered Out",
-          "type": "integer"
-        },
-        "judged": {
-          "default": 0,
-          "title": "Judged",
           "type": "integer"
         },
         "waiting": {
@@ -84,7 +84,7 @@
       "type": "object"
     },
     "ActivityListResponse": {
-      "description": "`GET /v1/activity?outcome=`: the runs with that outcome across the\naccount's watches (or one, `?watch=`), newest first, paged by\n`next_cursor` (null exactly when nothing is left). The side tables are\nkeyed by the runs' ids: `watches` by `watch_id`, `actions` by `action_id`\n(the step: its kind, its place, what it sends to), `feed_items` by\n`feed_item_id`, `feeds` by the item's `feed_id`. Any entry may be absent\n(a deleted watch or step, a pruned item or feed) and the row renders by\nid.",
+      "description": "`GET /v1/activity?outcome=`: the runs on that list across the\naccount's watches (or one, `?watch=`), newest first (entered by when\ncreated, waiting by when queued, the rest by when finished), paged by\n`next_cursor` (null exactly when nothing is left). The side tables are\nkeyed by the runs' ids: `watches` by `watch_id`, `actions` by `action_id`\n(the step: its kind, its place, what it sends to), `feed_items` by\n`feed_item_id`, `feeds` by the item's `feed_id`. Any entry may be absent\n(a deleted watch or step, a pruned item or feed) and the row renders by\nid.",
       "properties": {
         "actions": {
           "additionalProperties": {
@@ -137,16 +137,86 @@
       "title": "ActivityListResponse",
       "type": "object"
     },
+    "ActivityPoint": {
+      "description": "One bucket of `ActivitySeries`: from `start` (the bucket's start in the\nseries' time zone) to the next point's, the items that entered and the\nruns that finished, per list, counted as the summary's figures are\n(waiting has none: it's now).",
+      "properties": {
+        "delivered": {
+          "default": 0,
+          "title": "Delivered",
+          "type": "integer"
+        },
+        "entered": {
+          "default": 0,
+          "title": "Entered",
+          "type": "integer"
+        },
+        "failed": {
+          "default": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "filtered_out": {
+          "default": 0,
+          "title": "Filtered Out",
+          "type": "integer"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start"
+      ],
+      "title": "ActivityPoint",
+      "type": "object"
+    },
     "ActivityRowOutcome": {
-      "description": "What one Activity row's run was, from the run alone: PASSED (a filter\nlet the item through), FILTERED_OUT, DELIVERED, FAILED or WAITING, as in\n`ActivityList`. A judged list's rows are PASSED or FILTERED_OUT; every\nother list's rows carry its own name. Where an item went next is its\njourney (its run's detail).",
+      "description": "What one Activity row's run was, from the run alone: PASSED (a step that\nsends to no receiver ran on the item: a filter let it through, a log or\nextract step handled it), FILTERED_OUT, DELIVERED, FAILED or WAITING, as\nin `ActivityList`, or SKIPPED (a step that chose not to run on it). An\nentered list's rows are what the item's first step did, any of these;\nevery other list's rows carry its own name. Where an item went next is\nits journey (its run's detail).",
       "enum": [
         "passed",
         "filtered_out",
         "delivered",
         "failed",
-        "waiting"
+        "waiting",
+        "skipped"
       ],
       "title": "ActivityRowOutcome",
+      "type": "string"
+    },
+    "ActivitySeries": {
+      "description": "`GET /v1/activity/series`: the summary's figures over time, a point per\n`bucket` (an hour for a range of two days or less, else a day) in the\nreader's time zone `tz`, every bucket of the range present, empty ones\nat 0, so their totals are the figures.",
+      "properties": {
+        "bucket": {
+          "$ref": "#/$defs/ActivitySeriesBucket"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/ActivityPoint"
+          },
+          "title": "Points",
+          "type": "array"
+        },
+        "tz": {
+          "title": "Tz",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tz",
+        "bucket"
+      ],
+      "title": "ActivitySeries",
+      "type": "object"
+    },
+    "ActivitySeriesBucket": {
+      "description": "How long one point of Activity's counts over time covers: an hour for a\nrange of two days or less, else a day, each in the reader's time zone.",
+      "enum": [
+        "hour",
+        "day"
+      ],
+      "title": "ActivitySeriesBucket",
       "type": "string"
     },
     "ActivitySetup": {
@@ -223,7 +293,7 @@
       "type": "object"
     },
     "ActivitySummary": {
-      "description": "`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith runs finished in the range or waiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` None: up to now).",
+      "description": "`GET /v1/activity/summary`: the range's figures across the account's\nwatches (or one, `?watch=`), each watch's share (`watches`: each watch\nwith something in the range (items that entered, runs that finished) or\nwaiting now, or only `?watch=`'s, by\nname; runs of a watch deleted since count in `figures` with no share),\nand the account's setup. `window` is the\npreset asked (`?window=`, default the last 7 days), None for a range\nasked by `completed_since` / `completed_until`; `since` / `until` its\nbounds (`until` None: up to now), on when runs finished, and for\n`entered` on when they were created.",
       "properties": {
         "figures": {
           "$ref": "#/$defs/ActivityFigures"
@@ -6626,7 +6696,7 @@
       "type": "object"
     },
     "WatchActivityWindow": {
-      "description": "Bounded time windows for the action-activity summary, selected by a\nclient and resolved to concrete `(since, until)` bounds SERVER-side (one\nsource of truth, server clock). Applied by run EVALUATION time\n(`completed_at`). No unbounded 'all' value: a count is always over a\nfinite range. Default is `WEEK`.",
+      "description": "Bounded time windows for the action-activity and Activity summaries,\nselected by a client and resolved to concrete `(since, until)` bounds\nSERVER-side (one source of truth, server clock). Applied by run\nEVALUATION time (`completed_at`); Activity's entered by when its runs\nwere created. No unbounded 'all' value: a count is always over a finite\nrange. Default is `WEEK`.",
       "enum": [
         "24h",
         "yesterday",
@@ -8148,6 +8218,9 @@
     },
     {
       "$ref": "#/$defs/ActivityListResponse"
+    },
+    {
+      "$ref": "#/$defs/ActivitySeries"
     },
     {
       "$ref": "#/$defs/ActivitySummary"

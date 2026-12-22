@@ -3,9 +3,9 @@
 import type { ReactNode } from "react";
 import { Button, formatCount } from "@magpie/ui";
 
+import type { Noun } from "@/app/_lib/noun";
 import { ReadFailed } from "./read-failed";
 
-export type Noun = { one: string; many: string };
 
 function counted(count: number, noun: Noun): string {
   return `${formatCount(count)} ${count === 1 ? noun.one : noun.many}`;
