@@ -22,13 +22,15 @@
       "changelog-path": "CHANGELOG.md",
       "exclude-paths": ["apps/cli", "web/apps/marketing", "web/apps/blog"],
       "extra-files": ["pyproject.toml"],
-      "initial-version": "0.1.0"
+      "initial-version": "0.1.0",
+      "release-as": "0.20.0"
     },
     "apps/cli": {
       "release-type": "python",
       "component": "cli",
       "package-name": "openmagpie",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "0.20.0"
     }
   }
 }
