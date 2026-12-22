@@ -26,6 +26,13 @@ from typing import TypedDict, assert_never, cast
 # completion, `occurred_*` the feed item's source time.
 RUN_WINDOW_PARAMS = ("occurred_since", "occurred_until", "completed_since", "completed_until")
 
+# How far back a summary's range can reach (the watch summary's and
+# Activity's), and the slack that accepts a start picked in the reader's
+# calendar days (late in the day, across a daylight saving change, or on a
+# clock a little ahead of the server's).
+SUMMARY_MAX_DAYS = 365
+SUMMARY_REACH_SLACK = timedelta(days=2)
+
 
 class RunWindows(TypedDict, total=False):
     """The resolved run-window bounds -- the keys ARE `list_for_action`'s kwarg

@@ -18,8 +18,8 @@ import {
 } from "@magpie/ui";
 
 import { startOfDay, weekStartDay } from "@/app/_lib/local-time";
-import { HEADER_BUTTON_CLASS } from "../../_components/page-header";
-import { useRange } from "../_lib/use-range";
+import { HEADER_BUTTON_CLASS } from "./page-header";
+import { useRange } from "@/app/_lib/use-range";
 import {
   AGO_UNIT,
   DRAFT,
@@ -35,7 +35,7 @@ import {
   type AgoUnit,
   type Draft,
   type RangeQuery,
-} from "../_lib/range";
+} from "@/app/_lib/range";
 
 /** The exact range under a page's title, when the picker's label leaves its
  * times out ("Dec 1, 10:00 AM to Dec 7, 6:00 PM"); nothing otherwise. */
@@ -44,7 +44,7 @@ export function RangeExact() {
   return text.exact ? <span>{text.exact}</span> : null;
 }
 
-/** A watch page's time range (DESIGN.md, "Time range"): a header button
+/** A page's time range (DESIGN.md, "Time range"): a header button
  * naming the range, opening one popover with the presets (each applies at
  * once), a "Last N minutes / hours / days" row and a calendar of days with
  * optional times (applied with Apply). */

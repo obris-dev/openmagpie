@@ -3,12 +3,18 @@ import { TIME_FORMAT, formatMoment, type DateRange } from "@magpie/ui";
 
 import { atClock, isMidnight, localClock as clockInput, startOfDay, startOfWeek } from "@/app/_lib/local-time";
 
-/** The time range a watch's counts and a step's runs cover, as the URL holds
- * it: `since` / `until`, each a relative duration (`7d`, `36h`) or an exact
+/** The time range a page's counts and runs cover (a watch's, a step's,
+ * Activity's), as the URL holds it: `since` / `until`, each a relative duration (`7d`, `36h`) or an exact
  * ISO time, the grammar the server's summary and run list share. Neither is
  * the default, the last 7 days. Calendar ranges (today, a picked day) are
  * worked out in the reader's own time zone and sent as exact times. */
 export type RangeQuery = RangeView;
+
+/** A range as the server resolved it (a summary's `since` and `until`): what
+ * a page's counts cover, and what its runs, its chart and the next page are
+ * read with. `until` is the moment the counts were taken to for a range to
+ * now, and null only from a server that doesn't echo it. */
+export type RunRange = { since: string; until?: string | null };
 
 /** A server page's `searchParams` (where a param can repeat) as a reader for
  * `rangeOf`: a repeated value reads as the first, as the browser's

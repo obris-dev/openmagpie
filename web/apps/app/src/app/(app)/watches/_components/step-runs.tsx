@@ -8,13 +8,13 @@ import { EmptyState, LocalTime, MetaLine, RelativeTime, Skeleton, StatusDot, TIM
 import { isPlainClick } from "@/app/_lib/plain-click";
 import { ABOVE_ROW_LINK, LINK_ROW, ROW_LINK, ROW_LINK_ATTR } from "@/app/_lib/row-link";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
+import type { RowOpener } from "@/app/_lib/use-run-in-url";
 import { ListFooter } from "../../_components/list-footer";
 import { OutboundLink } from "../../_components/outbound-link";
 import { RunNoteText } from "./run-note";
-import { rowsOf, runTime, runTitle, type RunRow } from "../_lib/run-rows";
+import { RUN_NOUN, rowsOf, runTime, runTitle, type RunRow, type RunTime } from "../_lib/run-rows";
 import { type BoundStep, type Outcome } from "../_lib/steps";
 
-const RUN_NOUN = { one: "run", many: "runs" };
 
 async function readRows(
   stepId: string,
@@ -34,7 +34,7 @@ function emptyTitle(outcome: Outcome | null, range: string): string {
 
 /** How a run's row opens its drawer: the link (`?run=<id>`, a real URL, so a
  * new tab works) and what a plain click does instead of navigating. */
-export type RunOpener = { href: (runId: string) => string; open: (row: RunRow, href: string) => void };
+export type RunOpener = RowOpener<RunRow>;
 
 /** A step's runs on one tab, newest first: the post (its title linking out
  * to it), its feed, source and the run's time, named ("Processed Dec 7, 10:08 PM"), one line from the
@@ -144,16 +144,16 @@ function RunItem({
   );
 }
 
-/** A row's time. A finished run's is the exact minute it finished, in the
- * reader's time zone (with the year only when it isn't this one): the page's
- * range filters on it, so the rows line up with the range ("Dec 1 to 7"). A
- * waiting run says how long it has waited. One piece that wraps whole, never
- * split across lines. */
-function RunWhen({ when }: { when: NonNullable<ReturnType<typeof runTime>> }) {
+/** A row's time. A moment (a finished run's, or on Activity's Entered list
+ * when its post came in) is the exact minute, in the reader's time zone (with
+ * the year only when it isn't this one): the page's range filters on it, so
+ * the rows line up with the range ("Dec 1 to 7"). A waiting run says how long
+ * it has waited. One piece that wraps whole, never split across lines. */
+export function RunWhen({ when }: { when: RunTime }) {
   return (
     <span className="whitespace-nowrap">
       {when.label}{" "}
-      {when.finished ? (
+      {when.moment ? (
         <LocalTime iso={when.iso} format={TIME_FORMAT.MOMENT} />
       ) : (
         <RelativeTime iso={when.iso} />

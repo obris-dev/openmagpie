@@ -46,6 +46,9 @@ export type BowerConnectNewWrite = z.input<typeof BowerConnectNewSchema>;
 export const watchActions = {
   list: (after?: string | null) => http.get(pageAfter(apiRoutes.watches.index, after, LIST_PAGE), WatchListResponseSchema),
 
+  /** One watch as its page shows it, its steps included. */
+  get: (id: string) => http.get(apiRoutes.watches.detail(id), WatchViewSchema),
+
   /** Create a watch. Answers it with its steps and feeds. */
   create: (watch: WatchWrite) => http.post(apiRoutes.watches.index, WatchMutationResponseSchema, watch),
 

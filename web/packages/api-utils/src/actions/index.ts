@@ -1,3 +1,4 @@
+export { activityActions } from "./activity";
 export { authActions } from "./auth";
 export { connectionActions } from "./connections";
 export type { ConnectionCheck, ConnectionWrite } from "./connections";

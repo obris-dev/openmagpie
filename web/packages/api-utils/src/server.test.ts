@@ -82,3 +82,30 @@ describe("fetchWatchSummaryWithCookie", () => {
     expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("http://api.test/v1/watches/w1/summary");
   });
 });
+
+describe("fetchActivitySummaryWithCookie", () => {
+  it("reads the summary over the range and watch, the range by when runs finished", async () => {
+    const summary = { window: null, since: "2026-12-01T00:00:00Z", until: null, figures: {}, watches: [], setup: {} };
+    answer(200, summary);
+    const { fetchActivitySummaryWithCookie } = await import("./server");
+    expect(await fetchActivitySummaryWithCookie("auth_token=t", { since: "30d", watch: "w1" })).toMatchObject({
+      status: "ok",
+    });
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe(
+      "http://api.test/v1/activity/summary?completed_since=30d&watch=w1",
+    );
+  });
+});
+
+describe("fetchActivityPageWithCookie", () => {
+  it("reads a list's first page; another account's watch is missing", async () => {
+    answer(200, { items: [], next_cursor: null });
+    const { fetchActivityPageWithCookie } = await import("./server");
+    expect(await fetchActivityPageWithCookie("auth_token=t", "delivered")).toMatchObject({ status: "ok" });
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("http://api.test/v1/activity?limit=50&stage=delivered");
+    answer(404, { error: "not_found", detail: "no watch w9" });
+    expect(await fetchActivityPageWithCookie("auth_token=t", "delivered", { watch: "w9" })).toEqual({
+      status: "missing",
+    });
+  });
+});

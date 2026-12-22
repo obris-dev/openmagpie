@@ -5,6 +5,8 @@
 import "server-only";
 
 import {
+  ActivityListResponseSchema,
+  ActivitySummarySchema,
   ConnectionListResponseSchema,
   FeedItemListResponseSchema,
   FeedListResponseSchema,
@@ -15,6 +17,8 @@ import {
   WatchRunSummarySchema,
   WatchViewSchema,
   WebhookListResponseSchema,
+  type ActivityListResponse,
+  type ActivitySummary,
   type ConnectionKind,
   type ConnectionListResponse,
   type FeedItemListResponse,
@@ -32,10 +36,19 @@ import type { ZodType } from "zod";
 import { FEED_LEAN } from "./actions/feeds";
 import { GENERIC_FAILURE, UNREACHABLE_FAILURE, fetchJson, refusalOf } from "./request";
 import { RESULT } from "./result";
-import { LIST_PAGE, ONE_PER_KIND, apiRoutes, pageAfter, stepRunsParams, type RangeView } from "./routes";
+import {
+  LIST_PAGE,
+  ONE_PER_KIND,
+  activityParams,
+  apiRoutes,
+  pageAfter,
+  stepRunsParams,
+  type ActivityView,
+  type RangeView,
+} from "./routes";
 import { classifyMe, type MeResult } from "./session";
 import { SESSION_LAPSED_DIGEST } from "./session-lapse";
-import type { StepRunsFilter } from "./types";
+import type { ActivityList, StepRunsFilter } from "./types";
 
 // A hung API falls through to the client guard (which retries) instead of
 // stalling the page render.
@@ -161,6 +174,28 @@ export async function fetchWatchSummaryWithCookie(
   range: RangeView = {},
 ): Promise<ServerFetchResult<WatchRunSummary>> {
   return fetchParsedWithCookie(apiRoutes.watches.summary(id, range), cookieHeader, WatchRunSummarySchema);
+}
+
+/** The range's figures across the account's watches (or one), each watch's
+ * share and what the account has set up, for the Activity page. */
+export async function fetchActivitySummaryWithCookie(
+  cookieHeader: string,
+  view: ActivityView = {},
+): Promise<ServerFetchResult<ActivitySummary>> {
+  return fetchParsedWithCookie(apiRoutes.activity.summary(view), cookieHeader, ActivitySummarySchema);
+}
+
+/** The first page of one Activity list, for the page. */
+export async function fetchActivityPageWithCookie(
+  cookieHeader: string,
+  list: ActivityList,
+  view: ActivityView = {},
+): Promise<ServerFetchResult<ActivityListResponse>> {
+  return fetchParsedWithCookie(
+    pageAfter(apiRoutes.activity.list, null, activityParams(list, view)),
+    cookieHeader,
+    ActivityListResponseSchema,
+  );
 }
 
 /** The first page of one step's runs, for its page. */

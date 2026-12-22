@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { useSearchParams } from "next/navigation";
-import { RESULT, watchActions, webRoutes } from "@magpie/api-utils";
+import { watchActions, webRoutes } from "@magpie/api-utils";
 import type { WatchActionRunListResponse, WatchStepRunCounts } from "@magpie/schema";
 import { cn } from "@magpie/ui";
 
-import { SLOW_READ_MS } from "@/app/_lib/slow-read";
+import type { RunRange } from "@/app/_lib/range";
+import { useRunInUrl } from "@/app/_lib/use-run-in-url";
+import { useTabPages } from "@/app/_lib/use-tab-pages";
 import { Tabs } from "../../_components/tabs";
 import {
   bindChain,
@@ -16,13 +18,12 @@ import {
   shownOutcome,
   stepOutcome,
   type OutcomeKey,
-  type RunRange,
   type StepWire,
 } from "../_lib/steps";
 import { type RunRow } from "../_lib/run-rows";
 import { RunDrawer } from "./run-drawer";
-import { useRange } from "../_lib/use-range";
-import { StepRuns, type RunOpener } from "./step-runs";
+import { useRange } from "@/app/_lib/use-range";
+import { StepRuns } from "./step-runs";
 
 /** The cache key for a tab's first page (Processed has no outcome key). */
 const ALL = "all";
@@ -93,69 +94,31 @@ export function StepTabs({
     current: tab.key === key,
   }));
 
-  // Each tab's first page, read this visit.
-  const [pages, setPages] = useState<Map<string, WatchActionRunListResponse>>(
-    () => new Map(initialRuns ? [[initialKey ?? ALL, initialRuns]] : []),
-  );
-  const [slow, setSlow] = useState(false);
-  const slowTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(slowTimer.current), []);
-
-  /** Get a tab ready: its first page, unless it was read this visit. `Tabs`
-   * changes the URL when this resolves. A failed read still lets it switch:
-   * the new list retries in place. */
-  async function prepare(href: string, signal: AbortSignal) {
-    const target = tabs.find((tab) => tab.href === href);
-    const cacheKey = target ? (target.key ?? ALL) : null;
-    if (!target || cacheKey === null || pages.has(cacheKey)) return;
-    clearTimeout(slowTimer.current);
-    slowTimer.current = setTimeout(() => setSlow(true), SLOW_READ_MS);
-    const next = target.key === null ? null : stepOutcome(step, target.key);
-    const res = await watchActions.stepRuns(step.id, null, outcomeFilter(next, range), signal);
-    // Dropped (a newer click, or the page left): the newer switch owns the
-    // dimming now, and this page's read is thrown away.
-    if (signal.aborted) return;
-    clearTimeout(slowTimer.current);
-    setSlow(false);
-    if (res.status === RESULT.OK) setPages((had) => new Map(had).set(cacheKey, res.data));
-  }
-
-  // A run's drawer, open while the URL names it (`?run=`). A row opens it in
-  // place and hands over what it already shows (`seeds`), so the drawer
-  // starts full; closing goes Back when this page opened it (Back would have
-  // closed it anyway), else drops `run` from the current entry (a copied link
-  // has nothing to go back to, and Back must not reopen it).
-  const [seeds, setSeeds] = useState<Map<string, RunRow>>(() => new Map());
-  const openedHere = useRef(false);
-  useEffect(() => {
-    if (runId === null) openedHere.current = false;
-  }, [runId]);
-  const opener: RunOpener = {
-    href: (id) => webRoutes.watchStep(watchId, step.id, { ...shown.query, outcome: key ?? undefined, run: id }),
-    open: (row, href) => {
-      setSeeds((had) => new Map(had).set(row.run.id, row));
-      openedHere.current = true;
-      window.history.pushState(null, "", href);
+  // Each tab's first page, read this visit (Processed's under ALL).
+  const { pages, slow, prepare } = useTabPages<OutcomeKey | typeof ALL, WatchActionRunListResponse>(
+    initialRuns ? [initialKey ?? ALL, initialRuns] : null,
+    (cacheKey, signal) => {
+      const next = cacheKey === ALL ? null : stepOutcome(step, cacheKey);
+      return watchActions.stepRuns(step.id, null, outcomeFilter(next, range), signal);
     },
-  };
-  function closeRun() {
-    if (openedHere.current) {
-      openedHere.current = false;
-      window.history.back();
-      return;
-    }
-    // Opened from a link: no entry of ours to go back to, so this one loses
-    // `run` in place (a new entry would let Back reopen the drawer).
-    window.history.replaceState(
-      null,
-      "",
-      webRoutes.watchStep(watchId, step.id, { ...shown.query, outcome: key ?? undefined }),
-    );
-  }
+  );
+
+  // A run's drawer, open while the URL names it (`?run=`).
+  const drawer = useRunInUrl<RunRow>(runId, (id) =>
+    webRoutes.watchStep(watchId, step.id, { ...shown.query, outcome: key ?? undefined, run: id ?? undefined }),
+  );
 
   return (
     <>
-      <Tabs label={`${bound.label} runs`} tabs={tabs} reveal prepare={prepare} />
+      <Tabs
+        label={`${bound.label} runs`}
+        tabs={tabs}
+        reveal
+        prepare={(href, signal) => {
+          const target = tabs.find((tab) => tab.href === href);
+          return prepare(target ? (target.key ?? ALL) : undefined, signal);
+        }}
+      />
       {/* Keyed by step, tab and range: the list reads its first page once,
           so a new tab, step or range mounts a new list rather than mixing
           pages. */}
@@ -167,7 +130,7 @@ export function StepTabs({
           range={shown.text.phrase}
           filter={filter}
           initialRuns={pages.get(key ?? ALL) ?? null}
-          opener={opener}
+          opener={drawer.opener}
         />
       </div>
       <RunDrawer
@@ -175,8 +138,8 @@ export function StepTabs({
         chain={chain}
         here={here}
         runId={runId}
-        seed={runId ? (seeds.get(runId) ?? null) : null}
-        onClose={closeRun}
+        seed={drawer.seed}
+        onClose={drawer.close}
       />
     </>
   );

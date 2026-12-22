@@ -1,4 +1,4 @@
-import { AuthUserSchema, WatchActionRunStateSchema } from "@magpie/schema";
+import { AuthUserSchema, WatchActionRunStateSchema, type ActivityFigures } from "@magpie/schema";
 import { z } from "zod";
 
 /**
@@ -91,3 +91,7 @@ export const StepRunsFilterSchema = z.object({
   completed_until: z.string().optional(),
 });
 export type StepRunsFilter = z.infer<typeof StepRunsFilterSchema>;
+
+/** One Activity list, a stage posts reach (`/v1/activity?stage=`): the names the summary's
+ * figures count, so the contract holds the set. */
+export type ActivityList = keyof ActivityFigures;

@@ -42,6 +42,17 @@ describe("watchActions", () => {
     if (result.status === "ok") expect(result.data.items?.[0]?.name).toBe("Leads");
   });
 
+  it("reads one watch with its steps", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({}), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { watchActions } = await import("./watches");
+
+    await watchActions.get("w1");
+
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toBe("http://api.test/v1/watches/w1");
+  });
+
   it("reads a step's runs narrowed to a tab, page after page", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);

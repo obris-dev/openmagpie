@@ -4,7 +4,7 @@ import { RESULT } from "@magpie/api-utils";
 import { fetchWatchSummaryWithCookie } from "@magpie/api-utils/server";
 
 import { WatchSteps } from "../../_components/watch-steps";
-import { rangeOf, searchReader } from "../../_lib/range";
+import { rangeOf, searchReader } from "@/app/_lib/range";
 
 export const metadata: Metadata = { title: "Watch | OpenMagpie" };
 

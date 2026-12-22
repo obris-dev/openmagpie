@@ -17,15 +17,16 @@ the same rules.
 - **One ground.** Page, sidebar and header share `bg-canvas` (white / ink);
   hairlines (`border-hairline`) separate regions. `bg-surface` is only for
   what floats or holds input: menus, popovers, a dragged step's copy,
-  fields, analytic tiles.
-- **No shadows on content.** A container, when one is needed (an analytic
-  tile, an input), is a 1px `border-hairline` box with a 6px radius
+  fields.
+- **No shadows on content.** A container, when one is needed (a card, an
+  input), is a 1px `border-hairline` box with a 6px radius
   (`rounded-sm`). Shadows are for menus, popovers, tooltips, toasts and a
   dragged step's copy only.
 - **Radius.** 6px (`rounded-sm`) for everything in the signed-in app:
   buttons, inputs, nav items, tiles, tags, skeletons, empty states and
   panels. Only what floats (menus, popovers, tooltips, toasts, a dragged
-  step's copy) is rounder. (The
+  step's copy) is rounder; a chart's tooltip is the exception, a hairline
+  box at 6px with no shadow (see "Charts"). (The
   sign-in screens keep their own centered-card layout for now.)
 - **Accent.** `text-accent` (signal at a readable step) for links that lead
   somewhere in the app (a detail's parent link), the current nav item's
@@ -72,7 +73,8 @@ the same rules.
   scrolled into view, and an edge with more tabs past it fades under a
   chevron (Heroicons) that scrolls the row. A tab's focus ring is drawn
   inside it, so the scroll box can't clip it.
-- **Tabs over one list** (a step's outcomes, `?outcome=`) switch in place:
+- **Tabs over one list** (a step's outcomes, `?outcome=`; Activity's
+  figures, `?stage=`) switch in place:
   a click changes only the URL's query, so the page keeps its scroll and
   only the list reloads (Back, Forward and a copied link still work). Tabs
   that are their own pages (a feed's Items and Sources) navigate. On a
@@ -303,7 +305,7 @@ that outcome's tab on the step's page, so a number and the runs behind it
 are one tap apart.
 
 **Time range.** A page whose numbers cover a range (a watch's Steps tab, a
-step) has one range picker in its header, before the actions: a button naming the
+step, Activity) has one range picker in its header, before the actions: a button naming the
 range ("Last 7 days", "Last 36 hours", "Dec 1 to 7"; a calendar icon, cut
 short with an ellipsis), opening one popover. Its left column holds the
 presets (Today, Yesterday, This week, Last 24 hours, Last 7 days, Last 30
@@ -585,7 +587,10 @@ link, like a step's row: it tints while hovered, the title doesn't).
 delivery sent): show the first few where they are, say how many more, and open
 the rest in place ("Show all 8", "+4 more", "Show fewer"). Never a scroll box
 inside the page: nothing shows it holds more, and on a phone it fights the
-page's own scroll. A list the server pages (a saved webhook's or signal's
+page's own scroll. The one exception is a selector the page reads from, kept a
+fixed height so it never pushes what it narrows down the page: Activity's By
+watch, whose half row shows it scrolls and whose count says how many it holds
+(see "Activity"). A list the server pages (a saved webhook's or signal's
 Used by, in its drawer's tab and its in-use delete) names the first few, and "Show all N" reads
 the rest there, never a link to somewhere else. Used by is a row per watch,
 with how many of its steps when more than one ("Hiring watch | 2 steps"): the
@@ -663,10 +668,77 @@ drop (the exact times of a range shown as "Dec 1 to 7") is data, and does
 get a line. No CLI commands standing in for an action the page doesn't
 have yet.
 
-**Analytic** (Activity): a toolbar (time range, filters, "Updated 3m ago",
-refresh) over a grid of tiles. A tile is a 1px hairline box, 6px radius, no
-shadow, with a 16px semibold title, a one-line muted description, then the
-chart or number.
+**Activity** (the home) is what happened to posts across every watch, read as
+analytics (after Octolens, Resend and Plausible): one hairline card over the
+list. The card holds, between hairlines, the figures, the picked
+figure over time, and each watch's share. The figures are the tabs
+(`FigureStrip`), each the range's count big (20px semibold) over its
+word in small muted lowercase (entered, filtered out, delivered, failed),
+linking to its list and switching in place as tabs do; the open one tinted
+with the wash and underlined in the accent, a failed count above 0 in red.
+Four across from `sm` (five while Waiting has a cell), two by two on a phone. Under them, the picked
+figure over the range ("Delivered per day", per hour for a range of two
+days or less, in the reader's own days) as one series of bars in that
+figure's color (see "Charts"); waiting, the queue now, has no chart. Then
+"By watch", the page's watch selector (shown when there's more than one
+watch, or when narrowed to one): a row per watch with something in the
+range, most of the picked figure first (then most entered), its name (the
+eye) and how many posts entered it, a bar of how its finished runs split
+(filtered out, delivered, failed; folded away on a phone, where the counts
+take a second line under the name), then "8
+filtered out | 6 delivered | 0 failed" (counts, never a percent: the posts
+that entered and the runs that finished in a range aren't the same posts). A row narrows the page to its
+watch. "All watches" is always the top row; the one the page shows is
+tinted (`wash` at 70%, a step past the hover's 60%, so it still reads as
+the current one under the pointer; All watches until a watch is picked), and a picked watch is kept
+just under it. The box
+holds All watches and 5½ watches (the sixth cut in half says it scrolls) and
+scrolls past them, so it never grows the card; with more than 5 watches, a
+search at its top ("Search watches") narrows the rows ("No watches match"
+when none does). It lists 50 watches at most, then "Search to find the other
+262" ("Narrow the search to find the other 12" while one is typed): the
+search covers every watch. Beside "By watch", how many it lists ("By watch
+| 12 watches", "3 of 12 watches" when a search or the cap leaves some out),
+so it's clear when there's more.
+Under the card, the list's name as a small heading ("Delivered"), then its rows.
+Waiting, the queue now and empty most of the time, gets a cell only while
+it holds runs (an odd last cell takes the row on a phone). It opens on
+Delivered. Entered counts posts, each once, when it came into the watch
+(filtered out, delivered and failed count runs when they finished; waiting
+is the queue now). A post enters a watch once, at its run there with no
+prior run; a backfill that replaces a watch's first step enters its posts
+again when it runs, and moves the replaced runs' finished counts to that
+day too. The list's footer counts against its figure ("5
+of 25 runs"; Entered's "posts"); Waiting's, the queue that moves on, counts
+what's shown. The range picker
+sits with the title; a new range or watch keeps the tab and closes an open
+run. A row reads as a step's run row does, its meta line naming the watch
+first (watch | feed | the run's time, named; on Entered, when the post came
+in: "Entered Dec 1, 9:00 AM"), the watch and the feed each
+after its nav icon (the eye, the feed's) and linking to its page (the
+watch's keeps the range), as a watch's step counts link: above the row's
+own link, underlined on hover, and its dot and word say
+what that run was: an Entered row says what the post's entry run did
+(Passed, Filtered out, Delivered, Failed, Waiting or Skipped; a log or
+extract step that ran reads Passed), the others carry the list's own word, and a
+paused watch's waiting run reads Paused (narrowed to a paused watch, so do
+its Waiting cell, heading and empty line, as on a step's page). The rest of the row opens the same run drawer a step's page opens
+(`?run=<id>`); a run whose step was removed since has no link, and a link
+to one opens a drawer saying so. Until a run's drawer can open (its watch
+read), a drawer of its own shows a skeleton past the slow-read delay, says
+"This run is no longer here." for one that's gone, or Couldn't load with
+Retry, never closing on its own. Every
+list but Entered counts runs, not posts: a post sent to two receivers is two
+deliveries.
+
+**Charts** come from `@magpie/ui/charts` (Recharts, behind its own entry so
+nothing else loads it): one series at a time, the figure picked, in that
+figure's color from the theme's tokens (delivered and failed in their status
+colors, filtered out muted, entered in the accent), so dark mode needs nothing
+of its own. A light horizontal grid, muted 12px ticks, no animation. A bar's
+tooltip says its point in words ("Dec 7: 17 entered") in a hairline box, 6px
+radius, no shadow, and a screen reader gets the same words as a table. A
+chart reads in the reader's own time zone.
 
 ## Forms and drawers
 
@@ -731,7 +803,8 @@ chart or number.
   a button opening a menu with a focused search over the choices, as Linear's
   and GitHub's pickers do; never a standing search box, which reads as
   filtering what's already listed; the feed drawer's standing "Add a
-  source" box is the one left to move); choices from several places (a step's: the post's fields, each
+  source" box is the one left to move); a menu's options show the pointer, like
+  every button; choices from several places (a step's: the post's fields, each
   earlier step's outputs) are listed under a heading each, and words that
   match a heading show its whole group ("step 1", "extract"), the matched
   words in bold (`searchGroups`); each heading names its group for a
