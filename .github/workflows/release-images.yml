@@ -6,8 +6,8 @@ name: release-images
 # waits on this file. This exists for the cases that path cannot serve:
 # re-tagging a specific earlier build as a version, or repairing a tag
 # by hand. It copies existing manifests (no rebuild), and only after
-# both images' sources are confirmed to exist, so a version is
-# never applied to one image and not the other.
+# every image's source is confirmed to exist, so a version is
+# never applied to some images and not the others.
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ on:
         description: "Version tag to apply, e.g. v0.0.1 (clean semver also moves the v<x.y> alias)"
         required: true
       sha:
-        description: "Commit sha whose sha-<short> images to tag (both images must have one)"
+        description: "Commit sha whose sha-<short> images to tag (every image must have one)"
         required: true
 
 permissions:
@@ -54,7 +54,7 @@ jobs:
             exit 1
           fi
           short=$(printf '%s' "$SRC_SHA" | cut -c1-7)
-          for image in openmagpie-core openmagpie-email-render; do
+          for image in openmagpie-core openmagpie-email-render openmagpie-web; do
             docker buildx imagetools inspect "ghcr.io/obris-dev/${image}:sha-${short}" >/dev/null \
               || { echo "refusing: ghcr.io/obris-dev/${image}:sha-${short} does not exist" >&2; exit 1; }
           done
@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [openmagpie-core, openmagpie-email-render]
+        image: [openmagpie-core, openmagpie-email-render, openmagpie-web]
     steps:
       - uses: docker/setup-buildx-action@v3
 

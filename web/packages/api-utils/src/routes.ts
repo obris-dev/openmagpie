@@ -161,14 +161,22 @@ export const apiRoutes = {
   waitlist: `/${VERSION}/waitlist`,
 } as const;
 
+/** NEXT_PUBLIC_API_URL's value for an API on the page's own origin (a
+ * self-hosted install, one proxy in front of the web and the API): the
+ * browser calls `/v1/...` on whatever address served the page, so the image
+ * names no host, and the server reaches the API through API_INTERNAL_URL. */
+export const SAME_ORIGIN_API = "/";
+
 /**
- * Resolve the API origin (no trailing slash) at CALL time. Throws in
- * production when NEXT_PUBLIC_API_URL is unset (a misconfigured build), falls
- * back to localhost in dev. Resolving lazily (vs. fetch-wrapper's eager
- * module-load `API_BASE`) keeps importers of this module side-effect-free, so
- * the marketing site can build a URL without tripping the prod throw at import.
+ * Resolve the API origin (no trailing slash) at CALL time: empty for an API
+ * on the page's own origin (`SAME_ORIGIN_API`). Throws in production when
+ * NEXT_PUBLIC_API_URL is unset (a misconfigured build), falls back to
+ * localhost in dev. Resolving lazily (vs. fetch-wrapper's eager module-load
+ * `API_BASE`) keeps importers of this module side-effect-free, so the
+ * marketing site can build a URL without tripping the prod throw at import.
  */
 export function resolveApiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL === SAME_ORIGIN_API) return "";
   const fromEnv = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
   if (fromEnv) return fromEnv;
   if (process.env.NODE_ENV === "production") {
@@ -194,11 +202,18 @@ export function buildApiUrl(path: string): string {
  * compose supplies API_INTERNAL_URL as the sibling-service route. Server-only
  * and read at runtime; unset, it falls back to the identity, so host runs and
  * hosted deploys configure nothing. Never hand it to a browser: a compose
- * service name resolves nowhere outside the network. */
+ * service name resolves nowhere outside the network. An API on the page's
+ * own origin has no address a server can use, so there it's required. */
 function resolveApiInternalBase(): string {
   if (typeof window === "undefined") {
     const internal = process.env.API_INTERNAL_URL?.replace(/\/$/, "");
     if (internal) return internal;
+    if (process.env.NEXT_PUBLIC_API_URL === SAME_ORIGIN_API) {
+      throw new Error(
+        "API_INTERNAL_URL is required when the API is on the page's own origin (NEXT_PUBLIC_API_URL=/). " +
+          "Set it to where this server reaches the API (e.g. http://core:8000).",
+      );
+    }
   }
   return resolveApiBase();
 }

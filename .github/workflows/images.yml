@@ -5,10 +5,10 @@
 #
 # Each image only rebuilds when its build context actually changed (see the
 # `changes` job): a web-only merge skips the core build and vice versa. A manual
-# `workflow_dispatch` forces BOTH, the force-rebuild escape hatch.
+# `workflow_dispatch` forces every image, the force-rebuild escape hatch.
 #
 # A RELEASE commit (a push to main that changes version.txt against its
-# parent, which only release-please's product bump does) builds both images
+# parent, which only release-please's product bump does) builds every image
 # and tags them with the version as well: v<x.y.z>, and the rolling v<x.y>
 # alias when the version is clean semver. The version tags ride on the build
 # of the commit that carries that version, so the tagged image is the one
@@ -26,7 +26,7 @@ name: images
 #
 # Each image only rebuilds when its build context actually changed (see the
 # `changes` job): a web-only merge skips the core build and vice versa. A manual
-# `workflow_dispatch` forces BOTH — the force-rebuild escape hatch.
+# `workflow_dispatch` forces every image: the force-rebuild escape hatch.
 on:
   push:
     branches: [main]
@@ -51,7 +51,9 @@ jobs:
   #  - email-render's context is web/ and it has NO @magpie/* workspace deps
   #    (just react-email/react/tsx), so web/packages/** is deliberately OMITTED.
   #    If it ever takes a @magpie/* dep, add web/packages/** to its filter.
-  # Both include this workflow file, so changing the build itself rebuilds all.
+  #  - web (the app, the self-hosted UI) has context web/ and builds from its
+  #    workspace packages, so web/packages/** and the lock are in its filter.
+  # Each includes this workflow file, so changing the build itself rebuilds all.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -92,21 +94,37 @@ jobs:
               - 'web/package.json'
               - 'version.txt'
               - '.github/workflows/images.yml'
+            # The app (the self-hosted web UI): its source and every workspace
+            # package it builds from.
+            web:
+              - 'web/apps/app/**'
+              - 'web/packages/**'
+              - 'web/pnpm-lock.yaml'
+              - 'web/pnpm-workspace.yaml'
+              - 'web/package.json'
+              - 'web/.dockerignore'
+              - 'version.txt'
+              - '.github/workflows/images.yml'
       - id: set
         # Assemble the matrix include[] as JSON. A manual run or a release
-        # commit forces both; otherwise include only the images whose filter
+        # commit forces every image; otherwise include only the images whose filter
         # matched. `[]` (nothing relevant changed) skips the build job via its
         # `if` guard below.
         env:
-          BOTH: ${{ github.event_name == 'workflow_dispatch' || steps.release.outputs.release == 'true' }}
+          ALL: ${{ github.event_name == 'workflow_dispatch' || steps.release.outputs.release == 'true' }}
           CORE: ${{ steps.filter.outputs.core }}
           EMAIL: ${{ steps.filter.outputs.email }}
+          WEB: ${{ steps.filter.outputs.web }}
         run: |
-          core='{"image":"openmagpie-core","context":".","dockerfile":"apps/core/Dockerfile"}'
-          email='{"image":"openmagpie-email-render","context":"web","dockerfile":"web/apps/email-render/Dockerfile"}'
+          core='{"image":"openmagpie-core","context":".","dockerfile":"apps/core/Dockerfile","build_args":""}'
+          email='{"image":"openmagpie-email-render","context":"web","dockerfile":"web/apps/email-render/Dockerfile","build_args":""}'
+          # The published app calls the API on the page's own origin ("/"), so
+          # one image serves an install at any address.
+          web='{"image":"openmagpie-web","context":"web","dockerfile":"web/apps/app/Dockerfile","build_args":"NEXT_PUBLIC_API_URL=/"}'
           items=()
-          if [ "$BOTH" = "true" ] || [ "$CORE" = "true" ]; then items+=("$core"); fi
-          if [ "$BOTH" = "true" ] || [ "$EMAIL" = "true" ]; then items+=("$email"); fi
+          if [ "$ALL" = "true" ] || [ "$CORE" = "true" ]; then items+=("$core"); fi
+          if [ "$ALL" = "true" ] || [ "$EMAIL" = "true" ]; then items+=("$email"); fi
+          if [ "$ALL" = "true" ] || [ "$WEB" = "true" ]; then items+=("$web"); fi
           printf 'matrix=[%s]\n' "$(IFS=,; echo "${items[*]}")" >> "$GITHUB_OUTPUT"
 
   build:
@@ -158,6 +176,7 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           push: true
+          build-args: ${{ matrix.build_args }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
