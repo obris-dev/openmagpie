@@ -1,6 +1,19 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // The self-hosted image (Dockerfile here) runs the self-contained server
+  // `next build` emits (server.js plus the traced node_modules), not a
+  // workspace install. The tracing root is pinned to the pnpm workspace,
+  // where the lock and the .pnpm store live, so a stray lockfile above the
+  // checkout can't re-root the trace. The Workers build (OpenNext) builds
+  // from the same output.
+  output: "standalone",
+  outputFileTracingRoot: path.join(here, "../.."),
   transpilePackages: [
     "@magpie/api-utils",
     "@magpie/auth",
