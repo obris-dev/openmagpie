@@ -59,6 +59,7 @@ export {
   fetchJson,
   refreshSession,
   isGone,
+  refusalOf,
   FAILURE,
   REFRESH,
   GENERIC_FAILURE,

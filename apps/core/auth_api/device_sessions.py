@@ -39,7 +39,7 @@ from rest_framework.views import APIView
 
 from common.web_urls import AUTH_DEVICE, app_url
 
-from .constants import AuthErrorCode, DeviceSessionStatus
+from .constants import AuthErrorCode, DeviceSessionStatus, error_body
 from .device_session_store import DeviceSessionClient, DeviceSessionState, Store
 from .permissions import AccountsOffered
 from .serializers import TokenPairSerializer
@@ -251,7 +251,10 @@ class DeviceSessionCompleteView(APIView):
             )
         if state.is_completed:
             return Response(
-                {"error": AuthErrorCode.SESSION_ALREADY_COMPLETED},
+                error_body(
+                    AuthErrorCode.SESSION_ALREADY_COMPLETED,
+                    "This sign-in was already approved. Go back to your terminal.",
+                ),
                 status=status.HTTP_409_CONFLICT,
             )
 

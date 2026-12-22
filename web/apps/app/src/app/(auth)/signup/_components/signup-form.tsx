@@ -2,16 +2,12 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Input, Label, PasswordInput, ThemedLogo } from "@magpie/ui";
-import {
-  ApiError,
-  authActions,
-  safeNext,
-  webRoutes,
-  withNext,
-} from "@magpie/api-utils";
+import { Button, Input, Label, PasswordInput, ThemedLogo, fieldMessageId } from "@magpie/ui";
+import { authActions, safeNext, webRoutes, withNext } from "@magpie/api-utils";
 import { useAuthStore } from "@magpie/auth";
 import { AuthFooter } from "@/app/(auth)/_components/auth-footer";
+import { authRefusal, missingFields, type AuthRefusal } from "@/app/(auth)/_lib/auth-refusal";
+import { FieldError } from "@/app/(auth)/_components/field-error";
 
 const MIN_PASSWORD = 8;
 
@@ -27,12 +23,25 @@ export function SignupForm() {
   const [passwordError, setPasswordError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+  // What's wrong under each field: Required, or what the server refused (a
+  // common password, an address that isn't one, one already in use); typing
+  // in a field clears its own.
+  const [refused, setRefused] = useState<AuthRefusal["fields"]>({});
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSubmitting(true);
     setError("");
     setPasswordError("");
+    setRefused({});
+
+    const missing = missingFields({ email, password: password1 });
+    if (missing.email || missing.password) {
+      setRefused(missing);
+      document.getElementById(missing.email ? "email" : "password1")?.focus();
+      setIsSubmitting(false);
+      return;
+    }
 
     if (password1 !== password2) {
       setPasswordError("Passwords do not match.");
@@ -45,11 +54,9 @@ export function SignupForm() {
       setUser(result.user);
       router.push(safeNext(next));
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to create your account. Please try again.",
-      );
+      const refusal = authRefusal(err);
+      setRefused(refusal.fields);
+      setError(refusal.footer);
     } finally {
       setIsSubmitting(false);
     }
@@ -87,10 +94,16 @@ export function SignupForm() {
                   type="email"
                   autoComplete="email"
                   required
+                  invalid={Boolean(refused.email)}
+                  aria-describedby={refused.email ? fieldMessageId("email") : undefined}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setRefused((shown) => ({ ...shown, email: undefined }));
+                  }}
                 />
               </div>
+              <FieldError htmlFor="email" message={refused.email} />
             </div>
 
             <div>
@@ -102,10 +115,16 @@ export function SignupForm() {
                   autoComplete="new-password"
                   required
                   minLength={MIN_PASSWORD}
+                  invalid={Boolean(refused.password)}
+                  aria-describedby={refused.password ? fieldMessageId("password1") : undefined}
                   value={password1}
-                  onChange={(e) => setPassword1(e.target.value)}
+                  onChange={(e) => {
+                    setPassword1(e.target.value);
+                    setRefused((shown) => ({ ...shown, password: undefined }));
+                  }}
                 />
               </div>
+              <FieldError htmlFor="password1" message={refused.password} />
             </div>
 
             <div>
@@ -118,15 +137,12 @@ export function SignupForm() {
                   required
                   minLength={MIN_PASSWORD}
                   invalid={Boolean(passwordError)}
+                  aria-describedby={passwordError ? fieldMessageId("password2") : undefined}
                   value={password2}
                   onChange={(e) => setPassword2(e.target.value)}
                 />
               </div>
-              {passwordError && (
-                <p className="mt-2 text-sm text-red-600 dark:text-red-400">
-                  {passwordError}
-                </p>
-              )}
+              <FieldError htmlFor="password2" message={passwordError} />
             </div>
 
             <div>
