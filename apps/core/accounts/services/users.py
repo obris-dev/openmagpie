@@ -6,6 +6,9 @@ needed, User isn't account-scoped; users join accounts via UserProfile).
 
 from __future__ import annotations
 
+from django.conf import settings
+
+from accounts.constants import AccountsSignup
 from accounts.models.user import User
 
 
@@ -16,6 +19,19 @@ class UserGlobal:
         is enforced at the DB level; callers should pre-check via
         `email_exists` if they want a clean validation error)."""
         return User.objects.create_user(email=email, password=password)
+
+    @staticmethod
+    def any_exist() -> bool:
+        """Whether this server has any user yet (a self-hosted install's first
+        sign-up makes its owner)."""
+        return User.objects.exists()
+
+    @staticmethod
+    def signup_open() -> bool:
+        """Whether this server takes a new account now: always when sign-up is
+        open, else (FIRST) only while it has none, so its first visitor becomes
+        its owner. Sign-up refuses otherwise, and `/v1/instance` says so."""
+        return settings.ACCOUNTS_SIGNUP is AccountsSignup.OPEN or not UserGlobal.any_exist()
 
     @staticmethod
     def email_exists(email: str) -> bool:

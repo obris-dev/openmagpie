@@ -20,6 +20,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.services import UserService
 from openmagpie_schema.instance import InstanceInfo
 
 
@@ -81,4 +82,9 @@ class InstanceView(APIView):
     permission_classes: list = []
 
     def get(self, request: Request) -> Response:
-        return Response(InstanceInfo(deployment=settings.OPENMAGPIE_DEPLOYMENT).model_dump(mode="json"))
+        info = InstanceInfo(
+            deployment=settings.OPENMAGPIE_DEPLOYMENT,
+            signup_open=UserService.Global.signup_open(),
+            first_account=not UserService.Global.any_exist(),
+        )
+        return Response(info.model_dump(mode="json"))

@@ -57,7 +57,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--yes",
             action="store_true",
-            help="Confirm a cluster-wide --all clear when DJANGO_ENV=cloud (the shared cache makes it high blast-radius).",
+            help="Confirm an --all clear anywhere but local dev (a server's shared cache makes it high blast-radius).",
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
@@ -70,7 +70,7 @@ class Command(BaseCommand):
             # --job <name> stays precise, so gate only the blanket clear, and
             # only in cloud: require an explicit --yes (non-interactive, so it
             # still scripts / wires into make down-jobs locally).
-            if settings.IS_CLOUD and not options["dry_run"] and not options["yes"]:
+            if not settings.IS_DEV and not options["dry_run"] and not options["yes"]:
                 raise CommandError(
                     "--all clears job locks cluster-wide on the shared cache. Re-run with --yes "
                     "to confirm, or target one lock with --job <name>."

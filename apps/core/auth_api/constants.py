@@ -51,6 +51,8 @@ class AuthErrorCode(StrEnum):
     # Note: device-session "expired" is represented by DeviceSessionStatus.EXPIRED
     # , same wire string, different enum because it doubles as a status value.
     SESSION_ALREADY_COMPLETED = "already_completed"
+    # Sign-up on a server that takes only its first account, which it has.
+    SIGNUP_CLOSED = "signup_closed"
 
 
 def error_body(code: AuthErrorCode, detail: str) -> dict[str, str]:

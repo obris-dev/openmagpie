@@ -221,20 +221,20 @@ class ClearJobLocksTests(SimpleTestCase):
         ):
             self.assertEqual(clear_job_locks.Command._discover_jobs(), set())  # skipped, did not raise
 
-    @override_settings(IS_CLOUD=True)
+    @override_settings(IS_DEV=False)
     def test_all_in_cloud_requires_yes(self) -> None:
         # --all on a shared (cloud) cache is high blast-radius: gate it.
         with self.assertRaises(CommandError):
             call_command("clear_job_locks", "--all", stdout=io.StringIO())
 
-    @override_settings(IS_CLOUD=True)
+    @override_settings(IS_DEV=False)
     def test_all_in_cloud_proceeds_with_yes(self) -> None:
         key = job_lock_key("feeds.poll_due_feeds")
         cache.add(key, "tok", timeout=300)
         call_command("clear_job_locks", "--all", "--yes", stdout=io.StringIO())
         self.assertIsNone(cache.get(key))
 
-    @override_settings(IS_CLOUD=True)
+    @override_settings(IS_DEV=False)
     def test_cloud_does_not_gate_dry_run_or_targeted_job(self) -> None:
         # Read-only (--dry-run) and precise (--job) stay unrestricted in cloud.
         key = job_lock_key("feeds.poll_due_feeds")

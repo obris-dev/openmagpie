@@ -29,6 +29,14 @@ class DeploymentMode(StrEnum):
 
 
 class InstanceInfo(BaseModel):
-    """`GET /v1/instance`: public facts about this server, no sign-in needed."""
+    """`GET /v1/instance`: public facts about this server, no sign-in needed.
+
+    `signup_open`: whether a new account can be made here now (a server that
+    takes only its first account closes once it has one). `first_account`:
+    this server has no account yet, so whoever signs up first owns it; the
+    web app sends a signed-out visitor to sign-up. Both default to an older
+    server's behavior (sign-up open, accounts present)."""
 
     deployment: DeploymentMode
+    signup_open: bool = True
+    first_account: bool = False

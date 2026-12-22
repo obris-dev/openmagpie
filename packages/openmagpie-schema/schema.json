@@ -3095,10 +3095,20 @@
       ]
     },
     "InstanceInfo": {
-      "description": "`GET /v1/instance`: public facts about this server, no sign-in needed.",
+      "description": "`GET /v1/instance`: public facts about this server, no sign-in needed.\n\n`signup_open`: whether a new account can be made here now (a server that\ntakes only its first account closes once it has one). `first_account`:\nthis server has no account yet, so whoever signs up first owns it; the\nweb app sends a signed-out visitor to sign-up. Both default to an older\nserver's behavior (sign-up open, accounts present).",
       "properties": {
         "deployment": {
           "$ref": "#/$defs/DeploymentMode"
+        },
+        "first_account": {
+          "default": false,
+          "title": "First Account",
+          "type": "boolean"
+        },
+        "signup_open": {
+          "default": true,
+          "title": "Signup Open",
+          "type": "boolean"
         }
       },
       "required": [
