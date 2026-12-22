@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { STEP_EDITORS, editableKind } from ".";
+import { STEP_ROLE, kindsOf } from "../../_lib/step-forms";
+import { editableKind } from ".";
 
 describe("a step's kind, when it can be edited", () => {
   it("is the kind with a form, and null for the rest", () => {
@@ -17,10 +18,10 @@ describe("a step's kind, when it can be edited", () => {
 });
 
 describe("which steps have Send test", () => {
-  it("is the ones that send somewhere: a webhook and an OpenBower step", () => {
-    const sending = Object.entries(STEP_EDITORS)
-      .filter(([, editor]) => editor?.sendsTest)
-      .map(([kind]) => kind);
-    expect(sending).toEqual(["webhook", "bower"]);
+  it("is the deliveries, the ones that send somewhere: a webhook and an OpenBower step", () => {
+    // The server's `delivery_action_kinds` (its built-ins), and Activity's
+    // "Add a delivery".
+    expect(kindsOf(STEP_ROLE.DELIVERY)).toEqual(["webhook", "bower"]);
+    expect(kindsOf(STEP_ROLE.FILTER)).toEqual(["semantic_filter"]);
   });
 });

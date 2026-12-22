@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "./cn";
+import { fieldClasses } from "./input";
 import { forwardRef, useState } from "react";
 import type { InputHTMLAttributes } from "react";
 
@@ -9,13 +10,9 @@ export interface PasswordInputProps
   invalid?: boolean;
 }
 
-/**
- * Password field with a show/hide eye toggle. Same styling envelope as
- * `Input` (ring-inset, shadow-sm) so it slots in where Input would.
- *
- * The toggle button is positioned absolutely inside the input's box; we
- * pad the input on the right to leave room for it.
- */
+/** A password field with a show/hide eye toggle, in the one text-field look
+ * (`fieldClasses`, as `Input`), padded on the right for the toggle, which sits
+ * inside the field's box. */
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
   function PasswordInput({ className, invalid, ...rest }, ref) {
     const [revealed, setRevealed] = useState(false);
@@ -26,27 +23,14 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           {...rest}
           type={revealed ? "text" : "password"}
           aria-invalid={invalid || undefined}
-          className={cn(
-            "block w-full rounded-sm border-0 px-3 py-1.5 pr-10 shadow-sm",
-            "bg-paper text-ink ring-1 ring-inset ring-ink/15",
-            "placeholder:text-ink/40",
-            "focus:outline-none focus:ring-2 focus:ring-inset focus:ring-signal",
-            "disabled:opacity-50 disabled:cursor-not-allowed",
-            "sm:text-sm sm:leading-6",
-            "dark:bg-ink-soft dark:text-paper dark:ring-paper/20 dark:placeholder:text-paper/40",
-            invalid && "ring-red-500 focus:ring-red-500 dark:ring-red-500",
-            className,
-          )}
+          className={fieldClasses(invalid, cn("pr-10", className))}
         />
         <button
           type="button"
           onClick={() => setRevealed((v) => !v)}
           aria-label={revealed ? "Hide password" : "Show password"}
           aria-pressed={revealed}
-          className={cn(
-            "absolute inset-y-0 right-0 flex items-center px-2.5",
-            "text-ink/50 hover:text-ink dark:text-paper/50 dark:hover:text-paper",
-          )}
+          className="absolute inset-y-0 right-0 flex items-center px-2.5 text-muted hover:text-foreground"
         >
           {revealed ? <EyeOffIcon /> : <EyeIcon />}
         </button>

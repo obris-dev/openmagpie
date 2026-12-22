@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { feedActions, webRoutes } from "@magpie/api-utils";
+import { useSearchParams } from "next/navigation";
+import { NEW_PARAM, feedActions, webRoutes } from "@magpie/api-utils";
 import type { FeedListItem, FeedListResponse } from "@magpie/schema";
 import { useState } from "react";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
@@ -29,6 +30,7 @@ import { formatInterval } from "@/app/_lib/interval";
 import { activeStatus } from "@/app/_lib/status";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
+import { useOpenOnLoad } from "@/app/_lib/use-open-on-load";
 import { ListFooter } from "../../_components/list-footer";
 import { PAGE_WIDTH, PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
@@ -52,6 +54,10 @@ export function FeedsList({ initialPage }: { initialPage: FeedListResponse }) {
     setEditing(null);
     drawer.show();
   }
+
+  // Opened from Activity's guide (`?new=1`): the New feed drawer at once.
+  const params = useSearchParams();
+  useOpenOnLoad(params.get(NEW_PARAM) !== null, create, webRoutes.feeds);
 
   function edit(feed: FeedListItem) {
     setEditing(feed);

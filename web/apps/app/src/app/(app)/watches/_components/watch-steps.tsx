@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { webRoutes } from "@magpie/api-utils";
+import { useSearchParams } from "next/navigation";
+import { ADD_ASK, ADD_PARAM, webRoutes } from "@magpie/api-utils";
 import type { WatchActionKind, WatchRunSummary, WatchStepRunCounts } from "@magpie/schema";
 import { CompactCount, EmptyState, MetaLine, cn } from "@magpie/ui";
 
 import { ABOVE_ROW_LINK, LINK_ROW, ROW_LINK, ROW_LINK_ATTR } from "@/app/_lib/row-link";
 import { TOUCH_TARGET } from "@/app/_lib/touch";
-import { PATH_MAX_ACTIONS, insertRank, movesOf } from "../_lib/step-forms";
+import { useOpenOnLoad } from "@/app/_lib/use-open-on-load";
+import { PATH_MAX_ACTIONS, ROLE_WORDS, insertRank, isAddableRole, kindsOf, movesOf } from "../_lib/step-forms";
 import { bindStep, countOutcomes, shownOutcome, stepName, stepOutcomes, stepPrefix, waitingOf, type StepBody, type StepWire } from "../_lib/steps";
 import type { RangeQuery } from "@/app/_lib/range";
 import { useWatch } from "../_lib/watch-context";
@@ -40,8 +42,16 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
   const runs = new Map(summary?.steps?.map((counts) => [counts.id, counts]));
   const controls = useStepControls({ watchId: watch.id, watchName: watch.name });
   // A kind being picked from a step's menu: for before step `before` (null:
-  // after the last).
-  const [picking, setPicking] = useState<{ before: number | null } | null>(null);
+  // after the last), from `kinds` (all, when not given), under `title`. Kept
+  // while the dialog closes (`pickOpen`), so it doesn't change as it fades.
+  const [picking, setPicking] = useState<{ before: number | null; kinds?: WatchActionKind[]; title?: string } | null>(
+    null,
+  );
+  const [pickOpen, setPickOpen] = useState(false);
+  function pick(asked: NonNullable<typeof picking>) {
+    setPicking(asked);
+    setPickOpen(true);
+  }
   const full = steps.length >= PATH_MAX_ACTIONS;
 
   /** Add a step of `kind` before step `before` (none: at the end). */
@@ -49,15 +59,38 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
     controls.open({ kind, number: before ?? steps.length + 1, rank: insertRank(before) });
   }
 
+  // Opened from a link asking for a step (Activity's guide and empty lists),
+  // at the end of the chain: any kind (`?add=step`), the Add a step menu,
+  // open; one role (`?add=filter`), its kind's drawer, or a choice of its
+  // kinds when it has several. A full chain takes no more.
+  const asked = useSearchParams().get(ADD_PARAM);
+  const [menuAsked, setMenuAsked] = useState(false);
+  useOpenOnLoad(
+    asked !== null,
+    () => {
+      // A full chain takes no more; a value no link sends opens nothing.
+      if (full) return;
+      if (asked === ADD_ASK.STEP) return setMenuAsked(true);
+      if (!isAddableRole(asked)) return;
+      const kinds = kindsOf(asked);
+      const [only] = kinds;
+      if (kinds.length === 1 && only) add(only, null);
+      else pick({ before: null, kinds, title: ROLE_WORDS[asked].add });
+    },
+    webRoutes.watch(watch.id, range),
+  );
+
   const editors = (
     <>
       <StepEditors controls={controls} />
       <AddStepDialog
-        open={picking !== null}
-        onClose={() => setPicking(null)}
+        open={pickOpen}
+        kinds={picking?.kinds}
+        title={picking?.title}
+        onClose={() => setPickOpen(false)}
         onPick={(kind) => {
           const before = picking?.before ?? null;
-          setPicking(null);
+          setPickOpen(false);
           add(kind, before);
         }}
       />
@@ -68,7 +101,13 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
     return (
       <>
         <EmptyState title="No steps yet">
-          <AddStepMenu at={ADD_AT.BUTTON} label="Add a step" onPick={(kind) => add(kind, null)} />
+          <AddStepMenu
+            at={ADD_AT.BUTTON}
+            label="Add a step"
+            onPick={(kind) => add(kind, null)}
+            openOnLoad={menuAsked}
+            onOpened={() => setMenuAsked(false)}
+          />
         </EmptyState>
         {editors}
       </>
@@ -150,7 +189,7 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
                   onAdd={
                     full
                       ? null
-                      : (above) => setPicking({ before: above ? number : number < steps.length ? number + 1 : null })
+                      : (above) => pick({ before: above ? number : number < steps.length ? number + 1 : null })
                   }
                   onMove={{
                     up: can.up ? () => move(step.id, index - 1) : null,
@@ -171,7 +210,13 @@ export function WatchSteps({ summary }: { summary: WatchRunSummary | null }) {
         {full ? (
           <p className="text-sm text-muted">At most {PATH_MAX_ACTIONS} steps</p>
         ) : (
-          <AddStepMenu at={ADD_AT.END} label="Add a step at the end" onPick={(kind) => add(kind, null)} />
+          <AddStepMenu
+            at={ADD_AT.END}
+            label="Add a step at the end"
+            onPick={(kind) => add(kind, null)}
+            openOnLoad={menuAsked}
+            onOpened={() => setMenuAsked(false)}
+          />
         )}
       </div>
       {editors}

@@ -2,18 +2,27 @@
 
 import { useSearchParams } from "next/navigation";
 import { activityActions, webRoutes, type ActivityList } from "@magpie/api-utils";
-import type { ActivityFigures, ActivityListResponse, ActivityWatchFigures } from "@magpie/schema";
+import type { ActivityFigures, ActivityListResponse, ActivitySetup, ActivityWatchFigures } from "@magpie/schema";
 import { cn } from "@magpie/ui";
 
 import type { RunRange } from "@/app/_lib/range";
 import { useRange } from "@/app/_lib/use-range";
 import { useRunInUrl } from "@/app/_lib/use-run-in-url";
 import { useTabPages } from "@/app/_lib/use-tab-pages";
-import { ACTIVITY_LISTS, STAGE, isActivityList, isCharted, stageLabel, type ActivityRow } from "../_lib/activity-rows";
+import {
+  ACTIVITY_LISTS,
+  STAGE,
+  isActivityList,
+  isCharted,
+  missingStep,
+  stageLabel,
+  type ActivityRow,
+} from "../_lib/activity-rows";
 import { ActivityChart, useActivitySeries } from "./activity-chart";
 import { ActivityRunDrawer } from "./activity-run-drawer";
 import { FigureStrip } from "./figure-strip";
 import { ActivityRuns } from "./activity-runs";
+import type { AddableWatch } from "./add-step-button";
 import { WatchShares } from "./watch-shares";
 
 /** Activity's lists, each opened by its figure (the range's count over its
@@ -29,6 +38,8 @@ export function ActivityTabs({
   shares,
   range,
   watchPaused,
+  setup,
+  addable,
   initialPage,
 }: {
   /** The tab the page opened on, and its first page. */
@@ -42,6 +53,10 @@ export function ActivityTabs({
   range: RunRange;
   /** Narrowed to a paused watch: its Waiting reads Paused. */
   watchPaused: boolean;
+  /** What the account has set up, and the watches a missing step can go on
+   * (for an empty list's what's-missing line). */
+  setup: ActivitySetup | null;
+  addable: readonly AddableWatch[];
   initialPage: ActivityListResponse | null;
 }) {
   const params = useSearchParams();
@@ -108,6 +123,8 @@ export function ActivityTabs({
           range={shown.text.phrase}
           rangeQuery={shown.query}
           watchPaused={watchPaused}
+          missing={missingStep(list, setup)}
+          addable={addable}
           // A finished list's count covers the same range as its rows; the
           // queue moves after it's counted, so Waiting's footer has no total.
           total={counts && isCharted(list) ? (counts[list] ?? 0) : undefined}

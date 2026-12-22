@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
-import { watchActions, webRoutes } from "@magpie/api-utils";
+import { NEW_PARAM, watchActions, webRoutes } from "@magpie/api-utils";
 import type { WatchListResponse, WatchWire } from "@magpie/schema";
 import {
   Button,
@@ -25,6 +26,7 @@ import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { activeStatus } from "@/app/_lib/status";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
+import { useOpenOnLoad } from "@/app/_lib/use-open-on-load";
 import { ListFooter } from "../../_components/list-footer";
 import { PAGE_WIDTH, PageFrame } from "../../_components/page-frame";
 import { PageHeader } from "../../_components/page-header";
@@ -42,6 +44,9 @@ export function WatchesList({ initialPage }: { initialPage: WatchListResponse })
   // The watch a row's menu is deleting (asked first).
   const [deleting, setDeleting] = useState<WatchWire | null>(null);
   const drawer = useDrawer();
+  // Opened from Activity's guide (`?new=1`): the New watch drawer at once.
+  const params = useSearchParams();
+  useOpenOnLoad(params.get(NEW_PARAM) !== null, drawer.show, webRoutes.watches);
   const create = (
     <Button size="sm" onClick={drawer.show}>
       New watch

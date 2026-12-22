@@ -10,7 +10,7 @@ import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED, deletedTitle } from "@/app/_lib/form-copy";
 import { testNotice } from "@/app/_lib/test-notice";
-import { STEP_KINDS, editRefusal, stepFieldErrors, stepSaveOf } from "../_lib/step-forms";
+import { STEP_KINDS, STEP_ROLE, editRefusal, stepFieldErrors, stepSaveOf } from "../_lib/step-forms";
 import { stepTitle, type StepWire } from "../_lib/steps";
 import { STEP_EDITORS, type FormState, type SaveOutcome } from "./step-forms";
 
@@ -59,10 +59,10 @@ export function StepDrawer({
   // signal made and saved, the step not yet).
   const [formStatus, setFormStatus] = useState("");
   const [saving, setSaving] = useState(false);
-  // Send test (a step that sends somewhere): while it's out. What came
-  // back is a notification.
+  // Send test (a step that sends somewhere: a delivery's role): while it's
+  // out. What came back is a notification.
   const [testing, setTesting] = useState(false);
-  const testable = editor?.sendsTest ?? false;
+  const testable = editor !== null && STEP_KINDS[target.kind].role === STEP_ROLE.DELIVERY;
   const notify = useNotification();
   // Pressed Save with something still to fill in: the empty fields say so.
   const [tried, setTried] = useState(false);

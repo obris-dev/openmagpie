@@ -278,7 +278,7 @@ function DropGap({ gap, below = false }: { gap: number; below?: boolean }) {
         "pointer-events-none absolute inset-x-0 z-20 h-6",
         below ? "-bottom-3" : "-top-3",
         STEP_LINE,
-        lit && "before:bg-accent",
+        lit && "before:bg-signal",
       )}
     />
   );

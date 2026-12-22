@@ -218,6 +218,19 @@ export const EDIT_PARAM = "edit";
 /** The query that opens Settings | OpenBower's Import signal drawer. */
 export const IMPORT_PARAM = "import";
 
+/** The query that opens a watch's page ready to add a step at the end of its
+ * chain (`ADD_ASK`): any kind (`step`, the Add a step menu open), or one
+ * role's (`filter`, `delivery`: that kind's drawer, or a choice of its kinds). */
+export const ADD_PARAM = "add";
+
+/** What `ADD_PARAM` can ask for. */
+export const ADD_ASK = { STEP: "step", FILTER: "filter", DELIVERY: "delivery" } as const;
+export type AddAsk = (typeof ADD_ASK)[keyof typeof ADD_ASK];
+
+/** The query that opens a paused watch's page with its Start button marked
+ * as the page's main action, focused. */
+export const START_PARAM = "start";
+
 export const webRoutes = {
   home: "/",
   /** The Activity page (the home): a list's tab, a range, one watch, an
@@ -227,12 +240,23 @@ export const webRoutes = {
   login: "/login",
   logout: "/logout",
   feeds: "/feeds",
+  /** Feeds with its New feed drawer open (Activity's first-run guide). */
+  feedsNew: `/feeds?${NEW_PARAM}=1`,
   feed: (id: string) => `/feeds/${encodeURIComponent(id)}`,
   feedSources: (id: string) => `/feeds/${encodeURIComponent(id)}/sources`,
   feedWatches: (id: string) => `/feeds/${encodeURIComponent(id)}/watches`,
   watches: "/watches",
+  /** Watches with its New watch drawer open (Activity's first-run guide). */
+  watchesNew: `/watches?${NEW_PARAM}=1`,
   /** A watch's page (its Steps tab), over a range when given. */
   watch: (id: string, range: RangeView = {}) => withView(`/watches/${encodeURIComponent(id)}`, range),
+  /** A watch's page ready to add a step at the end of its chain (`ADD_PARAM`:
+   * Activity's "Add a step", "Add a filter", "Add a delivery"). */
+  watchAdd: (id: string, ask: AddAsk) =>
+    `/watches/${encodeURIComponent(id)}?${new URLSearchParams({ [ADD_PARAM]: ask })}`,
+  /** A paused watch's page with Start marked and focused (`START_PARAM`,
+   * Activity's first-run guide). */
+  watchStart: (id: string) => `/watches/${encodeURIComponent(id)}?${START_PARAM}=1`,
   /** A watch's Feeds tab; a range rides along so going back to Steps keeps it. */
   watchFeeds: (id: string, range: RangeView = {}) => withView(`/watches/${encodeURIComponent(id)}/feeds`, range),
   /** A step's page: on one outcome's tab (`done`, `gated`, ...) when given,

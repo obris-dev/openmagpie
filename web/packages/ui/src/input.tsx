@@ -6,8 +6,8 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   invalid?: boolean;
 }
 
-/** The one look of a text field, shared by `Input`, `Select`, `Textarea` and
- * `Combobox`: on `surface` with a 1px `edge` ring (inset, no border, no
+/** The one look of a text field, shared by `Input`, `PasswordInput`, `Select`,
+ * `Textarea` and `Combobox`: on `surface` with a 1px `edge` ring (inset, no border, no
  * shadow: DESIGN.md), a 2px ring in the `focus` color when focused (the
  * global focus color, drawn inside), `danger-edge` when invalid. Every color
  * is a theme role, so dark mode needs nothing extra. */

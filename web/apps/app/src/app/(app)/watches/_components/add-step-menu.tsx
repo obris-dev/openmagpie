@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useEffectEvent, useRef } from "react";
 import { PlusIcon } from "@heroicons/react/16/solid";
 import type { WatchActionKind } from "@magpie/schema";
 import { Dialog, Dropdown, DropdownButton, DropdownItem, DropdownMenu, buttonClasses, cn } from "@magpie/ui";
@@ -18,17 +19,31 @@ export type AddAt = (typeof ADD_AT)[keyof typeof ADD_AT];
 
 /** "+ Add a step", opening the kinds to pick from (DESIGN.md, "Editing a
  * watch's steps"): one with a form opens its drawer; one without is listed,
- * greyed, with its reason. */
+ * greyed, with its reason. `openOnLoad` opens it as a click would (a link
+ * asking for a step, `?add=step`), then calls `onOpened`, so the caller can
+ * drop the ask: another menu mounting later (the end one, once the first step
+ * is saved) must not open too. */
 export function AddStepMenu({
   at,
   label,
   onPick,
+  openOnLoad = false,
+  onOpened,
 }: {
   at: AddAt;
   /** The control's name for a screen reader ("Add a step before step 2"). */
   label: string;
   onPick: (kind: WatchActionKind) => void;
+  openOnLoad?: boolean;
+  onOpened?: () => void;
 }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const opened = useEffectEvent(() => onOpened?.());
+  useEffect(() => {
+    if (!openOnLoad) return;
+    button.current?.click();
+    opened();
+  }, [openOnLoad]);
   const trigger =
     at === ADD_AT.LINE ? (
       <DropdownButton
@@ -37,8 +52,8 @@ export function AddStepMenu({
           // Above the line it marks (`relative`), which is drawn under it.
           "relative ml-10 inline-flex items-center gap-1 rounded-full border border-hairline bg-surface py-0.5 pr-2 pl-1.5 text-xs text-muted",
           "opacity-0 transition-opacity group-hover/insert:opacity-100 focus-visible:opacity-100 data-open:opacity-100",
-          "group-hover/insert:border-accent group-hover/insert:text-foreground",
-          "data-open:border-accent data-open:text-foreground",
+          "group-hover/insert:border-signal group-hover/insert:text-foreground",
+          "data-open:border-signal data-open:text-foreground",
         )}
       >
         <PlusIcon aria-hidden className="size-3.5" />
@@ -46,6 +61,7 @@ export function AddStepMenu({
       </DropdownButton>
     ) : (
       <DropdownButton
+        ref={button}
         aria-label={label}
         className={buttonClasses({ variant: at === ADD_AT.BUTTON ? "outline" : "ghost", size: "sm" }, "gap-1.5")}
       >
@@ -74,14 +90,14 @@ export function AddStepMenu({
   );
 }
 
-/** The line between two steps (or above the first) that holds an Add a step:
- * a strip over the hairline that shows it on hover or focus, marking the line
- * where the step would go. */
-/** The line between two steps, unlit: lit with the accent where a step would
+/** The line between two steps, unlit: lit with the brand teal where a step would
  * be added (`InsertLine`) or dropped (`step-drag.tsx`). */
 export const STEP_LINE =
   "before:absolute before:inset-x-0 before:top-1/2 before:h-0.5 before:-translate-y-1/2 before:content-['']";
 
+/** The line between two steps (or above the first) that holds an Add a step:
+ * a strip over the hairline that shows it on hover or focus, marking the line
+ * where the step would go. */
 export function InsertLine({ before, onPick }: { before: number; onPick: (kind: WatchActionKind) => void }) {
   return (
     <div
@@ -90,7 +106,7 @@ export function InsertLine({ before, onPick }: { before: number; onPick: (kind: 
       className={cn(
         "group/insert absolute inset-x-0 -top-3 z-20 flex h-6 items-center max-sm:hidden",
         STEP_LINE,
-        "has-[[data-open]]:before:bg-accent hover:before:bg-accent has-[:focus-visible]:before:bg-accent",
+        "has-[[data-open]]:before:bg-signal hover:before:bg-signal has-[:focus-visible]:before:bg-signal",
       )}
     >
       <AddStepMenu at={ADD_AT.LINE} label={`Add a step before step ${before}`} onPick={onPick} />
@@ -99,20 +115,27 @@ export function InsertLine({ before, onPick }: { before: number; onPick: (kind: 
 }
 
 /** The kinds as a list to pick from, for a step's menu's "Add step above /
- * below" (the dialog a phone uses in place of the line's menu). */
+ * below" (the dialog a phone uses in place of the line's menu), or for a link
+ * that asks for one role's kinds (`kinds`, Activity's "Add a delivery"). */
 export function AddStepDialog({
   open,
   onClose,
   onPick,
+  kinds = Object.keys(STEP_KINDS) as WatchActionKind[],
+  title = "Add a step",
 }: {
   open: boolean;
   onClose: () => void;
   onPick: (kind: WatchActionKind) => void;
+  /** The kinds offered (all, by default), in the menu's order. */
+  kinds?: readonly WatchActionKind[];
+  /** Its heading: "Add a delivery" when it offers one role's kinds. */
+  title?: string;
 }) {
   return (
-    <Dialog open={open} onClose={onClose} title="Add a step">
+    <Dialog open={open} onClose={onClose} title={title}>
       <ul className="-mx-2 space-y-1">
-        {(Object.keys(STEP_KINDS) as WatchActionKind[]).map((kind) => {
+        {kinds.map((kind) => {
           const ready = STEP_EDITORS[kind] !== null;
           return (
             <li key={kind}>

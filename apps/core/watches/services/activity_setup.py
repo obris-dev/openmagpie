@@ -1,6 +1,6 @@
 """ActivitySetupService: what an account has set up, for the Activity page's
-first-run guide (a feed, a watch, a live watch, a filter step, a step that
-sends to a receiver, any activity at all)."""
+first-run guide (a feed, a watch, a step of any kind, a live watch, a filter
+step, a step that sends to a receiver, any activity at all)."""
 
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ class ActivitySetupService:
         return ActivitySetup(
             feed=bool(FeedService(account_id=self.account_id).list(limit=1)),
             watch=watches.has_watches(),
+            step=bool(kinds),
             live_watch=watches.has_watches(live=True),
             filter_step=bool(kinds & filter_kinds()),
             delivery_step=bool(kinds & delivery_action_kinds()),
