@@ -207,7 +207,12 @@ cmd_import() {
         esac
         env_set "$_key" "${_line#*=}" .env || fail "Couldn't write .env. $_back"
     done < "$_old_env"
-    ok "Carried its encryption key, LLM and settings"
+    # A checkout from before 0.20.0 has no key: this install keeps its own.
+    if grep -q '^SECRETS_ENCRYPTION_KEY=.' "$_old_env"; then
+        ok "Carried its encryption key, LLM and settings"
+    else
+        ok "Carried its LLM and settings"
+    fi
 
     start_restored "$_back"
     ok "Imported. $_back"
