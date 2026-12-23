@@ -1,4 +1,4 @@
-.PHONY: install-local-cli upgrade up build down restart reload-core-env restart-web logs logs-core logs-web local-exec local-manage local-test local-makemigrations local-dbshell local-migrate local-tick up-jobs down-jobs _job-up _jobs-running local-lint local-lint-fix local-types local-cli-test local-cli-check local-check rotate-secrets-key local-web local-web-reinstall local-web-shell local-cli-sync local-cli hooks
+.PHONY: install-local-cli upgrade up build down restart reload-core-env restart-web logs logs-core logs-web local-exec local-manage local-test local-makemigrations local-dbshell local-migrate local-tick up-jobs down-jobs _job-up _jobs-running local-lint local-lint-fix local-types local-cli-test local-selfhost-test local-cli-check local-check rotate-secrets-key local-web local-web-reinstall local-web-shell local-cli-sync local-cli hooks
 
 # Getting started is the curl|sh installer (scripts/quickstart/bootstrap.sh) or,
 # in a clone, ./scripts/quickstart/run.sh. That orchestration lives in POSIX sh,
@@ -232,6 +232,9 @@ local-types: ## Run ty static type checker (core + shared schema pkg + schema_sy
 
 local-cli-test: ## Run the CLI's tests on the host: every file, or ARGS (e.g. make local-cli-test ARGS="-p test_connection.py")
 	uv run --no-sync python -m unittest discover -s apps/cli/tests $(ARGS)
+
+local-selfhost-test: ## Run magpie-admin's tests on the host: every file, or ARGS (e.g. make local-selfhost-test ARGS="-f valid_port"; needs bats: brew install bats-core, or apt install bats)
+	bats selfhost/tests $(ARGS)
 
 local-cli-check: ## Type-check and test the CLI on the host (its deps aren't in the core image)
 	uv sync --all-packages

@@ -1,7 +1,7 @@
 name: Test
 
 # Each area's checks, in parallel, each only when its area changed (shown as
-# Test / core, Test / cli, Test / web); lint and the branch name are the CI
+# Test / core, Test / cli, Test / web, Test / selfhost); lint and the branch name are the CI
 # workflow's. Branch protection requires changes, core, cli and web (and CI's
 # lint and branch-name): a job skipped by its `if:` counts as passed, and
 # `changes` is required because a failed one would skip the rest (skipped
@@ -40,7 +40,7 @@ env:
 
 jobs:
   # Which areas a PR touches: core (apps/core, tools), cli (apps/cli), web
-  # (web). A change to what they share (the schema package, the workspace
+  # (web), selfhost (the self-hosted install's files and scripts). A change to what they share (the schema package, the workspace
   # lock or manifest, a workflow) runs them all, and so does every push to
   # main.
   changes:
@@ -50,6 +50,7 @@ jobs:
       core: ${{ steps.areas.outputs.core }}
       cli: ${{ steps.areas.outputs.cli }}
       web: ${{ steps.areas.outputs.web }}
+      selfhost: ${{ steps.areas.outputs.selfhost }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,7 +62,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           if [ "$EVENT" != "pull_request" ]; then
-            printf 'core=true\ncli=true\nweb=true\n' >> "$GITHUB_OUTPUT"
+            printf 'core=true\ncli=true\nweb=true\nselfhost=true\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
@@ -73,6 +74,7 @@ jobs:
             echo "core=$(any '^(apps/core/|tools/)')"
             echo "cli=$(any '^apps/cli/')"
             echo "web=$(any '^web/')"
+            echo "selfhost=$(any '^(selfhost/|scripts/(install|upgrade|rotate-secrets-key)\.sh$|scripts/quickstart/_(lib|engine)\.sh$)')"
           } | tee -a "$GITHUB_OUTPUT"
 
   core:
@@ -129,6 +131,22 @@ jobs:
         run: uv sync --all-packages --frozen
       - name: Tests
         run: uv run --no-sync python -m unittest discover -s apps/cli/tests
+
+  # magpie-admin's tests, no Docker: its checks, and upgrades from earlier
+  # versions (read from git, hence the full history).
+  selfhost:
+    name: selfhost
+    needs: changes
+    if: needs.changes.outputs.selfhost == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install bats
+        run: command -v bats >/dev/null || { sudo apt-get update && sudo apt-get install -y bats; }
+      - name: Tests
+        run: bats selfhost/tests
 
   # The web workspace's checks: the schema contract's hop 2, typecheck, and lint.
   # Backstop for hop 2 of the schema contract (schema.json -> web zod). The `lint`

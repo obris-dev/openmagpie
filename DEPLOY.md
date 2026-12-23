@@ -10,8 +10,10 @@ An install is one folder (`~/openmagpie-server` by default) holding:
 |------|------------|
 | `compose.yaml` | the services, at the images of one release |
 | `Caddyfile` | the address: `/v1` to the API, everything else to the web app |
+| `env.example` | the settings `install` starts `.env` from, each with what it does |
 | `.env` | this install's settings and secrets (keep it with your backups) |
-| `magpie-admin.sh`, `lib/` | the operator command and its helpers |
+| `magpie-admin.sh`, `lib/` | the operator command and its parts |
+| `files.txt` | the list of the files above that come with a release |
 | `backups/` | database dumps `magpie-admin backup` writes |
 
 It runs the published images (`ghcr.io/obris-dev/openmagpie-core`, `openmagpie-web`) at `OPENMAGPIE_VERSION`. Nothing is built on the machine.

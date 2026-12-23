@@ -1,0 +1,19 @@
+# The files that make a self-hosted install: each one's place in this repo,
+# then its place in the install. magpie-admin downloads this list for the
+# version it installs or upgrades to, then every file on it. .env and
+# backups/ are the install's own and never on it.
+selfhost/files.txt              files.txt
+selfhost/compose.yaml           compose.yaml
+selfhost/Caddyfile              Caddyfile
+selfhost/env.example            env.example
+selfhost/magpie-admin.sh        magpie-admin.sh
+selfhost/lib/versions.sh        lib/versions.sh
+selfhost/lib/ports.sh           lib/ports.sh
+selfhost/lib/settings.sh        lib/settings.sh
+selfhost/lib/run.sh             lib/run.sh
+selfhost/lib/lifecycle.sh       lib/lifecycle.sh
+selfhost/lib/data.sh            lib/data.sh
+selfhost/lib/keys.sh            lib/keys.sh
+scripts/quickstart/_lib.sh      lib/_lib.sh
+scripts/quickstart/_engine.sh   lib/_engine.sh
+scripts/rotate-secrets-key.sh   lib/rotate-secrets-key.sh
