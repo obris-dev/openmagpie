@@ -25,6 +25,8 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.utils import timezone
 
 from accounts.services import AccountService, UserProfileService, UserService
+from feeds.constants import QUICKSTART_PASSWORD
+from feeds.quickstart_login import quickstart_email
 from feeds.services import FeedService
 from openmagpie_schema.feed import CuratedFeedConfig, SourceInput
 from openmagpie_schema.watch_enums import WatchActionKind
@@ -42,8 +44,6 @@ from . import _seed_config_dump as config_dump
 # window sets how long a new user waits for their first match. Wider
 # lookback on demand: DAYS=7 seed.sh.
 DEFAULT_DAYS = 1
-DEFAULT_EMAIL = "local@openmagpie.local"
-DEFAULT_PASSWORD = "openmagpie-local"
 
 
 class Command(BaseCommand):
@@ -223,20 +223,10 @@ class Command(BaseCommand):
         gate_action_id = self._gate_action_id(watch_svc.initial_actions(watch))
         self._report(feed, watch, sources, days, account_name, email, password, gate_action_id)
 
-    @staticmethod
-    def _seed_email() -> str:
-        return os.environ.get("SEED_EMAIL", DEFAULT_EMAIL).strip().lower()
-
-    @staticmethod
-    def _existing_user(email: str) -> Any:
-        # The seed user if it already exists, else None. Read-only (no create),
-        # so both the get-or-create and the side-effect-free lookup share it.
-        return UserService.Global.get_by_email(email) if UserService.Global.email_exists(email) else None
-
     def _get_or_create_account(self) -> tuple[str, str, str, str, str]:
-        email = self._seed_email()
-        password = os.environ.get("SEED_PASSWORD", DEFAULT_PASSWORD)
-        user = self._existing_user(email) or UserService.Global.create(email=email, password=password)
+        email = quickstart_email()
+        password = os.environ.get("SEED_PASSWORD", QUICKSTART_PASSWORD)
+        user = UserService.Global.find_by_email(email) or UserService.Global.create(email=email, password=password)
         user_id = str(user.id)
 
         profile = UserProfileService.Global.primary_for_user(user_id=user_id)
@@ -279,7 +269,7 @@ class Command(BaseCommand):
     def _find_account_id(self) -> str | None:
         # Resolve the seed account without creating one (the --print-activity
         # path must not have side effects). None if the seed user/profile is absent.
-        user = self._existing_user(self._seed_email())
+        user = UserService.Global.find_by_email(quickstart_email())
         if user is None:
             return None
         profile = UserProfileService.Global.primary_for_user(user_id=str(user.id))

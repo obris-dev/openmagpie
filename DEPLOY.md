@@ -97,7 +97,7 @@ magpie-admin backup                         # backups/openmagpie-<date>.dump
 magpie-admin restore backups/<file>.dump    # replaces the database with it
 ```
 
-A restore loads the dump beside the database and swaps it in only once it loaded whole, so a bad file leaves the database as it was. A dump from a newer version than the install runs is refused: upgrade first. `upgrade` and `restore` each leave a backup of what was there in `backups/`.
+A restore loads the dump beside the database and swaps it in only once it loaded whole, so a bad file leaves the database as it was. A dump from a newer version than the install runs is refused, naming the migrations it has that the install doesn't: upgrade first. When the quickstart's example account (`local@openmagpie.local`) still has its default password, the restore asks you to change it before the web app starts, or doesn't start the web app if no one is at a terminal. `upgrade` and `restore` each leave a backup of what was there in `backups/`.
 
 Keep `.env` with the dumps: without its `SECRETS_ENCRYPTION_KEY`, saved secrets in a restored database can't be read.
 
