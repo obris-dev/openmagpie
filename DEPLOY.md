@@ -20,29 +20,35 @@ It runs the published images (`ghcr.io/obris-dev/openmagpie-core`, `openmagpie-w
 
 | Service | What it runs |
 |---------|--------------|
-| `caddy` | the one address, on ports 80 and 443: `/v1/*` and `/healthz` to `core`, everything else to `web` |
+| `caddy` | the one address, on ports 80 and 443 (see [Ports](#ports)): `/v1/*` and `/healthz` to `core`, everything else to `web` |
 | `db` | Postgres 16; its data lives in the `openmagpie-selfhost_pgdata` volume (not published to the host) |
 | `setup` | once per start, before the rest: the migrations, the cache table, the CLI's sign-in app |
 | `core` | the API (gunicorn) |
 | `cron` | the background passes (polling feeds, running watches, sending, the cleanups), on the schedule in the image's `apps/core/crontab` |
 | `web` | the web app |
 | `address` | prints the address the install is opened at (`OpenMagpie is running at http://…`) in the logs each time it starts: the one service on the host's network, so the only one that sees this machine's address |
-| `flaresolverr` | optional: fetches pages behind anti-bot challenges. Turn it on with `COMPOSE_PROFILES=challenge` and `SOURCE_CHALLENGE_BYPASS_URL=http://flaresolverr:8191/v1` in `.env`, then `docker compose up -d` |
-
-Day to day it's plain compose, from the install's folder: `docker compose ps`, `docker compose up -d` (after editing `.env`), `docker compose down` (stops it; the data stays in its volumes). `magpie-admin logs` follows what it's doing.
+| `flaresolverr` | optional: fetches pages behind anti-bot challenges. Turn it on with `magpie-admin set COMPOSE_PROFILES=challenge SOURCE_CHALLENGE_BYPASS_URL=http://flaresolverr:8191/v1`; off with `magpie-admin unset COMPOSE_PROFILES SOURCE_CHALLENGE_BYPASS_URL` |
 
 ## magpie-admin
 
-For what compose can't do on its own (`magpie-admin` once installed, or `sh magpie-admin.sh` in the folder):
+Running the install is `magpie-admin` (on your PATH once installed, or `sh magpie-admin.sh` in the folder). It runs Docker Compose in the install's folder underneath, so the compose commands still work for anyone who wants them. Core and cron refuse to start after an unfinished key change however they're started. What compose alone doesn't do is check the ports first, ask running passes to finish before a stop, or stop a service whose profile was turned off.
 
 | Command | Does |
 |---------|------|
+| `status` | each service and how it is (running, healthy, stopped), the version and the address |
+| `versions` | this install's version, the newest release, and the releases newer than it (stable releases only; the releases page lists every one) |
+| `start` / `stop` / `restart` | start it, applying any change to `.env`; stop it (the data stays); or both |
+| `logs [service...]` | follow the logs, the last 100 lines first: every service, or the ones named (`setup` for a start that fails, `core` for the API, `cron` for the background passes, `web`, `caddy`, `db`, `address`). `--no-follow` prints and stops; `docker compose logs` options pass through (`--since 10m`) |
+| `settings` | the settings in `.env`, secrets hidden |
+| `set KEY=VALUE...` | change settings and apply them (core, cron and setup restart for any change, their running passes asked to finish first; Caddy and the address line for the address and ports) |
+| `unset KEY...` | go back to a setting's default, and apply it |
 | `install [vX.Y.Z]` | write `.env` with fresh secrets, ask where the LLM is, pull and start; puts `magpie-admin` on your PATH |
 | `upgrade [vX.Y.Z]` | the newest release, or the one named: its images and install files, a backup, a restart (migrations run first); never to an older release |
 | `backup [file]` | a database dump in `backups/`, named for the version it's from |
 | `restore <file>` | replace the database with a dump (asks first, backs up first) |
-| `logs [service...]` | follow the logs, the last 100 lines first: every service, or the ones named (`setup` for a start that fails, `core` for the API, `cron` for the background passes, `web`, `caddy`, `db`). `docker compose logs` options pass through (`--since 10m`, `--no-follow`) |
 | `import <checkout>` | move a git-checkout install in (below) |
+| `password <email>` | change an account's password (asks for it on the terminal) |
+| `rotate-key` | change the encryption key (below) |
 
 ## Settings (.env)
 
@@ -58,19 +64,29 @@ For what compose can't do on its own (`magpie-admin` once installed, or `sh magp
 | `WEBHOOK_BLOCK_PRIVATE_IPS`, `SOURCE_BLOCK_PRIVATE_IPS`, `WEBHOOK_REQUIRE_HTTPS` | `false` | keep webhooks and sources off private and plain-HTTP addresses |
 | `DO_NOT_TRACK` | unset | `1` turns off the anonymous usage telemetry |
 
-After editing `.env`, `docker compose up -d` applies it.
+`magpie-admin set KEY=VALUE` changes one and applies it (`magpie-admin settings` lists them). Editing `.env` by hand works too: `magpie-admin start` applies it. `set` and `unset` refuse a few: `OPENMAGPIE_VERSION` (`upgrade` changes it), `SECRETS_ENCRYPTION_KEY` and `SECRETS_NEW_ENCRYPTION_KEY` (`rotate-key`), `POSTGRES_PASSWORD` (the database keeps the one it was made with), and `COMPOSE_PROJECT_NAME` and `COMPOSE_FILE` (the install's data lives under its own). A value is written as given, so `set` refuses one compose would read differently: with a line break, a `$`, a ` #`, or quotes or spaces at either end.
 
 **Who can reach the install is yours to decide.** By default it answers at any address, anyone who reaches it can make an account, and webhooks and sources may reach your own network. That suits a machine on a home or office network. If it's reachable from the internet, close it down with the settings above (`ACCOUNTS_SIGNUP=first` once you've made your account, `ALLOWED_HOSTS`, the private-address blocks).
 
+## Ports
+
+Caddy publishes port 80 (HTTP) and 443 (HTTPS), and every `magpie-admin` command that starts it checks the ports it doesn't hold yet are free, before Caddy starts. If another program has one, it stops and names it, with two ways on: use another port (it suggests free ones), or stop what's using it.
+
+- **On an install that has started before,** another port is `magpie-admin set OPENMAGPIE_HTTP_PORT=8080` (or `OPENMAGPIE_HTTPS_PORT=8443`). During an import, the message adds the `magpie-admin import` to run after.
+- **On a first install,** run its install again with the port named, and it's kept. The message gives the exact line, for example `OPENMAGPIE_HTTPS_PORT=8443 sh ~/openmagpie-server/magpie-admin.sh install vX.Y.Z`.
+- **With a domain,** 80 and 443 themselves are needed (certificates, HTTPS): stop what's using them. A domain with other ports set is refused.
+
+With plain HTTP (the `:80` default) the HTTPS port carries nothing, so moving it changes nothing you'd notice. Moving HTTP changes the address to `http://<address>:<port>`. `magpie-admin set` refuses a port that's in use.
+
 ## A domain and HTTPS
 
-Point a domain at the machine (an A record), open ports 80 and 443 to it, then in `.env`:
+Point a domain at the machine (an A record), open ports 80 and 443 to it, then:
 
 ```bash
-OPENMAGPIE_ADDRESS=magpie.example.com
+magpie-admin set OPENMAGPIE_ADDRESS=magpie.example.com
 ```
 
-`docker compose up -d`, and Caddy gets a certificate from Let's Encrypt, renews it, and redirects HTTP to HTTPS; session cookies become Secure. The certificate needs the domain reachable from the internet; on a LAN- or Tailscale-only name, keep `:80`.
+Caddy gets a certificate from Let's Encrypt, renews it, and redirects HTTP to HTTPS; session cookies become Secure. The certificate needs the domain reachable from the internet; on a LAN- or VPN-only name, keep `:80`.
 
 ## Backups
 
@@ -85,14 +101,13 @@ Keep `.env` with the dumps: without its `SECRETS_ENCRYPTION_KEY`, saved secrets 
 
 ## Changing the encryption key
 
-Never by hand: a new key can't open what the old one encrypted. Make a new key (`openssl rand -base64 32 | tr '+/' '-_'`), add it as `SECRETS_NEW_ENCRYPTION_KEY` in `.env`, then:
+If `.env` may have leaked:
 
 ```bash
-docker compose stop core cron
-docker compose run --rm core uv run --no-sync --package openmagpie-core python apps/core/manage.py rotate_secrets
+magpie-admin rotate-key
 ```
 
-It re-encrypts every saved secret a batch at a time (run it again with the same new key if it stops). Then make the new key `SECRETS_ENCRYPTION_KEY`, remove `SECRETS_NEW_ENCRYPTION_KEY`, and `docker compose up -d`.
+It makes a new key, stops core and cron, re-encrypts every saved secret with it a batch at a time, writes it to `.env` in place of the old one, and starts them again. If it's cut off, run it again: it finishes with the key it started, and core and cron won't start until it has. Never change the key by hand: a new key can't open what the old one sealed. A new key doesn't undo a leak of the database along with the old key: then replace the credentials themselves where they were issued.
 
 ## Moving a git install in
 
@@ -112,4 +127,4 @@ magpie-admin import ~/openmagpie
 4. copies its encryption key, LLM settings and any tuning into this `.env` (not what this install sets itself: its environment, secret key, database, addresses and cookies);
 5. asks you to change the quickstart's example account password (`local@openmagpie.local`) if it's still the default, before the web app starts.
 
-It refuses, before stopping anything, an install that already has accounts and a checkout still on the example encryption key (`make rotate-secrets-key` in it first). The checkout is left stopped, not changed: `docker compose up -d` and `make up-jobs` in it bring it back as it was. Signed-in browsers sign in again at the new address; the CLI signs in once against it with `magpie --server http://<address> auth login`.
+It refuses, before stopping anything, an install that already has accounts and a checkout still on the example encryption key (`make rotate-secrets-key` in it first). The checkout is left stopped, not changed: `make up` and `make up-jobs` in it bring it back as it was. Signed-in browsers sign in again at the new address; the CLI signs in once against it with `magpie --server http://<address> auth login`.

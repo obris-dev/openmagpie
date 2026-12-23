@@ -106,7 +106,8 @@ EXPOSE 8000
 # `conf.wsgi` (and `conf.settings`, app packages) import the same way manage.py
 # arranges them; wsgi.py picks the settings module from DJANGO_ENV (defaults to
 # the locked-down "cloud"). Dev overrides this with runserver via the
-# docker-compose `command:`.
+# docker-compose `command:`. selfhost/compose.yaml repeats this command in
+# core's (behind its key-change guard): change both together.
 CMD ["uv", "run", "--no-sync", "--no-dev", "--package", "openmagpie-core", "--group", "cloud", \
      "gunicorn", "--chdir", "apps/core", "conf.wsgi:application", \
      "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "120"]

@@ -110,7 +110,7 @@ pick_model() {
 # model from its /v1/models. Non-interactive: keep whatever .env has (the example
 # defaults boot fine). The API key is never echoed.
 configure_engine() {
-    _envf="${ENV_FILE:-apps/core/.env}"
+    _envf="${OPENMAGPIE_ENV_FILE:-apps/core/.env}"
     [ -t 1 ] && [ -r /dev/tty ] || return 0
 
     _cur_url="$(env_get_default ENGINE_BASE_URL)"

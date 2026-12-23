@@ -12,6 +12,7 @@ on:
       - "selfhost/**"
       - "scripts/install.sh"
       - "scripts/upgrade.sh"
+      - "scripts/rotate-secrets-key.sh"
       - "scripts/quickstart/_lib.sh"
       - "scripts/quickstart/_engine.sh"
       - "apps/core/**"
@@ -67,8 +68,26 @@ jobs:
           tags: ghcr.io/obris-dev/openmagpie-web:ci
           cache-from: type=gha,scope=openmagpie-web
 
-      - name: Install
-        run: OPENMAGPIE_SOURCE="$GITHUB_WORKSPACE" sh scripts/install.sh
+      # Something else on the machine holds 443: the install stops before
+      # starting anything, naming the port and the override to use.
+      - name: Hold port 443
+        run: docker run -d --name hold-443 -p 443:80 caddy:2.10-alpine
+
+      - name: Install, stopped by the busy port
+        run: |
+          if OPENMAGPIE_SOURCE="$GITHUB_WORKSPACE" sh scripts/install.sh 2> install.err; then
+            echo "installed over a busy port 443"; exit 1
+          fi
+          cat install.err
+          grep -q 'Port 443 is in use' install.err
+          grep -q 'OPENMAGPIE_HTTPS_PORT=8443 sh' install.err
+
+      # The line the message printed, run as it is.
+      - name: Install again, with the line it gave
+        run: |
+          line="$(sed -n 's/^ *To use other ports instead: //p' install.err)"
+          echo "$line"
+          sh -c "$line"
 
       - name: Check it
         working-directory: ${{ env.OPENMAGPIE_DIR }}
@@ -101,6 +120,61 @@ jobs:
             echo "a cron pass failed"; exit 1
           fi
 
+      - name: Run it with magpie-admin
+        working-directory: ${{ env.OPENMAGPIE_DIR }}
+        run: |
+          set -eu
+          base=http://127.0.0.1
+          admin() { sh ./magpie-admin.sh "$@"; }
+          signup() {
+            curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://127.0.0.1' -H 'Content-Type: application/json' \
+              -d "{\"email\":\"$1\",\"password\":\"Plum-Harbor-Lantern-42\"}" "$base/v1/auth/signup"
+          }
+          # The port named on the install's run is kept.
+          grep -q '^OPENMAGPIE_HTTPS_PORT=8443$' .env
+          # Every service is listed, the one-off setup as done.
+          admin versions | grep -q '^  this install *ci$'
+          admin status | tee status.out
+          for service in db setup core cron web caddy address; do grep -Eq "^  $service +(running|done)" status.out; done
+          grep -q '^  setup *done$' status.out
+          # The settings, no secret shown.
+          admin settings > settings.out
+          for key in DJANGO_SECRET_KEY SECRETS_ENCRYPTION_KEY POSTGRES_PASSWORD; do
+            if grep -qF -- "$(sed -n "s/^$key=//p" .env)" settings.out; then echo "settings shows $key"; exit 1; fi
+          done
+          # A setting set closes sign-up; unset, it's open again.
+          admin set ACCOUNTS_SIGNUP=first
+          test "$(signup second@example.com)" = 403
+          admin unset ACCOUNTS_SIGNUP
+          test "$(signup second@example.com)" = 201
+          # What it owns is refused.
+          if admin set POSTGRES_PASSWORD=x; then echo "set changed POSTGRES_PASSWORD"; exit 1; fi
+          # Stopped and started again.
+          admin stop
+          if curl -fsS -m 5 "$base/healthz" >/dev/null 2>&1; then echo "still answering after stop"; exit 1; fi
+          admin start
+          curl -fsS "$base/healthz"
+          # A key change cut off (its pending key left behind): nothing
+          # starts core, compose included, and rotate-key finishes it.
+          key="$(sed -n 's/^SECRETS_ENCRYPTION_KEY=//p' .env)"
+          admin stop
+          printf '%s\n' "$key" > run/rotating-secrets-key
+          if admin start; then echo "started mid key change"; exit 1; fi
+          if timeout 120 docker compose up -d --wait --wait-timeout 60 core >/dev/null 2>&1; then
+            echo "core started mid key change"; exit 1
+          fi
+          docker compose logs core | grep -q "Core can't start"
+          docker compose stop core >/dev/null 2>&1 || true
+          admin rotate-key | tee rotate.out
+          grep -q 'only a leftover file was cleared' rotate.out
+          test ! -e run/rotating-secrets-key
+          admin start
+          # A real key change, on a running install: a new key in .env, and
+          # core and cron come back up under it.
+          admin rotate-key
+          test "$(sed -n 's/^SECRETS_ENCRYPTION_KEY=//p' .env)" != "$key"
+          curl -fsS "$base/healthz"
+
       - name: Logs
         if: failure()
         working-directory: ${{ env.OPENMAGPIE_DIR }}
@@ -109,4 +183,6 @@ jobs:
       - name: Clean up
         if: always()
         working-directory: ${{ env.OPENMAGPIE_DIR }}
-        run: docker compose down -v || true
+        run: |
+          docker compose down -v || true
+          docker rm -f hold-443 || true

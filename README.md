@@ -51,23 +51,24 @@ curl -fsSL https://openmagpie.ai | sh
 
 It makes an `openmagpie-server` folder in your home directory, writes its settings (with secrets of its own), asks where your LLM is, pulls the published images for the newest release and starts them. Then open the address it prints, `http://<this machine's address>`, from any browser that can reach the machine, and create your account. The first visitor to a fresh install lands on sign-up.
 
-Prefer not to pipe a script into `sh`? The install is a compose file and a `.env`:
+Prefer not to pipe a script into `sh`? Read it first, then run it:
 
 ```bash
-mkdir ~/openmagpie-server && cd ~/openmagpie-server
-v=vX.Y.Z    # the release to run: one from https://github.com/obris-dev/openmagpie/releases
-for f in compose.yaml Caddyfile env.example; do
-  curl -fsSLO "https://raw.githubusercontent.com/obris-dev/openmagpie/$v/selfhost/$f"
-done
-cp env.example .env && chmod 600 .env
-# then set in .env: OPENMAGPIE_VERSION=$v, and a secret each from
-#   DJANGO_SECRET_KEY        openssl rand -base64 48
-#   SECRETS_ENCRYPTION_KEY   openssl rand -base64 32 | tr '+/' '-_'
-#   POSTGRES_PASSWORD        openssl rand -hex 24
-docker compose up -d
+curl -fsSLO https://openmagpie.ai/install.sh
+less install.sh
+sh install.sh
 ```
 
-It serves plain HTTP on port 80; set `OPENMAGPIE_ADDRESS` in `.env` to a domain pointed at the machine and it serves HTTPS with a certificate it gets itself. The CLI talks to the same address: `pipx install openmagpie`, then `magpie --server http://<address> auth login`. [DEPLOY.md](DEPLOY.md) covers the services, every setting, backups, upgrades and moving an older install in.
+It installs the newest release; to pick one from [the releases](https://github.com/obris-dev/openmagpie/releases), run `OPENMAGPIE_VERSION=vX.Y.Z sh install.sh`.
+
+Or clone a release and run its installer, naming the release you cloned (it downloads that release's install files and images):
+
+```bash
+git clone --depth 1 --branch vX.Y.Z https://github.com/obris-dev/openmagpie.git
+OPENMAGPIE_VERSION=vX.Y.Z sh openmagpie/scripts/install.sh
+```
+
+It serves plain HTTP on port 80; `magpie-admin set OPENMAGPIE_ADDRESS=magpie.example.com` (a domain pointed at the machine) serves HTTPS with a certificate it gets itself. `magpie-admin` runs it from there: `status`, `start`, `stop`, `logs`, `set` for settings, `upgrade`, `backup`. The CLI talks to the same address: `pipx install openmagpie`, then `magpie --server http://<address> auth login`. [DEPLOY.md](DEPLOY.md) covers the services, every setting, backups, upgrades and moving an older install in.
 
 ## Develop it (the quickstart)
 
@@ -172,7 +173,7 @@ make upgrade                  # or: ./scripts/upgrade.sh
 
 It stops any in-flight job pass, advances the checkout to the latest release tag, rebuilds the stack, applies migrations, and refreshes the `magpie` CLI. If an upgrade stops partway (for example a release that needs a new setting in `apps/core/.env`), run `make upgrade` again: it adds what's missing and finishes the job. If you run the background tickers (`make up-jobs`), run `make down-jobs` first and `make up-jobs` after: a ticker can otherwise start a pass into the old container mid-rebuild, and that pass is killed with it. **Your data is preserved** (the database volume persists, migrations are additive, and it never re-seeds). For the bleeding edge instead of a release, `OPENMAGPIE_BRANCH=main make upgrade`.
 
-A quickstart checkout used as a server (before 0.20.0 that was the only install) moves to the self-hosted install with `magpie-admin import`, and `make upgrade` offers it once the checkout is on a release that has one (run it again after the upgrade that gets it there). It installs alongside, then copies the checkout's database, encryption key, LLM and settings in, and asks you to change the quickstart's example password if it's still set. The checkout is stopped, not changed: `docker compose up -d` and `make up-jobs` in it bring it back. [DEPLOY.md](DEPLOY.md#moving-a-git-install-in) has the details.
+A quickstart checkout used as a server (before 0.20.0 that was the only install) moves to the self-hosted install with `magpie-admin import`, and `make upgrade` offers it once the checkout is on a release that has one (run it again after the upgrade that gets it there). It installs alongside, then copies the checkout's database, encryption key, LLM and settings in, and asks you to change the quickstart's example password if it's still set. The checkout is stopped, not changed: `make up` and `make up-jobs` in it bring it back. [DEPLOY.md](DEPLOY.md#moving-a-git-install-in) has the details.
 
 ### If your encryption key leaks
 
@@ -182,7 +183,7 @@ Connections and saved webhooks are stored encrypted under `SECRETS_ENCRYPTION_KE
 make rotate-secrets-key       # makes a new key, re-encrypts what's stored, updates apps/core/.env
 ```
 
-Core is stopped while it runs; if it's interrupted, run it again to finish (core won't start until you do). On a self-hosted install, the key is in the install's `.env`: see [Changing the encryption key](DEPLOY.md#changing-the-encryption-key). A new key doesn't undo a leak of your database along with the old key: in that case, also replace the credentials themselves where they were issued.
+Core is stopped while it runs; if it's interrupted, run it again to finish (core won't start until you do). On a self-hosted install it's `magpie-admin rotate-key` (see [Changing the encryption key](DEPLOY.md#changing-the-encryption-key)). A new key doesn't undo a leak of your database along with the old key: in that case, also replace the credentials themselves where they were issued.
 
 ## How it works
 

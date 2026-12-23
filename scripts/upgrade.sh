@@ -51,7 +51,7 @@ offer_selfhost() {
             # install.sh asks where (never into a checkout).
             OPENMAGPIE_SOURCE="$ROOT" OPENMAGPIE_VERSION="$target" \
                 OPENMAGPIE_IMPORT_FROM="$ROOT" sh ./scripts/install.sh \
-                || info "The move stopped (above says why). This checkout's data is as it was; if it was stopped, docker compose up -d and make up-jobs here bring it back. To try again: OPENMAGPIE_IMPORT_FROM=$ROOT sh $ROOT/scripts/install.sh"
+                || info "The move stopped (above says why). This checkout's data is as it was; if it was stopped, make up and make up-jobs here bring it back. To try again: OPENMAGPIE_IMPORT_FROM=$ROOT sh $ROOT/scripts/install.sh"
             ;;
         *) info "Kept as is. To move it later: OPENMAGPIE_IMPORT_FROM=$ROOT sh $ROOT/scripts/install.sh" ;;
     esac
@@ -135,7 +135,7 @@ fi
 # may already have started a fresh pass in the new container by then, and a
 # blanket clear would free a live lock and let the next tick run alongside it.
 info "Stopping in-flight job passes..."
-manage stop_due_jobs || info "stop_due_jobs did not run (core not running, or this version lacks it); any pass still in flight is killed by the rebuild and its lock lapses within one lease window. Continuing."
+stop_jobs core || info "stop_due_jobs did not run (core not running, or this version lacks it); any pass still in flight is killed by the rebuild and its lock lapses within one lease window. Continuing."
 
 if [ "$finishing" = 0 ]; then
     info "Upgrading v${current_version} -> ${target} ..."
