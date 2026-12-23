@@ -1,7 +1,13 @@
-# shellcheck shell=sh
-# magpie-admin: Settings: listing, changing and removing what .env holds.
-# Sourced by magpie-admin.sh, which sets HERE, the colors, the output
-# helpers and the other shared names this uses.
+#!/bin/sh
+#
+# magpie-admin: Settings: the settings, set and unset commands, and the rules for
+# what they write to .env.
+#
+# Sourced (not run) by magpie-admin.sh: only function definitions. Uses the
+# output helpers, env_get and env_set (lib/_lib.sh), ports.sh's port checks
+# and run.sh's cmd_start.
+#
+# POSIX sh (shellcheck -s sh in pre-commit + CI).
 
 # Remove setting $1 from .env (the default applies): written aside and
 # moved in, owner-only, as env_set does.
@@ -31,7 +37,7 @@ cmd_settings() {
     info "Change one: magpie-admin set KEY=VALUE (DEPLOY.md describes each)."
 }
 
-# Settings this command doesn't change: other commands own them.
+# Settings set and unset don't change: other commands own them.
 refuse_owned() {
     case "$1" in
         OPENMAGPIE_VERSION) fail "OPENMAGPIE_VERSION changes with an upgrade: magpie-admin upgrade [vX.Y.Z]" ;;

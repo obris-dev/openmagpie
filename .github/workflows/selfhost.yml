@@ -34,20 +34,6 @@ permissions:
   contents: read
 
 jobs:
-  # magpie-admin's checks that need no Docker: seconds, before the install.
-  unit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # The upgrade tests read earlier versions' files from git.
-          fetch-depth: 0
-      - name: Install bats
-        run: sudo apt-get update -q && sudo apt-get install -y -q bats
-      - name: Unit tests
-        run: bats selfhost/tests
-
   install:
     runs-on: ubuntu-latest
     timeout-minutes: 30

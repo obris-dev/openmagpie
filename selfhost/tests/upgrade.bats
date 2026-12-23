@@ -173,3 +173,51 @@ next_release_with_a_new_file() {
     (cd "$D" && sh ./magpie-admin.sh upgrade v0.21.0)
     has_release_files v0.21.0
 }
+
+@test "files.txt: extra columns are ignored, and a last line without a newline is read" {
+    release v0.20.0 here
+    list="$REL/v0.20.0/selfhost/files.txt"
+    awk '!/^#/ && NF { print $0 "    sha256:0000" }' "$list" > "$list.new"
+    printf 'selfhost/Caddyfile Caddyfile-copy' >> "$list.new"
+    mv "$list.new" "$list"
+    installed_at v0.20.0
+    [ -f "$D/lib/ports.sh" ]
+    [ -f "$D/Caddyfile-copy" ]
+}
+
+@test "files.txt: a line that writes outside the folder, or over the install's own, is refused" {
+    release v0.20.0 here
+    list="$REL/v0.20.0/selfhost/files.txt"
+    for bad in "selfhost/Caddyfile ../escaped" "selfhost/Caddyfile /tmp/escaped" "selfhost/Caddyfile .env" \
+        "selfhost/Caddyfile run/x" "selfhost/Caddyfile backups/x" "../../etc/passwd lib/x" "selfhost/Caddyfile"; do
+        cp "$ROOT/selfhost/files.txt" "$list"
+        printf '%s\n' "$bad" >> "$list"
+        rm -rf "$D" "$BATS_TEST_TMPDIR/escaped"
+        mkdir -p "$D"
+        cp "$REL/v0.20.0/selfhost/magpie-admin.sh" "$D/"
+        run sh -c "cd '$D' && sh ./magpie-admin.sh fetch v0.20.0"
+        [ "$status" -ne 0 ] || { echo "allowed: $bad"; return 1; }
+        [[ "$output" == *"files.txt line this can't use"* ]]
+        [ ! -e "$BATS_TEST_TMPDIR/escaped" ] && [ ! -e "$D/.env" ] && [ ! -e "$D/lib/ports.sh" ]
+    done
+}
+
+@test "an unknown command says so, without getting any files" {
+    release v0.20.0 here
+    installed_at v0.20.0
+    rm "$D/lib/ports.sh"
+    run sh -c "cd '$D' && sh ./magpie-admin.sh stauts"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Unknown command: stauts"* ]]
+    [ ! -e "$D/lib/ports.sh" ]
+}
+
+@test "a command that only reads lets go of the lock once it has the missing files" {
+    command -v flock >/dev/null || skip "flock (Linux) holds the lock open across exec"
+    release v0.20.0 here
+    installed_at v0.20.0
+    rm "$D/lib/ports.sh"
+    (cd "$D" && sh ./magpie-admin.sh settings)
+    [ -f "$D/lib/ports.sh" ]
+    flock -n "$D/run/admin.lock" true
+}

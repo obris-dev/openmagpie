@@ -1,22 +1,18 @@
-# shellcheck shell=sh
-# magpie-admin: Running it: what every command needs, and starting, stopping and watching it.
-# Sourced by magpie-admin.sh, which sets HERE, the colors, the output
-# helpers and the other shared names this uses.
+#!/bin/sh
+#
+# magpie-admin: Running it: what every command needs (an install here, Docker, the
+# helpers in lib/_lib.sh), and the start, stop, restart, status, logs and
+# password commands.
+#
+# Sourced (not run) by magpie-admin.sh: only function definitions. Uses
+# HERE, MANAGE and the output helpers.
+#
+# POSIX sh (shellcheck -s sh in pre-commit + CI).
 
 # This install's compose project (its containers and volumes are named for it).
 project_name() {
     [ -z "${COMPOSE_PROJECT_NAME:-}" ] || { printf '%s' "$COMPOSE_PROJECT_NAME"; return; }
     sed -n 's/^name:[[:space:]]*//p' compose.yaml | head -n1
-}
-
-# Version $1's core and web images, per compose file $2: pulled, then
-# checked present (pull failures aren't fatal on their own: an image built
-# on this machine, a test build, is there without a registry).
-get_images() {
-    OPENMAGPIE_VERSION="$1" docker compose -f "$2" --project-directory "$HERE" pull --quiet --ignore-pull-failures || true
-    for _image in core web; do
-        docker image inspect "ghcr.io/obris-dev/openmagpie-$_image:$1" >/dev/null 2>&1 || return 1
-    done
 }
 
 require_docker() {
@@ -33,72 +29,58 @@ this_address() {
     printf '%s' "$_addr"
 }
 
+# The quickstart's helpers, then this install's own versions of the two
+# that assume a checkout: defined after sourcing, so they're the ones used.
+load_lib() {
+    [ -f lib/_lib.sh ] || fail "This folder isn't an OpenMagpie install (no lib/_lib.sh)."
+    # Core and cron see this folder read-only (/install) to check for a key
+    # change's pending key in run/. They run as their own user, so both are
+    # made enterable, not listable (711); the key itself stays owner-only.
+    mkdir -p run
+    [ -w run ] || fail "$HERE/run belongs to another user. Make it yours: sudo chown \"$(id -un)\" \"$HERE/run\", then run this again."
+    chmod 711 run
+    chmod go+x . 2>/dev/null || true
+    # shellcheck source=/dev/null
+    . ./lib/_lib.sh
+    # shellcheck source=/dev/null
+    . ./lib/_engine.sh
+
+    # Core runs the image as built: never re-sync its environment.
+    # shellcheck disable=SC2317,SC2329  # replaces lib/_lib.sh's; data.sh and keys.sh call it
+    manage() {
+        # shellcheck disable=SC2086  # MANAGE is the command, split on purpose
+        docker compose exec -T core $MANAGE "$@"
+    }
+
+    # The LLM probe, from the core image (this folder has no checkout): it
+    # reaches an LLM on this machine as host.docker.internal, as core will.
+    # shellcheck disable=SC2317,SC2329  # lib/_engine.sh calls it
+    engine_probe_run() {
+        docker run --rm --add-host host.docker.internal:host-gateway -e ENGINE_PROBE_KEY -w /app/apps/core \
+            --entrypoint uv "ghcr.io/obris-dev/openmagpie-core:${OPENMAGPIE_VERSION:-$(env_get OPENMAGPIE_VERSION .env)}" \
+            run --no-sync --package openmagpie-core python -m engine.scripts.probe "$(engine_url_for_save "$1")"
+    }
+}
+
 # The install has started before (its .env names a version).
 install_finished() {
     [ -n "$(sed -n 's/^OPENMAGPIE_VERSION=//p' .env 2>/dev/null)" ]
 }
 
-# Where to go next: the address, the CLI, magpie-admin. $1 is "new" (no
-# account yet) or "existing" (an upgrade, an import).
-where_to_go() {
-    _url="$(install_url)"
-    printf '\n%s\n\n' "${BOLD}OpenMagpie is running at ${_url}${NC}"
-    if [ "$1" = existing ]; then
-        info "Open that address in a browser and sign in with your existing account."
-    else
-        info "Open that address in a browser to create your account."
-    fi
-    printf '\n'
-    info "From the command line, on any machine that can reach it:"
-    info "  pipx install openmagpie"
-    info "  magpie --server ${_url} auth login"
-    printf '\n'
-    info "Manage this install (upgrades, settings, backups, logs) with magpie-admin:"
-    info "  magpie-admin status   see what's running"
-    info "  magpie-admin logs     view the logs"
-    info "  magpie-admin help     list every command"
-    # It's in ~/.local/bin. A Linux login adds that to PATH once it exists
-    # (a new terminal finds it); macOS's shells don't.
-    case ":$PATH:" in
-        *":$HOME/.local/bin:"*) ;;
-        *)
-            printf '\n'
-            if [ "$(uname -s)" = Darwin ]; then
-                info "Put magpie-admin on your PATH:"
-                info "  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc && exec zsh"
-            else
-                info "magpie-admin isn't on this terminal's PATH yet. Open a new terminal, or run:"
-                info "  export PATH=\"\$HOME/.local/bin:\$PATH\""
-            fi
+# The address the install is opened at.
+install_url() {
+    _site="$(env_get OPENMAGPIE_ADDRESS .env)"
+    case "$_site" in
+        "" | :*)
+            _url="http://$(this_address)"
+            [ "$(http_port)" = 80 ] || _url="$_url:$(http_port)"
+            printf '%s' "$_url"
             ;;
+        *) printf '%s' "https://$_site" ;;
     esac
 }
 
-# Put `magpie-admin` on this user's PATH (a shim in ~/.local/bin).
-install_shim() {
-    _bin="$HOME/.local/bin"
-    mkdir -p "$_bin"
-    printf '#!/bin/sh\nexec sh '\''%s'\'' "$@"\n' "$HERE/magpie-admin.sh" > "$_bin/magpie-admin"
-    chmod 700 "$_bin/magpie-admin"
-}
-
-# Follow the services' logs, the last 100 lines of each first: all of
-# them, or the ones named. --no-follow prints and stops; other arguments go
-# to docker compose logs as they are (--since 10m, --tail 500).
-cmd_logs() {
-    require_started
-    _follow=1
-    for _arg in "$@"; do
-        shift
-        if [ "$_arg" = --no-follow ]; then _follow=0; else set -- "$@" "$_arg"; fi
-    done
-    if [ "$_follow" = 1 ]; then
-        exec docker compose logs --follow --tail 100 "$@"
-    fi
-    exec docker compose logs --tail 100 "$@"
-}
-
-# Every command here needs an install in this folder.
+# Every command but install needs a finished install in this folder.
 require_install() {
     require_docker
     load_lib
@@ -177,6 +159,22 @@ cmd_status() {
     printf '\n  %-10s %s\n' "version" "$(env_get OPENMAGPIE_VERSION .env)"
     printf '  %-10s %s\n\n' "open at" "$(install_url)"
     [ ! -f "$ROTATING_KEY_FILE" ] || info "A change of the encryption key didn't finish: magpie-admin rotate-key finishes it."
+}
+
+# Follow the services' logs, the last 100 lines of each first: all of
+# them, or the ones named. --no-follow prints and stops; other arguments go
+# to docker compose logs as they are (--since 10m, --tail 500).
+cmd_logs() {
+    require_started
+    _follow=1
+    for _arg in "$@"; do
+        shift
+        if [ "$_arg" = --no-follow ]; then _follow=0; else set -- "$@" "$_arg"; fi
+    done
+    if [ "$_follow" = 1 ]; then
+        exec docker compose logs --follow --tail 100 "$@"
+    fi
+    exec docker compose logs --tail 100 "$@"
 }
 
 # Change an account's password, asked for on the terminal.

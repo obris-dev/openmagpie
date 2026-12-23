@@ -19,6 +19,7 @@ repos:
       # Everything in scripts/ and selfhost/ is POSIX sh (the curl|sh
       # installer, magpie-admin and, for uniformity, the dev tooling). `-s sh` lints as POSIX, so a future
       # bashism ([[, arrays, local, set -o pipefail, $BASH_SOURCE) fails here.
+      # -x follows the `# shellcheck source=` paths (magpie-admin.sh's lib/).
       # shellcheck-py ships the binary via pip (no Docker needed per commit).
       - id: shellcheck
         args: [-s, sh, -x]

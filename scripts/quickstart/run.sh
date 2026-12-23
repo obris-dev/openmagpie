@@ -16,8 +16,7 @@ cd "$ROOT"
 # Helpers, sourced after cd so the relative paths resolve. _lib.sh = generic
 # (manage(), is_truthy(), env_*); _engine.sh = the LLM setup (configure_engine +
 # its helpers), kept separate so this file stays a readable top-to-bottom flow.
-# Don't follow the source: pre-commit lints one file at a time, so the sourced
-# files aren't in the input set; each is linted on its own.
+# Not followed (source=/dev/null): each sourced file is linted on its own.
 # shellcheck source=/dev/null
 . ./scripts/quickstart/_lib.sh
 # shellcheck source=/dev/null

@@ -23,14 +23,14 @@
 #
 # It runs docker compose in this folder underneath (DEPLOY.md).
 #
-# This file holds what has to work before the rest is here: fetching the
-# install files (files.txt lists them), the lock, and the commands' list.
-# The commands themselves are in lib/, by topic: run.sh (start, stop,
-# status, logs, password), settings.sh, ports.sh, versions.sh, lifecycle.sh
-# (install, upgrade), data.sh (backup, restore, import) and keys.sh
-# (rotate-key).
+# POSIX sh (shellcheck -s sh in pre-commit + CI).
 #
-# POSIX sh (shellcheck -s sh in CI).
+# This file holds what has to work before the rest is here: getting the
+# install files (files.txt lists them), the lock, and the list of commands.
+# The commands are in lib/, by topic: run.sh (start, stop, restart, status,
+# logs, password), settings.sh (settings, set, unset), versions.sh
+# (versions), lifecycle.sh (install, upgrade), data.sh (backup, restore,
+# import), keys.sh (rotate-key), and ports.sh (the port check).
 set -eu
 # What this writes (.env, database dumps) is this user's alone.
 umask 077
@@ -54,7 +54,7 @@ SEEDED_PASSWORD="openmagpie-local"
 # The database a restore loads into first, swapped in only once it's whole.
 RESTORE_DB="openmagpie_restore"
 MANAGE="uv run --no-sync --package openmagpie-core python apps/core/manage.py"
-# The same, for lib/'s helpers (stop_jobs) and the key change.
+# The same, for lib/_lib.sh's stop_jobs and the key change.
 OPENMAGPIE_MANAGE_RUN="$MANAGE"
 export OPENMAGPIE_MANAGE_RUN
 
@@ -96,24 +96,54 @@ fetch_file() {
     fi
 }
 
-# The files that make an install, for version $1, into folder $2: that
-# version's files.txt first, then each file it names, from its place in the
-# repo to its place in the install. .env and backups/ are the install's own
-# and never among them. (Each stops on a failure itself: callers test this
-# function, which turns off set -e inside it.)
-fetch_bundle() {
-    fetch_file "$1" "$2" selfhost/files.txt files.txt || return 1
-    while read -r _from _to; do
-        case "$_from" in '' | '#'*) continue ;; esac
-        [ "$_to" = files.txt ] || fetch_file "$1" "$2" "$_from" "$_to" || return 1
-    done < "$2/files.txt"
+# 0 when a files.txt line's repo path ($1) and install path ($2) stay inside
+# the repo and this folder, and off what's the install's own.
+safe_entry() {
+    [ -n "$2" ] || return 1
+    case "/$1/" in //* | */../*) return 1 ;; esac
+    case "/$2/" in //* | */../*) return 1 ;; esac
+    case "$2" in .env | run/* | backups/* | .fetch.*) return 1 ;; esac
 }
 
-# Version $1's install files, in a new folder beside this one's (its path
-# printed), or nothing changed and a failure.
+# File list $1's "repo-path install-path" lines, one per line: comments and
+# blank lines left out, columns after the second ignored (a later release
+# may add some). A line it can't use is printed to stderr, and it fails.
+listed_files() {
+    _lf_out=""
+    while read -r _lf_from _lf_to _lf_rest || [ -n "$_lf_from" ]; do
+        case "$_lf_from" in '' | '#'*) continue ;; esac
+        if ! safe_entry "$_lf_from" "${_lf_to:-}"; then
+            printf '  %s\n' "files.txt line this can't use: $_lf_from ${_lf_to:-}" >&2
+            return 1
+        fi
+        _lf_out="$_lf_out$_lf_from $_lf_to
+"
+    done < "$1"
+    printf '%s' "$_lf_out"
+}
+
+# The files that make an install, for version $1, into folder $2: that
+# version's files.txt first, then each file it lists (only the ones this
+# folder lacks, when $3 is "missing"). .env and backups/ are the install's
+# own and never among them. (Each stops on a failure itself: callers test
+# this function, which turns off set -e inside it.)
+fetch_bundle() {
+    fetch_file "$1" "$2" selfhost/files.txt files.txt || return 1
+    _fb_list="$(listed_files "$2/files.txt")" || return 1
+    while read -r _fb_from _fb_to; do
+        if [ -z "$_fb_from" ] || [ "$_fb_to" = files.txt ]; then continue; fi
+        if [ "${3:-}" = missing ] && [ -f "$HERE/$_fb_to" ]; then continue; fi
+        fetch_file "$1" "$2" "$_fb_from" "$_fb_to" || return 1
+    done <<EOF
+$_fb_list
+EOF
+}
+
+# Version $1's install files (or only the missing ones, $2), in a new folder
+# beside this one's (its path printed), or nothing changed and a failure.
 stage_bundle() {
-    _stage="$(mktemp -d "$HERE/.fetch.XXXXXX")"
-    fetch_bundle "$1" "$_stage" || { rm -rf "$_stage"; return 1; }
+    _stage="$(mktemp -d "$HERE/.fetch.XXXXXX")" || return 1
+    fetch_bundle "$1" "$_stage" "${2:-}" || { rm -rf "$_stage"; return 1; }
     printf '%s' "$_stage"
 }
 
@@ -129,15 +159,20 @@ place_bundle() {
 
 # One command at a time changes this install: an exclusive lock on
 # run/admin.lock, held for the whole run and let go of by the kernel if it
-# dies (an upgrade's hand-off keeps it). Without flock (macOS), a lock
-# folder holding the command's process ID stands in, taken back from a
-# process that's gone.
+# dies. An upgrade's hand-off keeps it: the new script finds the lock's file
+# already open (fd 8) and holds on. Without flock (macOS), a lock folder
+# holding the command's process ID stands in, taken back from a process
+# that's gone (the hand-off keeps the same process ID). Taking it again in
+# the same run does nothing.
+ADMIN_LOCKED=0
 take_lock() {
+    [ "$ADMIN_LOCKED" = 0 ] || return 0
     mkdir -p run
     _busy_msg="Another magpie-admin command is changing this install: let it finish, then run this again."
     if command -v flock >/dev/null 2>&1; then
-        exec 8>run/admin.lock
+        { true >&8; } 2>/dev/null || exec 8>run/admin.lock
         flock -n 8 || fail "$_busy_msg"
+        ADMIN_LOCKED=1
         return 0
     fi
     _lockdir=run/admin.lock.d
@@ -151,42 +186,56 @@ take_lock() {
     fi
     printf '%s\n' "$$" > "$_lockdir/pid"
     on_exit "rm -rf '$HERE/$_lockdir'"
+    ADMIN_LOCKED=1
+}
+
+# Let go of the lock before the run ends: a command that only reads, done
+# getting missing files (logs would hold it as long as it follows).
+release_lock() {
+    [ "$ADMIN_LOCKED" = 1 ] || return 0
+    if command -v flock >/dev/null 2>&1; then
+        exec 8>&-
+    else
+        rm -rf "$HERE/run/admin.lock.d"
+    fi
+    ADMIN_LOCKED=0
 }
 
 # The version this folder runs, for getting its files: the one being
-# installed or upgraded to ($1, when given), else the one in .env.
+# installed or upgraded to ($1, when given), else the one in .env (read
+# with sed: lib/_lib.sh's env_get may be one of the missing files).
 own_version() {
     if [ -n "${1:-}" ]; then printf '%s' "$1"; return; fi
     sed -n 's/^OPENMAGPIE_VERSION=//p' .env 2>/dev/null | tail -n1
 }
 
+# 0 when every file files.txt lists is here.
+has_all_files() {
+    [ -f files.txt ] || return 1
+    _hf_list="$(listed_files files.txt 2>/dev/null)" || return 1
+    while read -r _hf_from _hf_to; do
+        [ -z "$_hf_from" ] || [ -f "$_hf_to" ] || return 1
+    done <<EOF
+$_hf_list
+EOF
+}
+
 # Install files this folder is missing, got for version $1 before anything
-# runs. An install upgraded by an older magpie-admin has only the files that
-# one knew of (it had no files.txt): the rest come now.
+# runs; $2 says what to do after a failure. An install upgraded by an older
+# magpie-admin has only the files that one knew of (it had no files.txt):
+# the rest come now.
 ensure_files() {
-    _have_all=1
-    [ -f files.txt ] || _have_all=0
-    if [ "$_have_all" = 1 ]; then
-        while read -r _from _to; do
-            case "$_from" in '' | '#'*) continue ;; esac
-            [ -f "$_to" ] || { _have_all=0; break; }
-        done < files.txt
-    fi
-    [ "$_have_all" = 0 ] || return 0
+    has_all_files && return 0
     if [ ! -f .env ] && [ -z "$1" ]; then
         fail "This folder isn't an OpenMagpie install. Install one: curl -fsSL https://openmagpie.ai | sh"
     fi
     [ -n "$1" ] || fail "This install is missing some of its files, and its .env doesn't say which version it runs. Run its install again: curl -fsSL https://openmagpie.ai | sh"
+    _ef_locked="$ADMIN_LOCKED"
     take_lock
-    _stage="$(mktemp -d "$HERE/.fetch.XXXXXX")"
-    fetch_file "$1" "$_stage" selfhost/files.txt files.txt \
-        || { rm -rf "$_stage"; fail "This install is missing files.txt and couldn't download it for $1. Check the network, then run this again."; }
-    while read -r _from _to; do
-        case "$_from" in '' | '#'*) continue ;; esac
-        [ "$_to" = files.txt ] || [ -f "$_to" ] || fetch_file "$1" "$_stage" "$_from" "$_to" \
-            || { rm -rf "$_stage"; fail "This install is missing $_to and couldn't download it for $1. Check the network, then run this again."; }
-    done < "$_stage/files.txt"
+    _stage="$(stage_bundle "$1" missing)" \
+        || fail "This install is missing some of its files and couldn't download them for $1. Check the network, then $2."
     place_bundle "$_stage"
+    [ "$_ef_locked" = 1 ] || release_lock
 }
 
 # The commands, by topic (files.txt brings them; ensure_files fills gaps).
@@ -208,7 +257,7 @@ load_commands() {
     . ./lib/keys.sh
 }
 
-# The header above, up to the notes for developers.
+# The header above, down to the notes for developers (from "POSIX sh").
 usage() {
     sed -n '3,/^# POSIX sh/p' "$HERE/magpie-admin.sh" | sed '$d' | sed 's/^# \{0,1\}//'
 }
@@ -216,23 +265,36 @@ usage() {
 main() {
     _cmd="${1:-}"
     [ $# -gt 0 ] && shift
+    case "$_cmd" in
+        install | fetch | upgrade | finish-upgrade | status | versions | start | stop | restart | settings | set | unset | password | rotate-key | logs | backup | restore | import) ;;
+        "" | help | -h | --help) usage; exit 0 ;;
+        *) usage; fail "Unknown command: $_cmd" ;;
+    esac
     # The commands that change the install take its lock; the ones that
     # only read it don't.
     case "$_cmd" in
         install | fetch | upgrade | finish-upgrade | start | stop | restart | set | unset | rotate-key | backup | restore | import)
             take_lock ;;
     esac
-    # Every command but fetch and help needs the rest of the install files.
+    # Every command but fetch needs the rest of the install files.
     case "$_cmd" in
-        fetch | "" | help | -h | --help) ;;
-        install) ensure_files "$(own_version "${1:-${OPENMAGPIE_VERSION:-}}")"; load_commands ;;
-        upgrade | finish-upgrade) ensure_files "$(own_version "${1:-}")"; load_commands ;;
-        *) ensure_files "$(own_version)"; load_commands ;;
+        fetch) ;;
+        install)
+            _v="$(own_version "${1:-${OPENMAGPIE_VERSION:-}}")"
+            ensure_files "$_v" "run the install again"
+            ;;
+        upgrade | finish-upgrade)
+            _v="$(own_version "${1:-}")"
+            ensure_files "$_v" "finish the upgrade: magpie-admin upgrade $_v"
+            ;;
+        *) ensure_files "$(own_version)" "run this again" ;;
     esac
+    [ "$_cmd" = fetch ] || load_commands
     case "$_cmd" in
         install) cmd_install "$@" ;;
         fetch)
-            _stage="$(stage_bundle "${1:?name the version to fetch}")" || fail "Couldn't get $1's install files (is it a release from 0.20.0 on?)."
+            [ -n "${1:-}" ] || fail "Name the version to fetch: magpie-admin fetch vX.Y.Z"
+            _stage="$(stage_bundle "$1")" || fail "Couldn't get $1's install files (is it a release from 0.20.0 on?)."
             place_bundle "$_stage"
             ;;
         upgrade) cmd_upgrade "$@" ;;
@@ -251,8 +313,6 @@ main() {
         backup) cmd_backup "$@" ;;
         restore) cmd_restore "$@" ;;
         import) cmd_import "$@" ;;
-        "" | help | -h | --help) usage ;;
-        *) usage; fail "Unknown command: $_cmd" ;;
     esac
 }
 

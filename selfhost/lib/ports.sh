@@ -1,10 +1,14 @@
-# shellcheck shell=sh
-# magpie-admin: Ports. Caddy publishes an HTTP and an HTTPS port. Before it starts, they must be
-# free, or already its own. A busy one stops it there, saying which and the
-# two ways on (other ports, or stopping what has them). Nothing moves a
-# port by itself.
-# Sourced by magpie-admin.sh, which sets HERE, the colors, the output
-# helpers and the other shared names this uses.
+#!/bin/sh
+#
+# magpie-admin: Ports. Caddy publishes an HTTP and an HTTPS port. Before it starts,
+# they must be free, or already its own. A busy one stops it there, saying
+# which and the two ways on (other ports, or stopping what has them).
+# Nothing moves a port by itself.
+#
+# Sourced (not run) by magpie-admin.sh: only function definitions. Uses the
+# output helpers, env_get (lib/_lib.sh) and run.sh's install_finished.
+#
+# POSIX sh (shellcheck -s sh in pre-commit + CI).
 
 # The HTTP and HTTPS ports configured (the environment over .env).
 http_port() {

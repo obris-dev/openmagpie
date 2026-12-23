@@ -1,7 +1,12 @@
-# shellcheck shell=sh
-# magpie-admin: The encryption key: changing it, and refusing to start mid-change.
-# Sourced by magpie-admin.sh, which sets HERE, the colors, the output
-# helpers and the other shared names this uses.
+#!/bin/sh
+#
+# magpie-admin: The encryption key: the rotate-key command, and refusing to start
+# while a key change is unfinished.
+#
+# Sourced (not run) by magpie-admin.sh: only function definitions. Uses
+# HERE, run.sh's helpers and lib/rotate-secrets-key.sh.
+#
+# POSIX sh (shellcheck -s sh in pre-commit + CI).
 
 # A key change that didn't finish: core would start on the wrong key.
 not_rotating() {
@@ -13,7 +18,6 @@ not_rotating() {
 # with this install's settings (cut-off-safe; run it again to finish).
 cmd_rotate_key() {
     require_started
-    [ -f lib/rotate-secrets-key.sh ] || fail "This install predates rotate-key: magpie-admin upgrade first."
     # Everything stops for a key change, its running passes asked to finish
     # first; the database stays up for it. The re-encrypting runs in a
     # one-off container of its own, and start brings it all back after.

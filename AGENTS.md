@@ -51,10 +51,10 @@ pyproject.toml + uv.lock    uv workspace root (one lock for all members)
 
 - **State-machine values get a const object + derived type from the start.** No bare string literals in match arms or status checks. Python: `class Status(Enum): ...`. TypeScript: `const PHASE = {...} as const; type Phase = typeof PHASE[keyof typeof PHASE]`.
 - **No em dashes, and no `--` as a stand-in for one.** Rewrite: commas, parens, or two sentences. Applies to UI text, comments, docs.
-- **Shell scripts are POSIX `sh`.** `#!/bin/sh`, no bashisms (`[[ ]]`, `=~`, arrays, `local`, `set -o pipefail`, `${BASH_SOURCE}`, `< <(...)`). Everything in `scripts/` must pass `shellcheck -s sh` (enforced in pre-commit + CI).
+- **Shell scripts are POSIX `sh`** (bats test files, `*.bats`, are bash). `#!/bin/sh`, no bashisms (`[[ ]]`, `=~`, arrays, `local`, `set -o pipefail`, `${BASH_SOURCE}`, `< <(...)`). Everything in `scripts/` must pass `shellcheck -s sh` (enforced in pre-commit + CI).
 - **Convention docs describe what to do.** No justifications, no historical context, no "we chose X because of Y." Forward-looking constraints are fine; past-decision narratives are not.
 - **Branch names are `<type>/<kebab-slug>`.** Type is a Conventional-Commits prefix (`feat` | `fix` | `docs` | `refactor` | `test` | `chore` | `ci` | `perf` | `build` | `style` | `revert`); `main` is exempt. Enforced by `scripts/check-branch-name.sh` (pre-commit + CI). See [CONTRIBUTING.md](CONTRIBUTING.md) for the per-type meanings and the PR flow.
-- **Iterate on targeted tests; CI runs the full suites.** After each change, run the tests for what it touched: the app or module's Django label (`make local-test ARGS="--keepdb integrations.openbower.tests_signals"`), the CLI test file (`make local-cli-test ARGS="-p test_connection.py"`), the web package's vitest file (`pnpm --filter <package> exec vitest run <file>`). A change that crosses apps (the schema package, a shared helper) adds the labels of the apps that use it. The full suites run in CI on every push (`.github/workflows/test.yml`); run one locally only when asked. A PR's `Testing` names the targeted tests that ran.
+- **Iterate on targeted tests; CI runs the full suites.** After each change, run the tests for what it touched: the app or module's Django label (`make local-test ARGS="--keepdb integrations.openbower.tests_signals"`), the CLI test file (`make local-cli-test ARGS="-p test_connection.py"`), magpie-admin's tests (`make local-selfhost-test ARGS="-f valid_port"`), the web package's vitest file (`pnpm --filter <package> exec vitest run <file>`). A change that crosses apps (the schema package, a shared helper) adds the labels of the apps that use it. The full suites run in CI on every push (`.github/workflows/test.yml`); run one locally only when asked. A PR's `Testing` names the targeted tests that ran.
 - **PR descriptions follow `What` → `How` → `Testing` → `Notes`.** `What` is the change and why; `How` is the approach, grouped by area (Backend / Web / Docs / ...) when it spans several; `Testing` states what you ran and what passed; `Notes` is optional (caveats, follow-ups, out-of-scope). Scaffolded by [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
 
 ## Stack
@@ -87,6 +87,7 @@ make local-migrate        run migrations
 make local-makemigrations ARGS="<app> --name <descriptive_name>"
 make local-test           every app; ARGS="--keepdb <app>[.<module>]" for one
 make local-cli-test       every CLI test; ARGS="-p <file>" for one
+make local-selfhost-test  magpie-admin's tests (bats); ARGS="-f <name>" for some
 make local-lint           ruff + whitespace/trailing-newline
 make local-lint-fix       auto-fix
 make local-types          ty

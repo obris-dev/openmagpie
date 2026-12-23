@@ -1,18 +1,19 @@
 #!/usr/bin/env bats
 # magpie-admin's checks that need no Docker or network: the rules for
 # ports, setting names and values, which settings are its own, and which
-# releases are newer. Run: bats selfhost/tests
+# releases are newer, and that files.txt matches what magpie-admin loads.
+# bats runs them under bash; shellcheck -s sh holds the code to POSIX sh.
+# Run: make local-selfhost-test
+
+ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 
 setup() {
     # The output helpers magpie-admin.sh defines; fail exits as there.
     info() { printf '%s\n' "$1"; }
     fail() { printf '%s\n' "$1" >&2; exit 1; }
-    # shellcheck source=../lib/ports.sh
-    . "$BATS_TEST_DIRNAME/../lib/ports.sh"
-    # shellcheck source=../lib/settings.sh
-    . "$BATS_TEST_DIRNAME/../lib/settings.sh"
-    # shellcheck source=../lib/versions.sh
-    . "$BATS_TEST_DIRNAME/../lib/versions.sh"
+    . "$ROOT/selfhost/lib/ports.sh"
+    . "$ROOT/selfhost/lib/settings.sh"
+    . "$ROOT/selfhost/lib/versions.sh"
 }
 
 @test "valid_port allows 1 to 65535" {
@@ -145,4 +146,24 @@ setup() {
     run pick_stable <<<'{"message":"API rate limit exceeded"}'
     [ "$status" -eq 0 ]
     [ -z "$output" ]
+}
+
+@test "files.txt lists every lib file magpie-admin loads, and every one in the repo" {
+    loaded="$(sed -n 's|^    \. \./\(lib/[A-Za-z0-9_-]*\.sh\)$|\1|p' "$ROOT/selfhost/magpie-admin.sh")"
+    [ -n "$loaded" ]
+    for f in $loaded; do
+        grep -Eq "[[:space:]]$f\$" "$ROOT/selfhost/files.txt" || { echo "loaded, not in files.txt: $f"; return 1; }
+    done
+    for f in "$ROOT"/selfhost/lib/*.sh; do
+        f="selfhost/lib/${f##*/}"
+        grep -q "^$f " "$ROOT/selfhost/files.txt" || { echo "in the repo, not in files.txt: $f"; return 1; }
+    done
+}
+
+@test "every file files.txt lists is in the repo, and it ends with a newline" {
+    while read -r from to _rest; do
+        case "$from" in '' | '#'*) continue ;; esac
+        [ -f "$ROOT/$from" ] || { echo "not in the repo: $from"; return 1; }
+    done < "$ROOT/selfhost/files.txt"
+    [ "$(tail -c1 "$ROOT/selfhost/files.txt" | od -An -c | tr -d ' ')" = '\n' ]
 }

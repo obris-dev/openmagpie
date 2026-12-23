@@ -1,7 +1,12 @@
-# shellcheck shell=sh
-# magpie-admin: The releases: which exist, and which is newer.
-# Sourced by magpie-admin.sh, which sets HERE, the colors, the output
-# helpers and the other shared names this uses.
+#!/bin/sh
+#
+# magpie-admin: The releases: which exist, which is the newest, and which is newer
+# than this install (the versions command).
+#
+# Sourced (not run) by magpie-admin.sh: only function definitions. Uses the
+# output helpers.
+#
+# POSIX sh (shellcheck -s sh in pre-commit + CI).
 
 # 0 when version $1 is older than $2 (both vX.Y.Z); 1 otherwise, or when
 # either isn't a release version (a test build's tag). Equal isn't older.

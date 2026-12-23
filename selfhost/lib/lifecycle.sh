@@ -1,51 +1,66 @@
-# shellcheck shell=sh
-# magpie-admin: Installing and upgrading.
-# Sourced by magpie-admin.sh, which sets HERE, the colors, the output
-# helpers and the other shared names this uses.
-# shellcheck disable=SC2317,SC2329  # load_lib defines manage and engine_probe_run for _lib.sh and _engine.sh to call.
+#!/bin/sh
+#
+# magpie-admin: Installing and upgrading: the install, upgrade and finish-upgrade
+# commands.
+#
+# Sourced (not run) by magpie-admin.sh: only function definitions. Uses
+# HERE, the fetching helpers, run.sh's helpers, ports.sh's check_ports and
+# data.sh's backups.
+#
+# POSIX sh (shellcheck -s sh in pre-commit + CI).
 
-# The quickstart's helpers, then this install's own versions of the two
-# that assume a checkout: defined after sourcing, so they're the ones used.
-load_lib() {
-    [ -f lib/_lib.sh ] || fail "This folder isn't an OpenMagpie install (no lib/_lib.sh)."
-    # Core and cron see this folder read-only (/install) to check for a key
-    # change's pending key in run/. They run as their own user, so both are
-    # made enterable, not listable (711); the key itself stays owner-only.
-    mkdir -p run
-    [ -w run ] || fail "$HERE/run belongs to another user. Make it yours: sudo chown \"$(id -un)\" \"$HERE/run\", then run this again."
-    chmod 711 run
-    chmod go+x . 2>/dev/null || true
-    # shellcheck source=/dev/null
-    . ./lib/_lib.sh
-    # shellcheck source=/dev/null
-    . ./lib/_engine.sh
-
-    # Core runs the image as built: never re-sync its environment.
-    manage() {
-        # shellcheck disable=SC2086  # MANAGE is the command, split on purpose
-        docker compose exec -T core $MANAGE "$@"
-    }
-
-    # The LLM probe, from the core image (this folder has no checkout): it
-    # reaches an LLM on this machine as host.docker.internal, as core will.
-    engine_probe_run() {
-        docker run --rm --add-host host.docker.internal:host-gateway -e ENGINE_PROBE_KEY -w /app/apps/core \
-            --entrypoint uv "ghcr.io/obris-dev/openmagpie-core:${OPENMAGPIE_VERSION:-$(env_get OPENMAGPIE_VERSION .env)}" \
-            run --no-sync --package openmagpie-core python -m engine.scripts.probe "$(engine_url_for_save "$1")"
-    }
+# Version $1's core and web images, per compose file $2: pulled, then
+# checked present (pull failures aren't fatal on their own: an image built
+# on this machine, a test build, is there without a registry).
+get_images() {
+    OPENMAGPIE_VERSION="$1" docker compose -f "$2" --project-directory "$HERE" pull --quiet --ignore-pull-failures || true
+    for _image in core web; do
+        docker image inspect "ghcr.io/obris-dev/openmagpie-$_image:$1" >/dev/null 2>&1 || return 1
+    done
 }
 
-# The address the install is opened at.
-install_url() {
-    _site="$(env_get OPENMAGPIE_ADDRESS .env)"
-    case "$_site" in
-        "" | :*)
-            _url="http://$(this_address)"
-            [ "$(http_port)" = 80 ] || _url="$_url:$(http_port)"
-            printf '%s' "$_url"
+# Where to go next: the address, the CLI, magpie-admin. $1 is "new" (no
+# account yet) or "existing" (an upgrade, an import).
+where_to_go() {
+    _url="$(install_url)"
+    printf '\n%s\n\n' "${BOLD}OpenMagpie is running at ${_url}${NC}"
+    if [ "$1" = existing ]; then
+        info "Open that address in a browser and sign in with your existing account."
+    else
+        info "Open that address in a browser to create your account."
+    fi
+    printf '\n'
+    info "From the command line, on any machine that can reach it:"
+    info "  pipx install openmagpie"
+    info "  magpie --server ${_url} auth login"
+    printf '\n'
+    info "Manage this install (upgrades, settings, backups, logs) with magpie-admin:"
+    info "  magpie-admin status   see what's running"
+    info "  magpie-admin logs     view the logs"
+    info "  magpie-admin help     list every command"
+    # It's in ~/.local/bin. A Linux login adds that to PATH once it exists
+    # (a new terminal finds it); macOS's shells don't.
+    case ":$PATH:" in
+        *":$HOME/.local/bin:"*) ;;
+        *)
+            printf '\n'
+            if [ "$(uname -s)" = Darwin ]; then
+                info "Put magpie-admin on your PATH:"
+                info "  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc && exec zsh"
+            else
+                info "magpie-admin isn't on this terminal's PATH yet. Open a new terminal, or run:"
+                info "  export PATH=\"\$HOME/.local/bin:\$PATH\""
+            fi
             ;;
-        *) printf '%s' "https://$_site" ;;
     esac
+}
+
+# Put `magpie-admin` on this user's PATH (a shim in ~/.local/bin).
+install_shim() {
+    _bin="$HOME/.local/bin"
+    mkdir -p "$_bin"
+    printf '#!/bin/sh\nexec sh '\''%s'\'' "$@"\n' "$HERE/magpie-admin.sh" > "$_bin/magpie-admin"
+    chmod 700 "$_bin/magpie-admin"
 }
 
 # A fresh .env: the example, the version, and secrets of its own. Refused

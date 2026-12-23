@@ -1,8 +1,13 @@
-# shellcheck shell=sh
-# magpie-admin: The database: backups, restores, and moving a git-checkout install in.
-# Sourced by magpie-admin.sh, which sets HERE, the colors, the output
-# helpers and the other shared names this uses.
-# shellcheck disable=SC2034  # it sets names other files read (OPENMAGPIE_IMPORT_FROM in ports.sh, OPENMAGPIE_MANAGE_RUN in _lib.sh).
+#!/bin/sh
+#
+# magpie-admin: The database: the backup, restore and import commands (import moves a
+# git-checkout install in).
+#
+# Sourced (not run) by magpie-admin.sh: only function definitions. Uses
+# HERE, MANAGE, RESTORE_DB, the seeded login, run.sh's helpers and
+# ports.sh's check_ports.
+#
+# POSIX sh (shellcheck -s sh in pre-commit + CI).
 
 psql_admin() {
     docker compose exec -T db psql -q -v ON_ERROR_STOP=1 -U openmagpie -d postgres "$@"
@@ -154,12 +159,14 @@ cmd_import() {
         *) fail "Couldn't read this install's accounts: magpie-admin logs core says why." ;;
     esac
     # Before the checkout is stopped: the end of the import starts the web.
+    # shellcheck disable=SC2034  # ports.sh's how_to_apply reads it
     OPENMAGPIE_IMPORT_FROM="$_old"
     check_ports
 
     _back="The old install is stopped, its data untouched: make up && make up-jobs in $_old bring it back."
     step "Stopping the old install's work"
     # The checkout runs its own manage.py (the default), not this install's.
+    # shellcheck disable=SC2034  # lib/_lib.sh's stop_jobs reads it
     (cd "$_old" && OPENMAGPIE_MANAGE_RUN="uv run --package openmagpie-core python apps/core/manage.py" && stop_jobs core) >/dev/null 2>&1 || true
     if [ -f "$_old/Makefile" ]; then (cd "$_old" && make down-jobs) >/dev/null 2>&1 || true; fi
     (cd "$_old" && docker compose stop web core) >/dev/null 2>&1 || true
