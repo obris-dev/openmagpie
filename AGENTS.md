@@ -32,7 +32,7 @@ packages/openmagpie-schema/ pure Pydantic models shared by core + cli
 web/                        pnpm workspace, Next.js (see web/AGENTS.md)
 make/                       Per-concern Makefile targets
 scripts/                    install.sh (the curl|sh self-hosted install), the dev quickstart (quickstart/{bootstrap,preflight,run,seed,tick}.sh), upgrade.sh, rotate-secrets-key.sh + dev tooling (check-docker, hooks, lint/whitespace/branch checks, make-help)
-selfhost/                   the self-hosted install's files (compose.yaml, Caddyfile, env.example, magpie-admin.sh); DEPLOY.md documents it
+selfhost/                   the self-hosted install's files (files.txt lists them: compose.yaml, Caddyfile, env.example, magpie-admin.sh and its lib/), plus tests/ (bats); DEPLOY.md documents it
 tools/                      Python dev tooling (schema_sync/: generate + guard packages/openmagpie-schema/schema.json)
 pyproject.toml + uv.lock    uv workspace root (one lock for all members)
 ```

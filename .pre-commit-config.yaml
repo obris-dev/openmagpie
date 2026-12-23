@@ -21,7 +21,7 @@ repos:
       # bashism ([[, arrays, local, set -o pipefail, $BASH_SOURCE) fails here.
       # shellcheck-py ships the binary via pip (no Docker needed per commit).
       - id: shellcheck
-        args: [-s, sh]
+        args: [-s, sh, -x]
         files: ^(scripts|selfhost)/.*\.sh$
 
   - repo: local
