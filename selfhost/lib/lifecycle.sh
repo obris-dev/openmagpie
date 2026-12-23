@@ -110,7 +110,7 @@ cmd_install() {
 
     step "Getting OpenMagpie $_version"
     get_images "$_version" compose.yaml \
-        || fail "No OpenMagpie images for $_version (is it a release from 0.20.0 on, and can this machine reach ghcr.io?)."
+        || fail "No OpenMagpie images for $_version (is it a release from 0.20.0 on, and can this machine reach ghcr.io? A new release's images follow it by a few minutes)."
 
     if [ -n "${OPENMAGPIE_IMPORT_FROM:-}" ]; then
         # The import brings the old install's LLM; nothing listens on the
@@ -148,7 +148,7 @@ cmd_upgrade() {
     _stage="$(stage_bundle "$_to")" || fail "Couldn't get $_to's install files (is it a release from 0.20.0 on?): nothing changed."
     if ! get_images "$_to" "$_stage/compose.yaml"; then
         rm -rf "$_stage"
-        fail "Couldn't get $_to's images (can this machine reach ghcr.io?): nothing changed."
+        fail "Couldn't get $_to's images (can this machine reach ghcr.io? A new release's images follow it by a few minutes): nothing changed."
     fi
     # Migrations only go forward: keep a way back.
     docker compose up -d --wait db >/dev/null 2>&1 || true

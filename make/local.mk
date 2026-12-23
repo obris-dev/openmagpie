@@ -233,8 +233,8 @@ local-types: ## Run ty static type checker (core + shared schema pkg + schema_sy
 local-cli-test: ## Run the CLI's tests on the host: every file, or ARGS (e.g. make local-cli-test ARGS="-p test_connection.py")
 	uv run --no-sync python -m unittest discover -s apps/cli/tests $(ARGS)
 
-local-selfhost-test: ## Run magpie-admin's tests on the host: every file, or ARGS (e.g. make local-selfhost-test ARGS="-f valid_port"; needs bats: brew install bats-core, or apt install bats)
-	bats selfhost/tests $(ARGS)
+local-selfhost-test: ## Run magpie-admin's and the CI scripts' tests on the host: every file, or ARGS (e.g. make local-selfhost-test ARGS="-f valid_port"; needs bats: brew install bats-core, or apt install bats)
+	bats selfhost/tests scripts/ci/tests $(ARGS)
 
 local-cli-check: ## Type-check and test the CLI on the host (its deps aren't in the core image)
 	uv sync --all-packages

@@ -43,7 +43,7 @@ OpenMagpie listens wherever communities are having those conversations.
 
 ## Install
 
-One command on the machine that will run it (needs Docker with Compose v2):
+One command on the machine that will run it: a Linux server, or Docker Desktop on a Mac or Windows (needs Docker with Compose v2, on amd64 or arm64):
 
 ```bash
 curl -fsSL https://openmagpie.ai | sh

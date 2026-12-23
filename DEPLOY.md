@@ -16,7 +16,7 @@ An install is one folder (`~/openmagpie-server` by default) holding:
 | `files.txt` | the list of the files above that come with a release |
 | `backups/` | database dumps `magpie-admin backup` writes |
 
-It runs the published images (`ghcr.io/obris-dev/openmagpie-core`, `openmagpie-web`) at `OPENMAGPIE_VERSION`. Nothing is built on the machine.
+It runs the published images (`ghcr.io/obris-dev/openmagpie-core`, `openmagpie-web`) at `OPENMAGPIE_VERSION`, for amd64 and arm64. A new release's images follow it by a few minutes, so an install or upgrade to it right after it's published can find none yet: run it again shortly.
 
 ## The services
 

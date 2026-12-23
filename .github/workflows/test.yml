@@ -1,11 +1,14 @@
 name: Test
 
 # Each area's checks, in parallel, each only when its area changed (shown as
-# Test / core, Test / cli, Test / web, Test / selfhost); lint and the branch name are the CI
-# workflow's. Branch protection requires changes, core, cli and web (and CI's
-# lint and branch-name): a job skipped by its `if:` counts as passed, and
-# `changes` is required because a failed one would skip the rest (skipped
-# counts as passed) and let untested code through.
+# Test / core, Test / cli, Test / web, Test / selfhost; the areas are
+# scripts/ci/changed-areas.sh's); lint and the branch name are the CI
+# workflow's. Branch protection requires changes, core, cli, web and selfhost
+# here, CI's lint and branch-name, and the selfhost workflow's `install` (the
+# install end to end; `selfhost` here is the bats tests: magpie-admin's and the CI scripts'). A job
+# skipped by its `if:` counts as passed, and `changes` is required because a
+# failed one would skip the rest (skipped counts as passed) and let untested
+# code through.
 
 on:
   pull_request:
@@ -60,22 +63,15 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
+        # The path rules are scripts/ci/changed-areas.sh's; anything but a PR
+        # runs everything.
         run: |
-          if [ "$EVENT" != "pull_request" ]; then
-            printf 'core=true\ncli=true\nweb=true\nselfhost=true\n' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
-          printf 'Changed:\n%s\n' "$files"
-          touched() { if printf '%s\n' "$files" | grep -Eq "$1"; then echo true; else echo false; fi; }
-          shared="$(touched '^(packages/openmagpie-schema/|uv\.lock$|pyproject\.toml$|\.github/workflows/(ci|test)\.yml$)')"
-          any() { if [ "$shared" = true ]; then echo true; else touched "$1"; fi; }
-          {
-            echo "core=$(any '^(apps/core/|tools/)')"
-            echo "cli=$(any '^apps/cli/')"
-            echo "web=$(any '^web/')"
-            echo "selfhost=$(any '^(selfhost/|scripts/(install|upgrade|rotate-secrets-key)\.sh$|scripts/quickstart/_(lib|engine)\.sh$)')"
-          } | tee -a "$GITHUB_OUTPUT"
+          set -eu
+          range=all
+          if [ "$EVENT" = "pull_request" ]; then range="origin/${BASE_REF}...HEAD"; fi
+          # Into a variable first, so a failed check fails this step.
+          out="$(sh scripts/ci/changed-areas.sh "$range" core cli web selfhost)"
+          printf '%s\n' "$out" | tee -a "$GITHUB_OUTPUT"
 
   core:
     name: core
@@ -146,7 +142,7 @@ jobs:
       - name: Install bats
         run: command -v bats >/dev/null || { sudo apt-get update && sudo apt-get install -y bats; }
       - name: Tests
-        run: bats selfhost/tests
+        run: bats selfhost/tests scripts/ci/tests
 
   # The web workspace's checks: the schema contract's hop 2, typecheck, and lint.
   # Backstop for hop 2 of the schema contract (schema.json -> web zod). The `lint`
