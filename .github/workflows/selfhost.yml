@@ -34,6 +34,17 @@ permissions:
   contents: read
 
 jobs:
+  # magpie-admin's checks that need no Docker: seconds, before the install.
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install bats
+        run: sudo apt-get update -q && sudo apt-get install -y -q bats
+      - name: Unit tests
+        run: bats selfhost/tests
+
   install:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -174,6 +185,17 @@ jobs:
           admin rotate-key
           test "$(sed -n 's/^SECRETS_ENCRYPTION_KEY=//p' .env)" != "$key"
           curl -fsS "$base/healthz"
+
+      # An install upgraded by a magpie-admin from before files.txt has
+      # only the files that one knew of: the next command gets the rest.
+      - name: Missing install files come back
+        working-directory: ${{ env.OPENMAGPIE_DIR }}
+        run: |
+          set -eu
+          rm files.txt lib/ports.sh lib/keys.sh
+          OPENMAGPIE_SOURCE="$GITHUB_WORKSPACE" sh ./magpie-admin.sh status
+          test -f files.txt && test -f lib/ports.sh && test -f lib/keys.sh
+          cmp lib/ports.sh "$GITHUB_WORKSPACE/selfhost/lib/ports.sh"
 
       - name: Logs
         if: failure()

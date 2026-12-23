@@ -11,14 +11,19 @@ older_than() {
     [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "${1#v}" "${2#v}" | sort -t. -k1,1n -k2,2n -k3,3n | head -n1)" = "${1#v}" ]
 }
 
-# The stable releases, oldest first, one per line, or nothing: vX.Y.Z only
-# (prereleases and the CLI's cli-v* tags left out), sorted by number.
-stable_releases() {
-    curl -fsSL "https://api.github.com/repos/$REPO_SLUG/releases?per_page=100" 2>/dev/null \
-        | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' \
+# The stable releases in GitHub's releases JSON on stdin, oldest first, one
+# per line, or nothing: vX.Y.Z only (prereleases and the CLI's cli-v* tags
+# left out), sorted by number.
+pick_stable() {
+    grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' \
         | sed -E 's/.*"([^"]+)"$/\1/' \
         | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
         | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | sed 's/^/v/' || true
+}
+
+# The stable releases, oldest first, one per line, or nothing.
+stable_releases() {
+    curl -fsSL "https://api.github.com/repos/$REPO_SLUG/releases?per_page=100" 2>/dev/null | pick_stable
 }
 
 # The newest stable release, or nothing (scripts/install.sh's
