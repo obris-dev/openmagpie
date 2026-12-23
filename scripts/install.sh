@@ -103,8 +103,7 @@ install_quickstart() {
 }
 
 # magpie-admin for this version, which fetches the rest itself: downloaded
-# beside the one in place (an existing install's) and moved over it only
-# once whole.
+# beside any left by a cut-off install and moved over it only once whole.
 fetch_admin() {
     mkdir -p "$OPENMAGPIE_DIR"
     _admin="$OPENMAGPIE_DIR/magpie-admin.sh"
@@ -200,10 +199,11 @@ main() {
     # that stopped before that (its files, no finished .env) is picked up
     # where it stopped, by install, which keeps any .env it wrote.
     _resume=0
+    # It upgrades itself: its own magpie-admin gets the new version's
+    # files whole, then hands over to the new one to finish.
     if [ -f "$OPENMAGPIE_DIR/magpie-admin.sh" ] && grep -q '^OPENMAGPIE_VERSION=.' "$OPENMAGPIE_DIR/.env" 2>/dev/null; then
         require_docker
         info "Upgrading the install at $OPENMAGPIE_DIR to $OPENMAGPIE_VERSION"
-        fetch_admin
         exec sh "$OPENMAGPIE_DIR/magpie-admin.sh" upgrade "$OPENMAGPIE_VERSION"
     fi
     if [ -f "$OPENMAGPIE_DIR/magpie-admin.sh" ]; then

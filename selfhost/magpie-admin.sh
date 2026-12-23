@@ -226,7 +226,7 @@ main() {
     case "$_cmd" in
         fetch | "" | help | -h | --help) ;;
         install) ensure_files "$(own_version "${1:-${OPENMAGPIE_VERSION:-}}")"; load_commands ;;
-        finish-upgrade) ensure_files "$(own_version "${1:-}")"; load_commands ;;
+        upgrade | finish-upgrade) ensure_files "$(own_version "${1:-}")"; load_commands ;;
         *) ensure_files "$(own_version)"; load_commands ;;
     esac
     case "$_cmd" in
