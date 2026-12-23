@@ -181,8 +181,9 @@ cmd_import() {
         fail "Couldn't dump the old database; nothing here changed. $_back"
     fi
     ok "Dumped to $_dump"
-    # Not needed past here: stopped now, its volume kept for a way back.
-    (cd "$_old" && docker compose stop db) >/dev/null 2>&1 || true
+    # Not needed past here: all of it stopped now (its database, and helpers
+    # like flaresolverr), its volumes kept for a way back.
+    (cd "$_old" && docker compose stop) >/dev/null 2>&1 || true
 
     step "Loading it here"
     stop_jobs core cron || true
