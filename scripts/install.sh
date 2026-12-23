@@ -122,6 +122,13 @@ require_docker() {
     command -v docker >/dev/null 2>&1 || fail "Docker is required: https://docs.docker.com/engine/install/"
     docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required (the 'docker compose' command)."
     docker info >/dev/null 2>&1 || fail "Docker isn't running (or this user can't reach it): start it, then run this again."
+    # The images are published for these (scripts/ci/image-platforms.sh).
+    _arch="$(docker version --format '{{.Server.Arch}}' 2>/dev/null || true)"
+    case "$_arch" in
+        amd64 | arm64) ;;
+        "") fail "Docker didn't say which architecture it runs: OpenMagpie runs on amd64 and arm64." ;;
+        *) fail "OpenMagpie runs on amd64 and arm64, and this Docker runs $_arch." ;;
+    esac
 }
 
 # OpenMagpie git checkouts on this machine that have run their dev stack,

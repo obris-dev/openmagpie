@@ -11,8 +11,9 @@ the first time.
 3. Make your change; keep it focused (one concern per PR).
 4. Run the checks locally (`make local-check`, plus `make hooks` once so the
    pre-commit hooks run on every commit).
-5. Open a PR against `main`. CI (`lint` + `test`) must pass; `main` only
-   takes changes through a PR.
+5. Open a PR against `main`. Its required checks must pass (the list is at
+   the top of `.github/workflows/test.yml`); `main` only takes changes
+   through a PR.
 
 ## Branch naming
 

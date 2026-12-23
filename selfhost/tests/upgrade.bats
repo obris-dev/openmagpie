@@ -48,9 +48,10 @@ esac
 EOF
     cat > "$BIN/docker" <<'EOF'
 #!/bin/sh
-# Every call succeeds; a database dump comes out non-empty.
+# Every call succeeds; a database dump comes out non-empty, and the daemon
+# is amd64.
 printf '%s\n' "$*" >> "$FAKE_DOCKER_LOG"
-case "$*" in *pg_dump*) printf 'dump' ;; esac
+case "$*" in *pg_dump*) printf 'dump' ;; *Server.Arch*) echo amd64 ;; esac
 exit 0
 EOF
     chmod +x "$BIN/curl" "$BIN/docker"

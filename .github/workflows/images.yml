@@ -7,6 +7,15 @@
 # `changes` job): a web-only merge skips the core build and vice versa. A manual
 # `workflow_dispatch` forces every image, the force-rebuild escape hatch.
 #
+# Every image is published for linux/amd64 and linux/arm64 under one tag
+# (scripts/ci/image-platforms.sh lists them): each architecture is built on a
+# runner of its own, and the tags go on only once both builds are in. An image
+# whose build failed isn't tagged; the others still are.
+#
+# Runs go one at a time, in order, so `latest` never moves back to an older
+# commit. A push that lands while one run waits behind another replaces the
+# waiting one, so that commit gets no sha-<short> of its own.
+#
 # A RELEASE commit (a push to main that changes version.txt against its
 # parent, which only release-please's product bump does) builds every image
 # and tags them with the version as well: v<x.y.z>, and the rolling v<x.y>
@@ -19,41 +28,24 @@
 # image; a manual run never is a release.
 name: images
 
-# Build + push the deployable images to GHCR. ONLY on a merge to main (which is
-# PR-gated) or a manual run — never on tags. Each build publishes an immutable
-# `sha-<short>` (+ a moving `latest`); deploys pin a specific sha via a PR in
-# the openmagpie-deployments repo, so the release gate is a review, not a tag.
-#
-# Each image only rebuilds when its build context actually changed (see the
-# `changes` job): a web-only merge skips the core build and vice versa. A manual
-# `workflow_dispatch` forces every image: the force-rebuild escape hatch.
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: images
+  cancel-in-progress: false
+
+# Read-only by default; the jobs that push claim write for themselves, so the
+# filter job (a third-party action) never holds a token that can publish.
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  # Decide which images to build from what the push touched, then emit a dynamic
-  # matrix the build job fans out over. The filters track each image's FUNCTIONAL
-  # inputs (the files that change the built artifact) — intentionally narrower
-  # than the literal Docker build context. core's Dockerfile does `COPY . /app`,
-  # so apps/cli + root files ride along, but they're inert in the core image
-  # (it runs only openmagpie-core), and any CLI change that actually matters
-  # bumps uv.lock — which IS filtered. So a CLI-only edit skipping a core
-  # rebuild just leaves an unused, identical-to-source copy embedded; no drift.
-  #  - core's context is the repo root; its artifact is apps/core PLUS its
-  #    workspace dep packages/openmagpie-schema, resolved via the root
-  #    uv.lock/pyproject — all of which must trigger a rebuild.
-  #  - email-render's context is web/ and it has NO @magpie/* workspace deps
-  #    (just react-email/react/tsx), so web/packages/** is deliberately OMITTED.
-  #    If it ever takes a @magpie/* dep, add web/packages/** to its filter.
-  #  - web (the app, the self-hosted UI) has context web/ and builds from its
-  #    workspace packages, so web/packages/** and the lock are in its filter.
-  # Each includes this workflow file, so changing the build itself rebuilds all.
+  # Decide which images to build from what the push touched (the rules are
+  # scripts/ci/changed-areas.sh's *-image areas), as the list the build and
+  # merge jobs fan out over.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -62,8 +54,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # The parent commit, to read the version it carried.
-          fetch-depth: 2
+          # Every commit the push brought in, and the parent's version.txt.
+          fetch-depth: 0
       - id: release
         env:
           EVENT: ${{ github.event_name }}
@@ -75,42 +67,27 @@ jobs:
           else
             echo "release=false" >> "$GITHUB_OUTPUT"
           fi
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            core:
-              - 'apps/core/**'
-              - 'packages/**'
-              - 'pyproject.toml'
-              - 'uv.lock'
-              - '.python-version'
-              - 'version.txt'
-              - '.github/workflows/images.yml'
-            email:
-              - 'web/apps/email-render/**'
-              - 'web/pnpm-lock.yaml'
-              - 'web/pnpm-workspace.yaml'
-              - 'web/package.json'
-              - 'web/.dockerignore'
-              - 'version.txt'
-              - '.github/workflows/images.yml'
-            # The app (the self-hosted web UI): its source and every workspace
-            # package it builds from.
-            web:
-              - 'web/apps/app/**'
-              - 'web/packages/**'
-              - 'web/pnpm-lock.yaml'
-              - 'web/pnpm-workspace.yaml'
-              - 'web/package.json'
-              - 'web/.dockerignore'
-              - 'version.txt'
-              - '.github/workflows/images.yml'
+      - id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -eu
+          range=all
+          # A push compares with what main was before it; a manual run
+          # builds everything anyway.
+          if [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            range="${BEFORE}..${GITHUB_SHA}"
+          fi
+          # Into a variable first, so a failed check fails this step.
+          out="$(sh scripts/ci/changed-areas.sh "$range" core-image email-image web-image)"
+          # As core=, email= and web=.
+          printf '%s\n' "$out" | sed 's/-image=/=/' | tee -a "$GITHUB_OUTPUT"
       - id: set
-        # Assemble the matrix include[] as JSON. A manual run or a release
-        # commit forces every image; otherwise include only the images whose filter
-        # matched. `[]` (nothing relevant changed) skips the build job via its
-        # `if` guard below.
+        # The images to build, as JSON: `build` crosses the list with the
+        # architectures and `merge` takes one entry per image. A manual run or
+        # a release commit lists every image; otherwise only those whose filter
+        # matched. `[]` (nothing relevant changed) skips both.
         env:
           ALL: ${{ github.event_name == 'workflow_dispatch' || steps.release.outputs.release == 'true' }}
           CORE: ${{ steps.filter.outputs.core }}
@@ -128,18 +105,101 @@ jobs:
           if [ "$ALL" = "true" ] || [ "$WEB" = "true" ]; then items+=("$web"); fi
           printf 'matrix=[%s]\n' "$(IFS=,; echo "${items[*]}")" >> "$GITHUB_OUTPUT"
 
+  # Each image for each architecture, on a runner of that architecture (no
+  # emulation), pushed by digest only: the tags go on in `merge`.
   build:
     needs: changes
-    # Skip entirely when nothing relevant changed (e.g. a docs-only merge).
     if: needs.changes.outputs.matrix != '[]'
-    name: ${{ matrix.image }}
-    runs-on: ubuntu-latest
+    name: ${{ matrix.image.image }} (${{ matrix.arch.name }})
+    runs-on: ${{ matrix.arch.runner }}
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.matrix) }}
+        image: ${{ fromJSON(needs.changes.outputs.matrix) }}
+        # The architectures in scripts/ci/image-platforms.sh, one runner each.
+        arch:
+          - { name: amd64, platform: linux/amd64, runner: ubuntu-24.04 }
+          - { name: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Labels only (the tags are merge's); the version label is the build's
+      # sha-<short>.
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/obris-dev/${{ matrix.image.image }}
+          tags: type=sha
+
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.dockerfile }}
+          platforms: ${{ matrix.arch.platform }}
+          build-args: ${{ matrix.image.build_args }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # One image per architecture in the index, no attestation entries.
+          provenance: false
+          outputs: type=image,name=ghcr.io/obris-dev/${{ matrix.image.image }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.image.image }}-${{ matrix.arch.name }}
+          cache-to: type=gha,scope=${{ matrix.image.image }}-${{ matrix.arch.name }},mode=max
+
+      - name: Keep the digest for merge
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+
+      # Kept as long as a failed build can be re-run on its own, so a re-run
+      # still finds the other architecture's digest.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests--${{ matrix.image.image }}--${{ matrix.arch.name }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # One multi-architecture image per image: its tags over its digests, only
+  # once every architecture's build is in. Each image on its own, so one
+  # image's failed build doesn't hold back the others.
+  merge:
+    needs: [changes, build]
+    if: ${{ !cancelled() && needs.changes.outputs.matrix != '[]' }}
+    name: ${{ matrix.image.image }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            version.txt
+            scripts/ci
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: digests
+          pattern: digests--${{ matrix.image.image }}--*
+          merge-multiple: true
 
       - uses: docker/setup-buildx-action@v3
 
@@ -165,20 +225,65 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/obris-dev/${{ matrix.image }}
+          images: ghcr.io/obris-dev/${{ matrix.image.image }}
           tags: |
             type=sha
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=${{ steps.version.outputs.tag }},enable=${{ needs.changes.outputs.release == 'true' }}
             type=raw,value=${{ steps.version.outputs.alias }},enable=${{ needs.changes.outputs.release == 'true' && steps.version.outputs.alias != '' }}
 
-      - uses: docker/build-push-action@v6
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
-          push: true
-          build-args: ${{ matrix.build_args }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+      # Nothing is tagged unless there's a digest for every architecture.
+      - name: Tag every architecture
+        env:
+          IMAGE: ghcr.io/obris-dev/${{ matrix.image.image }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          want=$(( $(sh scripts/ci/image-platforms.sh list | wc -l) ))
+          have=0
+          if [ -d digests ]; then have=$(( $(find digests -type f | wc -l) )); fi
+          if [ "$have" -ne "$want" ]; then
+            echo "${IMAGE}: ${have} of ${want} architecture builds are in, so nothing is tagged" >&2
+            exit 1
+          fi
+          args=()
+          while IFS= read -r tag; do [ -n "$tag" ] && args+=(--tag "$tag"); done <<< "$TAGS"
+          sources=()
+          for d in digests/*; do sources+=("${IMAGE}@sha256:$(basename "$d")"); done
+          docker buildx imagetools create "${args[@]}" "${sources[@]}"
+
+      - name: Check it has every architecture
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          ref="$(printf '%s\n' "$TAGS" | grep ':sha-' | head -n1)"
+          docker buildx imagetools inspect "$ref"
+          sh scripts/ci/image-platforms.sh check "$ref"
+
+  # The published image pulls and runs as each architecture, the way an
+  # install pulls it.
+  pull:
+    needs: [changes, merge]
+    if: ${{ !cancelled() && needs.changes.outputs.matrix != '[]' }}
+    name: pull ${{ matrix.image.image }} (${{ matrix.arch.name }})
+    runs-on: ${{ matrix.arch.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.changes.outputs.matrix) }}
+        arch:
+          - { name: amd64, runner: ubuntu-24.04 }
+          - { name: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - env:
+          IMAGE: ghcr.io/obris-dev/${{ matrix.image.image }}
+          ARCH: ${{ matrix.arch.name }}
+        run: |
+          set -euo pipefail
+          # The sha-<short> tag merge put on (metadata-action's type=sha).
+          ref="${IMAGE}:sha-${GITHUB_SHA::7}"
+          docker pull "$ref"
+          got="$(docker image inspect --format '{{.Architecture}}' "$ref")"
+          echo "$ref runs as $got"
+          [ "$got" = "$ARCH" ]

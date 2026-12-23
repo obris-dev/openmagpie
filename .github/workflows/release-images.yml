@@ -6,9 +6,10 @@ name: release-images
 # waits on this file. This exists for the cases that path cannot serve:
 # re-tagging a specific earlier build as a version, or repairing a tag
 # by hand. It copies existing manifests (no rebuild), and only after
-# every image's source is confirmed to exist, so a version is
-# never applied to some images and not the others. A commit from before
-# openmagpie-web was published has no web image, so it can't be tagged here.
+# every image's source is confirmed to exist for every architecture
+# (scripts/ci/image-platforms.sh), so a version is never applied to some
+# images and not the others, or to one architecture alone. A build without
+# a web image, or without an arm64 image, can't be tagged here.
 
 on:
   workflow_dispatch:
@@ -30,6 +31,12 @@ jobs:
     outputs:
       short: ${{ steps.check.outputs.short }}
     steps:
+      # For scripts/ci/image-platforms.sh: the rule, not the commit tagged.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+          sparse-checkout-cone-mode: false
+
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -56,8 +63,9 @@ jobs:
           fi
           short=$(printf '%s' "$SRC_SHA" | cut -c1-7)
           for image in openmagpie-core openmagpie-email-render openmagpie-web; do
-            docker buildx imagetools inspect "ghcr.io/obris-dev/${image}:sha-${short}" >/dev/null \
-              || { echo "refusing: ghcr.io/obris-dev/${image}:sha-${short} does not exist" >&2; exit 1; }
+            # Every image, for every architecture a release is published for.
+            sh scripts/ci/image-platforms.sh check "ghcr.io/obris-dev/${image}:sha-${short}" \
+              || { echo "refusing: ghcr.io/obris-dev/${image}:sha-${short} can't be a release (above)" >&2; exit 1; }
           done
           echo "short=${short}" >> "$GITHUB_OUTPUT"
 

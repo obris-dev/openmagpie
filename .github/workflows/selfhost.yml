@@ -3,39 +3,65 @@ name: selfhost
 # The self-hosted install, end to end: build the core and web images from this
 # commit, install them the way `curl | sh` does (scripts/install.sh, the
 # install files copied from the checkout), then check the result through its
-# one address. Runs when anything the install is made of changes.
+# one address.
+#
+# It runs on every PR, so its `install` check can be required (branch
+# protection requires it by that name: renaming the gate job means updating
+# the protection too). The install legs run only when the PR touches the
+# install's files or the core and web images' inputs; the gate passes when
+# they're skipped for that reason, and fails on anything else, so
+# `install / paths` needn't be required itself.
 on:
   pull_request:
-    # The install's own files, plus the core and web images' inputs (the
-    # filters images.yml builds them on).
-    paths:
-      - "selfhost/**"
-      - "scripts/install.sh"
-      - "scripts/upgrade.sh"
-      - "scripts/rotate-secrets-key.sh"
-      - "scripts/quickstart/_lib.sh"
-      - "scripts/quickstart/_engine.sh"
-      - "apps/core/**"
-      - "packages/**"
-      - "pyproject.toml"
-      - "uv.lock"
-      - ".python-version"
-      - "version.txt"
-      - "web/apps/app/**"
-      - "web/packages/**"
-      - "web/pnpm-lock.yaml"
-      - "web/pnpm-workspace.yaml"
-      - "web/package.json"
-      - "web/.dockerignore"
-      - ".github/workflows/selfhost.yml"
   workflow_dispatch:
+
+# A newer push to a PR cancels its run in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  install:
+  # Whether the PR touches the install's own files or the core and web
+  # images' inputs.
+  paths:
+    name: install / paths
     runs-on: ubuntu-latest
+    outputs:
+      install: ${{ steps.touched.outputs.install }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: touched
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        # The path rules are scripts/ci/changed-areas.sh's (`install`);
+        # anything but a PR runs the install.
+        run: |
+          set -eu
+          range=all
+          if [ "$EVENT" = "pull_request" ]; then range="origin/${BASE_REF}...HEAD"; fi
+          # Into a variable first, so a failed check fails this step.
+          out="$(sh scripts/ci/changed-areas.sh "$range" install)"
+          printf '%s\n' "$out" | tee -a "$GITHUB_OUTPUT"
+
+  # On the architectures in scripts/ci/image-platforms.sh, each on a runner of
+  # its own. The legs report under the one `install` gate below.
+  install-on:
+    name: install / ${{ matrix.arch }}
+    needs: paths
+    if: needs.paths.outputs.install == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
     timeout-minutes: 30
     env:
       OPENMAGPIE_VERSION: ci
@@ -47,8 +73,9 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
-      # Built as images.yml builds them, reading (never writing) the layer
-      # cache its builds on main keep.
+      # Built as images.yml builds them, in its cache scopes (one per image and
+      # architecture): main's layers are read, and this PR's are kept for its
+      # own re-runs (only the final layers, so PRs don't crowd out main's).
       - name: Build the core image
         uses: docker/build-push-action@v6
         with:
@@ -56,7 +83,8 @@ jobs:
           file: apps/core/Dockerfile
           load: true
           tags: ghcr.io/obris-dev/openmagpie-core:ci
-          cache-from: type=gha,scope=openmagpie-core
+          cache-from: type=gha,scope=openmagpie-core-${{ matrix.arch }}
+          cache-to: type=gha,scope=openmagpie-core-${{ matrix.arch }},mode=min
 
       - name: Build the web image
         uses: docker/build-push-action@v6
@@ -66,12 +94,19 @@ jobs:
           build-args: NEXT_PUBLIC_API_URL=/
           load: true
           tags: ghcr.io/obris-dev/openmagpie-web:ci
-          cache-from: type=gha,scope=openmagpie-web
+          cache-from: type=gha,scope=openmagpie-web-${{ matrix.arch }}
+          cache-to: type=gha,scope=openmagpie-web-${{ matrix.arch }},mode=min
 
       # Something else on the machine holds 443: the install stops before
-      # starting anything, naming the port and the override to use.
+      # starting anything, naming the port and the override to use. When the
+      # runner already has a listener on 443, that one is the holder.
       - name: Hold port 443
-        run: docker run -d --name hold-443 -p 443:80 caddy:2.10-alpine
+        run: |
+          if sudo ss -ltnH 'sport = :443' | grep -q .; then
+            echo "443 is already held on this runner:"; sudo ss -ltnp 'sport = :443'
+          else
+            docker run -d --name hold-443 -p 443:80 caddy:2.10-alpine
+          fi
 
       - name: Install, stopped by the busy port
         run: |
@@ -197,3 +232,24 @@ jobs:
         run: |
           docker compose down -v || true
           docker rm -f hold-443 || true
+
+  # Passes when the install passed on every architecture, or when the PR
+  # doesn't touch it (the legs skipped because the paths job said so).
+  install:
+    name: install
+    needs: [paths, install-on]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PATHS: ${{ needs.paths.result }}
+          TOUCHED: ${{ needs.paths.outputs.install }}
+          RESULT: ${{ needs.install-on.result }}
+        run: |
+          echo "paths: ${PATHS} (install touched: ${TOUCHED}) | install legs: ${RESULT}"
+          [ "$PATHS" = "success" ] || exit 1
+          case "$TOUCHED" in
+            true) [ "$RESULT" = "success" ] ;;
+            false) [ "$RESULT" = "skipped" ] ;;
+            *) echo "install / paths gave install='${TOUCHED}', not true or false" >&2; exit 1 ;;
+          esac
