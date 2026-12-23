@@ -3,9 +3,9 @@
 # with the Caddyfile and a .env (the version, the secrets, the LLM), then
 # starts it; DEPLOY.md has the services, the commands and every setting.
 #
-# Upgrading is a new OPENMAGPIE_VERSION and `docker compose pull && docker
-# compose up -d` (`magpie-admin upgrade` does both): `setup` migrates the
-# database before core, cron and the web start.
+# Upgrading is `magpie-admin upgrade`: the new release's install files and
+# images, then `setup` migrates the database before core, cron and the web
+# start.
 # Its own project name, never a checkout's: a git checkout's compose project
 # is its folder's name (usually "openmagpie"), and two stacks under one name
 # replace each other's containers. Its containers and volumes are named for it.
@@ -55,9 +55,26 @@ services:
       db:
         condition: service_healthy
 
-  # The API (gunicorn, the image's own command).
+  # The API (gunicorn, as the image's CMD runs it). Core and cron refuse to
+  # start mid key change (magpie-admin rotate-key's pending key, in run/,
+  # still there): every way up, a plain `docker compose up -d` or a restart
+  # included, lands here. They see the install's folder read-only for it:
+  # a folder that always exists, so Docker never makes one for the mount.
+  # The key change's own one-off container replaces this command.
   core:
     <<: *core
+    volumes:
+      - .:/install:ro
+    command:
+      - sh
+      - -c
+      - |
+        if [ -f /install/run/rotating-secrets-key ]; then
+          echo "Core can't start: a change of the encryption key didn't finish. Run: magpie-admin rotate-key" >&2
+          exit 1
+        fi
+        exec uv run --no-sync --no-dev --package openmagpie-core --group cloud \
+          gunicorn --chdir apps/core conf.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120
     depends_on:
       setup:
         condition: service_completed_successfully
@@ -76,7 +93,17 @@ services:
   # schedule in the image's apps/core/crontab.
   cron:
     <<: *core
-    command: ["supercronic", "/app/apps/core/crontab"]
+    volumes:
+      - .:/install:ro
+    command:
+      - sh
+      - -c
+      - |
+        if [ -f /install/run/rotating-secrets-key ]; then
+          echo "Cron can't start: a change of the encryption key didn't finish. Run: magpie-admin rotate-key" >&2
+          exit 1
+        fi
+        exec supercronic /app/apps/core/crontab
     # On a stop (an upgrade, a restore), supercronic waits for the running
     # passes: a minute lets most finish rather than be killed mid-pass.
     stop_grace_period: 60s
@@ -158,8 +185,8 @@ services:
     restart: unless-stopped
 
   # Optional: fetches pages behind anti-bot challenges for sources that need
-  # it. `docker compose --profile challenge up -d`, then
-  # SOURCE_CHALLENGE_BYPASS_URL=http://flaresolverr:8191/v1 in .env.
+  # it. magpie-admin set COMPOSE_PROFILES=challenge
+  # SOURCE_CHALLENGE_BYPASS_URL=http://flaresolverr:8191/v1 turns it on.
   flaresolverr:
     image: ghcr.io/flaresolverr/flaresolverr:v3.3.21
     profiles: ["challenge"]

@@ -12,6 +12,25 @@
 # Run a Django management command in the core container.
 manage() { docker compose exec -T core uv run --package openmagpie-core python apps/core/manage.py "$@"; }
 
+# The command that runs manage.py in a container: a checkout's by default; a
+# self-hosted install sets its own (one that never re-syncs the image).
+OPENMAGPIE_MANAGE_RUN="${OPENMAGPIE_MANAGE_RUN:-uv run --package openmagpie-core python apps/core/manage.py}"
+
+# Ask the scheduled passes running in each service named to stop, before
+# the service itself is: each turns the signal into a clean exit, releasing
+# its lock and finishing what it can (SingleFlightCommand). stop_due_jobs
+# reaches its own container only, hence one ask per service. A service
+# that's down, or a version without the command, has nothing to ask: it
+# fails, once all were asked, so a caller can say so.
+stop_jobs() {
+    _sj_status=0
+    for _sj_service in "$@"; do
+        # shellcheck disable=SC2086  # OPENMAGPIE_MANAGE_RUN is the command, split on purpose
+        docker compose exec -T "$_sj_service" $OPENMAGPIE_MANAGE_RUN stop_due_jobs >/dev/null 2>&1 || _sj_status=1
+    done
+    return "$_sj_status"
+}
+
 # True (exit 0) when $1 is a truthy boolean string: 1/true/yes/on,
 # case-insensitive. Everything else (false/0/empty/unset/garbage) is false, so an
 # ambiguous value fails safe. SKIP_DATA_SEED is parsed through this in both
@@ -33,11 +52,11 @@ env_get() {
 # Read KEY=$1 from the env file, falling back to its example - the SINGLE
 # source for the shipped defaults, so the scripts don't re-hardcode (and drift
 # from) the default URL/model that already live there. A checkout's are
-# apps/core/.env and .env.example; the self-hosted install sets ENV_FILE and
-# ENV_EXAMPLE_FILE to its own.
+# apps/core/.env and .env.example; the self-hosted install sets
+# OPENMAGPIE_ENV_FILE and OPENMAGPIE_ENV_EXAMPLE_FILE to its own.
 env_get_default() {
-    _v="$(env_get "$1" "${ENV_FILE:-apps/core/.env}")"
-    [ -n "$_v" ] || _v="$(env_get "$1" "${ENV_EXAMPLE_FILE:-apps/core/.env.example}")"
+    _v="$(env_get "$1" "${OPENMAGPIE_ENV_FILE:-apps/core/.env}")"
+    [ -n "$_v" ] || _v="$(env_get "$1" "${OPENMAGPIE_ENV_EXAMPLE_FILE:-apps/core/.env.example}")"
     printf '%s' "$_v"
 }
 
@@ -144,7 +163,9 @@ ensure_env() {
 # container command refuses to start while it's there (docker-compose.yml, so
 # every way up is covered); the make targets and scripts ask
 # `refuse_while_rotating` first too, to say it before anything runs.
-ROTATING_KEY_FILE=apps/core/.rotating-secrets-key
+# Next to a checkout's .env; a self-hosted install names its own
+# (OPENMAGPIE_ROTATING_KEY_FILE), where its core and cron can see it.
+ROTATING_KEY_FILE="${OPENMAGPIE_ROTATING_KEY_FILE:-$(dirname "${OPENMAGPIE_ENV_FILE:-apps/core/.env}")/.rotating-secrets-key}"
 refuse_while_rotating() {
     [ -f "$ROTATING_KEY_FILE" ] || return 0
     echo "Core can't start yet: a change of the encryption key didn't finish (${ROTATING_KEY_FILE} is still there)." >&2
