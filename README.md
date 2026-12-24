@@ -23,9 +23,6 @@
   <img src="assets/cli-tour.gif" alt="magpie CLI tour: the feed's sources, the watch's semantic filter, then the matches with scores and links" width="900">
 </p>
 
-> [!TIP]
-> **CLI not for you?** A UI is on the way. Star the repo for updates, or sign up at [openmagpie.ai](https://www.openmagpie.ai/) and we'll email you once when it's ready.
-
 ## What it does
 
 You scan social platforms and community sites (X/Twitter, YouTube, Reddit, Hacker News, RSS feeds, and more) looking for someone talking about your product, hitting a problem it solves, or asking a question you can answer well. Getting there while the conversation is happening is how you build a brand and a community around what you know: a mention answered the day it's posted beats one found in next month's report. OpenMagpie watches the threads for you so you spend your time on engagement instead of searching.
@@ -69,6 +66,25 @@ OPENMAGPIE_VERSION=vX.Y.Z sh openmagpie/scripts/install.sh
 ```
 
 It serves plain HTTP on port 80; `magpie-admin set OPENMAGPIE_ADDRESS=magpie.example.com` (a domain pointed at the machine) serves HTTPS with a certificate it gets itself. `magpie-admin` runs it from there: `status`, `start`, `stop`, `logs`, `set` for settings, `upgrade`, `backup`. The CLI talks to the same address: `pipx install openmagpie`, then `magpie --server http://<address> auth login`. [DEPLOY.md](DEPLOY.md) covers the services, every setting, backups, upgrades and moving an older install in.
+
+### Upgrading
+
+```bash
+magpie-admin upgrade          # the newest release, or one you name: magpie-admin upgrade vX.Y.Z
+```
+
+It fetches that release's install files, backs up the database, pulls its images and restarts; migrations run before anything else starts, and your data and `.env` stay. By hand, in the install's folder (`files.txt` lists each file a release ships: its place in the repo, then in the install):
+
+```bash
+v=vX.Y.Z    # the release to move to: one from https://github.com/obris-dev/openmagpie/releases
+raw="https://raw.githubusercontent.com/obris-dev/openmagpie/$v"
+curl -fsSL -o files.txt "$raw/selfhost/files.txt"
+grep -v '^#' files.txt | while read -r from to; do
+  [ -n "$to" ] && mkdir -p "$(dirname "$to")" && curl -fsSL -o "$to" "$raw/$from"
+done
+# set OPENMAGPIE_VERSION=$v in .env, then:
+magpie-admin start
+```
 
 ## Develop it (the quickstart)
 
@@ -114,11 +130,11 @@ magpie watch create                          # opens $EDITOR on a watch template
 magpie activity summary --action <action_id> # per-state run breakdown for any action (filter, webhook, log)
 ```
 
-On a headless box (a server you SSH into, no browser), skip the device flow and use a personal access token. Mint one on the server, then sign in with it on the box, the token is pasted (stdin or a hidden prompt, never the command line) and stored in `~/.magpie` at `0600`, persisting across sessions:
+On a headless box (a server you SSH into, no browser), skip the device flow and use a personal access token. Mint one where you're signed in with a browser, then sign in with it on the box; the token is pasted (stdin or a hidden prompt, never the command line) and stored in `~/.magpie` at `0600`, persisting across sessions:
 
 ```bash
-# on the server (the issue_cli_token management command, via the local stack):
-make local-manage CMD="issue_cli_token --email you@example.com --name my-box"
+# where you're signed in:
+magpie auth token create --name my-box
 # then, on the box:
 magpie auth login --token   # paste the printed token at the prompt
 ```
@@ -146,26 +162,9 @@ Each stage is single-flight: a pass that outruns its interval self-skips the nex
 
 Run `make help` for the full target list (`make up` / `down`, `make logs`, `make local-test`, `make local-check`, and so on).
 
-### Upgrading
+### Upgrading a checkout
 
-An install (`curl | sh`) moves to the newest release, or the one you name:
-
-```bash
-magpie-admin upgrade          # or a release you name: magpie-admin upgrade vX.Y.Z
-```
-
-It fetches that release's install files, pulls its images and restarts; migrations run before anything else starts, and your data and `.env` stay. By hand, in the install's folder:
-
-```bash
-v=vX.Y.Z    # the release to move to: one from https://github.com/obris-dev/openmagpie/releases
-for f in compose.yaml Caddyfile; do
-  curl -fsSLO "https://raw.githubusercontent.com/obris-dev/openmagpie/$v/selfhost/$f"
-done
-# set OPENMAGPIE_VERSION=$v in .env, then:
-docker compose pull && docker compose up -d
-```
-
-A quickstart checkout upgrades in place from its directory:
+A quickstart checkout upgrades in place from its directory (an install upgrades with [`magpie-admin upgrade`](#upgrading)):
 
 ```bash
 make upgrade                  # or: ./scripts/upgrade.sh
@@ -228,8 +227,8 @@ Delivery is **instant** (per item) or **digest** (a window of items batched into
 `item` is what the action's `fields` map names, each key filled from the item (`title: title`) or from another step's output (`company: {step: <extract step id>, field: company}`); with an empty map, it's all of the feed item. (`include_fields: [title, url]`, the older way to write `fields: {title: title, url: url}`, is refused with that hint.) Another step's output the item doesn't have (its step hasn't run for it, failed, or gave no value) is sent as `null`, and the run's result lists it under `missing` with why. An item field the item doesn't have is left out. `magpie watch action fields <id>` lists the fields a step can send (`--watch <id> --kind <kind>` for one not added yet). Each item's `key` is `source:external_id`; delivery is at-least-once, so receivers dedup on it. Every call is recorded as a `WatchActionDelivery` you can inspect:
 
 ```bash
-make local-cli ARGS="delivery list --action <webhook_action_id>"    # the list: state / HTTP / host / items / attempt
-make local-cli ARGS="delivery get <delivery_id>"                    # one call in full, incl. the exact body sent
+magpie delivery list --action <webhook_action_id>    # the list: state / HTTP / host / items / attempt
+magpie delivery get <delivery_id>                    # one call in full, incl. the exact body sent
 ```
 
 ### Send matches to OpenBower
@@ -325,7 +324,8 @@ Social listening is a crowded market (Brand24, Mention, Octolens, Syften, and to
 |---|---|
 | Connectors | Reddit, Hacker News, RSS/Atom, X/Twitter, YouTube, Product Hunt ([below](#connectors)) |
 | Engines | Any OpenAI-compatible `/v1` API: Ollama, vLLM, llama.cpp, LM Studio, OpenAI, ... |
-| Action kinds | `semantic_filter` (LLM-judged), `webhook`, `bower` (OpenBower), `log` |
+| Interfaces | the web app, the `magpie` CLI, the REST API (`/v1`) |
+| Action kinds | `semantic_filter` (LLM-judged), `extract` (LLM-pulled fields), `webhook`, `bower` (OpenBower), `log` |
 | Delivery modes | instant, digest |
 | Webhook methods | `POST`, `PUT`, `PATCH` |
 | Delivery audit | per-attempt `WatchActionDelivery` |
@@ -346,7 +346,7 @@ X/Twitter and YouTube ride an unofficial route; [apps/core/credentials/README.md
 ## Roadmap
 
 - **More connectors**: Facebook, TikTok, and Instagram (soon to be added), then Slack, LinkedIn, GitHub, Bluesky, and Mastodon.
-- **More engines**: Anthropic, OpenAI, and a keyword engine behind the same `Engine` Protocol.
+- **More engines**: Anthropic and a keyword engine behind the same `Engine` Protocol.
 - **Learns from feedback**: thumbs up/down on past matches become few-shot examples for the next pass.
 - **Run-history in the payload**: the upstream filter score and chain provenance as an opt-in webhook field.
 - **Branching and parallel chains**: the data model already carries `WatchPath` and dense action ranks; multi-path and DAG branching are post-v1.
@@ -366,17 +366,24 @@ apps/
     feeds/                    Feed + Source + FeedItem + FeedCleanup models + poll orchestrator + item log
     engine/                   Engine Protocol + OpenAICompatEngine + registry (+ probe)
     watches/                  Watch + WatchFeed + WatchPath + WatchAction + WatchActionRun + WatchActionDelivery
+    webhooks/                 saved webhooks (one URL and its auth, used by many steps)
+    integrations/             outside services (openbower/: connections and saved signals)
+    vault/                    encrypted secrets (SECRETS_ENCRYPTION_KEY)
+    telemetry/                anonymous usage telemetry (TELEMETRY.md)
     conf/                     settings (base/local), urls, wsgi
   cli/                        magpie CLI (Typer + httpx + Pydantic); distributed as a standalone wheel
 packages/
   openmagpie-schema/          Pure Pydantic models shared by core + cli (configs, wire types, feed shapes)
-web/                          pnpm workspace: apps/{app,marketing,email-render} (Next.js) + packages/{ui,api-utils,auth,tailwind-config}
+web/                          pnpm workspace: apps/{app,marketing,blog,email-render} (Next.js) + packages/{ui,api-utils,auth,schema,tailwind-config,eslint-config}
+selfhost/                     the self-hosted install's files (files.txt lists them) + its tests; DEPLOY.md documents it
 make/                         Per-concern Makefile targets
-scripts/                      quickstart installer (quickstart/{bootstrap,preflight,run,seed,tick}.sh) + dev tooling (Docker preflight, git hooks, whitespace/branch/length checks, make-help)
+scripts/                      install.sh (the one-line install), the quickstart (quickstart/), upgrade.sh, ci/ (path rules for CI) + dev tooling
+tools/                        Python dev tooling (schema_sync/: the shared schema.json)
 ```
 
 ## Documentation
 
+- [DEPLOY.md](DEPLOY.md): the self-hosted install: its services, `magpie-admin`, every setting, backups and upgrades.
 - [CONTRIBUTING.md](CONTRIBUTING.md): contribution flow, branch naming, running the checks.
 - [CHANGELOG.md](CHANGELOG.md): notable changes per release.
 - [magpie CLI reference](apps/cli/README.md): install + the full command list.
@@ -385,7 +392,7 @@ scripts/                      quickstart installer (quickstart/{bootstrap,prefli
 
 ## Telemetry
 
-OpenMagpie ships **anonymous, opt-in** usage telemetry, **off by default**. It helps prioritize what to build (a UI? which sources next? is setup too hard?) without ever sending your content. Enable it during `quickstart`, or with `make local-manage CMD="telemetry enable"`; turn it off any time with `make local-manage CMD="telemetry disable"` or `DO_NOT_TRACK=1`. Exactly what is and isn't collected: [apps/core/TELEMETRY.md](apps/core/TELEMETRY.md).
+OpenMagpie sends **anonymous** usage telemetry, **on by default** and easy to turn off. It helps prioritize what to build (which sources next? is setup too hard?) without ever sending your content. Turn it off with `magpie telemetry disable`, or `DO_NOT_TRACK=1` (`magpie-admin set DO_NOT_TRACK=1` on an install). Exactly what is and isn't collected: [apps/core/TELEMETRY.md](apps/core/TELEMETRY.md).
 
 ## License
 
