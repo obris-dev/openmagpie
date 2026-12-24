@@ -573,6 +573,11 @@ ENGINE_API_KEY = os.environ.get("ENGINE_API_KEY", "")
 # clear EngineRequestRejected. List a backend's models with:
 #   uv run --package openmagpie-core python -m engine.scripts.probe <ENGINE_BASE_URL> [key]
 ENGINE_MODEL = os.environ.get("ENGINE_MODEL", "")
+# ENGINE_REASONING_EFFORT: how much ENGINE_MODEL, a thinking model, reasons before
+# it answers (`none` turns its thinking off, so it answers without reasoning first).
+# Sent as `reasoning_effort` with ENGINE_MODEL's requests only, never a step's own
+# model; empty sends nothing. engine.W002 warns on a value no known backend takes.
+ENGINE_REASONING_EFFORT = os.environ.get("ENGINE_REASONING_EFFORT", "").strip().lower()
 # ENGINE_MAX_RETRIES: how many times the OpenAI client itself retries a transient
 # failure (429 / 5xx / timeout) with exponential backoff + jitter, honoring
 # Retry-After, BEFORE it surfaces to the drain. This is the smoothing layer that

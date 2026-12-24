@@ -59,7 +59,15 @@ class EngineRequestRejected(ValueError):
     Distinct from transient failures (engine down, rate-limited, malformed JSON),
     which keep propagating as recoverable. The action runner maps this to an
     ERRORED run - like the unknown-engine-kind path - so the operator sees the
-    exact fix instead of the same 4xx retrying every cycle."""
+    exact fix instead of the same 4xx retrying every cycle.
+
+    `reasoning_effort_sent` is the ENGINE_REASONING_EFFORT the refused request
+    carried ("" when it carried none), so the run's message names that setting
+    only when it could be the cause."""
+
+    def __init__(self, message: str, *, reasoning_effort_sent: str = "") -> None:
+        super().__init__(message)
+        self.reasoning_effort_sent = reasoning_effort_sent
 
 
 class Engine(Protocol):

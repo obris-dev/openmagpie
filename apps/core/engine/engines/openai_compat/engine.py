@@ -14,7 +14,9 @@ Why this is safe for ANYTHING claiming OpenAI compatibility (the claim is a fuzz
 promise, not a contract):
   1. We depend only on the universal subset - chat-completions with `messages` +
      `temperature`, and `models.list()` - never the long tail (logprobs,
-     tool_choice, n, ...) that backends commonly leave unimplemented.
+     tool_choice, n, ...) that backends commonly leave unimplemented. The one
+     exception is opt-in: `reasoning_effort`, sent only when the operator sets
+     ENGINE_REASONING_EFFORT.
   2. We don't assume the fuzzy parts work - the JSON schema is ALSO in the system
      prompt, and `JudgmentJSON.model_validate_json` validates the reply whether or
      not the backend honored `response_format`. A backend that silently ignores it
@@ -76,7 +78,15 @@ class OpenAICompatEngine:
 
     kind = "openai_compat"
 
-    def __init__(self, *, base_url: str, default_model: str, api_key: str = "", max_retries: int = 0) -> None:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        default_model: str,
+        api_key: str = "",
+        max_retries: int = 0,
+        reasoning_effort: str = "",
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         # `default_model` is the fallback when a caller's config leaves
         # `engine.model` empty. Named "default_model" (not "model") because
@@ -84,6 +94,9 @@ class OpenAICompatEngine:
         # would read ambiguously.
         self.default_model = default_model
         self.api_key = api_key
+        # ENGINE_REASONING_EFFORT: ENGINE_MODEL's, sent only with requests to that
+        # model (a step's own `engine.model` never gets it), and never when empty.
+        self.reasoning_effort = reasoning_effort
         # Built once here, not lazily: the engine is constructed at registry init on the
         # startup thread before any drain worker exists, so eager construction is race-free
         # where a lazy check-then-set would let N worker threads each build a client (N-1
@@ -151,14 +164,16 @@ class OpenAICompatEngine:
 
     def _base_params(self, *, model: str, system_prompt: str, user_prompt: str) -> dict[str, Any]:
         """The typed base chat request (model, greedy temperature, system+user
-        messages) dumped to the kwargs dict the client splats. Callers layer the
-        structured-output schema on via `_apply_json_schema`."""
+        messages, and the reasoning effort when `model` is ENGINE_MODEL), dumped
+        to the kwargs dict the client splats. Callers layer the structured-output
+        schema on via `_apply_json_schema`."""
         return ChatRequest(
             model=model,
             messages=[
                 ChatMessage(role="system", content=system_prompt),
                 ChatMessage(role="user", content=user_prompt),
             ],
+            reasoning_effort=(self.reasoning_effort or None) if model == self.default_model else None,
         ).as_params()
 
     def _chat_params(

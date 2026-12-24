@@ -25,3 +25,25 @@ def engine_model_configured(app_configs: Any = None, **kwargs: Any) -> list[Chec
             id="engine.W001",
         )
     ]
+
+
+# The reasoning efforts OpenAI's API and Ollama's take. A newer backend may take
+# others, so a value outside these warns rather than stopping the server.
+KNOWN_REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+
+
+@register()
+def engine_reasoning_effort_known(app_configs: Any = None, **kwargs: Any) -> list[CheckWarning]:
+    """Warn (don't error) when ENGINE_REASONING_EFFORT is set to a value no known
+    backend takes: a typo would otherwise fail every judgment of ENGINE_MODEL."""
+    effort = settings.ENGINE_REASONING_EFFORT
+    if not effort or effort in KNOWN_REASONING_EFFORTS:
+        return []
+    return [
+        CheckWarning(
+            f"ENGINE_REASONING_EFFORT is {effort!r}, which no known LLM takes; every judgment "
+            "of ENGINE_MODEL is refused if yours doesn't either.",
+            hint=f"Use one of {', '.join(KNOWN_REASONING_EFFORTS)}, or unset it so the field isn't sent.",
+            id="engine.W002",
+        )
+    ]

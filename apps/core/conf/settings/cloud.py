@@ -44,7 +44,8 @@ DEFAULT_FROM_EMAIL, EMAIL_HOST/PORT (non-Brevo relay),
 SECURE_SSL_REDIRECT (on by default), SECURE_HSTS_SECONDS (off; enable once TLS
 is stable), SHORTLINK_IP_HASH_SALT (defaults to SECRET_KEY), SHORTLINK_TRUST_CF_HEADERS
 (ON here since the origin is CF-tunnel-fronted), the WEBHOOK_*/SOURCE_* SSRF gates
-(on by default).
+(on by default), ENGINE_REASONING_EFFORT (how much ENGINE_MODEL thinks; unset
+sends nothing).
 """
 
 import contextlib

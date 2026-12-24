@@ -22,6 +22,7 @@ def _build() -> Engine:
         default_model=settings.ENGINE_MODEL,
         api_key=settings.ENGINE_API_KEY,
         max_retries=settings.ENGINE_MAX_RETRIES,
+        reasoning_effort=settings.ENGINE_REASONING_EFFORT,
     )
 
 

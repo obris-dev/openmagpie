@@ -7,6 +7,7 @@ ENGINE_API_KEY. Read-only; never mutates anything."""
 
 from typing import Any
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from engine import registry as engine_registry
@@ -29,4 +30,8 @@ class Command(BaseCommand):
                 msg = f"{msg}\n{status.how_to_fix}"
             raise CommandError(msg)
         models = ", ".join(status.available_models) or "(none reported)"
-        self.stdout.write(f"LLM reachable; default model {status.default_model!r}; available: {models}")
+        # The reasoning effort rides with the default model's requests, so a run
+        # refused over it can be traced from here.
+        effort = settings.ENGINE_REASONING_EFFORT
+        sent = f"; reasoning effort {effort!r}" if effort else ""
+        self.stdout.write(f"LLM reachable; default model {status.default_model!r}{sent}; available: {models}")

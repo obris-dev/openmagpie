@@ -140,7 +140,13 @@ class ExtractRunTests(SimpleTestCase):
     def test_engine_rejection_errors(self) -> None:
         out = self._run(_StubEngine(raises=EngineRequestRejected("bad request")))
         self.assertEqual(out.state, WatchActionRunState.ERRORED)
-        self.assertEqual(out.error, run_messages.ENGINE_REJECTED)
+        self.assertEqual(out.error, run_messages.engine_rejected(reasoning_effort_sent=""))
+        self.assertNotIn("ENGINE_REASONING_EFFORT", out.error)
+
+    def test_engine_rejection_names_the_reasoning_effort_only_when_sent(self) -> None:
+        out = self._run(_StubEngine(raises=EngineRequestRejected("bad request", reasoning_effort_sent="high")))
+        self.assertEqual(out.state, WatchActionRunState.ERRORED)
+        self.assertIn("ENGINE_REASONING_EFFORT", out.error)
 
     def test_unhydratable_item_errors(self) -> None:
         bad = ActionItem(data={"source": "x", "kind": "totally_unknown"}, key="x:1", source_label="x", source_kind="x")
