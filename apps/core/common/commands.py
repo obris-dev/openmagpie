@@ -46,6 +46,21 @@ from common.locks import job_lock
 
 logger = logging.getLogger(__name__)
 
+# A check command's answer to the script that runs it (magpie-admin): exits
+# with this when what it checks for holds, 0 when it doesn't; anything else
+# means it couldn't tell.
+CHECK_HOLDS_EXIT_CODE = 3
+
+
+class CheckCommand(BaseCommand):
+    """A command that answers a question for a script, by its exit code
+    (CHECK_HOLDS_EXIT_CODE or 0), with any detail on stdout's last lines (the
+    app's logs share stdout). It skips Django's system checks, which would
+    print their warnings into every answer; the install's setup runs them."""
+
+    requires_system_checks = []
+
+
 # The marker every management-command module path contains. The default
 # lock name is the segment AFTER it (the file = the invocation name).
 _COMMANDS_MARKER = ".management.commands."

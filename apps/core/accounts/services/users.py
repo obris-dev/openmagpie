@@ -7,6 +7,7 @@ needed, User isn't account-scoped; users join accounts via UserProfile).
 from __future__ import annotations
 
 from django.conf import settings
+from django.contrib.auth.hashers import check_password
 
 from accounts.constants import AccountsSignup
 from accounts.models.user import User
@@ -48,6 +49,18 @@ class UserGlobal:
     def get_by_email(email: str) -> User:
         """Raises User.DoesNotExist if missing. Case-insensitive."""
         return User.objects.get(email__iexact=email)
+
+    @staticmethod
+    def find_by_email(email: str) -> User | None:
+        """The user with this email, any case, or None."""
+        return User.objects.filter(email__iexact=email).first()
+
+    @staticmethod
+    def password_matches(user: User, raw_password: str) -> bool:
+        """Whether `raw_password` is the user's password, writing nothing
+        (`User.check_password` saves a re-hash when the stored one is from
+        an older hasher)."""
+        return check_password(raw_password, user.password)
 
     @staticmethod
     def get(id: str) -> User:

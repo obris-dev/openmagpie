@@ -48,9 +48,6 @@ OPENMAGPIE_ENV_EXAMPLE_FILE=env.example
 # and refuse to start while it's there.
 OPENMAGPIE_ROTATING_KEY_FILE=run/rotating-secrets-key
 export OPENMAGPIE_ENV_FILE OPENMAGPIE_ENV_EXAMPLE_FILE OPENMAGPIE_ROTATING_KEY_FILE
-# The seeded login of a git-checkout install (seed_quickstart's defaults).
-SEEDED_EMAIL="local@openmagpie.local"
-SEEDED_PASSWORD="openmagpie-local"
 # The database a restore loads into first, swapped in only once it's whole.
 RESTORE_DB="openmagpie_restore"
 MANAGE="uv run --no-sync --package openmagpie-core python apps/core/manage.py"

@@ -210,6 +210,63 @@ jobs:
           test "$(sed -n 's/^SECRETS_ENCRYPTION_KEY=//p' .env)" != "$key"
           curl -fsS "$base/healthz"
 
+      # A backup restored whole; a restore that would put the quickstart's
+      # public password on the network, or a dump from a newer version, is
+      # stopped.
+      - name: Back up and restore
+        working-directory: ${{ env.OPENMAGPIE_DIR }}
+        run: |
+          set -eu
+          base=http://127.0.0.1
+          admin() { sh ./magpie-admin.sh "$@"; }
+          manage() { docker compose exec -T core uv run --no-sync --package openmagpie-core python apps/core/manage.py "$@"; }
+          sql() { docker compose exec -T db psql -qtA -U openmagpie -d openmagpie -c "$1"; }
+          signin() {
+            curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://127.0.0.1' -H 'Content-Type: application/json' \
+              -d '{"email":"owner@example.com","password":"Plum-Harbor-Lantern-42"}' "$base/v1/auth/login"
+          }
+          count() { sql "SELECT count(*) FROM accounts_user WHERE email = '$1'"; }
+          # Backed up and restored: an account made after the backup is
+          # gone, and the accounts from before sign in as they did.
+          admin backup backups/whole.dump
+          manage shell -c "from accounts.services import UserService; UserService.Global.create(email='after@example.com', password='Plum-Harbor-Lantern-42')"
+          test "$(count after@example.com)" = 1
+          OPENMAGPIE_CONFIRM=1 admin restore backups/whole.dump
+          curl -fsS "$base/healthz"
+          test "$(count after@example.com)" = 0
+          test "$(signin)" = 200
+          # The quickstart's login with its example password: with no one
+          # at a terminal to change it, the web app isn't started.
+          # It's only in the dump, so the dump is what brings it in.
+          manage shell -c "from accounts.services import UserService; UserService.Global.create(email='local@openmagpie.local', password='openmagpie-local')"
+          admin backup backups/quickstart.dump
+          sql "DELETE FROM accounts_user WHERE email = 'local@openmagpie.local'"
+          if OPENMAGPIE_CONFIRM=1 admin restore backups/quickstart.dump > restore.out 2>&1; then
+            cat restore.out; echo "restored with the quickstart's password"; exit 1
+          fi
+          cat restore.out
+          grep -qF "local@openmagpie.local still has the quickstart's password" restore.out
+          if curl -fsS -m 5 "$base/healthz" >/dev/null 2>&1; then echo "answering with the quickstart's password"; exit 1; fi
+          test "$(count local@openmagpie.local)" = 1
+          sql "DELETE FROM accounts_user WHERE email = 'local@openmagpie.local'"
+          admin start
+          # A dump with a migration this version doesn't have is refused,
+          # and the database is left as it was.
+          users="$(sql 'SELECT count(*) FROM accounts_user')"
+          sql "INSERT INTO django_migrations (app, name, applied) VALUES ('feeds', '9999_future', now())"
+          admin backup backups/newer.dump
+          sql "DELETE FROM django_migrations WHERE app = 'feeds' AND name = '9999_future'"
+          if OPENMAGPIE_CONFIRM=1 admin restore backups/newer.dump > restore.out 2>&1; then
+            cat restore.out; echo "restored a newer version's dump"; exit 1
+          fi
+          cat restore.out
+          grep -qF 'is from a newer OpenMagpie' restore.out
+          grep -qF 'feeds.9999_future' restore.out
+          test "$(sql "SELECT count(*) FROM django_migrations WHERE name = '9999_future'")" = 0
+          test "$(sql 'SELECT count(*) FROM accounts_user')" = "$users"
+          admin start
+          test "$(signin)" = 200
+
       # An install upgraded by a magpie-admin from before files.txt has
       # only the files that one knew of: the next command gets the rest.
       - name: Missing install files come back
