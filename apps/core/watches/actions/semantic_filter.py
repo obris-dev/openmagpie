@@ -50,7 +50,10 @@ class SemanticFilterAction(EngineActionMixin, Action):
             )
         except EngineRequestRejected as exc:
             logger.error("semantic_filter: engine rejected request for action=%s: %s", action.id, exc)
-            return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ENGINE_REJECTED)
+            return ActionResult(
+                state=WatchActionRunState.ERRORED,
+                error=run_messages.engine_rejected(reasoning_effort_sent=exc.reasoning_effort_sent),
+            )
 
         passed = judgment.score >= config.threshold
         result = SemanticFilterResult(

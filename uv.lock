@@ -785,7 +785,7 @@ requires-dist = [
     { name = "feedparser", specifier = ">=6.0" },
     { name = "httpcore", specifier = ">=1,<2" },
     { name = "httpx", specifier = ">=0.28" },
-    { name = "openai", specifier = ">=1.40" },
+    { name = "openai", specifier = ">=1.58" },
     { name = "openmagpie-schema", editable = "packages/openmagpie-schema" },
     { name = "posthog", specifier = ">=7" },
     { name = "psycopg", specifier = ">=3.3" },

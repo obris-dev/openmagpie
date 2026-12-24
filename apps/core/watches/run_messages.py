@@ -21,9 +21,7 @@ ITEM_UNREADABLE = "The source item couldn't be read (its stored format is no lon
 CONFIG_INVALID = "This action's configuration is invalid and can't be run."
 RESULT_INVALID = "The action produced a result that doesn't match its registered result schema."
 ENGINE_UNAVAILABLE = "The configured engine isn't available on this server."
-# The LLM answered, but rejected the request as malformed/unauthorized/not-found
-# (a 4xx retrying can't fix) - a server-config defect, not a transient blip.
-ENGINE_REJECTED = "The LLM rejected the request as misconfigured (verify ENGINE_BASE_URL, ENGINE_MODEL, and ENGINE_API_KEY on the server)."
+
 WEBHOOK_BLOCKED = "The webhook destination is not allowed by server policy."
 WEBHOOK_REJECTED = "The webhook endpoint rejected the request (check the URL and credentials)."
 WEBHOOK_SAVED_GONE = "The saved webhook this step sends to is gone; pick another in the step."
@@ -86,3 +84,13 @@ BACKFILL_TARGET_GONE = "The target action was removed before the backfill could 
 BACKFILL_WATCH_GONE = "The watch was removed before the backfill could run."
 BACKFILL_TIMED_OUT = "The backfill exceeded its time limit and was reset to retry."
 BACKFILL_TIMED_OUT_EXHAUSTED = "The backfill repeatedly timed out and has exhausted its retry attempts."
+
+
+def engine_rejected(*, reasoning_effort_sent: str) -> str:
+    """The LLM answered, but rejected the request as malformed/unauthorized/not-found
+    (a 4xx retrying can't fix): a server-config defect, not a transient blip. Names
+    ENGINE_REASONING_EFFORT only when the refused request carried it."""
+    named = "ENGINE_BASE_URL, ENGINE_MODEL, ENGINE_API_KEY, and ENGINE_REASONING_EFFORT"
+    if not reasoning_effort_sent:
+        named = "ENGINE_BASE_URL, ENGINE_MODEL, and ENGINE_API_KEY"
+    return f"The LLM rejected the request as misconfigured (verify {named} on the server)."
