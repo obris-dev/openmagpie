@@ -109,6 +109,16 @@ button's label is fixed: it says what it does ("Create feed", "Save
 changes", "Resync"), never a live count that changes as the form does; the
 busy state swaps the verb ("Saving…").
 
+**Split buttons** (`SplitButton`): when one action has a common way and
+others (a watch's Start, which can also start with earlier posts), the
+button does the common way in one click, and a chevron joined to it opens a
+menu listing every way, the common one first. Each item has a second line
+saying what it gives ("With new posts from now on"); an item that can't be
+done now stays in place, off, its reason as that line ("Add a step first").
+An item that needs more opens a dialog asking only that ("Start with earlier
+posts…", then "How long ago"), checked when its button is pressed, the
+problem under the field.
+
 ## Focus
 
 - **One focus ring, from one global rule** (`:focus-visible` in
@@ -254,7 +264,7 @@ the title ("Feeds", sentence case, accent) and actions on the right (a time
 range the page's numbers cover goes first, in `PageHeader`'s `range`). A
 page's actions are its main one (`actions`: a feed's Pause / Resume, a
 watch's Pause / Start, as a watch made in the app starts paused, before it
-has ever run) and its
+has ever run; a paused watch's Start is a split button, see Buttons) and its
 secondary ones (Edit, Delete, `secondary`): from `sm` up all are buttons,
 the plain ones before the main action and a destructive one last. On a phone
 the title takes its own line, never cut short, and one row sits under it:

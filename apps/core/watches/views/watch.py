@@ -21,6 +21,7 @@ from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import (
     WatchActionInput,
     WatchChangeInput,
+    WatchChangeResponse,
     WatchMutationResponse,
     WatchView,
 )
@@ -35,6 +36,7 @@ from ..api import (
     refuse_outdated_client,
 )
 from ..models import Watch
+from ..operations.change import WatchAlreadyRunningError, WatchChangeOperation, WatchHasNoStepsError
 from ..policy import PolicyError
 from ..serializers.steps import preview_actions
 from ..serializers.watch import WatchCreateSerializer, validate_feed_ids, watch_list_page, watch_mutation, watch_view
@@ -181,9 +183,12 @@ class WatchDetailView(WatchScopedAPIView):
 
     def patch(self, request, watch_id: str):
         """Change any of the watch's on/off, name and feed set (the CLI's pause /
-        resume sends `is_active` alone). Distinct from PUT, which replaces the
-        chain too. Returns the detail view (watch_view), NOT the *_mutation
-        envelope POST/PUT use: there is no dry-run here."""
+        resume sends `is_active` alone), and with a start, its feeds' items from
+        `judge_since` ago (`WatchChangeOperation`). Distinct from PUT, which
+        replaces the chain too. Returns `WatchChangeResponse` (the detail view
+        and the queued backfill's id), NOT the *_mutation envelope POST/PUT use:
+        there is no dry-run here. A start with earlier posts on a running watch
+        is a 409 at `detail`; on a watch with no steps a 400 at `detail`."""
         # The body's one definition is the shared contract (the CLI and the web
         # build theirs from it); feed ownership is checked against this account.
         try:
@@ -193,10 +198,16 @@ class WatchDetailView(WatchScopedAPIView):
         if asked.feed_ids is not None:
             validate_feed_ids(asked.feed_ids, account_id=request.account_id)
         try:
-            self.watch_svc.patch(self.watch, is_active=asked.is_active, name=asked.name, feed_ids=asked.feed_ids)
+            result = WatchChangeOperation(self.watch, asked).run()
+        except WatchAlreadyRunningError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        except WatchHasNoStepsError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except FeedsGoneError as exc:
             return Response({"feed_ids": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(self._view().model_dump(mode="json"), status=status.HTTP_200_OK)
+        backfill_id = None if result.backfill is None else str(result.backfill.id)
+        answer = WatchChangeResponse(**self._view().model_dump(), backfill_id=backfill_id)
+        return Response(answer.model_dump(mode="json"), status=status.HTTP_200_OK)
 
     def delete(self, request, watch_id: str):
         self.watch_svc.delete(self.watch)

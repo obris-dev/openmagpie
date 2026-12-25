@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { START_PARAM, watchActions, webRoutes } from "@magpie/api-utils";
 import type { WatchView } from "@magpie/schema";
 import {
   Button,
+  SplitButton,
   CompactCount,
   DescriptionList,
   LocalTime,
@@ -23,6 +24,7 @@ import { HEADER_BUTTON_CLASS, PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING, Tabs } from "../../_components/tabs";
 import { WatchContext } from "../_lib/watch-context";
 import { DeleteWatchDialog } from "./delete-watch-dialog";
+import { StartWatchDialog } from "./start-watch-dialog";
 import { useWatchTitle } from "./watch-title";
 import { useRange } from "@/app/_lib/use-range";
 import { RangeExact, RangePicker } from "../../_components/range-picker";
@@ -47,6 +49,10 @@ export function WatchShell({
     setWatch(initialWatch);
   }
   const [switching, setSwitching] = useState(false);
+  // "Start with earlier posts…": open, and a new dialog each time (its
+  // amount and checks start fresh).
+  const [starting, setStarting] = useState(false);
+  const [startKey, setStartKey] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const status = activeStatus(watch.is_active);
   const title = useWatchTitle(watch, setWatch);
@@ -75,12 +81,43 @@ export function WatchShell({
     webRoutes.watch(watch.id, range),
   );
 
-  async function setActive(active: boolean) {
+  // Start and Pause swap places when the watch turns on or off: after one
+  // this page made, the focus moves to the one now showing (the old button,
+  // or the dialog's opener, is gone).
+  const pauseButton = useRef<HTMLButtonElement>(null);
+  const switched = useRef(false);
+  function switchTo(next: WatchView) {
+    switched.current = true;
+    setWatch(next);
+  }
+  useEffect(() => {
+    if (!switched.current) return;
+    switched.current = false;
+    (watch.is_active ? pauseButton : startButton).current?.focus();
+  }, [watch.is_active]);
+
+  async function pause() {
     setSwitching(true);
-    const res = await watchActions.setActive(watch.id, active);
+    const res = await watchActions.setActive(watch.id, false);
     setSwitching(false);
-    if (!ensureOk(res, notify, active ? "Couldn't start the watch" : "Couldn't pause the watch")) return;
-    setWatch(res.data);
+    if (!ensureOk(res, notify, "Couldn't pause the watch")) return;
+    switchTo(res.data);
+  }
+
+  /** Start with new posts from now on. */
+  async function start() {
+    setStartAsked(false);
+    setSwitching(true);
+    const res = await watchActions.start(watch.id, null);
+    setSwitching(false);
+    if (!ensureOk(res, notify, "Couldn't start the watch")) return;
+    switchTo(res.data);
+  }
+
+  function startEarlier() {
+    setStartAsked(false);
+    setStartKey((key) => key + 1);
+    setStarting(true);
   }
 
   const details = [
@@ -109,20 +146,37 @@ export function WatchShell({
           description={onSteps ? <RangeExact /> : undefined}
           range={onSteps ? <RangePicker /> : undefined}
           actions={
-            <Button
-              ref={startButton}
-              variant={startAsked ? "primary" : "outline"}
-              size="sm"
-              loading={switching}
-              onClick={() => {
-                // The ask is answered: Start goes back to its usual look.
-                setStartAsked(false);
-                void setActive(!watch.is_active);
-              }}
-              className={HEADER_BUTTON_CLASS}
-            >
-              {watch.is_active ? "Pause" : "Start"}
-            </Button>
+            watch.is_active ? (
+              <Button
+                ref={pauseButton}
+                variant="outline"
+                size="sm"
+                loading={switching}
+                onClick={() => void pause()}
+                className={HEADER_BUTTON_CLASS}
+              >
+                Pause
+              </Button>
+            ) : (
+              // Start is one click, with new posts; the chevron lists every
+              // way to start (DESIGN.md, "Split buttons").
+              <SplitButton
+                ref={startButton}
+                menuLabel="More ways to start"
+                variant={startAsked ? "primary" : "outline"}
+                loading={switching}
+                className={HEADER_BUTTON_CLASS}
+                items={[
+                  { label: "Start", description: "With new posts from now on", onSelect: () => void start() },
+                  {
+                    label: "Start with earlier posts…",
+                    description: "Also judge posts its feeds have from up to a day back",
+                    onSelect: startEarlier,
+                    off: stepCount === 0 ? "Add a step first" : undefined,
+                  },
+                ]}
+              />
+            )
           }
           secondary={[{ label: "Delete", onSelect: () => setDeleting(true), danger: true }]}
         />
@@ -154,6 +208,13 @@ export function WatchShell({
         </div>
       </PageFrame>
       <DeleteWatchDialog watch={watch} open={deleting} onClose={() => setDeleting(false)} />
+      <StartWatchDialog
+        key={startKey}
+        watchId={watch.id}
+        open={starting}
+        onClose={() => setStarting(false)}
+        onStarted={switchTo}
+      />
     </WatchContext>
   );
 }

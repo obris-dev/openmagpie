@@ -13,11 +13,8 @@ MutationResponse) deliberately, so the two primitives read the same.
 """
 
 from datetime import datetime
-from typing import Annotated, Self
 
-from pydantic import BaseModel, Field, field_validator, model_validator
-
-from ..text import ID_MAX, StoredStr
+from pydantic import BaseModel, Field
 
 # The action-node discriminated unions live in `_nodes`, the audit read-path
 # shapes in `_runs`, one run's full detail in `_run_view`, and Activity across
@@ -47,6 +44,8 @@ from ._bower_connect import (
     NewSignalColumn,
     bower_connect_input_adapter,
 )
+from ._change import WatchChangeInput, judge_since_delta
+from ._limits import PATH_MAX_ACTIONS, WATCH_JUDGE_SINCE_MAX_HOURS, WATCH_MAX_FEEDS
 from ._nodes import (
     BowerActionInput,
     BowerActionWire,
@@ -109,16 +108,6 @@ from ._step_move import StepMoveInput, StepOutOfOrderResponse
 from ._step_test import StepTestInput, StepTestResponse
 from ._summary import WatchRunSummary, WatchStepRunCounts
 
-# The most feeds one watch subscribes to. Bounds every step that walks a
-# watch's feeds (the save's checks, locks and inserts, the trigger pass, a
-# resume's cursor move) to one small statement each.
-WATCH_MAX_FEEDS = 100
-
-# How many steps one path's chain can hold. Far past any real chain; it bounds
-# what grows with the chain (a run's journey read, the summary's step list, a
-# whole-chain save's renumber) against runaway use.
-PATH_MAX_ACTIONS = 128
-
 # Public API of the watch package (the envelopes defined here + the action-node
 # unions re-exported from `_nodes`). Listed so the re-exports aren't seen as
 # unused and `from openmagpie_schema.watch import *` stays well-defined.
@@ -127,6 +116,7 @@ __all__ = [
     "PATH_MAX_ACTIONS",
     "RUN_DELIVERED_ITEM_VALUE_LENGTH",
     "RUN_EXCERPT_LENGTH",
+    "WATCH_JUDGE_SINCE_MAX_HOURS",
     "WATCH_MAX_FEEDS",
     "ActivityFigures",
     "ActivityItem",
@@ -189,6 +179,7 @@ __all__ = [
     "WatchActionWire",
     "WatchActionWireFields",
     "WatchChangeInput",
+    "WatchChangeResponse",
     "WatchFeedSummary",
     "WatchInput",
     "WatchListResponse",
@@ -205,6 +196,7 @@ __all__ = [
     "build_watch_action_input",
     "build_watch_action_run_wire",
     "build_watch_action_wire",
+    "judge_since_delta",
     "watch_action_input_adapter",
     "watch_action_run_wire_adapter",
     "watch_action_wire_adapter",
@@ -266,6 +258,14 @@ class WatchView(WatchWire):
     feeds: list[WatchFeedSummary] = Field(default_factory=list)
 
 
+class WatchChangeResponse(WatchView):
+    """`PATCH /v1/watches/<id>`'s answer: the watch, and the backfill a start
+    with `judge_since` queued (`backfill_id`, None otherwise). An older
+    server's answer has no `backfill_id`, so a client reads None there too."""
+
+    backfill_id: str | None = None
+
+
 class WatchMutationResponse(WatchWire):
     """Create / edit response (POST + PUT, real and `?dry_run=true`).
     `id` is absent on a create dry-run preview (server omits the pre-save
@@ -310,36 +310,3 @@ class WatchInput(BaseModel):
     # sign-in): pydantic reads this from the model validation starts at, so
     # the steps' own flag doesn't reach through this envelope.
     model_config = {"extra": "ignore", "hide_input_in_errors": True}
-
-
-class WatchChangeInput(BaseModel):
-    """A change to a watch (`PATCH /v1/watches/<id>`): any of on/off, the name
-    and the whole feed set, never the chain (a full edit replaces that). The one definition of the
-    body: the server validates with it, and the CLI and the web build theirs
-    from it. A field left out (or null) is left as it is; a body naming none of
-    them is refused."""
-
-    is_active: bool | None = None
-    # StoredStr: a NUL is refused (400 under the field), as DRF's CharField
-    # refuses it on create and the full edit; Postgres can't store one.
-    name: StoredStr | None = Field(default=None, max_length=255)
-    feed_ids: list[Annotated[StoredStr, Field(max_length=ID_MAX)]] | None = Field(
-        default=None, max_length=WATCH_MAX_FEEDS
-    )
-
-    model_config = {"extra": "ignore"}
-
-    @field_validator("name")
-    @classmethod
-    def _name_not_blank(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        if not value.strip():
-            raise ValueError("can't be blank")
-        return value.strip()
-
-    @model_validator(mode="after")
-    def _names_something(self) -> Self:
-        if self.is_active is None and self.name is None and self.feed_ids is None:
-            raise ValueError("send is_active, name or feed_ids")
-        return self

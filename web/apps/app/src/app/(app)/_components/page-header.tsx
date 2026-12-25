@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import Link from "next/link";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
-import { Dropdown, DropdownButton, DropdownItem, DropdownMenu, buttonClasses, cn } from "@magpie/ui";
+import { Dropdown, DropdownActionItem, DropdownButton, DropdownMenu, buttonClasses, cn } from "@magpie/ui";
 
 /** An action a page offers beside its main one (Edit, Delete): a button on a
  * wide screen, an item in the "⋯" menu on a phone. One the page's state rules
@@ -98,7 +98,7 @@ export function PageHeader({
                 </DropdownButton>
                 <DropdownMenu>
                   {secondary.map((action) => (
-                    <MenuAction key={action.label} action={action} />
+                    <DropdownActionItem key={action.label} action={action} />
                   ))}
                 </DropdownMenu>
               </Dropdown>
@@ -141,27 +141,5 @@ function SecondaryButton({ action }: { action: HeaderAction }) {
         {action.off}
       </span>
     </div>
-  );
-}
-
-/** A secondary action in the phone's "⋯" menu: off, it keeps its place
- * with its reason on a second line. Only the label dims, so the reason
- * reads at full contrast. */
-function MenuAction({ action }: { action: HeaderAction }) {
-  const reasonId = useId();
-  return (
-    <DropdownItem
-      onClick={action.off ? undefined : action.onSelect}
-      disabled={Boolean(action.off)}
-      aria-describedby={action.off ? reasonId : undefined}
-      className={cn("py-3 data-disabled:opacity-100", action.danger && "text-danger")}
-    >
-      <span className={cn("block", action.off && "opacity-40")}>{action.label}</span>
-      {action.off && (
-        <span id={reasonId} className="block text-xs text-muted">
-          {action.off}
-        </span>
-      )}
-    </DropdownItem>
   );
 }

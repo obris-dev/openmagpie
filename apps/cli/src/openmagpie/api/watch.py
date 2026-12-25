@@ -21,6 +21,7 @@ from openmagpie_schema.watch import (
     WatchActionMutationResponse,
     WatchActionWire,
     WatchChangeInput,
+    WatchChangeResponse,
     WatchInput,
     WatchListResponse,
     WatchMutationResponse,
@@ -39,6 +40,7 @@ __all__ = [
     "BackfillPreview",
     "WatchActionMutationResponse",
     "WatchApi",
+    "WatchChangeResponse",
     "WatchInput",
     "WatchListResponse",
     "WatchMutationResponse",
@@ -111,15 +113,19 @@ class WatchApi:
         raw = self._http.put(routes.watches.detail(watch_id), json_body=body, params=params)
         return WatchMutationResponse.model_validate(raw)
 
-    def set_active(self, watch_id: str, *, is_active: bool) -> WatchView:
-        """PATCH the active flag only (pause/resume): the trigger pass stops/starts
-        running this watch. No chain replace, unlike update(). The body is the
-        shared contract's change (`WatchChangeInput`), the fields left out unsent."""
-        change = WatchChangeInput(is_active=is_active)
+    def set_active(self, watch_id: str, *, is_active: bool) -> WatchChangeResponse:
+        """PATCH the active flag only (pause / start): the trigger pass stops or
+        starts running this watch. No chain replace, unlike update()."""
+        return self.change(watch_id, WatchChangeInput(is_active=is_active))
+
+    def change(self, watch_id: str, change: WatchChangeInput) -> WatchChangeResponse:
+        """PATCH a change (the shared contract's `WatchChangeInput`, the fields
+        left out unsent): with a start and `judge_since`, the answer's
+        `backfill_id` is the job it queued (None from an older server)."""
         raw = self._http.patch(
             routes.watches.detail(watch_id), json_body=change.model_dump(mode="json", exclude_none=True)
         )
-        return WatchView.model_validate(raw)
+        return WatchChangeResponse.model_validate(raw)
 
     def delete(self, watch_id: str) -> None:
         self._http.delete(routes.watches.detail(watch_id))

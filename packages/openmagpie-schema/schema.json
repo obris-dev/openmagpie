@@ -6736,7 +6736,7 @@
       "type": "string"
     },
     "WatchChangeInput": {
-      "description": "A change to a watch (`PATCH /v1/watches/<id>`): any of on/off, the name\nand the whole feed set, never the chain (a full edit replaces that). The one definition of the\nbody: the server validates with it, and the CLI and the web build theirs\nfrom it. A field left out (or null) is left as it is; a body naming none of\nthem is refused.",
+      "description": "A change to a watch: any of on/off, the name and the whole feed set,\nnever the chain (a full edit replaces that), and with a start,\n`judge_since`: also run the first step over the items its feeds already\nhave from that long ago (`90m`, `2h`, `1d`, up to\n`WATCH_JUDGE_SINCE_MAX_HOURS`). The one definition of the body, for the\nserver, the CLI and the web. A field left out (or null) is left as it\nis; a body naming none is refused.",
       "properties": {
         "feed_ids": {
           "anyOf": [
@@ -6767,6 +6767,19 @@
           "default": null,
           "title": "Is Active"
         },
+        "judge_since": {
+          "anyOf": [
+            {
+              "maxLength": 16,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Judge Since"
+        },
         "name": {
           "anyOf": [
             {
@@ -6782,6 +6795,114 @@
         }
       },
       "title": "WatchChangeInput",
+      "type": "object"
+    },
+    "WatchChangeResponse": {
+      "description": "`PATCH /v1/watches/<id>`'s answer: the watch, and the backfill a start\nwith `judge_since` queued (`backfill_id`, None otherwise). An older\nserver's answer has no `backfill_id`, so a client reads None there too.",
+      "properties": {
+        "actions": {
+          "items": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "bower": "#/$defs/BowerActionWire",
+                    "extract": "#/$defs/ExtractActionWire",
+                    "log": "#/$defs/LogActionWire",
+                    "semantic_filter": "#/$defs/SemanticFilterActionWire",
+                    "webhook": "#/$defs/WebhookActionWire"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/SemanticFilterActionWire"
+                  },
+                  {
+                    "$ref": "#/$defs/ExtractActionWire"
+                  },
+                  {
+                    "$ref": "#/$defs/LogActionWire"
+                  },
+                  {
+                    "$ref": "#/$defs/WebhookActionWire"
+                  },
+                  {
+                    "$ref": "#/$defs/BowerActionWire"
+                  }
+                ]
+              },
+              {
+                "$ref": "#/$defs/PluginActionWire"
+              }
+            ]
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "backfill_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Backfill Id"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "feed_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Feed Ids",
+          "type": "array"
+        },
+        "feeds": {
+          "items": {
+            "$ref": "#/$defs/WatchFeedSummary"
+          },
+          "title": "Feeds",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "is_active",
+        "user_id"
+      ],
+      "title": "WatchChangeResponse",
       "type": "object"
     },
     "WatchFeedSummary": {
@@ -8226,6 +8347,9 @@
     },
     {
       "$ref": "#/$defs/WatchChangeInput"
+    },
+    {
+      "$ref": "#/$defs/WatchChangeResponse"
     },
     {
       "$ref": "#/$defs/WatchActionMutationResponse"

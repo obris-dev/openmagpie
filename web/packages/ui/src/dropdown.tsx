@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu, MenuButton, MenuItem, MenuItems, type MenuItemsProps, type MenuProps } from "@headlessui/react";
+import { useId } from "react";
 import Link from "next/link";
 import { cn } from "./cn";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
@@ -64,5 +65,38 @@ export function DropdownItem({
         </button>
       )}
     </MenuItem>
+  );
+}
+
+/** An action in a menu, as a page header's "⋯" and a split button list
+ * them: a label, and a second line saying what it gives. `off` (why it
+ * can't be done now) keeps it in place, disabled, with the reason as that
+ * line, read with it by a screen reader. Only the label dims, so the reason
+ * reads at full contrast. */
+export type DropdownAction = {
+  label: string;
+  description?: string;
+  off?: string;
+  danger?: boolean;
+  onSelect: () => void;
+};
+
+export function DropdownActionItem({ action }: { action: DropdownAction }) {
+  const secondId = useId();
+  const second = action.off ?? action.description;
+  return (
+    <DropdownItem
+      onClick={action.off ? undefined : action.onSelect}
+      disabled={Boolean(action.off)}
+      aria-describedby={second ? secondId : undefined}
+      className={cn("py-3 data-disabled:opacity-100", action.danger && "text-danger")}
+    >
+      <span className={cn("block", action.off && "opacity-40")}>{action.label}</span>
+      {second && (
+        <span id={secondId} className="block text-xs font-normal text-muted">
+          {second}
+        </span>
+      )}
+    </DropdownItem>
   );
 }

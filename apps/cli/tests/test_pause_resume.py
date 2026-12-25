@@ -9,7 +9,14 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
+import typer
+
 from openmagpie.api.feed import FeedInput
+from openmagpie_schema.watch import WatchChangeInput, WatchChangeResponse
+
+
+def _answer(*, backfill_id: str | None) -> WatchChangeResponse:
+    return WatchChangeResponse(id="WID", name="w", is_active=True, user_id="U", backfill_id=backfill_id)
 
 
 class FeedInputActiveTests(unittest.TestCase):
@@ -44,9 +51,56 @@ class PauseResumeCommandTests(unittest.TestCase):
         app_ctx.return_value = ac
         pause("WID")
         ac.api.watch.set_active.assert_called_once_with("WID", is_active=False)
-        ac.api.watch.set_active.reset_mock()
-        start("WID")
-        ac.api.watch.set_active.assert_called_once_with("WID", is_active=True)
+        start("WID", judge_since=None)
+        self.assertEqual(ac.api.watch.change.call_args.args, ("WID", WatchChangeInput(is_active=True)))
+        start("WID", judge_since="2h")
+        self.assertEqual(
+            ac.api.watch.change.call_args.args, ("WID", WatchChangeInput(is_active=True, judge_since="2h"))
+        )
+
+    @mock.patch("openmagpie.commands.watch._lifecycle.console")
+    @mock.patch("openmagpie.commands.watch._lifecycle.app_ctx")
+    def test_watch_start_says_what_it_queued(self, app_ctx, console) -> None:
+        from openmagpie.commands.watch._lifecycle import start
+
+        app_ctx.return_value.api.watch.change.return_value = _answer(backfill_id="BID")
+        start("WID", judge_since="2h")
+        console.log.assert_called_once_with("Check progress:  magpie backfill status BID")
+        console.warn.assert_not_called()
+
+    @mock.patch("openmagpie.commands.watch._lifecycle.console")
+    @mock.patch("openmagpie.commands.watch._lifecycle.app_ctx")
+    def test_watch_start_on_an_older_server_says_nothing_was_queued(self, app_ctx, console) -> None:
+        # An older server ignores judge_since: no backfill_id in its answer.
+        from openmagpie.commands.watch._lifecycle import start
+
+        app_ctx.return_value.api.watch.change.return_value = _answer(backfill_id=None)
+        start("WID", judge_since="2h")
+        self.assertIn("didn't queue", console.warn.call_args.args[0])
+        self.assertIn("--occurred-since 2h", console.warn.call_args.args[0])
+        console.log.assert_not_called()
+
+    @mock.patch("openmagpie.commands.watch._lifecycle.app_ctx")
+    def test_watch_start_refuses_a_bad_judge_since_as_a_field_error(self, app_ctx) -> None:
+        from openmagpie.commands.watch._lifecycle import start
+
+        with mock.patch("openmagpie.commands._shared.errors.console") as console, self.assertRaises(typer.Exit):
+            start.__wrapped__("WID", judge_since="2w")
+        printed = [c.args[0] for c in console.error.call_args_list]
+        self.assertEqual(printed, ["Validation error:", "  judge_since: Choose up to 24 hours."])
+        app_ctx.return_value.api.watch.change.assert_not_called()
+
+    def test_watch_start_sends_judge_since_only_when_given(self) -> None:
+        from openmagpie.api.watch import WatchApi
+
+        http = mock.Mock()
+        http.patch.return_value = _answer(backfill_id=None).model_dump(mode="json")
+        api = WatchApi(http)
+        api.change("WID", WatchChangeInput(is_active=True))
+        self.assertEqual(http.patch.call_args.kwargs["json_body"], {"is_active": True})
+        answer = api.change("WID", WatchChangeInput(is_active=True, judge_since="2h"))
+        self.assertEqual(http.patch.call_args.kwargs["json_body"], {"is_active": True, "judge_since": "2h"})
+        self.assertIsNone(answer.backfill_id)
 
     def test_watch_resume_still_starts_it_but_is_hidden(self) -> None:
         # `start` was `resume`; the old name stays for scripts, out of the help.

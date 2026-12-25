@@ -26,7 +26,7 @@ from watches.models import Watch, WatchFeed
 class WatchCursorsMixin:
     account_id: str
 
-    def _save_active(self, watch: Watch, /, *, is_active: bool | None, **fields: object) -> None:
+    def _save_active(self, watch: Watch, /, *, is_active: bool | None, **fields: object) -> bool:
         """The one place a watch turns on or off: write `is_active` and `fields`
         to the row (once) and, when turning on, move the cursors to now. Run
         inside the caller's transaction. `is_active=None` writes `fields` alone:
@@ -37,17 +37,19 @@ class WatchCursorsMixin:
         two resumes at the same moment only the one that flips the row moves
         the cursors; the other matches no row and writes its fields plainly,
         leaving the first one's cursors. `.update()` skips auto_now, hence
-        `updated_at` here."""
+        `updated_at` here. Returns whether this call turned the watch on."""
         values = {**fields, "updated_at": timezone.now()}
         if is_active is not None:
             values["is_active"] = is_active
         row = Watch.objects.filter(account_id=self.account_id, id=watch.id)
-        if is_active and not watch.is_active and row.filter(is_active=False).update(**values):
+        turned_on = bool(is_active and not watch.is_active and row.filter(is_active=False).update(**values))
+        if turned_on:
             self._cursors_to_head(str(watch.id))
         else:
             row.update(**values)
         for field, value in values.items():
             setattr(watch, field, value)
+        return turned_on
 
     def _at_head(self, rows: Iterable[WatchFeed]) -> builtins.list[WatchFeed]:
         """Point each unsaved subscription's cursor at its feed's newest item
