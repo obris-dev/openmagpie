@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { RESULT, feedActions, fieldErrors, isGone, webRoutes } from "@magpie/api-utils";
 import type { FeedListItem } from "@magpie/schema";
-import { Button, Drawer, FormActions, Skeleton, formatCount, useNotification } from "@magpie/ui";
+import { AdvancedSettings, Button, Drawer, FormActions, Skeleton, formatCount, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
@@ -13,7 +13,9 @@ import { ReadFailed } from "../../_components/read-failed";
 import { pollIntervalOf } from "../_lib/poll-interval";
 import { GROUP, canSave, groupOf, useSourceBatch } from "../_lib/use-source-batch";
 import { pendingNote } from "../_lib/source-batch";
+import { FIRST_POLL_NOW, firstPollMaxHours, firstPollOf, type FirstPollChoice } from "../_lib/first-poll";
 import { AddSourcesPanel } from "./add-sources-panel";
+import { FirstPollField } from "./first-poll-field";
 import { FeedFields } from "./feed-fields";
 import {
   DEFAULT_RETENTION_DAYS,
@@ -76,6 +78,27 @@ export function FeedDrawer<F extends FeedListItem>({
   const notify = useNotification();
   const batch = useSourceBatch();
   const [values, setValues] = useState<FeedFieldValues>(() => (feed ? valuesOf(feed) : EMPTY_FEED_FIELDS));
+  // Where new sources' first poll starts (an edit's added ones only). A
+  // paused feed takes none: resuming starts every source from now.
+  const [firstPoll, setFirstPoll] = useState<FirstPollChoice>(FIRST_POLL_NOW);
+  const paused = feed ? !feed.is_active : false;
+  const maxHours = firstPollMaxHours({
+    polled: Boolean(feed?.last_polled_at),
+    retentionDays: Number(values.retentionDays) || DEFAULT_RETENTION_DAYS,
+  });
+  const firstPollNow = firstPollOf(firstPoll, { paused, maxHours });
+  const firstPollIssue = firstPollNow.problem;
+  const firstPollChanged = firstPollNow.summary;
+  // Counts the Saves the first poll stopped. Its problem shows from the first
+  // one on, as the form's other checks do; each one opens Advanced again (a
+  // new number) and, when nothing above it needs fixing, moves the focus to
+  // the amount (once Advanced has drawn open: before then it's hidden).
+  const [firstPollTries, setFirstPollTries] = useState(0);
+  const [focusFirstPoll, setFocusFirstPoll] = useState(false);
+  const firstPollShown = firstPollTries ? firstPollIssue : "";
+  useEffect(() => {
+    if (focusFirstPoll) document.getElementById(`${FORM_ID}-first-poll-ago`)?.focus();
+  }, [focusFirstPoll, firstPollTries]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -140,7 +163,13 @@ export function FeedDrawer<F extends FeedListItem>({
     setFormError("");
     const problems = checkFeedFields(values);
     setErrors(problems);
-    if (Object.keys(problems).length) return;
+    // An edit that adds no source has no first poll to start.
+    const firstPollStops = Boolean(firstPollIssue) && (!feed || batch.rows.some((row) => !row.kept));
+    if (firstPollStops) {
+      setFocusFirstPoll(!Object.keys(problems).length);
+      setFirstPollTries((count) => count + 1);
+    }
+    if (Object.keys(problems).length || firstPollStops) return;
     setSaving(true);
     const rows = await batch.ready();
     if (rows === null || !canSave(rows)) {
@@ -148,7 +177,7 @@ export function FeedDrawer<F extends FeedListItem>({
       if (rows) setFormError("Some sources can't be added: fix or remove them first.");
       return;
     }
-    const sources = batch.sourcesOf(rows);
+    const sources = batch.sourcesOf(rows, firstPollNow.start());
     if (sources.length === 0) {
       setSaving(false);
       setFormError(NEEDS_A_SOURCE);
@@ -275,6 +304,19 @@ export function FeedDrawer<F extends FeedListItem>({
               )}
             </div>
           </section>
+          <AdvancedSettings changed={firstPollChanged ? [firstPollChanged] : []} open={firstPollShown ? firstPollTries : 0}>
+            <FirstPollField
+              label={feed ? "First poll of new sources starts from" : "First poll starts from"}
+              choice={firstPoll}
+              onChange={(next) => {
+                setFirstPoll(next);
+                setFormError("");
+              }}
+              problem={firstPollShown}
+              paused={paused}
+              idPrefix={`${FORM_ID}-first-poll`}
+            />
+          </AdvancedSettings>
         </fieldset>
       </form>
     </Drawer>

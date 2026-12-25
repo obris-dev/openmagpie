@@ -30,17 +30,15 @@ class FeedResumeTests(TestCase):
                 "poll_interval_seconds": 300,
                 "data": {"retention_days": 10},
                 "is_active": False,
-                "sources": [
-                    {
-                        "spec": {"kind": "rss", "url": "https://a.test/rss", "name": "A"},
-                        "last_event_at": PAST.isoformat(),
-                    }
-                ],
+                "sources": [{"spec": {"kind": "rss", "url": "https://a.test/rss", "name": "A"}}],
             },
             format="json",
         )
         self.assertEqual(resp.status_code, 201, resp.content)
         self.feed_id = resp.json()["id"]
+        # A paused feed takes no chosen start (a resume would drop it), so the
+        # mark it had before pausing is set on the row.
+        Source.objects.filter(feed_id=self.feed_id).update(last_event_at=PAST)
         self.url = f"/v1/feeds/{self.feed_id}"
 
     def _mark(self) -> datetime:

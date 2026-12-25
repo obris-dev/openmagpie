@@ -44,6 +44,9 @@ export interface SelectProps<T extends string | number> {
    * with a chevron, for a choice inside a row or a heading, where a box
    * would outweigh what it's about. */
   variant?: "field" | "inline";
+  /** The id of a line about the choice (a field's hint or error, the reason
+   * it's off), read with the button. */
+  describedBy?: string;
 }
 
 /** A pick-one field in the field look, on Headless UI's Listbox: the menu is
@@ -65,6 +68,7 @@ export function Select<T extends string | number>({
   label,
   autoFocus,
   variant = "field",
+  describedBy,
 }: SelectProps<T>) {
   const selected = options.find((option) => option.value === value);
   const inline = variant === "inline";
@@ -78,6 +82,7 @@ export function Select<T extends string | number>({
           id={id}
           data-autofocus={autoFocus || undefined}
           aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
           className={
             inline
               ? cn(

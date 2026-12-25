@@ -286,11 +286,14 @@ function asInput(source: SourceWire): NewSource {
 
 /** What saving sends: kept sources first, exactly as stored (so a new row
  * that is the same source can never replace one's tags), then the new ones,
- * then the sources no section shows. */
-export function sourcesOf(rows: BatchRow[], others: SourceWire[]): NewSource[] {
+ * collecting from `start` (`last_event_at`; null for now), then the sources
+ * no section shows. */
+export function sourcesOf(rows: BatchRow[], others: SourceWire[], start: string | null = null): NewSource[] {
   const kept = rows.flatMap((row) => (row.kept ? [asInput(row.kept.source)] : []));
   const added = rows.flatMap((row) =>
-    !row.kept && row.source && groupOf(row) === GROUP.READY ? [row.source] : [],
+    !row.kept && row.source && groupOf(row) === GROUP.READY
+      ? [start ? { ...row.source, last_event_at: start } : row.source]
+      : [],
   );
   return [...kept, ...added, ...others.map(asInput)];
 }

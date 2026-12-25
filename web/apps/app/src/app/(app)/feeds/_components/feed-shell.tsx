@@ -24,8 +24,11 @@ import { PageFrame } from "../../_components/page-frame";
 import { HEADER_BUTTON_CLASS, PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING, Tabs } from "../../_components/tabs";
 import { FeedContext } from "../_lib/feed-context";
+import { DEFAULT_RETENTION_DAYS } from "../_lib/feed-form";
 import { DeleteFeedDialog } from "./delete-feed-dialog";
 import { FeedDrawer } from "./feed-drawer";
+import { RESYNC_OFF, allSourcesDisplay } from "../_lib/resync";
+import { SeekDrawer } from "./seek-drawer";
 
 /** One feed's frame (see DESIGN.md, "Detail"): the header with Pause /
  * Resume, the Details column, and the Items / Sources / Watches tabs over the current
@@ -39,6 +42,7 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
   const [switching, setSwitching] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const editor = useDrawer();
+  const resyncer = useDrawer();
   const [sourcesVersion, setSourcesVersion] = useState(0);
   const status = activeStatus(feed.is_active);
   const sourceCount = feed.source_count;
@@ -100,6 +104,13 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
           }
           secondary={[
             { label: "Edit", onSelect: editor.show },
+            // Always in place; off with its reason when the feed can't resync
+            // (a resume starts every source from now).
+            {
+              label: "Resync from…",
+              onSelect: resyncer.show,
+              off: !feed.is_active ? RESYNC_OFF.PAUSED : sourceCount === 0 ? RESYNC_OFF.NO_SOURCES : undefined,
+            },
             { label: "Delete", onSelect: () => setDeleting(true), danger: true },
           ]}
         />
@@ -137,6 +148,16 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
             setSourcesVersion((version) => version + 1);
           }}
           onGone={() => router.replace(webRoutes.feeds)}
+        />
+      )}
+      {resyncer.mounted && (
+        <SeekDrawer
+          key={resyncer.key}
+          target={{ feedId: feed.id, display: allSourcesDisplay(sourceCount) }}
+          retentionDays={feed.data?.retention_days ?? DEFAULT_RETENTION_DAYS}
+          open={resyncer.open}
+          onClose={resyncer.close}
+          afterLeave={resyncer.afterLeave}
         />
       )}
       <DeleteFeedDialog

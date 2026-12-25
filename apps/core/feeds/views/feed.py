@@ -78,25 +78,34 @@ class FeedListCreateView(FeedSvcMixin, AccountScopedAPIView):
                 data=d["data"],
                 is_active=d["is_active"],
             )
+            # The preview has no rows, so its plan adds every source,
+            # checked as `apply_set` checks them on the real create.
+            try:
+                plan = self.feed_svc.source_svc.plan_set(preview, d.get(SOURCES_KEY) or [])
+            except PolicyError as exc:
+                return Response({SOURCES_KEY: [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
             # Unsaved, so no id a watch could subscribe by: none reads it.
             preview_data = feed_mutation(preview, dry_run=True, watch_count=0).model_dump(mode="json")
             preview_data.pop("id", None)  # empty placeholder pre-save
             # The preview feed is built WITHOUT persisting Source rows, so it
             # reports zero sources. Surface the count that WOULD be created
-            # from the (already-validated) request so the preview isn't a
+            # (deduped, as the create keeps them) so the preview isn't a
             # misleading "(0)".
-            preview_data["source_count"] = len(d.get(SOURCES_KEY) or [])
+            preview_data["source_count"] = plan.result().source_count
             return Response(preview_data, status=status.HTTP_200_OK)
 
-        feed = self.feed_svc.create(
-            user_id=str(request.user.id),
-            name=d["name"],
-            kind=d["kind"],
-            poll_interval_seconds=d["poll_interval_seconds"],
-            data=d["data"],
-            is_active=d["is_active"],
-            sources=d.get(SOURCES_KEY) or None,
-        )
+        try:
+            feed = self.feed_svc.create(
+                user_id=str(request.user.id),
+                name=d["name"],
+                kind=d["kind"],
+                poll_interval_seconds=d["poll_interval_seconds"],
+                data=d["data"],
+                is_active=d["is_active"],
+                sources=d.get(SOURCES_KEY) or None,
+            )
+        except SourcesRefused as exc:
+            return Response({SOURCES_KEY: [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         # Anonymous telemetry (no-op only when opted out). Emitted from this API seam,
         # not the service layer, so the canned quickstart seed (which creates feeds
         # via the service) isn't counted as a user-created feed -- quickstart_completed

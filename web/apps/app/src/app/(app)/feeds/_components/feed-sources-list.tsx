@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { feedActions } from "@magpie/api-utils";
 import type { SourceListResponse, SourceWire } from "@magpie/schema";
 import {
@@ -26,6 +26,7 @@ import { ListFooter } from "../../_components/list-footer";
 import { useEditFeed, useFeed, useSourcesVersion, useUpdateFeed } from "../_lib/feed-context";
 import { DEFAULT_RETENTION_DAYS } from "../_lib/feed-form";
 import { sourceKindLabel } from "../_lib/format";
+import { RESYNC_OFF, allSourcesDisplay } from "../_lib/resync";
 import { SeekDrawer, type SeekTarget } from "./seek-drawer";
 
 const SOURCE_NOUN = { one: "source", many: "sources" };
@@ -54,6 +55,7 @@ export function FeedSourcesList({ initialSources }: { initialSources: SourceList
   const editFeed = useEditFeed();
   const updateFeed = useUpdateFeed();
   const notify = useNotification();
+  const resyncOffId = useId();
   const list = useKeysetList<SourceWire>(initialSources, (after) => feedActions.sources(feed.id, after));
   const { items: sources, failed } = list;
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -99,7 +101,7 @@ export function FeedSourcesList({ initialSources }: { initialSources: SourceList
 
   function seekSelected() {
     if (everySource) {
-      openSeek({ feedId: feed.id, display: `all ${formatCount(feed.source_count)} sources` });
+      openSeek({ feedId: feed.id, display: allSourcesDisplay(feed.source_count) });
       return;
     }
     const ids = [...selected];
@@ -174,18 +176,20 @@ export function FeedSourcesList({ initialSources }: { initialSources: SourceList
           <div className="flex flex-wrap items-center justify-end gap-2">
             {/* A paused feed takes no resync: resuming starts from now and
                 would undo it (the server refuses with a 409). The button stays
-                put, disabled, with the reason beside it. */}
+                put and focusable, off, with the reason beside it, as the
+                header's. */}
             {!feed.is_active && (
-              <span id="resync-paused-reason" className="text-sm text-muted">
-                Resume the feed to resync
+              <span id={resyncOffId} className="text-xs text-muted">
+                {RESYNC_OFF.PAUSED}
               </span>
             )}
             <Button
               variant="outline"
               size="sm"
-              onClick={seekSelected}
-              disabled={!feed.is_active}
-              aria-describedby={feed.is_active ? undefined : "resync-paused-reason"}
+              onClick={feed.is_active ? seekSelected : undefined}
+              aria-disabled={feed.is_active ? undefined : true}
+              aria-describedby={feed.is_active ? undefined : resyncOffId}
+              className={feed.is_active ? undefined : "opacity-50"}
             >
               Resync from…
             </Button>

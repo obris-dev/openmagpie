@@ -334,8 +334,17 @@ hand-edited one) reads as the last 7 days. A "Last N" range is measured from
 when each page loads. When the button's label drops detail (a
 time of day), the exact range is the line under the title ("Dec 7, 9:00 AM
 to 5:30 PM"). An empty tab ends with the range as a phrase ("No runs passed
-from Dec 1 to 7"). Resyncing a feed is a different job (one point in time,
-with a preview) and keeps its drawer form; it shares the same time-zone math.
+from Dec 1 to 7"). Resyncing a feed is a different job (one point in time)
+and keeps its drawer form, one step: choose the time and press Resync, with
+no preview, and the toast says where the sources went ("2 sources collect
+posts again | 1 source is already there"); it shares the same time-zone
+math. Resync from… is always in the feed's header, and on its Sources tab
+among the selection's actions; in both it's off on a paused feed ("Resume
+the feed to resync"), and the header's is also off on a feed with no
+sources ("Add a source to resync"). A page header's secondary action
+follows "Acting on rows": off, it keeps its place with its reason under
+it, and on a phone the reason is a second line in the "⋯" menu, the label
+dimmed and the reason not.
 
 **Editing a watch's steps** happens on the watch page (and a step's own page
 offers Edit and Remove step; see "A step's activity"), not in a separate edit
@@ -874,6 +883,14 @@ chart reads in the reader's own time zone.
   someone types in it leaves their box alone. A record's one-line summary (a step's facts) likewise names only
   what's off its default ("Skips linked articles", never "Reads linked
   articles" on every step); its full settings list (Details) shows them all.
+  A feed's "First poll starts from" lives there: Now by default, or
+  "Earlier…" up to 24 hours back as an amount and minutes or hours
+  ("Advanced | First poll from 2 hours ago"). Editing a feed that keeps
+  items for 1 day caps it at 23 hours, saying why ("Up to 23 hours back:
+  this feed keeps items for 1 day."): a day back, worked out in the
+  browser, would arrive just past what the feed keeps. On an edit it's
+  about the sources being added, and on
+  a paused feed it's off with "Resume the feed to change the first poll."
 - **Choices.** One of a few: `Select`. Several on or off: checkboxes, each
   with a short description of what it gives ("Show HN: projects people are
   showing off"); never toggle chips, which read as tabs. One of many by
@@ -886,7 +903,9 @@ chart reads in the reader's own time zone.
 - **Times people choose** are in their own time zone: presets first ("Now",
   "The start of today", "As far back as the feed keeps items (30 days)"),
   then the two custom kinds, named for what you pick: "Hours or days ago…"
-  (an amount and a unit) and "A date and time…" (a picker). Never "UTC" in
+  (an amount and a unit) and "A date and time…" (a picker). A field whose
+  one other choice is a custom amount names it for when instead
+  ("Earlier…", beside "Now", for a feed's first poll). Never "UTC" in
   a label; send day starts as exact times worked out in the browser. Bounds
   the server enforces (a feed's retention) are offered, not discovered:
   presets past them are hidden and a custom time past them says so before

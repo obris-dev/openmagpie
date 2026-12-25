@@ -36,6 +36,16 @@ const NO_VERDICTS = new Map();
  * (each a keystroke's worth: a cut, then a paste, is two): the texts given,
  * or (none given) the box as loaded, which is what any keystroke re-reads. */
 function edit(sources: SourceWire[], section: (typeof SECTION)[keyof typeof SECTION], ...texts: string[]) {
+  return editFrom(null, sources, section, ...texts);
+}
+
+/** `edit`, with `start` sent as the new sources' first poll. */
+function editFrom(
+  start: string | null,
+  sources: SourceWire[],
+  section: (typeof SECTION)[keyof typeof SECTION],
+  ...texts: string[]
+) {
   const loaded = loadBatch(sources);
   let entries = loaded.entries;
   for (const typed of texts.length ? texts : [loaded.texts[section] ?? ""]) {
@@ -43,7 +53,7 @@ function edit(sources: SourceWire[], section: (typeof SECTION)[keyof typeof SECT
   }
   const sections = loaded.sections.includes(section) ? loaded.sections : [...loaded.sections, section];
   const rows = rowsOf(sections, entries, NO_VERDICTS, loaded.originals);
-  return { loaded, rows, sent: sourcesOf(rows, loaded.others), changes: changesOf(rows, loaded.originals) };
+  return { loaded, rows, sent: sourcesOf(rows, loaded.others, start), changes: changesOf(rows, loaded.originals) };
 }
 
 const AS_STORED = (source: SourceWire) => ({ spec: source.spec, meta: source.meta, field_map: source.field_map });
@@ -186,5 +196,19 @@ describe("new sources", () => {
   it("include Hacker News comments only with words", () => {
     const entries: Entry[] = [{ id: 1, section: SECTION.HN, list: HN_LISTS.COMMENTS, value: " ", lineNo: -1 }];
     expect(rowsOf([SECTION.HN], entries, NO_VERDICTS).map(groupOf)).toEqual([GROUP.NEEDS_YOU]);
+  });
+});
+
+describe("where new sources collect from", () => {
+  it("goes on the new sources only, never on a kept one", () => {
+    const kept = stored({ kind: "reddit_subreddit", subreddit: "selfhosted" });
+    const start = "2026-12-24T00:00:00.000Z";
+    const { sent } = editFrom(start, [kept], SECTION.REDDIT, "selfhosted\npython");
+    expect(sent).toEqual([
+      AS_STORED(kept),
+      expect.objectContaining({ spec: expect.objectContaining({ subreddit: "python" }), last_event_at: start }),
+    ]);
+    const { sent: fromNow } = edit([kept], SECTION.REDDIT, "selfhosted\npython");
+    expect(fromNow.some((source) => "last_event_at" in source)).toBe(false);
   });
 });

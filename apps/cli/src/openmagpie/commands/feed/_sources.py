@@ -320,11 +320,13 @@ def export(
 
     Defaults to YAML so `export -> edit -> set` mirrors `template -> edit -> set`
     (YAML is the on-disk format everywhere else); pass `--format json` for a
-    scripted consumer. Includes each source's `last_event_at` so a downstream
-    `feed source set` round-trip preserves watermarks (without it the new rows on
-    a spec-changed re-import would cold-start to wall-clock now and lose the
-    operator's backfill history). To MOVE a persisted row's watermark use
-    `magpie feed source seek`; `set` never touches it."""
+    scripted consumer. Includes each source's `last_event_at`. A row left as
+    exported is the same source on `set`, which keeps its place and ignores the
+    mark. A row whose spec you edit is a new source, and the mark becomes its
+    start: refused on a paused feed, or once the feed has polled when it's older
+    than the feed keeps items. Remove that row's `last_event_at` to start it from
+    now. To MOVE a persisted row's watermark use `magpie feed source seek`; `set`
+    never touches it."""
     fmt = _check_format(format)
     sources = app_ctx().api.feed.list_sources(feed_id)
     payload = SourceSetPayload(
