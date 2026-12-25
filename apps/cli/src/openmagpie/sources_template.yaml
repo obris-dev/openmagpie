@@ -36,9 +36,14 @@ sources:
 
     # `last_event_at` (optional): pin the starting watermark to a
     # past datetime to backfill from that point. Omit to default to
-    # wall-clock now (live mode from this moment). To move an EXISTING
-    # source's watermark later, use `magpie feed source seek` (`set`
-    # never touches a persisted row's watermark).
+    # wall-clock now (live mode from this moment). Once the feed has
+    # polled, it goes no further back than the feed keeps items, and a
+    # paused feed takes none (resuming starts every source from now).
+    # An exported file carries each source's mark: a row whose spec you
+    # edit is a new source, so its mark is checked like this; remove it
+    # to start that source from now.
+    # To move an EXISTING source's watermark later, use `magpie feed
+    # source seek` (`set` never touches a persisted row's watermark).
     # last_event_at: "2026-05-28T00:00:00Z"
 
   # Reddit subreddit source: the `/new` feed of one subreddit.

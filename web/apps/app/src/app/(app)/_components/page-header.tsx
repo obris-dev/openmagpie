@@ -1,13 +1,15 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import Link from "next/link";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
 import { Dropdown, DropdownButton, DropdownItem, DropdownMenu, buttonClasses, cn } from "@magpie/ui";
 
 /** An action a page offers beside its main one (Edit, Delete): a button on a
- * wide screen, an item in the "⋯" menu on a phone. */
-export type HeaderAction = { label: string; onSelect: () => void; danger?: boolean };
+ * wide screen, an item in the "⋯" menu on a phone. One the page's state rules
+ * out stays in place, off, with `off` (why) in sight beside it (DESIGN.md,
+ * "Acting on rows"): an action is off exactly when it has a reason. */
+export type HeaderAction = { label: string; onSelect: () => void; danger?: boolean; off?: string };
 
 /** A header button a little taller on a phone, so it's easy to tap: pass it
  * as the `className` of a page's main action buttons. */
@@ -96,13 +98,7 @@ export function PageHeader({
                 </DropdownButton>
                 <DropdownMenu>
                   {secondary.map((action) => (
-                    <DropdownItem
-                      key={action.label}
-                      onClick={action.onSelect}
-                      className={cn("py-3", action.danger && "text-danger")}
-                    >
-                      {action.label}
-                    </DropdownItem>
+                    <MenuAction key={action.label} action={action} />
                   ))}
                 </DropdownMenu>
               </Dropdown>
@@ -115,15 +111,57 @@ export function PageHeader({
 }
 
 /** A secondary action as a button: from `sm` up only (the "⋯" menu holds it
- * on a phone). */
+ * on a phone). Off, it stays focusable (`aria-disabled`) with its reason
+ * right under it, so the header keeps its width (as Saved signals' New
+ * signal); the reason hangs below the row, so the button stays level with
+ * its neighbours. */
 function SecondaryButton({ action }: { action: HeaderAction }) {
-  return (
+  const reasonId = useId();
+  const button = (
     <button
       type="button"
-      onClick={action.onSelect}
-      className={cn(buttonClasses({ variant: "outline", size: "sm" }), "hidden sm:inline-flex", action.danger && "text-danger")}
+      aria-disabled={action.off ? true : undefined}
+      aria-describedby={action.off ? reasonId : undefined}
+      onClick={action.off ? undefined : action.onSelect}
+      className={cn(
+        buttonClasses({ variant: "outline", size: "sm" }),
+        "hidden sm:inline-flex",
+        action.danger && "text-danger",
+        action.off && "opacity-50",
+      )}
     >
       {action.label}
     </button>
+  );
+  if (!action.off) return button;
+  return (
+    <div className="relative hidden sm:inline-flex">
+      {button}
+      <span id={reasonId} className="absolute top-full right-0 mt-1 text-xs whitespace-nowrap text-muted">
+        {action.off}
+      </span>
+    </div>
+  );
+}
+
+/** A secondary action in the phone's "⋯" menu: off, it keeps its place
+ * with its reason on a second line. Only the label dims, so the reason
+ * reads at full contrast. */
+function MenuAction({ action }: { action: HeaderAction }) {
+  const reasonId = useId();
+  return (
+    <DropdownItem
+      onClick={action.off ? undefined : action.onSelect}
+      disabled={Boolean(action.off)}
+      aria-describedby={action.off ? reasonId : undefined}
+      className={cn("py-3 data-disabled:opacity-100", action.danger && "text-danger")}
+    >
+      <span className={cn("block", action.off && "opacity-40")}>{action.label}</span>
+      {action.off && (
+        <span id={reasonId} className="block text-xs text-muted">
+          {action.off}
+        </span>
+      )}
+    </DropdownItem>
   );
 }

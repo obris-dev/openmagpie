@@ -15,17 +15,23 @@ Source guards, run on the sources a write ADDS (`validate_source_specs`):
 
 Per-source watermark guards (rows on a different model than the config):
   - `enforce_source_watermark` rejects a future `last_event_at` ; run by
-    every operator-supplied write (create / set / seek). The poll path's
+    every operator-supplied write (create / set / seek). On create / set a
+    new source's chosen start is checked first, per source and in the form's
+    words, by `SourceSetMixin.check_starts`, so there it only runs as the
+    row's backstop (`new_source_row`). The poll path's
     `advance_watermark` never runs it: it is a compare-and-set that only
     moves a mark to an item time the connector actually returned.
   - `default_and_enforce_source_watermark` fills a missing value with now,
     then runs the check ; the Source create / set paths only.
   - `enforce_seek_floor` rejects a seek target older than the feed's
-    retention window ; the seek path only.
+    retention window ; the seek path. A new source's chosen start gets the
+    same floor (`seek_floor`) on a feed that has polled, in
+    `SourceSetMixin.check_starts`, which also refuses one on a paused feed.
 
 Raises `PolicyError` (ValueError); callers map it to a 400. The watermark
 guards raise `SourceWatermarkError`, a subclass, so the HTTP layer can key
-a rejected target at `to` and a feed-level refusal at `detail`.
+a rejected target at `to` and a feed-level refusal at `detail` (a refused
+start on create / set is keyed at `sources`, as the other source refusals).
 """
 
 from __future__ import annotations
@@ -60,18 +66,23 @@ class SourcesRefused(PolicyError):
 
 
 class SourceWatermarkError(PolicyError):
-    """A watermark target that policy rejects: in the future, or (on a seek)
-    older than the feed's retention window. About the `to` / `last_event_at`
-    VALUE itself, so the HTTP layer keys it there; a plain `PolicyError` from
-    the same seam is about the feed (e.g. a kind that has no sources)."""
+    """A watermark target that policy rejects: in the future, or older than
+    the feed's retention window, or a new source's start on a paused feed. On a
+    seek it's about the `to` VALUE, so the HTTP layer keys it there; on create
+    / set it's keyed at `sources`, a 400 like any refused source (paused too:
+    the request fixes it by dropping the start, where a paused seek's only fix
+    is the feed's state, hence its 409 `FeedPausedError`). A plain
+    `PolicyError` from the same seam is about the feed (e.g. a kind that has
+    no sources)."""
 
 
 def enforce_source_watermark(value: datetime, *, field: str = "last_event_at") -> datetime:
     """Reject a future per-source watermark (a future `last_event_at` silently
-    disables the source until then). The one future check, shared by the
-    create / set path (via `default_and_enforce_source_watermark`) and the
-    operator seek, which passes an always-present target: a seek never
-    defaults, so it must NOT route through the defaulting wrapper. `field` is
+    disables the source until then), shared by the create / set rows (via
+    `default_and_enforce_source_watermark`, a backstop behind
+    `check_starts`, which refuses a future start first and names its source)
+    and the operator seek, which passes an always-present target: a seek
+    never defaults, so it must NOT route through the defaulting wrapper. `field` is
     the wire name the message cites (`last_event_at` on create / set, `to` on
     a seek), so the copy matches the key the HTTP layer reports it under.
     Returns the value unchanged (a naive datetime is read as UTC,
@@ -107,10 +118,11 @@ def enforce_seek_floor(to: datetime, *, retention_days: int, now: datetime | Non
     resurrecting, assuming retention has been constant for at least that window.
     It has NOT been if `retention_days` was just raised: rows pruned under the
     old window stay gone while the floor moves out to the new one, so a seek
-    into that gap resurrects them. Enforced on the seek path only today. The
-    create / set path can hit the same hazard (dedup is keyed on the item's
-    external id, not the source row, so a dropped-then-re-added source with a
-    backdated `last_event_at` re-fetches pruned items too) and is not guarded.
+    into that gap resurrects them. A new source's chosen start has the same
+    hazard on a feed that has polled (dedup is keyed on the item's external id,
+    not the source row, so a dropped-then-re-added source with a backdated
+    `last_event_at` re-fetches pruned items too), so `check_starts` holds it to
+    `seek_floor` in its own words.
     And the check is made when the seek WRITES the mark but relied on when the
     next poll READS it: prune runs every cycle (after the fetches, see
     `FeedPollOperation.run`), so if that source's first fetch after the seek

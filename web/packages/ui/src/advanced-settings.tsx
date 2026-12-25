@@ -8,7 +8,8 @@ import { ChevronRightIcon } from "@heroicons/react/20/solid";
  * what its job needs, and these are there for when you already know you want
  * one. The heading names each one off its default ("Advanced | Skips linked
  * articles"), so a change is never hidden. Opens on its own when one of its
- * fields has an error (`open`); nothing from outside closes it or redraws it,
+ * fields has an error (`open`; a count opens it again each time it goes up,
+ * for a Save stopped again after it was closed); nothing from outside closes it or redraws it,
  * so a check that comes and goes as someone types inside it leaves the box
  * they're typing in alone, and closing it keeps what's in it as it was. */
 export function AdvancedSettings({
@@ -18,12 +19,12 @@ export function AdvancedSettings({
 }: {
   /** Each setting off its default, in a word or two. */
   changed: string[];
-  open?: boolean;
+  open?: boolean | number;
   children: ReactNode;
 }) {
   const panelId = useId();
-  const [shown, setShown] = useState(open);
-  // `open` turning true (an error arriving) opens it; it turning false
+  const [shown, setShown] = useState(Boolean(open));
+  // `open` turning true or to a new count (an error arriving) opens it; it turning false
   // (the error fixed) leaves it as it is. Adjusted while rendering, React's
   // pattern for state that follows a prop, so there's no closed frame first.
   const [wasOpen, setWasOpen] = useState(open);

@@ -148,13 +148,11 @@ class FeedService:
         # builtin in annotation scope.
         sources: builtins.list[SourceInput] | None = None,
     ) -> Feed:
-        """Create a Feed plus, optionally, its starter Source rows in
-        one atomic step. `sources` is a list of `SourceInput` (already
-        validated upstream by the serializer / CLI parser).
-
-        For a curated feed with sources, the inner `set_sources` call
-        runs the same diff-and-bulk_create as the dedicated set verb
-        ; starting from zero rows, every source is an add."""
+        """Create a Feed plus, optionally, its starter Source rows in one
+        atomic step (`sources` already validated upstream). The inner
+        `set_sources` runs the set verb's diff-and-bulk_create; from zero rows
+        every source is an add. A refused source raises
+        `SourcesRefused` and the feed rolls back."""
         feed = self.build(
             user_id=user_id,
             name=name,
@@ -166,7 +164,10 @@ class FeedService:
         with transaction.atomic():
             feed.save()
             if sources:
-                self.source_svc.set_sources(feed, sources)
+                try:
+                    self.source_svc.set_sources(feed, sources)
+                except PolicyError as exc:  # keyed under `sources`, as an edit's; the feed rolls back
+                    raise SourcesRefused(str(exc)) from exc
         return feed
 
     def build_update(
@@ -217,7 +218,8 @@ class FeedService:
         of sources too, in one transaction: a refused source (`SourcesRefused`)
         or a concurrent source change (`ConcurrentSetSourcesError`) saves
         nothing. Sources follow `set_sources`: ones kept keep their polling
-        positions, new ones start from now, missing ones are removed. `dry_run`
+        positions, new ones start at their checked `last_event_at` or now
+        (`check_starts`), missing ones go. `dry_run`
         validates both and saves nothing; it returns the unsaved settings (the
         feed's sources are still the saved ones, so a preview's answer lists
         those, not the replacement). Turning the feed on here is a resume

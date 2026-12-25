@@ -37,7 +37,7 @@ from django.db.models import Count, Min, Q, QuerySet
 
 from feeds.configs import CuratedFeedConfig
 from feeds.models import Feed, Source
-from feeds.policy import PolicyError, validate_source_specs
+from feeds.policy import PolicyError
 from openmagpie_schema.feed import SourceInput, SourceSetResult
 
 # Re-exported: views and operations import the 409 refusal and the lock from here.
@@ -243,17 +243,7 @@ class SourceService(SourceBatchMixin, SourcePageMixin, SourceSeekMixin, SourceSe
         # and B's apply hits IntegrityError on rows A inserted, or
         # silently deletes rows A added).
         if dry_run:
-            new_by_hash = self._by_hash(feed, items)
-            new_hashes = set(new_by_hash)
-            stored, repeats = self.stored_by_hash(feed)
-            existing_hashes = set(stored)
-            validate_source_specs([new_by_hash[h].spec for h in new_hashes - existing_hashes])
-            return SourceSetResult(
-                added=len(new_hashes - existing_hashes),
-                removed=len(existing_hashes - new_hashes) + len(repeats),
-                persisted=len(new_hashes & existing_hashes),
-                source_count=len(new_hashes),
-            )
+            return self.plan_set(feed, items).result()
 
         # Serialize concurrent set_sources on the same feed and take
         # the snapshot inside the lock so the diff is authoritative.

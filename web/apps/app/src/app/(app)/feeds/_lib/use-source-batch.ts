@@ -158,7 +158,7 @@ export function useSourceBatch() {
     /** Check again after a failed check. */
     retry: () => setFailed(null),
     ready,
-    sourcesOf: (checked: BatchRow[]) => sourcesOf(checked, others),
+    sourcesOf: (checked: BatchRow[], start: string | null = null) => sourcesOf(checked, others, start),
     setText: (section: Section, text: string) => update((before) => withText(before, section, text)),
     /** Open a section (empty) for a kind. */
     addSection: (section: Section) => update((before) => ({ ...before, sections: withSection(before.sections, section) })),

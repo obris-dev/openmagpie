@@ -25,6 +25,7 @@ sources:
       subreddit: MachineLearning
     # meta: {tag: research}            # operator tags carried onto FeedItem.source_meta
     # field_map: {content: summary}    # per-source connector hints; overrides default_field_map
+    # last_event_at: "2026-05-28T00:00:00Z"  # where the first poll starts (omit for now); not on a paused feed
   # - spec:
   #     kind: reddit_subreddit
   #     subreddit: LocalLLaMA
