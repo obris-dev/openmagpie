@@ -82,10 +82,11 @@ jobs:
     # test DB needs a real Postgres ; mirror the compose dev creds.
     services:
       postgres:
-        # The official image through ECR Public's mirror: Docker Hub limits
-        # anonymous pulls per IP, which shared runners exhaust (a 429 fails
-        # the job before any test runs).
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        # The official image through Google's public mirror of Docker Hub:
+        # Docker Hub and ECR Public both limit shared runners' pulls, which
+        # fails the job before any test runs. Pinned by digest (the tag is for
+        # people); a bump changes the tag and the digest together.
+        image: mirror.gcr.io/library/postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
         env:
           POSTGRES_DB: openmagpie
           POSTGRES_USER: openmagpie
