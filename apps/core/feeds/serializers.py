@@ -119,7 +119,9 @@ class SourceSeekSerializer(serializers.Serializer):
 class FeedSourcesSeekSerializer(SourceSeekSerializer):
     """POST /v1/feeds/<id>/sources/seek body: `SourceSeekSerializer` plus
     optional `ids`, the feed's sources to move (the web's selected rows). Left
-    out, every source moves. Ids that aren't this feed's are ignored."""
+    out, every source moves. Ids that aren't this feed's are ignored. `resume`
+    resumes a paused feed in the same step (`FeedSeekOperation`); it moves
+    every source and can't be previewed."""
 
     ids = serializers.ListField(
         child=serializers.CharField(max_length=26),
@@ -127,6 +129,14 @@ class FeedSourcesSeekSerializer(SourceSeekSerializer):
         allow_empty=False,
         max_length=SOURCE_BATCH_MAX,
     )
+    resume = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs["resume"] and attrs["dry_run"]:
+            raise serializers.ValidationError({"resume": ["A resume can't be previewed. Send it without dry_run."]})
+        if attrs["resume"] and "ids" in attrs:
+            raise serializers.ValidationError({"resume": ["A resume resyncs every source. Send it without ids."]})
+        return attrs
 
 
 # ── Output ─────────────────────────────────────────────────────────────

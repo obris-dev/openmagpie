@@ -1,8 +1,9 @@
 "use client";
 
-import { FormField, Input, Select, fieldMessageId } from "@magpie/ui";
+import { FormField, Select, fieldMessageId } from "@magpie/ui";
 
-import { FIRST_POLL, FIRST_POLL_LABEL, FIRST_POLL_UNIT_OPTIONS, type FirstPollChoice } from "../_lib/first-poll";
+import { TimeAgoField } from "../../_components/time-ago-field";
+import { FIRST_POLL, FIRST_POLL_LABEL, type FirstPollChoice } from "../_lib/first-poll";
 
 /** Where a new source's first poll starts (`_lib/first-poll`): now, or how
  * long ago. Controlled; `problem` is `firstPollProblem`'s answer. On a paused
@@ -41,28 +42,12 @@ export function FirstPollField({
         />
       </FormField>
       {!paused && choice.from === FIRST_POLL.EARLIER && (
-        <FormField label="How long ago" htmlFor={`${idPrefix}-ago`} error={problem}>
-          <div className="flex gap-2">
-            <Input
-              id={`${idPrefix}-ago`}
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="any"
-              value={choice.ago.amount}
-              invalid={Boolean(problem)}
-              className="min-w-0 flex-1"
-              onChange={(event) => onChange({ ...choice, ago: { ...choice.ago, amount: event.target.value } })}
-            />
-            <Select
-              label="Unit"
-              className="w-36"
-              value={choice.ago.unit}
-              onChange={(unit) => onChange({ ...choice, ago: { ...choice.ago, unit } })}
-              options={FIRST_POLL_UNIT_OPTIONS}
-            />
-          </div>
-        </FormField>
+        <TimeAgoField
+          id={`${idPrefix}-ago`}
+          value={choice.ago}
+          onChange={(ago) => onChange({ ...choice, ago })}
+          problem={problem}
+        />
       )}
     </div>
   );

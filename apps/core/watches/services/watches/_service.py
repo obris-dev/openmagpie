@@ -270,18 +270,18 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin, WatchResourceStepsMixin, 
         is_active: bool | None = None,
         name: str | None = None,
         feed_ids: builtins.list[str] | None = None,
-    ) -> Watch:
+    ) -> bool:
         """Change any of on/off, name and feed set, never the chain (unlike update(),
         so no step's masked config round-trips). Turning on moves the cursors to now
         (catching up is a backfill); a kept feed keeps its watermark, an added one
-        starts from now. One transaction; `FeedsGoneError` if an added feed is gone."""
+        starts from now. One transaction (the caller's, when it has one); `FeedsGoneError`
+        if an added feed is gone. True when this call turned the watch on."""
         self._assert_scope(str(watch.account_id), "watch")
         fields = {} if name is None else {"name": name}
         with transaction.atomic():
             if feed_ids is not None:
                 self._set_feeds(watch, feed_ids)
-            self._save_active(watch, is_active=is_active, **fields)
-        return watch
+            return self._save_active(watch, is_active=is_active, **fields)
 
     def delete(self, watch: Watch, /) -> None:
         """Delete a Watch and everything under it: WatchFeed subscriptions,

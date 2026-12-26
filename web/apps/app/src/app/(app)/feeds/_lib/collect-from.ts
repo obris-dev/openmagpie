@@ -6,7 +6,7 @@
 import { formatCount } from "@magpie/ui";
 
 import { localInput, startOfDay, startOfWeek } from "@/app/_lib/local-time";
-import { INTERVAL_UNIT, secondsOf, type IntervalAmount, type IntervalUnit } from "@/app/_lib/interval";
+import { INTERVAL_UNIT, secondsOf, type IntervalAmount } from "@/app/_lib/interval";
 
 export const COLLECT_FROM = {
   NOW: "now",
@@ -35,13 +35,6 @@ const LABEL: Record<CollectFrom, string> = {
   [COLLECT_FROM.OLDEST]: "As far back as the feed keeps items",
   [COLLECT_FROM.AGO]: "Hours or days ago…",
   [COLLECT_FROM.AT]: "A date and time…",
-};
-
-// The units a time ago is typed in.
-export const AGO_UNIT_LABEL: Record<IntervalUnit, string> = {
-  [INTERVAL_UNIT.MINUTES]: "minutes ago",
-  [INTERVAL_UNIT.HOURS]: "hours ago",
-  [INTERVAL_UNIT.DAYS]: "days ago",
 };
 
 /** The choice as the form holds it: which option, and the typed time ago and

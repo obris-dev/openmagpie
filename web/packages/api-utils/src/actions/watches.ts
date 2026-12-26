@@ -23,8 +23,9 @@ import type { StepRunsFilter } from "../types";
 export type WatchWrite = z.input<typeof WatchInputSchema>;
 
 /** A change to a watch that leaves its steps alone: any of on/off, name and
- * the whole feed set. The contract's own shape (`WatchChangeInput`), the one
- * the server validates with and the CLI builds from. */
+ * the whole feed set, and with a start, `judge_since`. The contract's own
+ * shape (`WatchChangeInput`), the one the server validates with and the CLI
+ * builds from. */
 export type WatchChange = z.input<typeof WatchChangeInputSchema>;
 
 /** One step as the contract takes it, for a built-in kind (the plugin
@@ -58,6 +59,12 @@ export const watchActions = {
 
   /** Pause or resume. */
   setActive: (id: string, active: boolean) => watchActions.patch(id, { is_active: active }),
+
+  /** Start a paused watch; with `judgeSince` (`90m`, `2h`) its first step
+   * also goes over the posts its feeds have from that long ago that it
+   * hasn't run on. A running watch is a 409 at `detail`. */
+  start: (id: string, judgeSince: string | null) =>
+    watchActions.patch(id, judgeSince ? { is_active: true, judge_since: judgeSince } : { is_active: true }),
 
   /** Add a step at `rank` (0 is first), or at the end without one. */
   addStep: (id: string, step: StepWrite, rank?: number) =>

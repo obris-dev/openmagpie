@@ -2,9 +2,9 @@
 
 import { FormField, Input, Select } from "@magpie/ui";
 
+import { AGO_UNIT_LABEL } from "@/app/_lib/interval";
 import { localInput } from "@/app/_lib/local-time";
 import {
-  AGO_UNIT_LABEL,
   COLLECT_FROM,
   earliestFrom,
   fromOptions,

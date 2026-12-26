@@ -84,6 +84,10 @@ describe("watchActions", () => {
     expect(sent()).toEqual(["http://api.test/v1/watches/w1", "PATCH", { name: "Hiring" }]);
     await watchActions.setActive("w1", false);
     expect(sent()).toEqual(["http://api.test/v1/watches/w1", "PATCH", { is_active: false }]);
+    await watchActions.start("w1", "2h");
+    expect(sent()).toEqual(["http://api.test/v1/watches/w1", "PATCH", { is_active: true, judge_since: "2h" }]);
+    await watchActions.start("w1", null);
+    expect(sent()).toEqual(["http://api.test/v1/watches/w1", "PATCH", { is_active: true }]);
     await watchActions.addStep("w1", filter, 1);
     expect(sent()).toEqual(["http://api.test/v1/watches/w1/actions", "POST", { ...filter, rank: 1 }]);
     await watchActions.addStep("w1", filter);

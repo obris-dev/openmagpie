@@ -16,6 +16,7 @@ from openmagpie.commands._shared import _build_windows
 from openmagpie_schema.run_windows import (
     RUN_WINDOW_PARAMS,
     WindowKeyword,
+    relative_duration,
     resolve_run_windows,
     resolve_window_value,
     run_window_params,
@@ -79,6 +80,22 @@ class ResolveWindowValueTests(unittest.TestCase):
         # (OverflowError) -- it must surface as ValueError, not escape as a 500.
         with self.assertRaises(ValueError):
             resolve_window_value("999999999999w", now=datetime.now(UTC))
+
+
+class RelativeDurationTests(unittest.TestCase):
+    """`relative_duration`: the duration grammar alone, shared by the window
+    values and a watch start's `judge_since`."""
+
+    def test_a_duration_is_a_timedelta_anything_else_none(self) -> None:
+        self.assertEqual(relative_duration("90m"), timedelta(minutes=90))
+        self.assertEqual(relative_duration(" 1d "), timedelta(days=1))
+        for other in ("today", "2026-01-01", "h", "-1h", ""):
+            with self.subTest(other=other):
+                self.assertIsNone(relative_duration(other))
+
+    def test_one_too_large_to_hold_raises_value_error(self) -> None:
+        with self.assertRaises(ValueError):
+            relative_duration("99999999999h")
 
 
 class ResolveRunWindowsTests(unittest.TestCase):
