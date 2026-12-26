@@ -5,6 +5,74 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.0](https://github.com/obris-dev/openmagpie/compare/v0.13.0...v0.20.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* connect-bower's body names the signal `name` (was `label`) and answers `signal_name` (was `signal_label`); the fields routes are /v1/actions/<id>/fields and /v1/watches/<id>/fields (the /inputs paths still answer); `watch action fields --jsonl` carries `source` as `post` or `action`.
+* core now needs SECRETS_ENCRYPTION_KEY to start. Saved secrets (a connection's API key, a saved webhook's URL, headers and sign-in) live in a vault, encrypted at rest with this key, so a copy of the database alone doesn't expose them. It's one Fernet key; keep it with your backups, because what it encrypted can't be read without it, and change it only with `make rotate-secrets-key` (`magpie-admin rotate-key` on the self-hosted install). The self-hosted install makes its own when it installs. Moving from 0.13.0 or earlier: run `curl -fsSL https://openmagpie.ai | sh` on the server. It installs the self-hosted version beside your checkout and offers to bring the checkout's data and settings over; the checkout is stopped, not changed. To keep the git checkout instead, run `make upgrade` twice: the first run is 0.13.0's script, which doesn't know the key, so core stops; the second adds it and finishes. Any other deployment sets it in core's environment; make one with `openssl rand -base64 32 | tr '+/' '-_'`.
+
+### ✨ Features
+
+* a feed's watches in the web and CLI, and a delete refusal that links to them ([#211](https://github.com/obris-dev/openmagpie/issues/211)) ([8706698](https://github.com/obris-dev/openmagpie/commit/8706698895f2bf328dfa7c320da4b5afcd8b6140))
+* a first-run guide on Activity, and empty lists that say what's missing ([#262](https://github.com/obris-dev/openmagpie/issues/262)) ([69062bf](https://github.com/obris-dev/openmagpie/commit/69062bfd96fb6b97fc4fd75190f61a5cc9db1a60))
+* a new feed's first poll can start up to a day back, and resync is one step from the feed's header ([#273](https://github.com/obris-dev/openmagpie/issues/273)) ([c48bdbc](https://github.com/obris-dev/openmagpie/commit/c48bdbc1144dbcbf26e7ff772e32dab8357e40f6))
+* a production web image that calls the API on its own origin ([#265](https://github.com/obris-dev/openmagpie/issues/265)) ([04d3e78](https://github.com/obris-dev/openmagpie/commit/04d3e7868e7183a2db404f0f14bb91ac9d8f3add))
+* a run's drawer on a step's page, with what the step decided ([#215](https://github.com/obris-dev/openmagpie/issues/215)) ([2686faf](https://github.com/obris-dev/openmagpie/commit/2686faf3ea5e824a4725c79a20cd967d0c5f4b6e))
+* a run's drawer shows what it used and what it sent ([#217](https://github.com/obris-dev/openmagpie/issues/217)) ([041ba9a](https://github.com/obris-dev/openmagpie/commit/041ba9ab147da9db0c16451208b93d16b553e99c))
+* a run's journey through its watch, in the run drawer ([#216](https://github.com/obris-dev/openmagpie/issues/216)) ([519525d](https://github.com/obris-dev/openmagpie/commit/519525db6324d0200d67f42d71f0529f8e054af2))
+* a saved OpenBower signal's Used by, and its delete refused while in use ([#246](https://github.com/obris-dev/openmagpie/issues/246)) ([a98a852](https://github.com/obris-dev/openmagpie/commit/a98a852b2d0fd1f0bfd6b4e4a894147644427c33))
+* a self-hosted install: one command, published images, open at the machine's address ([#267](https://github.com/obris-dev/openmagpie/issues/267)) ([b006821](https://github.com/obris-dev/openmagpie/commit/b006821525cae4de0a3c872944e2ebba683b54a7))
+* a self-hosted mode that serves any address, with sign-up and cron for an install ([#266](https://github.com/obris-dev/openmagpie/issues/266)) ([cf30d2c](https://github.com/obris-dev/openmagpie/commit/cf30d2c69bf658a42c369d46eb0558b47768690c))
+* a time range picker on a watch's pages ([#223](https://github.com/obris-dev/openmagpie/issues/223)) ([1da29ad](https://github.com/obris-dev/openmagpie/commit/1da29addc2d144c4e35423a6dd1a154b01b98f41))
+* a watch step's page, with its runs and settings ([#213](https://github.com/obris-dev/openmagpie/issues/213)) ([713422e](https://github.com/obris-dev/openmagpie/commit/713422e17318b56362db2ff28fba29cdcf394ab2))
+* a watch's Start, deliveries read Delivered, Send test ([#256](https://github.com/obris-dev/openmagpie/issues/256)) ([75013a6](https://github.com/obris-dev/openmagpie/commit/75013a65aacd0efc4f8f9ca65f26b0da2acfac1e))
+* a webhook's auth as Bearer, Basic or an API key ([#232](https://github.com/obris-dev/openmagpie/issues/232)) ([2289369](https://github.com/obris-dev/openmagpie/commit/2289369d3c87b2c9fbf4d12975093492bb377e92))
+* add and edit extract steps in the app ([#226](https://github.com/obris-dev/openmagpie/issues/226)) ([55bb53c](https://github.com/obris-dev/openmagpie/commit/55bb53c439fa10688cacb955d873df2a5e6143cd))
+* add and edit log steps in the app ([#230](https://github.com/obris-dev/openmagpie/issues/230)) ([1c73f1b](https://github.com/obris-dev/openmagpie/commit/1c73f1ba4b6ed35597184278046977faea2db175))
+* add and edit webhook steps in the app ([#231](https://github.com/obris-dev/openmagpie/issues/231)) ([b720151](https://github.com/obris-dev/openmagpie/commit/b7201515a95776ce99eeb18414a3f78b88f62fc6))
+* an account-wide Activity read, where posts got to across watches ([#257](https://github.com/obris-dev/openmagpie/issues/257)) ([cfa1424](https://github.com/obris-dev/openmagpie/commit/cfa1424c5977c35bae91a11aa25e916369ba46e0))
+* an OpenBower step can send to a saved signal ([#245](https://github.com/obris-dev/openmagpie/issues/245)) ([e0ee712](https://github.com/obris-dev/openmagpie/commit/e0ee7125e975f4400902abdfb921c9aa48fa8595))
+* connect-bower saves its signal, and makes one from a step's columns ([#251](https://github.com/obris-dev/openmagpie/issues/251)) ([ed9aacf](https://github.com/obris-dev/openmagpie/commit/ed9aacf9f720d67b28650cda040ec9fb25da1e74))
+* connections and a vault for account secrets ([#239](https://github.com/obris-dev/openmagpie/issues/239)) ([c19fc51](https://github.com/obris-dev/openmagpie/commit/c19fc51ca471ee26db115a89ef280ff0db965857))
+* **core:** resuming or creating a feed or watch starts from now ([#209](https://github.com/obris-dev/openmagpie/issues/209)) ([6f2646e](https://github.com/obris-dev/openmagpie/commit/6f2646eb7b4689e2b32d869faf13dece8e1a55e6))
+* create a watch, add and edit filters, remove steps in the app ([#224](https://github.com/obris-dev/openmagpie/issues/224)) ([7f1cba5](https://github.com/obris-dev/openmagpie/commit/7f1cba59b458e86129e50e3c190e1c4186a6cb3a))
+* create an OpenBower signal from Settings and the CLI ([#244](https://github.com/obris-dev/openmagpie/issues/244)) ([4d1ef0e](https://github.com/obris-dev/openmagpie/commit/4d1ef0e14ea6c5c8a624c72d9d8bf91815152fc4))
+* each watch step's run counts on the watch page ([#212](https://github.com/obris-dev/openmagpie/issues/212)) ([d6af265](https://github.com/obris-dev/openmagpie/commit/d6af2653f55a6e3bee9002f6d6d423f17ba7ce67))
+* edit or remove a step from its own page ([#225](https://github.com/obris-dev/openmagpie/issues/225)) ([220e462](https://github.com/obris-dev/openmagpie/commit/220e462e5e31e8210a156a683dcdc0932949fba6))
+* ENGINE_REASONING_EFFORT turns a local thinking model's thinking off ([#272](https://github.com/obris-dev/openmagpie/issues/272)) ([c7687e4](https://github.com/obris-dev/openmagpie/commit/c7687e40c95dcf8df1c2cdf996adb2cf93e2b2a1))
+* images for arm64 as well as amd64 ([#270](https://github.com/obris-dev/openmagpie/issues/270)) ([a167c77](https://github.com/obris-dev/openmagpie/commit/a167c77c394ab282b93379adbc4650267763dbad))
+* magpie-admin runs the install: status, start and stop, settings, ports, passwords, key changes ([#268](https://github.com/obris-dev/openmagpie/issues/268)) ([69f6795](https://github.com/obris-dev/openmagpie/commit/69f679592ff59a897ecc5bf0e457a82366197907))
+* move a watch's step, and a step takes values only from steps above it ([#254](https://github.com/obris-dev/openmagpie/issues/254)) ([3a29d5e](https://github.com/obris-dev/openmagpie/commit/3a29d5e231c70ce4eac225085c456642203c22d9))
+* outcome tabs on a step's page, and each count links to its tab ([#214](https://github.com/obris-dev/openmagpie/issues/214)) ([4c3f6da](https://github.com/obris-dev/openmagpie/commit/4c3f6da52df5815ced8fa61d82b8efb5a88bdbfb))
+* saved OpenBower signals, imported by webhook URL ([#242](https://github.com/obris-dev/openmagpie/issues/242)) ([d49503a](https://github.com/obris-dev/openmagpie/commit/d49503a5c4a9d84cbf674ed03f28ee7fb00a46b1))
+* saved webhooks in Settings, the API and the CLI ([#234](https://github.com/obris-dev/openmagpie/issues/234)) ([3a5281e](https://github.com/obris-dev/openmagpie/commit/3a5281e28ea6e1c739685bc015726b3c1025ec2d))
+* send a test from an OpenBower step, and from any saved step in the CLI ([#249](https://github.com/obris-dev/openmagpie/issues/249)) ([f87f30e](https://github.com/obris-dev/openmagpie/commit/f87f30ef9000f5e641b63c85a2802581c1f1efdd))
+* Settings | OpenBower, connect OpenBower from the web ([#240](https://github.com/obris-dev/openmagpie/issues/240)) ([73490ba](https://github.com/obris-dev/openmagpie/commit/73490ba17d0c9d3601907c739294dcf19177d2ca))
+* steps take other steps' outputs, so deliveries send what Extract found ([#228](https://github.com/obris-dev/openmagpie/issues/228)) ([f7bb692](https://github.com/obris-dev/openmagpie/commit/f7bb692034dc842711bdec345f0ada3c18e96429))
+* the Activity page, figures, a chart and each watch's share across your watches ([#259](https://github.com/obris-dev/openmagpie/issues/259)) ([0aff5fa](https://github.com/obris-dev/openmagpie/commit/0aff5fa1fbc0c9c400c63f88ea6fe44a1e8484d7))
+* **web:** a watch page with its steps and feeds ([#210](https://github.com/obris-dev/openmagpie/issues/210)) ([9e6c9ed](https://github.com/obris-dev/openmagpie/commit/9e6c9ed8c73c09f108734ae4241ab66c77f594e4))
+* **web:** a watches list with each watch's feeds and steps ([#208](https://github.com/obris-dev/openmagpie/issues/208)) ([9d789bf](https://github.com/obris-dev/openmagpie/commit/9d789bf001d6393ca141ddde317fb296b0af6618))
+* **web:** add and edit an OpenBower step that sends to a saved signal ([#247](https://github.com/obris-dev/openmagpie/issues/247)) ([6b4afb1](https://github.com/obris-dev/openmagpie/commit/6b4afb1620fa05331745a2a66f8a40f9309b4fac))
+* **web:** an app shell with self-renewing sessions ([#201](https://github.com/obris-dev/openmagpie/issues/201)) ([03db0dc](https://github.com/obris-dev/openmagpie/commit/03db0dc0648463d9c167a60697709e2cc53a1d5e))
+* **web:** create, edit and delete feeds; add, remove and move sources ([#207](https://github.com/obris-dev/openmagpie/issues/207)) ([9220da1](https://github.com/obris-dev/openmagpie/commit/9220da1305dd1662c2874557873c31d3648b8e6d))
+* **web:** Feeds screens, a cleaner app look, and time-ordered feed lists ([#206](https://github.com/obris-dev/openmagpie/issues/206)) ([52621a6](https://github.com/obris-dev/openmagpie/commit/52621a6492b647fbc4d32afb70fe2fc40669d02a))
+* webhook steps send to saved webhooks ([#235](https://github.com/obris-dev/openmagpie/issues/235)) ([f968e08](https://github.com/obris-dev/openmagpie/commit/f968e0818ff2d845fd5939df99898b522353d9d9))
+* **web:** move a watch's steps from their menu, or drag them on desktop ([#255](https://github.com/obris-dev/openmagpie/issues/255)) ([6962329](https://github.com/obris-dev/openmagpie/commit/69623295de2d00108e3a38e600a0c6c2923bf038))
+* **web:** New signal in an OpenBower step's Send to, made from the step's columns ([#252](https://github.com/obris-dev/openmagpie/issues/252)) ([f40a108](https://github.com/obris-dev/openmagpie/commit/f40a108988e5dd3edf5063aef7f05091f69f0b00))
+* **web:** send a test from an OpenBower step; test results as notifications ([#250](https://github.com/obris-dev/openmagpie/issues/250)) ([f1434ea](https://github.com/obris-dev/openmagpie/commit/f1434ea93043d0673203c02b6575d75ef21bdf5a))
+
+
+### 🐛 Bug Fixes
+
+* a backfill of a digest step goes out as one batch ([#220](https://github.com/obris-dev/openmagpie/issues/220)) ([21a2a7b](https://github.com/obris-dev/openmagpie/commit/21a2a7b542c15522f6efee61b0feea1670c04ac2))
+* a paused watch runs nothing ([#222](https://github.com/obris-dev/openmagpie/issues/222)) ([41710fc](https://github.com/obris-dev/openmagpie/commit/41710fcbcdb4e21ca30733ae57ca463078efd750))
+* follow-ups from the saved webhooks review ([#235](https://github.com/obris-dev/openmagpie/issues/235)) ([#236](https://github.com/obris-dev/openmagpie/issues/236)) ([b3273fd](https://github.com/obris-dev/openmagpie/commit/b3273fd69038a869b0338618a767e3ab3f3eb001))
+* **marketing:** offer a UI notification instead of a hosted version ([#202](https://github.com/obris-dev/openmagpie/issues/202)) ([aeed273](https://github.com/obris-dev/openmagpie/commit/aeed27397be002fe8165f12b3deb817e64b8fe1f))
+* sign-up and sign-in say what's wrong under the field ([#263](https://github.com/obris-dev/openmagpie/issues/263)) ([ac366b7](https://github.com/obris-dev/openmagpie/commit/ac366b77c423d84b9a14dbc3b91393f566b22bd1))
+* **web:** failed reads say so with Retry everywhere; a drawer whose record was deleted closes and says so ([#253](https://github.com/obris-dev/openmagpie/issues/253)) ([fbb7c1d](https://github.com/obris-dev/openmagpie/commit/fbb7c1dd7da7cc7f516839657538aae4b861e0c7))
+
 ## [0.13.0](https://github.com/obris-dev/openmagpie/compare/v0.12.2...v0.13.0) (2026-11-20)
 
 
