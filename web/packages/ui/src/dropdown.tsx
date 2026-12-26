@@ -1,6 +1,14 @@
 "use client";
 
-import { Menu, MenuButton, MenuItem, MenuItems, type MenuItemsProps, type MenuProps } from "@headlessui/react";
+import {
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuItems,
+  MenuSeparator,
+  type MenuItemsProps,
+  type MenuProps,
+} from "@headlessui/react";
 import { useId } from "react";
 import Link from "next/link";
 import { cn } from "./cn";
@@ -81,7 +89,7 @@ export type DropdownAction = {
   onSelect: () => void;
 };
 
-export function DropdownActionItem({ action }: { action: DropdownAction }) {
+export function DropdownActionItem({ action, className }: { action: DropdownAction; className?: string }) {
   const secondId = useId();
   const second = action.off ?? action.description;
   return (
@@ -89,7 +97,7 @@ export function DropdownActionItem({ action }: { action: DropdownAction }) {
       onClick={action.off ? undefined : action.onSelect}
       disabled={Boolean(action.off)}
       aria-describedby={second ? secondId : undefined}
-      className={cn("py-3 data-disabled:opacity-100", action.danger && "text-danger")}
+      className={cn("py-3 data-disabled:opacity-100", action.danger && "text-danger", className)}
     >
       <span className={cn("block", action.off && "opacity-40")}>{action.label}</span>
       {second && (
@@ -99,4 +107,9 @@ export function DropdownActionItem({ action }: { action: DropdownAction }) {
       )}
     </DropdownItem>
   );
+}
+
+/** A hairline between a menu's groups, as before Delete. */
+export function DropdownDivider({ className }: { className?: string }) {
+  return <MenuSeparator className={cn("my-1 h-px bg-hairline", className)} />;
 }

@@ -1,13 +1,25 @@
 "use client";
 
-import { Dialog as HeadlessDialog, DialogBackdrop, DialogPanel, DialogTitle, Description } from "@headlessui/react";
-import { useState, type ReactNode } from "react";
+import {
+  Dialog as HeadlessDialog,
+  DialogBackdrop,
+  DialogPanel,
+  DialogTitle,
+  Description,
+  Transition,
+} from "@headlessui/react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import { Button } from "./button";
 import { cn } from "./cn";
 import { FormActions } from "./form-actions";
 
-const WIDTH = { sm: "max-w-md", md: "max-w-xl", lg: "max-w-3xl", xl: "max-w-5xl" } as const;
+const WIDTH = {
+  sm: "max-w-md",
+  md: "max-w-xl",
+  lg: "max-w-3xl",
+  xl: "max-w-5xl",
+} as const;
 
 export interface DialogProps {
   open: boolean;
@@ -22,6 +34,9 @@ export interface DialogProps {
   /** On its own line above the actions: why the main action is off, or what
    * went wrong. */
   footerNote?: ReactNode;
+  /** Runs once the dialog has closed and handed the focus back to its
+   * opener, as the Drawer's does. */
+  afterLeave?: () => void;
   size?: keyof typeof WIDTH;
 }
 
@@ -38,35 +53,48 @@ export function Dialog({
   footer,
   footerNote,
   size = "sm",
+  afterLeave,
 }: DialogProps) {
   return (
-    <HeadlessDialog open={open} onClose={onClose} className="relative z-50">
-      <DialogBackdrop
-        transition
-        className="fixed inset-0 bg-ink/40 transition-opacity duration-150 data-closed:opacity-0"
-      />
-      <div className="fixed inset-0 flex items-end justify-center p-4 sm:items-center">
-        <DialogPanel
+    <Transition show={open} appear as={Fragment} afterLeave={afterLeave}>
+      <HeadlessDialog onClose={onClose} className="relative z-50">
+        <DialogBackdrop
           transition
-          className={cn(
-            "flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-lg border border-hairline bg-canvas shadow-lg",
-            "transition duration-150 data-closed:translate-y-2 data-closed:opacity-0",
-            WIDTH[size],
-          )}
-        >
-          <div className="px-6 pt-5">
-            <DialogTitle className="text-base font-semibold text-foreground">{title}</DialogTitle>
-            {description && <Description className="mt-1 text-sm text-muted">{description}</Description>}
-          </div>
-          {children && <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4">{children}</div>}
-          {footer && (
-            <FormActions note={footerNote} className="px-6 pt-5 pb-5">
-              {footer}
-            </FormActions>
-          )}
-        </DialogPanel>
-      </div>
-    </HeadlessDialog>
+          className="fixed inset-0 bg-ink/40 transition-opacity duration-150 data-closed:opacity-0"
+        />
+        <div className="fixed inset-0 flex items-end justify-center p-4 sm:items-center">
+          <DialogPanel
+            transition
+            className={cn(
+              "flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-lg border border-hairline bg-canvas shadow-lg",
+              "transition duration-150 data-closed:translate-y-2 data-closed:opacity-0",
+              WIDTH[size],
+            )}
+          >
+            <div className="px-6 pt-5">
+              <DialogTitle className="text-base font-semibold text-foreground">
+                {title}
+              </DialogTitle>
+              {description && (
+                <Description className="mt-1 text-sm text-muted">
+                  {description}
+                </Description>
+              )}
+            </div>
+            {children && (
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4">
+                {children}
+              </div>
+            )}
+            {footer && (
+              <FormActions note={footerNote} className="px-6 pt-5 pb-5">
+                {footer}
+              </FormActions>
+            )}
+          </DialogPanel>
+        </div>
+      </HeadlessDialog>
+    </Transition>
   );
 }
 
@@ -112,7 +140,11 @@ export function ConfirmDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant={tone === "danger" ? "danger" : "primary"} loading={busy} onClick={onConfirm}>
+          <Button
+            variant={tone === "danger" ? "danger" : "primary"}
+            loading={busy}
+            onClick={onConfirm}
+          >
             {busy && busyLabel ? busyLabel : confirmLabel}
           </Button>
         </>
@@ -141,7 +173,15 @@ export interface DeleteDialogProps {
  * the kind of record, the body names which one and that it is permanent (or,
  * for a copy of something kept elsewhere, what stays). Deleting a record takes
  * its parts with it, so the body doesn't list them. */
-export function DeleteDialog({ open, onClose, noun, name, outcome, busy = false, onConfirm }: DeleteDialogProps) {
+export function DeleteDialog({
+  open,
+  onClose,
+  noun,
+  name,
+  outcome,
+  busy = false,
+  onConfirm,
+}: DeleteDialogProps) {
   return (
     <ConfirmDialog
       open={open}
@@ -159,10 +199,17 @@ export function DeleteDialog({ open, onClose, noun, name, outcome, busy = false,
 
 /** The delete confirm's question, for a caller that builds its own dialog
  * around it (one that also shows a loading state or a refusal in place). */
-export function DeleteQuestion({ name, outcome = "This can't be undone." }: { name: string; outcome?: string }) {
+export function DeleteQuestion({
+  name,
+  outcome = "This can't be undone.",
+}: {
+  name: string;
+  outcome?: string;
+}) {
   return (
     <p>
-      Are you sure you want to delete <strong className="font-semibold">{name}</strong>? {outcome}
+      Are you sure you want to delete{" "}
+      <strong className="font-semibold">{name}</strong>? {outcome}
     </p>
   );
 }
@@ -187,7 +234,16 @@ export interface RemoveDialogProps<T> {
  * watch), worded like a delete: the title names the kind of part, the body
  * which one and what goes with it. It keeps showing the last one while it
  * closes, so it never goes blank on the way out. */
-export function RemoveDialog<T>({ target, onClose, noun, name, from = "", note, busy = false, onConfirm }: RemoveDialogProps<T>) {
+export function RemoveDialog<T>({
+  target,
+  onClose,
+  noun,
+  name,
+  from = "",
+  note,
+  busy = false,
+  onConfirm,
+}: RemoveDialogProps<T>) {
   const [shown, setShown] = useState(target);
   // Adjusted while rendering (not in an effect): the newest asked-for one,
   // kept after `target` goes back to null.

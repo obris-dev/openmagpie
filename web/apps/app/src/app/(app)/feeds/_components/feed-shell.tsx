@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { feedActions, webRoutes } from "@magpie/api-utils";
+import { RESULT, feedActions, webRoutes } from "@magpie/api-utils";
 import type { FeedView } from "@magpie/schema";
 import {
   Button,
@@ -11,6 +11,7 @@ import {
   DescriptionList,
   LocalTime,
   RelativeTime,
+  SplitButton,
   StatusDot,
   TIME_FORMAT,
   useNotification,
@@ -20,6 +21,7 @@ import { ensureOk } from "@/app/_lib/ensure-ok";
 import { formatInterval } from "@/app/_lib/interval";
 import { activeStatus } from "@/app/_lib/status";
 import { useDrawer } from "@/app/_lib/use-drawer";
+import { useSwapFocus } from "@/app/_lib/use-swap-focus";
 import { PageFrame } from "../../_components/page-frame";
 import { HEADER_BUTTON_CLASS, PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING, Tabs } from "../../_components/tabs";
@@ -27,7 +29,7 @@ import { FeedContext } from "../_lib/feed-context";
 import { DEFAULT_RETENTION_DAYS } from "../_lib/feed-form";
 import { DeleteFeedDialog } from "./delete-feed-dialog";
 import { FeedDrawer } from "./feed-drawer";
-import { RESYNC_OFF, allSourcesDisplay } from "../_lib/resync";
+import { RESYNC_LABEL, RESYNC_NO_SOURCES, allSourcesDisplay } from "../_lib/resync";
 import { SeekDrawer } from "./seek-drawer";
 
 /** One feed's frame (see DESIGN.md, "Detail"): the header with Pause /
@@ -43,16 +45,37 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
   const [deleting, setDeleting] = useState(false);
   const editor = useDrawer();
   const resyncer = useDrawer();
+  // Which resync the drawer is for, fixed as it opens: it stays the same
+  // while it closes, though the feed it resumed is running by then.
+  const [resyncResumes, setResyncResumes] = useState(false);
   const [sourcesVersion, setSourcesVersion] = useState(0);
   const status = activeStatus(feed.is_active);
   const sourceCount = feed.source_count;
+
+  // Pause and Resume swap places when the feed turns on or off.
+  const { onRef: pauseButton, offRef: resumeButton, switchTo, refocus } = useSwapFocus(feed.is_active, setFeed);
+  // Set when the drawer resumed the feed: once it has closed, the focus goes
+  // to Pause rather than back to the menu that opened it (gone by then).
+  const resumedHere = useRef(false);
+
+  function openResync(resumes: boolean) {
+    setResyncResumes(resumes);
+    resyncer.show();
+  }
+
+  // A resume and resync answers with the resync's tally, so the feed is read
+  // again for what the resume changed (its next poll).
+  async function resumed() {
+    const res = await feedActions.get(feed.id);
+    switchTo(res.status === RESULT.OK ? res.data : (shown: FeedView) => ({ ...shown, is_active: true }));
+  }
 
   async function setActive(active: boolean) {
     setSwitching(true);
     const res = await feedActions.setActive(feed.id, active);
     setSwitching(false);
     if (!ensureOk(res, notify, active ? "Couldn't resume the feed" : "Couldn't pause the feed")) return;
-    setFeed(res.data);
+    switchTo(res.data);
   }
 
   const details = [
@@ -92,25 +115,50 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
           parent={{ label: "Feeds", href: webRoutes.feeds }}
           title={feed.name}
           actions={
-            <Button
-              variant="outline"
-              size="sm"
-              loading={switching}
-              onClick={() => void setActive(!feed.is_active)}
-              className={HEADER_BUTTON_CLASS}
-            >
-              {feed.is_active ? "Pause" : "Resume"}
-            </Button>
+            feed.is_active ? (
+              <Button
+                ref={pauseButton}
+                variant="outline"
+                size="sm"
+                loading={switching}
+                onClick={() => void setActive(false)}
+                className={HEADER_BUTTON_CLASS}
+              >
+                Pause
+              </Button>
+            ) : (
+              // Resume is one click, from now; the chevron also resumes and
+              // resyncs in one step (a separate resume starts every source
+              // from now; DESIGN.md, "Split buttons").
+              <SplitButton
+                ref={resumeButton}
+                menuLabel="More ways to resume"
+                loading={switching}
+                className={HEADER_BUTTON_CLASS}
+                items={[
+                  { label: "Resume", description: "With new posts from now on", onSelect: () => void setActive(true) },
+                  {
+                    label: RESYNC_LABEL.RESUME_AND_RESYNC,
+                    description: "Also collect the posts it missed since a time you pick",
+                    onSelect: () => openResync(true),
+                    off: sourceCount === 0 ? RESYNC_NO_SOURCES : undefined,
+                  },
+                ]}
+              />
+            )
           }
           secondary={[
-            { label: "Edit", onSelect: editor.show },
-            // Always in place; off with its reason when the feed can't resync
-            // (a resume starts every source from now).
-            {
-              label: "Resync from…",
-              onSelect: resyncer.show,
-              off: !feed.is_active ? RESYNC_OFF.PAUSED : sourceCount === 0 ? RESYNC_OFF.NO_SOURCES : undefined,
-            },
+            { label: "Edit", onSelect: editor.show, shown: true },
+            // A running feed's resync; a paused one's is in Resume's menu.
+            ...(feed.is_active
+              ? [
+                  {
+                    label: RESYNC_LABEL.RESYNC,
+                    onSelect: () => openResync(false),
+                    off: sourceCount === 0 ? RESYNC_NO_SOURCES : undefined,
+                  },
+                ]
+              : []),
             { label: "Delete", onSelect: () => setDeleting(true), danger: true },
           ]}
         />
@@ -157,7 +205,17 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
           retentionDays={feed.data?.retention_days ?? DEFAULT_RETENTION_DAYS}
           open={resyncer.open}
           onClose={resyncer.close}
-          afterLeave={resyncer.afterLeave}
+          afterLeave={() => {
+            resyncer.afterLeave();
+            if (!resumedHere.current) return;
+            resumedHere.current = false;
+            refocus();
+          }}
+          resume={resyncResumes}
+          onResumed={() => {
+            resumedHere.current = true;
+            void resumed();
+          }}
         />
       )}
       <DeleteFeedDialog

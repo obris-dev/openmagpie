@@ -19,6 +19,7 @@ export type {
   ConnectionWrite,
   FeedWrite,
   NewSource,
+  SeekFeedOptions,
   OpenBowerSignalCreateWrite,
   OpenBowerSignalEditWrite,
   OpenBowerSignalImportWrite,

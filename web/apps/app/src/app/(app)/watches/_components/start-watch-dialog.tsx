@@ -18,11 +18,13 @@ export function StartWatchDialog({
   open,
   onClose,
   onStarted,
+  afterLeave,
 }: {
   watchId: string;
   open: boolean;
   onClose: () => void;
   onStarted: (watch: WatchView) => void;
+  afterLeave?: () => void;
 }) {
   const id = useId();
   const formId = `${id}-form`;
@@ -72,6 +74,7 @@ export function StartWatchDialog({
     <Dialog
       open={open}
       onClose={busy ? () => {} : onClose}
+      afterLeave={afterLeave}
       title="Start with earlier posts"
       footerNote={
         refused ? (
