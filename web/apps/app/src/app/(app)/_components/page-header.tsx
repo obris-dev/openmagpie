@@ -12,6 +12,7 @@ import {
   buttonClasses,
   cn,
 } from "@magpie/ui";
+import { useWide } from "@/app/_lib/use-wide";
 
 /** An action a page offers beside its main one (Edit, Resync, Delete): an
  * item in the "⋯" menu. One the page's state rules out stays there, off,
@@ -20,7 +21,7 @@ import {
  * is a button beside the main action from `sm` up, and in the menu on a
  * phone; it's never off. */
 export type HeaderAction = { label: string; onSelect: () => void; danger?: boolean } & (
-  | { shown: true; off?: never }
+  | { shown: true; off?: never; danger?: never }
   | { shown?: never; off?: string }
 );
 
@@ -63,17 +64,13 @@ export function PageHeader({
   actions?: ReactNode;
   secondary?: HeaderAction[];
 }) {
+  const wide = useWide();
   const shown = secondary.filter((action) => action.shown);
-  const plain = secondary.filter((action) => !action.danger);
-  const destructive = secondary.filter((action) => action.danger);
-  // Below `sm`, the shown actions are in the menu too: the menu button shows
-  // at every width only when something isn't a shown button.
-  const menuEverywhere = shown.length < secondary.length;
-  // Delete sits after a divider when something plain is above it in the menu
-  // (on a phone every action is in it; from `sm` up, the shown ones aren't).
-  const inWideMenu = (action: HeaderAction) => !action.shown;
-  const dividerOnPhone = plain.length > 0 && destructive.length > 0;
-  const dividerWide = plain.some(inWideMenu) && destructive.some(inWideMenu);
+  // From `sm` up the shown actions are buttons, so the menu leaves them out
+  // (not just hides them: a hidden item still takes the keyboard's focus).
+  const inMenu = secondary.filter((action) => !(wide && action.shown));
+  const plain = inMenu.filter((action) => !action.danger);
+  const destructive = inMenu.filter((action) => action.danger);
   const hasRow = Boolean(range || actions || secondary.length > 0);
 
   return (
@@ -108,14 +105,13 @@ export function PageHeader({
               <SecondaryButton key={action.label} action={action} />
             ))}
             {actions}
-            {secondary.length > 0 && (
+            {inMenu.length > 0 && (
               <Dropdown>
                 <DropdownButton
                   className={cn(
                     buttonClasses({ variant: "outline", size: "sm" }),
                     HEADER_BUTTON_CLASS,
                     "w-10 px-0 sm:w-8",
-                    !menuEverywhere && "sm:hidden",
                   )}
                 >
                   <span className="sr-only">More actions</span>
@@ -123,11 +119,11 @@ export function PageHeader({
                 </DropdownButton>
                 <DropdownMenu className="w-64">
                   {plain.map((action) => (
-                    <MenuAction key={action.label} action={action} />
+                    <DropdownActionItem key={action.label} action={action} />
                   ))}
-                  {dividerOnPhone && <DropdownDivider className={dividerWide ? undefined : "sm:hidden"} />}
+                  {plain.length > 0 && destructive.length > 0 && <DropdownDivider />}
                   {destructive.map((action) => (
-                    <MenuAction key={action.label} action={action} />
+                    <DropdownActionItem key={action.label} action={action} />
                   ))}
                 </DropdownMenu>
               </Dropdown>
@@ -150,15 +146,9 @@ function SecondaryButton({ action }: { action: HeaderAction }) {
         buttonClasses({ variant: "outline", size: "sm" }),
         HEADER_BUTTON_CLASS,
         "hidden sm:inline-flex",
-        action.danger && "text-danger",
       )}
     >
       {action.label}
     </button>
   );
-}
-
-/** A secondary action in the "⋯" menu; a shown one only on a phone. */
-function MenuAction({ action }: { action: HeaderAction }) {
-  return <DropdownActionItem action={action} className={action.shown ? "sm:hidden" : undefined} />;
 }

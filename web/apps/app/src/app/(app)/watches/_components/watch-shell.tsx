@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { START_PARAM, watchActions, webRoutes } from "@magpie/api-utils";
@@ -19,6 +19,7 @@ import {
 import { ensureOk } from "@/app/_lib/ensure-ok";
 import { activeStatus } from "@/app/_lib/status";
 import { useOpenOnLoad } from "@/app/_lib/use-open-on-load";
+import { useSwapFocus } from "@/app/_lib/use-swap-focus";
 import { PageFrame } from "../../_components/page-frame";
 import { HEADER_BUTTON_CLASS, PageHeader } from "../../_components/page-header";
 import { TAB_ROW_HEADING, Tabs } from "../../_components/tabs";
@@ -68,7 +69,11 @@ export function WatchShell({
 
   // Opened from Activity's guide to start it (`?start=1`): Start is the
   // page's main action until it's clicked, and has the focus.
-  const startButton = useRef<HTMLButtonElement>(null);
+  // Start and Pause swap places when the watch turns on or off.
+  const { onRef: pauseButton, offRef: startButton, switchTo, refocus } = useSwapFocus(watch.is_active, setWatch);
+  // Set when the dialog started the watch: once it has closed, the focus goes
+  // to Pause rather than back to the menu that opened it (gone by then).
+  const startedHere = useRef(false);
   const [startAsked, setStartAsked] = useState(false);
   useOpenOnLoad(
     useSearchParams().get(START_PARAM) !== null,
@@ -81,20 +86,6 @@ export function WatchShell({
     webRoutes.watch(watch.id, range),
   );
 
-  // Start and Pause swap places when the watch turns on or off: after one
-  // this page made, the focus moves to the one now showing (the old button,
-  // or the dialog's opener, is gone).
-  const pauseButton = useRef<HTMLButtonElement>(null);
-  const switched = useRef(false);
-  function switchTo(next: WatchView) {
-    switched.current = true;
-    setWatch(next);
-  }
-  useEffect(() => {
-    if (!switched.current) return;
-    switched.current = false;
-    (watch.is_active ? pauseButton : startButton).current?.focus();
-  }, [watch.is_active]);
 
   async function pause() {
     setSwitching(true);
@@ -213,7 +204,15 @@ export function WatchShell({
         watchId={watch.id}
         open={starting}
         onClose={() => setStarting(false)}
-        onStarted={switchTo}
+        onStarted={(started) => {
+          startedHere.current = true;
+          switchTo(started);
+        }}
+        afterLeave={() => {
+          if (!startedHere.current) return;
+          startedHere.current = false;
+          refocus();
+        }}
       />
     </WatchContext>
   );

@@ -35,11 +35,15 @@ from openmagpie_schema.run_windows import resolve_window_value
 class FeedPausedError(Exception):
     """A seek on a paused feed. Resuming moves every source to now
     (`start_from_now`), which would silently undo a position set while paused,
-    so a paused feed takes no seek: resume first, then seek. The view layer
+    so a paused feed takes no plain seek: resume first, then seek, or resume
+    and seek in one step (`FeedSeekOperation` with `resume`). The view layer
     maps it to 409."""
 
     def __init__(self, feed_id: str) -> None:
-        super().__init__(f"feed {feed_id} is paused; resume it first (resuming starts from now), then resync")
+        super().__init__(
+            "This feed is paused: resume it first (resuming starts from now), then resync,"
+            " or resume and resync it in one step."
+        )
         self.feed_id = feed_id
 
 

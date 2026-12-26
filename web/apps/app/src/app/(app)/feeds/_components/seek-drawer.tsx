@@ -6,7 +6,7 @@ import { Button, Drawer, FormActions, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { COLLECT_FROM, fromChoice, fromProblems, seekValue, type FromChoice } from "../_lib/collect-from";
-import { tally } from "../_lib/resync";
+import { RESYNC_LABEL, tally } from "../_lib/resync";
 import { CollectFromField } from "./collect-from-field";
 
 /** What's resyncing: a feed's sources, all of them (no `ids`) or some, and
@@ -16,7 +16,7 @@ export type SeekTarget = { feedId: string; ids?: string[]; display: string };
 /** Resync sources from a time: the next poll collects posts from then on.
  * Going back collects posts again (ones already collected aren't
  * duplicated); going forward skips what was posted in between. With
- * `onResumed`, a paused feed is resumed in the same step ("Resume and
+ * `resume`, a paused feed is resumed in the same step ("Resume and
  * resync"), and `onResumed` runs once it has. */
 export function SeekDrawer({
   target,
@@ -24,6 +24,7 @@ export function SeekDrawer({
   open,
   onClose,
   afterLeave,
+  resume = false,
   onResumed,
 }: {
   target: SeekTarget;
@@ -32,9 +33,9 @@ export function SeekDrawer({
   open: boolean;
   onClose: () => void;
   afterLeave: () => void;
+  resume?: boolean;
   onResumed?: () => void;
 }) {
-  const resume = Boolean(onResumed);
   const id = useId();
   const notify = useNotification();
   // The clock as the drawer opened: the bounds a chosen time is checked against.
@@ -51,7 +52,7 @@ export function SeekDrawer({
     setBusy(true);
     setError("");
     // One request for every source in the target.
-    const res = await feedActions.seekFeed(target.feedId, value, { dryRun: false, ids: target.ids, resume });
+    const res = await feedActions.seekFeed(target.feedId, value, resume ? { resume: true } : { ids: target.ids });
     setBusy(false);
     if (redirectIfUnauthenticated(res)) return;
     if (res.status !== RESULT.OK) {
@@ -59,8 +60,10 @@ export function SeekDrawer({
       setError(fieldErrors(res.body).to ?? res.message);
       return;
     }
-    onResumed?.();
-    notify(resume ? { title: "Feed resumed" } : { title: "Resyncing", body: tally(res.data) });
+    // A resume shows on the page (Resume becomes Pause), as a watch's start
+    // does: no toast. A resync's tally isn't on the page, so it's toasted.
+    if (resume) onResumed?.();
+    else notify({ title: "Resyncing", body: tally(res.data) });
     onClose();
   }
 
@@ -71,7 +74,7 @@ export function SeekDrawer({
       onClose={busy ? () => {} : onClose}
       afterLeave={afterLeave}
       width="md"
-      title={resume ? "Resume and resync from…" : "Resync from…"}
+      title={resume ? RESYNC_LABEL.RESUME_AND_RESYNC : RESYNC_LABEL.RESYNC}
       description={`For ${subject}`}
       footer={
         <FormActions>

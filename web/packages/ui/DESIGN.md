@@ -118,7 +118,7 @@ saying what it gives ("With new posts from now on"); an item that can't be
 done now stays in place, off, its reason as that line ("Add a step first").
 An item that needs more opens a dialog asking only that ("Start with earlier
 posts…", then "How long ago"; "Resume and resync from…", then the resync
-drawer), checked when its button is pressed, the problem under the field.
+drawer), the problem under the field.
 After the main action, the focus moves to the button that replaces it
 (Pause).
 
@@ -249,14 +249,14 @@ right, and until then one muted line saying what selecting is for. When the
 whole page is selected and more rows exist, "Select all N" reaches past the
 page. No action buttons on every row. An action the record's state rules out
 stays in its place, disabled, with a muted reason saying what brings it back
-("Resume the feed first"), tied to it with `aria-describedby`: in a menu, the
+("Add a source first"), tied to it with `aria-describedby`: in a menu, the
 reason is the item's second line. A selection's action that no selection can
 take while the record is in that state (Resync on a paused feed) is left out
 instead. Never a disabled button with no visible reason (a
 tooltip doesn't reach phones; one may add the reason on top: a `Tooltip`,
 shown on hover and on focus, around an `aria-disabled` button a mouse and a
 keyboard can reach, never a native `title`, which a keyboard never sees), and never a button that just
-disappears. Two exceptions. An action whose answer can change behind the
+disappears. Three exceptions: the selection's action above, and two more. An action whose answer can change behind the
 page (another tab edits a watch): deleting a feed watches read, or a saved
 webhook or signal a step sends to, stays enabled, and its dialog checks when
 it opens, landing on the refusal when it's still in use (see Forms and
@@ -1034,7 +1034,8 @@ chart reads in the reader's own time zone.
 delete that leaves the page), what something the user ran found ("Send
 test", "Check key"), or an error with nowhere better to go. When the
 change is visible where it was made (a step appearing in the list, a feed's
-row, a new name in the title), that is the confirmation: no toast. A delete
+row, a new name in the title, Resume or Start turning into Pause, from the
+button or from a drawer or dialog), that is the confirmation: no toast. A delete
 says "<name> was deleted" (`deletedTitle`), whether the person deleted it
 or a drawer found it deleted elsewhere: one outcome, one sentence. A confirmation stays 4
 seconds, an error 8; hover, focus and an unfocused window pause the

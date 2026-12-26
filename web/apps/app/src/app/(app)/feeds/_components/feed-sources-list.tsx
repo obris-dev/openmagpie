@@ -26,7 +26,7 @@ import { ListFooter } from "../../_components/list-footer";
 import { useEditFeed, useFeed, useSourcesVersion, useUpdateFeed } from "../_lib/feed-context";
 import { DEFAULT_RETENTION_DAYS } from "../_lib/feed-form";
 import { sourceKindLabel } from "../_lib/format";
-import { allSourcesDisplay } from "../_lib/resync";
+import { RESYNC_LABEL, allSourcesDisplay } from "../_lib/resync";
 import { SeekDrawer, type SeekTarget } from "./seek-drawer";
 
 const SOURCE_NOUN = { one: "source", many: "sources" };
@@ -181,7 +181,7 @@ export function FeedSourcesList({ initialSources }: { initialSources: SourceList
                 would undo it), so only Remove is offered. */}
             {feed.is_active && (
               <Button variant="outline" size="sm" onClick={seekSelected}>
-                Resync from…
+                {RESYNC_LABEL.RESYNC}
               </Button>
             )}
             <Button variant="outline" size="sm" onClick={() => setConfirmRemove(true)}>

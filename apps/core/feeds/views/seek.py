@@ -2,7 +2,8 @@
 
 `FeedSourcesSeekView` is `POST /v1/feeds/<id>/sources/seek` (every source on
 the feed); `SourceSeekView` is `POST /v1/feed-sources/<id>/seek` (one source by
-its own id). Both take `{to, dry_run?}`, resolve `to` on the SERVER clock, and
+its own id). Both take `{to, dry_run?}` (the feed's also `ids?` and `resume?`),
+resolve `to` on the SERVER clock, and
 return the per-direction `SourceSeekResult`. Split from `views/feed.py` (the CRUD
 surface) so each module stays one concern, like `watches/views/backfill.py`.
 """
@@ -50,11 +51,12 @@ def _seek_or_400(run: Callable[[str], SourceSeekResult], raw_to: str) -> Respons
     return Response(result.model_dump(mode="json"), status=status.HTTP_200_OK)
 
 
-class FeedSourcesSeekView(SourceSvcMixin, FeedScopedAPIView):
+class FeedSourcesSeekView(FeedScopedAPIView):
     """POST /v1/feeds/<id>/sources/seek: move the feed's source watermarks to `to`
-    (body `{to: raw window value, dry_run?: bool, ids?: [...]}`; `to` required),
-    either direction: every source, or just `ids` (the web's selection), in one
-    atomic move; with `resume: true` a paused feed is resumed in the same step. Returns
+    (body `{to: raw window value, dry_run?: bool, ids?: [...], resume?: bool}`;
+    `to` required), either direction: every source, or just `ids` (the web's
+    selection), in one atomic move. `resume: true` resumes a paused feed in the
+    same step and moves every source (`FeedSeekOperation`). Returns
     the per-direction tally (`SourceSeekResult`); `dry_run` previews it without
     writing. A verb route (not a PATCH on the collection) because the operation is
     a move with a preview, not a field set."""
@@ -65,7 +67,7 @@ class FeedSourcesSeekView(SourceSvcMixin, FeedScopedAPIView):
         serializer = FeedSourcesSeekSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
-        seek = FeedSeekOperation(self.feed_svc, self.feed)
+        seek = FeedSeekOperation(self.feed)
         return _seek_or_400(
             lambda to: seek.run(to=to, dry_run=d["dry_run"], ids=d.get("ids"), resume=d["resume"]),
             d["to"],

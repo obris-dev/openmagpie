@@ -4,11 +4,16 @@
 import type { SourceSeekResult } from "@magpie/schema";
 import { formatCount } from "@magpie/ui";
 
-/** Why the header's Resync is off, under it in the "⋯" menu: the feed has
- * no sources. */
-export const RESYNC_OFF = {
-  NO_SOURCES: "Add a source first",
+/** A resync's names, as its menu items and its drawer's title show them. */
+export const RESYNC_LABEL = {
+  RESYNC: "Resync from…",
+  RESUME_AND_RESYNC: "Resume and resync from…",
 } as const;
+
+/** Why a resync is off, as its menu item's second line (a running feed's
+ * Resync in the "⋯" menu, a paused one's Resume and resync): the feed has
+ * no sources. */
+export const RESYNC_NO_SOURCES = "Add a source first";
 
 /** A whole feed's sources as a resync names them: "its 1 source", "all 40 sources". */
 export function allSourcesDisplay(n: number): string {
