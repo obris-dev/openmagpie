@@ -54,7 +54,7 @@ export function StepHeader({
         parent={parent}
         title={name}
         secondary={[
-          ...(kind ? [{ label: STEP_MENU.EDIT, onSelect: () => controls.open({ kind, number, step }) }] : []),
+          ...(kind ? [{ label: STEP_MENU.EDIT, onSelect: () => controls.open({ kind, number, step }), shown: true as const }] : []),
           {
             label: STEP_MENU.REMOVE,
             onSelect: () => controls.remove({ id: step.id, name, waiting, last }),

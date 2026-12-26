@@ -1,15 +1,28 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
-import { Dropdown, DropdownActionItem, DropdownButton, DropdownMenu, buttonClasses, cn } from "@magpie/ui";
+import {
+  Dropdown,
+  DropdownActionItem,
+  DropdownButton,
+  DropdownDivider,
+  DropdownMenu,
+  buttonClasses,
+  cn,
+} from "@magpie/ui";
 
-/** An action a page offers beside its main one (Edit, Delete): a button on a
- * wide screen, an item in the "⋯" menu on a phone. One the page's state rules
- * out stays in place, off, with `off` (why) in sight beside it (DESIGN.md,
- * "Acting on rows"): an action is off exactly when it has a reason. */
-export type HeaderAction = { label: string; onSelect: () => void; danger?: boolean; off?: string };
+/** An action a page offers beside its main one (Edit, Resync, Delete): an
+ * item in the "⋯" menu. One the page's state rules out stays there, off,
+ * with `off` (why) as its second line (DESIGN.md, "Acting on rows"): an
+ * action is off exactly when it has a reason. A `shown` one (a page's Edit)
+ * is a button beside the main action from `sm` up, and in the menu on a
+ * phone; it's never off. */
+export type HeaderAction = { label: string; onSelect: () => void; danger?: boolean } & (
+  | { shown: true; off?: never }
+  | { shown?: never; off?: string }
+);
 
 /** A header button a little taller on a phone, so it's easy to tap: pass it
  * as the `className` of a page's main action buttons. */
@@ -20,11 +33,12 @@ export const HEADER_BUTTON_CLASS = "h-10 sm:h-8";
  * the right, their tops level with the title's, and a one-line description
  * under the title. The actions never move when a description comes or goes.
  *
- * On a phone the title takes its own line (never cut short) and one row sits
- * under it: the range on the left, the page's main `actions` and a "⋯" menu of
- * its `secondary` actions on the right, so the header stays two lines however
- * many actions a page gains. From `sm` up, the secondary actions are buttons:
- * the plain ones before the main actions, a destructive one (Delete) last. */
+ * The row holds the range, the `shown` secondary actions (from `sm` up), the
+ * page's main `actions`, and a "⋯" menu with its other secondary actions,
+ * plain ones first and a destructive one (Delete) last after a divider; on a
+ * phone the shown ones join the menu. On a phone the title takes its own
+ * line (never cut short) and the row sits under it, so the header stays two
+ * lines however many actions a page gains. */
 export function PageHeader({
   title,
   titleAction,
@@ -49,8 +63,17 @@ export function PageHeader({
   actions?: ReactNode;
   secondary?: HeaderAction[];
 }) {
+  const shown = secondary.filter((action) => action.shown);
   const plain = secondary.filter((action) => !action.danger);
   const destructive = secondary.filter((action) => action.danger);
+  // Below `sm`, the shown actions are in the menu too: the menu button shows
+  // at every width only when something isn't a shown button.
+  const menuEverywhere = shown.length < secondary.length;
+  // Delete sits after a divider when something plain is above it in the menu
+  // (on a phone every action is in it; from `sm` up, the shown ones aren't).
+  const inWideMenu = (action: HeaderAction) => !action.shown;
+  const dividerOnPhone = plain.length > 0 && destructive.length > 0;
+  const dividerWide = plain.some(inWideMenu) && destructive.some(inWideMenu);
   const hasRow = Boolean(range || actions || secondary.length > 0);
 
   return (
@@ -81,24 +104,30 @@ export function PageHeader({
         {hasRow && (
           <div className="flex shrink-0 items-center justify-end gap-2 sm:justify-start">
             {range && <div className="mr-auto sm:mr-0">{range}</div>}
-            {plain.map((action) => (
+            {shown.map((action) => (
               <SecondaryButton key={action.label} action={action} />
             ))}
             {actions}
-            {destructive.map((action) => (
-              <SecondaryButton key={action.label} action={action} />
-            ))}
             {secondary.length > 0 && (
               <Dropdown>
                 <DropdownButton
-                  className={cn(buttonClasses({ variant: "outline", size: "sm" }), HEADER_BUTTON_CLASS, "w-10 px-0 sm:hidden")}
+                  className={cn(
+                    buttonClasses({ variant: "outline", size: "sm" }),
+                    HEADER_BUTTON_CLASS,
+                    "w-10 px-0 sm:w-8",
+                    !menuEverywhere && "sm:hidden",
+                  )}
                 >
                   <span className="sr-only">More actions</span>
                   <EllipsisHorizontalIcon aria-hidden className="size-5" />
                 </DropdownButton>
-                <DropdownMenu>
-                  {secondary.map((action) => (
-                    <DropdownActionItem key={action.label} action={action} />
+                <DropdownMenu className="w-64">
+                  {plain.map((action) => (
+                    <MenuAction key={action.label} action={action} />
+                  ))}
+                  {dividerOnPhone && <DropdownDivider className={dividerWide ? undefined : "sm:hidden"} />}
+                  {destructive.map((action) => (
+                    <MenuAction key={action.label} action={action} />
                   ))}
                 </DropdownMenu>
               </Dropdown>
@@ -110,36 +139,26 @@ export function PageHeader({
   );
 }
 
-/** A secondary action as a button: from `sm` up only (the "⋯" menu holds it
- * on a phone). Off, it stays focusable (`aria-disabled`) with its reason
- * right under it, so the header keeps its width (as Saved signals' New
- * signal); the reason hangs below the row, so the button stays level with
- * its neighbours. */
+/** A shown secondary action as a button: from `sm` up only (the "⋯" menu
+ * holds it on a phone). */
 function SecondaryButton({ action }: { action: HeaderAction }) {
-  const reasonId = useId();
-  const button = (
+  return (
     <button
       type="button"
-      aria-disabled={action.off ? true : undefined}
-      aria-describedby={action.off ? reasonId : undefined}
-      onClick={action.off ? undefined : action.onSelect}
+      onClick={action.onSelect}
       className={cn(
         buttonClasses({ variant: "outline", size: "sm" }),
+        HEADER_BUTTON_CLASS,
         "hidden sm:inline-flex",
         action.danger && "text-danger",
-        action.off && "opacity-50",
       )}
     >
       {action.label}
     </button>
   );
-  if (!action.off) return button;
-  return (
-    <div className="relative hidden sm:inline-flex">
-      {button}
-      <span id={reasonId} className="absolute top-full right-0 mt-1 text-xs whitespace-nowrap text-muted">
-        {action.off}
-      </span>
-    </div>
-  );
+}
+
+/** A secondary action in the "⋯" menu; a shown one only on a phone. */
+function MenuAction({ action }: { action: HeaderAction }) {
+  return <DropdownActionItem action={action} className={action.shown ? "sm:hidden" : undefined} />;
 }

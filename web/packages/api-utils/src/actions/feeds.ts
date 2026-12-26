@@ -106,7 +106,17 @@ export const feedActions = {
 
   /** Resync a feed's sources from `to` (a keyword like `now` / `oldest`, a
    * duration like `2h`, or an exact time): all of them, or only `ids`, in one
-   * transaction. `dryRun` previews what moves which way. */
-  seekFeed: (id: string, to: string, { dryRun = false, ids }: { dryRun?: boolean; ids?: string[] } = {}) =>
-    http.post(apiRoutes.feeds.sourcesSeek(id), SourceSeekResultSchema, { to, dry_run: dryRun, ...(ids ? { ids } : {}) }),
+   * transaction. `dryRun` previews what moves which way; `resume` resumes a
+   * paused feed in the same step (never with `dryRun`). */
+  seekFeed: (
+    id: string,
+    to: string,
+    { dryRun = false, ids, resume = false }: { dryRun?: boolean; ids?: string[]; resume?: boolean } = {},
+  ) =>
+    http.post(apiRoutes.feeds.sourcesSeek(id), SourceSeekResultSchema, {
+      to,
+      dry_run: dryRun,
+      ...(ids ? { ids } : {}),
+      ...(resume ? { resume: true } : {}),
+    }),
 };

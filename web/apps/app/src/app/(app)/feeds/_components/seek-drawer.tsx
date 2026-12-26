@@ -15,13 +15,16 @@ export type SeekTarget = { feedId: string; ids?: string[]; display: string };
 
 /** Resync sources from a time: the next poll collects posts from then on.
  * Going back collects posts again (ones already collected aren't
- * duplicated); going forward skips what was posted in between. */
+ * duplicated); going forward skips what was posted in between. With
+ * `onResumed`, a paused feed is resumed in the same step ("Resume and
+ * resync"), and `onResumed` runs once it has. */
 export function SeekDrawer({
   target,
   retentionDays,
   open,
   onClose,
   afterLeave,
+  onResumed,
 }: {
   target: SeekTarget;
   /** How long the feed keeps items: the furthest back a resync can go. */
@@ -29,7 +32,9 @@ export function SeekDrawer({
   open: boolean;
   onClose: () => void;
   afterLeave: () => void;
+  onResumed?: () => void;
 }) {
+  const resume = Boolean(onResumed);
   const id = useId();
   const notify = useNotification();
   // The clock as the drawer opened: the bounds a chosen time is checked against.
@@ -46,7 +51,7 @@ export function SeekDrawer({
     setBusy(true);
     setError("");
     // One request for every source in the target.
-    const res = await feedActions.seekFeed(target.feedId, value, { dryRun: false, ids: target.ids });
+    const res = await feedActions.seekFeed(target.feedId, value, { dryRun: false, ids: target.ids, resume });
     setBusy(false);
     if (redirectIfUnauthenticated(res)) return;
     if (res.status !== RESULT.OK) {
@@ -54,7 +59,8 @@ export function SeekDrawer({
       setError(fieldErrors(res.body).to ?? res.message);
       return;
     }
-    notify({ title: "Resyncing", body: tally(res.data) });
+    onResumed?.();
+    notify(resume ? { title: "Feed resumed" } : { title: "Resyncing", body: tally(res.data) });
     onClose();
   }
 
@@ -65,7 +71,7 @@ export function SeekDrawer({
       onClose={busy ? () => {} : onClose}
       afterLeave={afterLeave}
       width="md"
-      title="Resync from…"
+      title={resume ? "Resume and resync from…" : "Resync from…"}
       description={`For ${subject}`}
       footer={
         <FormActions>
@@ -73,7 +79,7 @@ export function SeekDrawer({
             Cancel
           </Button>
           <Button loading={busy} disabled={Boolean(problems.ago || problems.at)} onClick={() => void resync()}>
-            {busy ? "Resyncing…" : "Resync"}
+            {busy ? (resume ? "Resuming…" : "Resyncing…") : resume ? "Resume and resync" : "Resync"}
           </Button>
         </FormActions>
       }

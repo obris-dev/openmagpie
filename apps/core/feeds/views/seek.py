@@ -19,6 +19,7 @@ from openmagpie_schema.feed import SourceSeekResult
 
 from ..api import FeedScopedAPIView, SourceNotFound, SourceSvcMixin
 from ..models import Source
+from ..operations.seek import FeedSeekOperation
 from ..policy import PolicyError, SourceWatermarkError
 from ..serializers import FeedSourcesSeekSerializer, SourceSeekSerializer
 from ..services.sources import FeedPausedError
@@ -53,7 +54,7 @@ class FeedSourcesSeekView(SourceSvcMixin, FeedScopedAPIView):
     """POST /v1/feeds/<id>/sources/seek: move the feed's source watermarks to `to`
     (body `{to: raw window value, dry_run?: bool, ids?: [...]}`; `to` required),
     either direction: every source, or just `ids` (the web's selection), in one
-    atomic move. Returns
+    atomic move; with `resume: true` a paused feed is resumed in the same step. Returns
     the per-direction tally (`SourceSeekResult`); `dry_run` previews it without
     writing. A verb route (not a PATCH on the collection) because the operation is
     a move with a preview, not a field set."""
@@ -64,8 +65,9 @@ class FeedSourcesSeekView(SourceSvcMixin, FeedScopedAPIView):
         serializer = FeedSourcesSeekSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
+        seek = FeedSeekOperation(self.feed_svc, self.feed)
         return _seek_or_400(
-            lambda to: self.source_svc.seek(self.feed, to=to, dry_run=d["dry_run"], ids=d.get("ids")),
+            lambda to: seek.run(to=to, dry_run=d["dry_run"], ids=d.get("ids"), resume=d["resume"]),
             d["to"],
         )
 

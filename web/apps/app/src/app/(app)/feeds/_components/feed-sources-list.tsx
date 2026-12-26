@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { feedActions } from "@magpie/api-utils";
 import type { SourceListResponse, SourceWire } from "@magpie/schema";
 import {
@@ -26,7 +26,7 @@ import { ListFooter } from "../../_components/list-footer";
 import { useEditFeed, useFeed, useSourcesVersion, useUpdateFeed } from "../_lib/feed-context";
 import { DEFAULT_RETENTION_DAYS } from "../_lib/feed-form";
 import { sourceKindLabel } from "../_lib/format";
-import { RESYNC_OFF, allSourcesDisplay } from "../_lib/resync";
+import { allSourcesDisplay } from "../_lib/resync";
 import { SeekDrawer, type SeekTarget } from "./seek-drawer";
 
 const SOURCE_NOUN = { one: "source", many: "sources" };
@@ -55,7 +55,6 @@ export function FeedSourcesList({ initialSources }: { initialSources: SourceList
   const editFeed = useEditFeed();
   const updateFeed = useUpdateFeed();
   const notify = useNotification();
-  const resyncOffId = useId();
   const list = useKeysetList<SourceWire>(initialSources, (after) => feedActions.sources(feed.id, after));
   const { items: sources, failed } = list;
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -169,30 +168,22 @@ export function FeedSourcesList({ initialSources }: { initialSources: SourceList
           </p>
         ) : (
           <p className="text-sm text-muted" aria-live="polite">
-            {feed.source_count === 0 ? "" : "Select sources to resync or remove them."}
+            {feed.source_count === 0
+              ? ""
+              : feed.is_active
+                ? "Select sources to resync or remove them."
+                : "Select sources to remove them."}
           </p>
         )}
         {count > 0 && (
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {/* A paused feed takes no resync: resuming starts from now and
-                would undo it (the server refuses with a 409). The button stays
-                put and focusable, off, with the reason beside it, as the
-                header's. */}
-            {!feed.is_active && (
-              <span id={resyncOffId} className="text-xs text-muted">
-                {RESYNC_OFF.PAUSED}
-              </span>
+            {/* A paused feed takes no resync (resuming starts from now and
+                would undo it), so only Remove is offered. */}
+            {feed.is_active && (
+              <Button variant="outline" size="sm" onClick={seekSelected}>
+                Resync from…
+              </Button>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={feed.is_active ? seekSelected : undefined}
-              aria-disabled={feed.is_active ? undefined : true}
-              aria-describedby={feed.is_active ? undefined : resyncOffId}
-              className={feed.is_active ? undefined : "opacity-50"}
-            >
-              Resync from…
-            </Button>
             <Button variant="outline" size="sm" onClick={() => setConfirmRemove(true)}>
               Remove
             </Button>

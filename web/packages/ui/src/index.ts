@@ -50,7 +50,7 @@ export type { NotifyOptions } from "./notification";
 // Analytics is a subpath export (@magpie/ui/analytics) so next/navigation stays
 // out of this barrel and off framework-agnostic consumers.
 export { cn } from "./cn";
-export { Dropdown, DropdownActionItem, DropdownButton, DropdownItem, DropdownMenu } from "./dropdown";
+export { Dropdown, DropdownActionItem, DropdownButton, DropdownDivider, DropdownItem, DropdownMenu } from "./dropdown";
 export type { DropdownAction } from "./dropdown";
 export { SplitButton } from "./split-button";
 export type { SplitButtonProps } from "./split-button";

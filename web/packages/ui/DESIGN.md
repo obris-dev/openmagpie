@@ -110,14 +110,17 @@ changes", "Resync"), never a live count that changes as the form does; the
 busy state swaps the verb ("Saving…").
 
 **Split buttons** (`SplitButton`): when one action has a common way and
-others (a watch's Start, which can also start with earlier posts), the
+others (a paused watch's Start, which can also start with earlier posts; a
+paused feed's Resume, which can also resync), the
 button does the common way in one click, and a chevron joined to it opens a
 menu listing every way, the common one first. Each item has a second line
 saying what it gives ("With new posts from now on"); an item that can't be
 done now stays in place, off, its reason as that line ("Add a step first").
 An item that needs more opens a dialog asking only that ("Start with earlier
-posts…", then "How long ago"), checked when its button is pressed, the
-problem under the field.
+posts…", then "How long ago"; "Resume and resync from…", then the resync
+drawer), checked when its button is pressed, the problem under the field.
+After the main action, the focus moves to the button that replaces it
+(Pause).
 
 ## Focus
 
@@ -245,9 +248,11 @@ checkbox column): "2 selected | Clear" on the left, the actions on the
 right, and until then one muted line saying what selecting is for. When the
 whole page is selected and more rows exist, "Select all N" reaches past the
 page. No action buttons on every row. An action the record's state rules out
-stays in its place, disabled, with a muted reason right beside it saying
-what brings it back ("Resume the feed to resync"), tied to the button with
-`aria-describedby`. Never a disabled button with no visible reason (a
+stays in its place, disabled, with a muted reason saying what brings it back
+("Resume the feed first"), tied to it with `aria-describedby`: in a menu, the
+reason is the item's second line. A selection's action that no selection can
+take while the record is in that state (Resync on a paused feed) is left out
+instead. Never a disabled button with no visible reason (a
 tooltip doesn't reach phones; one may add the reason on top: a `Tooltip`,
 shown on hover and on focus, around an `aria-disabled` button a mouse and a
 keyboard can reach, never a native `title`, which a keyboard never sees), and never a button that just
@@ -264,13 +269,16 @@ the title ("Feeds", sentence case, accent) and actions on the right (a time
 range the page's numbers cover goes first, in `PageHeader`'s `range`). A
 page's actions are its main one (`actions`: a feed's Pause / Resume, a
 watch's Pause / Start, as a watch made in the app starts paused, before it
-has ever run; a paused watch's Start is a split button, see Buttons) and its
-secondary ones (Edit, Delete, `secondary`): from `sm` up all are buttons,
-the plain ones before the main action and a destructive one last. On a phone
-the title takes its own line, never cut short, and one row sits under it:
-the range on the left, the main action and a "⋯" menu holding the secondary
-actions on the right, so the header stays two lines however many actions a
-page gains and Delete is never a stray tap from Pause. Header buttons are
+has ever run; a paused watch's Start and a paused feed's Resume are split
+buttons, see Buttons) and its
+secondary ones (`secondary`), held in a "⋯" menu after the main action at
+every width: plain ones first, then a divider and a destructive one (Delete)
+last, never a stray tap from Pause. The one a page uses most (its Edit,
+`shown`) is a button before the main action from `sm` up and joins the menu
+on a phone. On a phone the title takes its own line, never cut short, and
+one row sits under it: the range on the left, the main action and the "⋯"
+on the right, so the header stays two lines however many actions a page
+gains. Header buttons are
 40px tall on a phone (`HEADER_BUTTON_CLASS`), menu items 44px. A record with
 several big lists gives each its own tab (`Tabs`, one route per tab under a
 shared layout, e.g. a feed's Items, Sources and Watches), and the Details
@@ -348,13 +356,13 @@ from Dec 1 to 7"). Resyncing a feed is a different job (one point in time)
 and keeps its drawer form, one step: choose the time and press Resync, with
 no preview, and the toast says where the sources went ("2 sources collect
 posts again | 1 source is already there"); it shares the same time-zone
-math. Resync from… is always in the feed's header, and on its Sources tab
-among the selection's actions; in both it's off on a paused feed ("Resume
-the feed to resync"), and the header's is also off on a feed with no
-sources ("Add a source to resync"). A page header's secondary action
-follows "Acting on rows": off, it keeps its place with its reason under
-it, and on a phone the reason is a second line in the "⋯" menu, the label
-dimmed and the reason not.
+math. On a running feed Resync from… is in the "⋯" menu; on a paused feed
+it's "Resume and resync from…" in Resume's menu: the same drawer, whose
+"Resume and resync" resumes the feed and resyncs it in one step ("Feed
+resumed"). Either is off on a feed with no sources ("Add a source first"),
+the reason its second line, the label dimmed and the reason not. On the
+Sources tab it's among the selection's actions while the feed runs; on a
+paused feed the selection offers Remove only.
 
 **Editing a watch's steps** happens on the watch page (and a step's own page
 offers Edit and Remove step; see "A step's activity"), not in a separate edit

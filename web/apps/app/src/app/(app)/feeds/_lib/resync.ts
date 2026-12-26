@@ -4,11 +4,10 @@
 import type { SourceSeekResult } from "@magpie/schema";
 import { formatCount } from "@magpie/ui";
 
-/** Why Resync is off: the feed is paused (resuming starts every source from
- * now, which would undo it), or it has no sources. */
+/** Why the header's Resync is off, under it in the "⋯" menu: the feed has
+ * no sources. */
 export const RESYNC_OFF = {
-  PAUSED: "Resume the feed to resync",
-  NO_SOURCES: "Add a source to resync",
+  NO_SOURCES: "Add a source first",
 } as const;
 
 /** A whole feed's sources as a resync names them: "its 1 source", "all 40 sources". */
