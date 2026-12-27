@@ -12,9 +12,11 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from django.core.cache import cache
 from django.core.management import call_command
 from django.db import DatabaseError
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from oauth2_provider.models import get_application_model
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APIClient
 
@@ -23,6 +25,7 @@ from accounts.services import UserService
 from auth_api.authentication import enforce_cookie_origin
 from auth_api.cookies import AUTH_COOKIE_NAME
 from auth_api.operations.signup import SignupOperation
+from auth_api.services.tokens import CLI_APPLICATION_NAME
 from openmagpie_schema.instance import DeploymentMode
 
 CORE_DIR = Path(__file__).resolve().parents[1]
@@ -80,6 +83,17 @@ class SelfhostSettingsTests(SimpleTestCase):
             _selfhost_settings(ALLOWED_HOSTS="magpie.example.com")["hosts"],
             ["magpie.example.com", "core", "localhost", "127.0.0.1"],
         )
+
+
+class PrepareDatabaseTests(TestCase):
+    def test_it_leaves_the_cli_sign_in_app_and_the_cache_table_in_place(self) -> None:
+        call_command("prepare_database", stdout=StringIO())
+        self.assertTrue(get_application_model().objects.filter(name=CLI_APPLICATION_NAME).exists())
+        cache.set("prepare-database-check", "ok")
+        self.assertEqual(cache.get("prepare-database-check"), "ok")
+        # Again, on a database that already has all three.
+        call_command("prepare_database", stdout=StringIO())
+        self.assertEqual(get_application_model().objects.filter(name=CLI_APPLICATION_NAME).count(), 1)
 
 
 @override_settings(**SELFHOST_REQUESTS)

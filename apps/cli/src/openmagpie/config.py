@@ -203,7 +203,7 @@ def _atomic_write(wrapper: ConfigFile) -> None:
     Followed by `os.replace` for the atomic rename onto `target`.
     """
     directory = config_dir()
-    directory.mkdir(mode=0o700, exist_ok=True)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = config_path()
 
     tmp_path: str | None = None
