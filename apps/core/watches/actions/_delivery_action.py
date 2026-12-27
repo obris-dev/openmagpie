@@ -1,9 +1,7 @@
-"""The delivery kinds' bases. `DeliveryAction` is every kind whose success
-delivers an item (webhook, bower, log): it holds only its role.
-`HttpDeliveryAction` is the shared run for the kinds that send to a
+"""`HttpDeliveryAction`: the shared run for the delivery kinds that send to a
 receiver (webhook, bower), as `EngineActionMixin` is for the LLM kinds. Every
-one does the same steps: load its typed config, resolve where it sends (its own target, or its
-resource's, read at send time), build its body, deliver. A kind supplies
+one does the same steps: load its typed config, resolve where it sends (its
+own target, or its resource's, read at send time), build its body, deliver. A kind supplies
 only what differs: `target` (where, how, and the words for its permanent
 outcomes), `body`, and `result_for`; the attempt and its status handling are
 `_http_delivery`'s. A step's Send a test (`watches.operations.step_test`)
@@ -26,7 +24,7 @@ from watches.models import WatchAction
 
 from ._config import load_typed
 from ._http_delivery import DeliveryMessages, HttpDelivery, deliver
-from .protocol import Action, ActionContext, ActionItem, ActionResult, ActionRole
+from .protocol import ActionContext, ActionItem, ActionResult, DeliveryAction
 
 
 class TargetUnavailableError(Exception):
@@ -54,13 +52,6 @@ class TestReading:
 
     accepted: int | None = None
     detail: str | None = None
-
-
-class DeliveryAction(Action):
-    """A kind whose success delivers an item: it sends it to a receiver or
-    writes it to the server log."""
-
-    role: ClassVar[ActionRole] = ActionRole.DELIVERY
 
 
 class HttpDeliveryAction[C: DeliveryConfigBase](DeliveryAction):

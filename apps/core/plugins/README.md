@@ -83,6 +83,12 @@ for example, has two:
   Optionally, `max_batch_items` / `max_batch_bytes` cap what one digest run
   carries, when the receiver limits a request (each a positive int; `register`
   refuses anything else). Leave them off and a digest window flushes whole.
+  Optionally, `role`, an `ActionRole` from the same module, says what the
+  kind does in its chain: FILTER, EXTRACT or DELIVERY. Activity lists a
+  DELIVERY kind's successes as delivered, and its setup reads FILTER and
+  DELIVERY. `register` refuses anything that isn't an `ActionRole`, and a
+  kind that sends over HTTP (`HttpDeliveryAction`) must be DELIVERY. Leave it
+  off and the kind's successes read as passed.
 - **Config/validation:** a Pydantic `WatchActionConfigBase` subclass, validated
   through the single `watches.registry.parse_config` / `validate_config`
   chokepoint. Reusing that base and path means there is no second schema to drift.

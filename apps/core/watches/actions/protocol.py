@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
 from watches.models import WatchAction
@@ -126,8 +126,9 @@ class ActionRole(StrEnum):
     """What a kind does in its chain, one per kind: FILTER decides whether an
     item goes on (a pass GATES the chain), EXTRACT hydrates fields onto the
     run, DELIVERY sends the item to a receiver or writes it to the server
-    log. Activity reads it: its Filtered out and Delivered
-    lists, and its setup (an empty list's "Add a ...")."""
+    log. Activity reads FILTER and DELIVERY: its Delivered list and figures,
+    and its setup's filter and delivery steps (an empty list's "Add a ...").
+    Its Filtered out and Failed lists take every kind, with a role or not."""
 
     FILTER = "filter"
     EXTRACT = "extract"
@@ -136,8 +137,9 @@ class ActionRole(StrEnum):
 
 # Optional: `role` as a class attribute, an `ActionRole`. Off the Action
 # protocol, as the batch limits are; `role_of` reads it and `register` checks
-# it. A kind with no role is listed by Activity only where it entered. Whether
-# a kind can Send a test is a separate question (`registry.delivery_action_for`).
+# it. A kind with no role is never on Delivered: a succeeded run of it reads
+# Passed. Whether a kind can Send a test is a separate question
+# (`registry.delivery_action_for`).
 ROLE = "role"
 
 
@@ -157,3 +159,13 @@ class Action(Protocol):
     kind: str
 
     def run(self, action: WatchAction, *, items: list[ActionItem], context: ActionContext) -> ActionResult: ...
+
+
+class DeliveryAction(Action):
+    """A kind whose success delivers an item: it sends it to a receiver or
+    writes it to the server log (log subclasses it; `HttpDeliveryAction`, the
+    receivers' run, extends it). It only sets the role: read a kind's role
+    with `role_of`, never `isinstance(DeliveryAction)`, since a plugin
+    delivers by declaring `role` without this base."""
+
+    role: ClassVar[ActionRole] = ActionRole.DELIVERY

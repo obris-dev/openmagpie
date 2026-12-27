@@ -1,8 +1,9 @@
 """Each kind's role (`ActionRole`), and which kinds send to a receiver: the
 registry's answers (Activity's lists and setup, a step's Send test), and what
-`register` holds a plugin's role to. The web lists the same roles per kind
-(`STEP_KINDS` in `watches/_lib/step-forms`, held by its own test); a kind
-moving between them changes both."""
+`register` holds a plugin's role to. The web lists each kind's role too
+(`STEP_KINDS` in `watches/_lib/step-forms`, held by its own test): its filter
+and delivery match these, and its other is extract. A kind moving between
+them changes both."""
 
 from unittest import mock
 
@@ -12,7 +13,7 @@ from openmagpie_schema.watch_actions import WebhookConfig
 from openmagpie_schema.watch_enums import BUILTIN_ACTION_KINDS, WatchActionKind
 from watches.actions import registry as actions_registry
 from watches.actions._delivery_action import HttpDeliveryAction
-from watches.actions.protocol import ActionRole, role_of
+from watches.actions.protocol import ActionRole, DeliveryAction, role_of
 from watches.actions.registry import delivery_action_for, delivery_kinds, filter_kinds
 
 
@@ -73,10 +74,18 @@ class PluginRoleRegistrationTests(SimpleTestCase):
             with self.subTest(role=bad), self.assertRaises(ValueError):
                 self._register(impl)
 
-    def test_a_kind_that_sends_to_a_receiver_must_deliver(self) -> None:
+    def test_a_kind_on_a_delivery_base_must_deliver(self) -> None:
+        class _Sink(DeliveryAction):
+            kind = "plugin_sink"
+
         class _FilteringSender(_Sender):
             role = ActionRole.FILTER
 
+        class _FilteringSink(_Sink):
+            role = ActionRole.FILTER
+
         self._register(_Sender())
-        with self.assertRaises(ValueError):
-            self._register(_FilteringSender())
+        self._register(_Sink())
+        for impl in (_FilteringSender(), _FilteringSink()):
+            with self.subTest(impl=type(impl).__name__), self.assertRaises(ValueError):
+                self._register(impl)

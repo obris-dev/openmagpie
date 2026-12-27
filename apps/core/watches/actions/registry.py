@@ -19,7 +19,7 @@ from ._delivery_action import HttpDeliveryAction
 from .bower import BowerAction
 from .extract import ExtractAction
 from .log import LogAction
-from .protocol import BATCH_LIMITS, ROLE, Action, ActionRole, batch_limit, role_of
+from .protocol import BATCH_LIMITS, ROLE, Action, ActionRole, DeliveryAction, batch_limit, role_of
 from .semantic_filter import SemanticFilterAction
 from .webhook import WebhookAction
 
@@ -101,14 +101,14 @@ def register(action: Action) -> None:
 
 
 def _check_role(action: Action) -> None:
-    """A role, when set, is an `ActionRole`, and a kind that sends to a
-    receiver delivers."""
+    """A role, when set, is an `ActionRole`, and a kind built on a delivery
+    base (`DeliveryAction`, which `HttpDeliveryAction` extends) delivers."""
     name = type(action).__name__
     role = role_of(action)
     if role is not None and not isinstance(role, ActionRole):
         raise ValueError(f"{name}.{ROLE} must be an ActionRole or unset, got {role!r}")
-    if isinstance(action, HttpDeliveryAction) and role is not ActionRole.DELIVERY:
-        raise ValueError(f"{name} sends to a receiver, so its {ROLE} must be {ActionRole.DELIVERY!r}, got {role!r}")
+    if isinstance(action, DeliveryAction) and role is not ActionRole.DELIVERY:
+        raise ValueError(f"{name} is a delivery kind, so its {ROLE} must be {ActionRole.DELIVERY!r}, got {role!r}")
 
 
 def register_action(

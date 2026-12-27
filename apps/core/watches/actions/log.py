@@ -17,8 +17,7 @@ from watches import run_messages
 from watches.models import WatchAction
 
 from ._config import load_typed
-from ._delivery_action import DeliveryAction
-from .protocol import ActionContext, ActionItem, ActionResult
+from .protocol import ActionContext, ActionItem, ActionResult, DeliveryAction
 
 logger = logging.getLogger("watches")
 

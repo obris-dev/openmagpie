@@ -1030,7 +1030,8 @@ chart reads in the reader's own time zone.
 - **A step that sends to a receiver (Webhook, OpenBower) reads
   "delivered"** once the receiver answered with a success; while it's
   queued or retrying it reads Waiting. Log reads "logged" on its step's
-  page; on Activity its runs count and read as Delivered.
+  page, in its run's drawer and in a journey; an Activity row and its counts
+  read Delivered.
 - **Say once.** A number appears in one place per view (a section's icons,
   or the footer note), not in a heading, a tally and a button at once.
 
