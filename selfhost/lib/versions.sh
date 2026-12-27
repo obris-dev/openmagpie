@@ -66,7 +66,10 @@ cmd_versions() {
         done)"
         if [ -n "$_newer" ]; then
             printf '  %-14s %s\n' "newest" "$_newest     upgrade with: magpie-admin upgrade"
-            printf '  %-14s %s\n' "newer" "$_newer"
+            # One newer release is the newest, already named above.
+            # shellcheck disable=SC2086 # the list splits into its releases
+            set -- $_newer
+            [ $# -lt 2 ] || printf '  %-14s %s\n' "newer" "$_newer"
         elif [ "$_current" = "$_newest" ]; then
             printf '  %-14s %s\n' "newest" "$_newest     this install is on the newest release"
         elif printf '%s' "$_current" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+'; then

@@ -49,7 +49,7 @@ Running the install is `magpie-admin` (on your PATH once installed, or `sh magpi
 | Command | Does |
 |---------|------|
 | `status` | each service and how it is (running, healthy, stopped), the version and the address |
-| `versions` | this install's version, the newest release, and the releases newer than it (stable releases only; the releases page lists every one) |
+| `versions` | this install's version, the newest release, and, when more than one is newer, each of them (stable releases only; the releases page lists every one) |
 | `start` / `stop` / `restart` | start it, applying any change to `.env`; stop it (the data stays); or both |
 | `logs [service...]` | follow the logs, the last 100 lines first: every service, or the ones named (`setup` for a start that fails, `core` for the API, `cron` for the background passes, `web`, `caddy`, `db`, `address`). `--no-follow` prints and stops; `docker compose logs` options pass through (`--since 10m`) |
 | `settings` | the settings in `.env`, secrets hidden |
