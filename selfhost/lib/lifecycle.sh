@@ -63,11 +63,15 @@ install_shim() {
     chmod 700 "$_bin/magpie-admin"
 }
 
+# Telemetry is on unless turned off: said before the install reports itself.
+telemetry_notice() {
+    printf '\n%s\n' "OpenMagpie collects ANONYMOUS usage telemetry (no content, no personal data). Turn it off: magpie-admin set DO_NOT_TRACK=1"
+}
+
 # The anonymous usage telemetry's "an install finished" event (nothing when
-# telemetry is off). Best-effort: it never stops an install.
+# telemetry is off). Best-effort and silent: it never stops an install.
 report_install() {
-    # shellcheck disable=SC2086  # MANAGE is the command, split on purpose
-    docker compose exec -T core $MANAGE emit_install_completed >/dev/null 2>&1 || true
+    manage emit_install_completed >/dev/null 2>&1 || true
 }
 
 # A fresh .env: the example, the version, and secrets of its own. Refused
@@ -83,7 +87,6 @@ write_env() {
     if ! _pg="$(new_key 24)"; then fail "$KEY_GENERATION_FAILED"; fi
     fresh_local_secrets .env || exit 1
     env_set POSTGRES_PASSWORD "$(printf '%s' "$_pg" | tr -d '=')" .env || fail "Couldn't write .env."
-    if [ -n "${DO_NOT_TRACK:-}" ]; then env_set DO_NOT_TRACK "$DO_NOT_TRACK" .env || fail "Couldn't write .env."; fi
 }
 
 cmd_install() {
@@ -105,6 +108,9 @@ cmd_install() {
     done
     if [ -n "${OPENMAGPIE_HTTP_PORT:-}" ]; then env_set OPENMAGPIE_HTTP_PORT "$OPENMAGPIE_HTTP_PORT" .env || fail "Couldn't write .env."; fi
     if [ -n "${OPENMAGPIE_HTTPS_PORT:-}" ]; then env_set OPENMAGPIE_HTTPS_PORT "$OPENMAGPIE_HTTPS_PORT" .env || fail "Couldn't write .env."; fi
+    # Telemetry turned off for the install is kept too, a resumed one included,
+    # before anything starts that could send.
+    if [ -n "${DO_NOT_TRACK:-}" ]; then env_set DO_NOT_TRACK "$DO_NOT_TRACK" .env || fail "Couldn't write .env."; fi
     if [ -z "$_version" ]; then _version="$(env_get OPENMAGPIE_VERSION .env)"; fi
     if [ -z "$_version" ]; then _version="$(latest_release)"; fi
     [ -n "$_version" ] || fail "Couldn't look up the newest release (no network, or GitHub's rate limit). Name one from https://github.com/$REPO_SLUG/releases: magpie-admin install vX.Y.Z"
@@ -128,7 +134,6 @@ cmd_install() {
         env_set OPENMAGPIE_VERSION "$_version" .env || fail "Couldn't write .env."
         install_shim
         cmd_import "$OPENMAGPIE_IMPORT_FROM"
-        report_install
         return
     fi
     configure_engine
@@ -137,9 +142,9 @@ cmd_install() {
     docker compose up -d --wait || fail "It didn't start: magpie-admin logs setup core web caddy says why."
     env_set OPENMAGPIE_VERSION "$_version" .env || fail "Couldn't write .env."
     install_shim
-    report_install
-    printf '\n%s\n' "OpenMagpie collects ANONYMOUS usage telemetry (no content, no personal data). Turn it off: magpie-admin set DO_NOT_TRACK=1"
+    telemetry_notice
     where_to_go new
+    report_install
 }
 
 cmd_upgrade() {

@@ -182,7 +182,11 @@ cmd_import() {
     carry_settings
     start_restored "$_back"
     ok "Imported. $_back"
+    telemetry_notice
     where_to_go existing
+    # After its settings and database are in, so an install that turned
+    # telemetry off there sends nothing.
+    report_install
 }
 
 # The checkout named by $1, as a full path, in _old.

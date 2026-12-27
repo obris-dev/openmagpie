@@ -56,7 +56,7 @@ scheduler, e.g. `first_match`).
 | `feed_created` | `source_count`, `connector_kinds`, `surface` |
 | `watch_created` | `action_kinds`, `feed_count`, `surface` |
 | `first_match` | `action_kind`, `surface` (a watch's first-ever match) |
-| `install_completed` | `surface` (a self-hosted install finished and is running, once per `magpie-admin install`) |
+| `install_completed` | `surface` (a self-hosted install finished and is running: each time `magpie-admin install` or `magpie-admin import` completes) |
 | `quickstart_completed` | `surface` (the dev quickstart finished) |
 
 > Funnel caveat: these fire on every install except those that turned telemetry
@@ -107,6 +107,7 @@ reach, self-hosted or larger; changing the mode requires an account owner):
 Environment-level, needs no login or CLI (works headless, and before any setup):
 
 - **Hard off (any mode):** set `DO_NOT_TRACK=1` ([standard](https://consoledonottrack.com/)), or leave `POSTHOG_API_KEY` empty.
+- **Install without sending anything:** put `DO_NOT_TRACK=1` before `sh` in the one-liner (`curl -fsSL https://openmagpie.ai | DO_NOT_TRACK=1 sh`); the install keeps it in its `.env`.
 - **Send to your own PostHog instead:** set `POSTHOG_API_KEY` (and `POSTHOG_HOST`) to your project.
 
 On the server host you can also run the management command directly (same effect,
