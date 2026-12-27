@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.0](https://github.com/obris-dev/openmagpie/compare/v0.20.0...v0.21.0) (2026-12-27)
+
+
+### ✨ Features
+
+* a self-hosted install reports that it finished, in its anonymous usage telemetry ([#288](https://github.com/obris-dev/openmagpie/issues/288)) ([40028b2](https://github.com/obris-dev/openmagpie/commit/40028b22110c5831f8ca7ac0cb13e597c2819db9))
+
+
+### 🐛 Bug Fixes
+
+* magpie-admin versions lists the newer releases only when there are several ([#283](https://github.com/obris-dev/openmagpie/issues/283)) ([4d72e98](https://github.com/obris-dev/openmagpie/commit/4d72e983a600a97759b85587a8731b2048a0cd8f))
+* the CLI saves its sign-in when its home folder doesn't exist yet, and a self-hosted install starts faster ([#287](https://github.com/obris-dev/openmagpie/issues/287)) ([8c287fe](https://github.com/obris-dev/openmagpie/commit/8c287fe58274ca06948b91f49e26626a728f215b))
+
 ## [0.20.0](https://github.com/obris-dev/openmagpie/compare/v0.13.0...v0.20.0) (2026-12-27)
 
 
