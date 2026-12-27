@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { INTERVAL_UNIT } from "@/app/_lib/interval";
+import type { AgoUnit } from "@/app/_lib/time-ago";
 import {
   FIRST_POLL,
   FIRST_POLL_NOW,
@@ -9,11 +10,10 @@ import {
   firstPollProblem,
   firstPollStart,
   firstPollSummary,
-  type FirstPollUnit,
 } from "./first-poll";
 
 const NOW = Date.parse("2026-12-24T12:00:00Z");
-const earlier = (amount: string, unit: FirstPollUnit = INTERVAL_UNIT.HOURS) => ({
+const earlier = (amount: string, unit: AgoUnit = INTERVAL_UNIT.HOURS) => ({
   from: FIRST_POLL.EARLIER,
   ago: { amount, unit },
 });
@@ -34,10 +34,7 @@ describe("where a new source's first poll starts", () => {
     expect(firstPollProblem(earlier("24"), 23)).toBe("Up to 23 hours back: this feed keeps items for 1 day.");
   });
 
-  it("needs at least a minute", () => {
-    for (const amount of ["", "0", "-1", "abc", "0.5"]) {
-      expect(firstPollProblem(earlier(amount, INTERVAL_UNIT.MINUTES), 24)).toBe("Enter at least 1 minute.");
-    }
+  it("checks nothing for now", () => {
     expect(firstPollProblem(FIRST_POLL_NOW, 24)).toBe("");
   });
 

@@ -10,6 +10,7 @@ summary are in `views/audit.py` and `views/summary.py`.
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import status
@@ -35,9 +36,17 @@ from ..api import (
     refuse_outdated_client,
 )
 from ..models import Watch
+from ..operations.change import WatchAlreadyRunningError, WatchChangeOperation, WatchHasNoStepsError
 from ..policy import PolicyError
 from ..serializers.steps import preview_actions
-from ..serializers.watch import WatchCreateSerializer, validate_feed_ids, watch_list_page, watch_mutation, watch_view
+from ..serializers.watch import (
+    WatchCreateSerializer,
+    validate_feed_ids,
+    watch_change,
+    watch_list_page,
+    watch_mutation,
+    watch_view,
+)
 from ..services import WatchService
 from ..services.watches._actions import ConcurrentChainError
 from ..services.watches._service import FeedsGoneError
@@ -128,15 +137,19 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
 class WatchDetailView(WatchScopedAPIView):
     """GET / PUT / PATCH / DELETE /v1/watches/<id>, account-scoped."""
 
+    def _view_parts(self) -> dict[str, Any]:
+        """What the detail view is built from: the watch's feed ids, chain and
+        the feeds it reads."""
+        feed_ids = self.watch_svc.feed_ids(self.watch)
+        return {
+            "feed_ids": feed_ids,
+            "actions": self.watch_svc.initial_actions(self.watch),
+            "feeds": self.watch_svc.feeds_with_source_counts(feed_ids),
+        }
+
     def _view(self) -> WatchView:
         """The detail view of this watch: its chain and the feeds it reads."""
-        feed_ids = self.watch_svc.feed_ids(self.watch)
-        return watch_view(
-            self.watch,
-            feed_ids=feed_ids,
-            actions=self.watch_svc.initial_actions(self.watch),
-            feeds=self.watch_svc.feeds_with_source_counts(feed_ids),
-        )
+        return watch_view(self.watch, **self._view_parts())
 
     def get(self, request, watch_id: str):
         return Response(
@@ -180,10 +193,13 @@ class WatchDetailView(WatchScopedAPIView):
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
 
     def patch(self, request, watch_id: str):
-        """Change any of the watch's on/off, name and feed set (the CLI's pause /
-        resume sends `is_active` alone). Distinct from PUT, which replaces the
-        chain too. Returns the detail view (watch_view), NOT the *_mutation
-        envelope POST/PUT use: there is no dry-run here."""
+        """Change any of the watch's on/off, name and feed set (the CLI's pause
+        and start send `is_active`, a start `occurred_since` too), and with a start, its feeds' items from
+        `occurred_since` ago (`WatchChangeOperation`). Distinct from PUT, which
+        replaces the chain too. Returns `WatchChangeResponse` (the detail view
+        and the queued backfill's id), NOT the *_mutation envelope POST/PUT use:
+        there is no dry-run here. A start with earlier posts on a running watch
+        is a 409 at `detail`; on a watch with no steps a 400 at `detail`."""
         # The body's one definition is the shared contract (the CLI and the web
         # build theirs from it); feed ownership is checked against this account.
         try:
@@ -193,10 +209,16 @@ class WatchDetailView(WatchScopedAPIView):
         if asked.feed_ids is not None:
             validate_feed_ids(asked.feed_ids, account_id=request.account_id)
         try:
-            self.watch_svc.patch(self.watch, is_active=asked.is_active, name=asked.name, feed_ids=asked.feed_ids)
+            result = WatchChangeOperation(self.watch, asked).run()
+        except WatchAlreadyRunningError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        except WatchHasNoStepsError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except FeedsGoneError as exc:
             return Response({"feed_ids": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(self._view().model_dump(mode="json"), status=status.HTTP_200_OK)
+        backfill_id = None if result.backfill is None else str(result.backfill.id)
+        answer = watch_change(self.watch, **self._view_parts(), backfill_id=backfill_id)
+        return Response(answer.model_dump(mode="json"), status=status.HTTP_200_OK)
 
     def delete(self, request, watch_id: str):
         self.watch_svc.delete(self.watch)

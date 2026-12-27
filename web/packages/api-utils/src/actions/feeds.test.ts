@@ -85,6 +85,7 @@ describe("feedActions", () => {
     ["removes every one", (a: Actions) => a.removeSources("f1", { all: true }), "DELETE", "/v1/feeds/f1/sources", { all: true }],
     ["resyncs a feed", (a: Actions) => a.seekFeed("f1", "today", { dryRun: true }), "POST", "/v1/feeds/f1/sources/seek", { to: "today", dry_run: true }],
     ["resyncs some sources", (a: Actions) => a.seekFeed("f1", "2h", { ids: ["s1", "s2"] }), "POST", "/v1/feeds/f1/sources/seek", { to: "2h", dry_run: false, ids: ["s1", "s2"] }],
+    ["resumes and resyncs a feed", (a: Actions) => a.seekFeed("f1", "2h", { resume: true }), "POST", "/v1/feeds/f1/sources/seek", { to: "2h", dry_run: false, resume: true }],
     ["edits with PUT", (a: Actions) => a.update("f1", EDIT), "PUT", "/v1/feeds/f1", EDIT],
     ["edits settings and sources together", (a: Actions) => a.update("f1", { ...EDIT, sources: [SUB] }), "PUT", "/v1/feeds/f1?replace_sources=true", { ...EDIT, sources: [SUB] }],
   ] as const)("%s", async (_name, call, method, path, body) => {

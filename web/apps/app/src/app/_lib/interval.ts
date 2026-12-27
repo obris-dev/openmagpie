@@ -13,6 +13,14 @@ export function formatInterval(seconds: number): string {
 export const INTERVAL_UNIT = { MINUTES: "minutes", HOURS: "hours", DAYS: "days" } as const;
 export type IntervalUnit = (typeof INTERVAL_UNIT)[keyof typeof INTERVAL_UNIT];
 
+/** A unit worded as a time ago ("hours ago"): a resync's, a new source's
+ * first poll, a watch started with earlier posts. */
+export const AGO_UNIT_LABEL: Record<IntervalUnit, string> = {
+  [INTERVAL_UNIT.MINUTES]: "minutes ago",
+  [INTERVAL_UNIT.HOURS]: "hours ago",
+  [INTERVAL_UNIT.DAYS]: "days ago",
+};
+
 export const INTERVAL_UNIT_SECONDS: Record<IntervalUnit, number> = {
   [INTERVAL_UNIT.MINUTES]: 60,
   [INTERVAL_UNIT.HOURS]: 3_600,

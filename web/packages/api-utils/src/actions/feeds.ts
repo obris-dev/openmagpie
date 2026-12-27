@@ -34,6 +34,12 @@ export type NewSource = z.input<typeof SourceInputSchema>;
  * resume a paused feed) and its whole `data` (a PUT replaces it). */
 export type FeedWrite = z.input<typeof FeedInputSchema>;
 
+/** A feed resync's options: a preview or a selection, or a resume (every
+ * source, never previewed), never both. */
+export type SeekFeedOptions =
+  | { dryRun?: boolean; ids?: string[]; resume?: false }
+  | { dryRun?: false; ids?: never; resume: true };
+
 /** One function per feed endpoint, all on the request funnel (an ApiResult,
  * a refresh on a lapsed session). Lists are keyset pages: pass the previous
  * page's `next_cursor` as `after`. */
@@ -106,7 +112,13 @@ export const feedActions = {
 
   /** Resync a feed's sources from `to` (a keyword like `now` / `oldest`, a
    * duration like `2h`, or an exact time): all of them, or only `ids`, in one
-   * transaction. `dryRun` previews what moves which way. */
-  seekFeed: (id: string, to: string, { dryRun = false, ids }: { dryRun?: boolean; ids?: string[] } = {}) =>
-    http.post(apiRoutes.feeds.sourcesSeek(id), SourceSeekResultSchema, { to, dry_run: dryRun, ...(ids ? { ids } : {}) }),
+   * transaction. `dryRun` previews what moves which way; `resume` resumes a
+   * paused feed in the same step and moves every source, never previewed. */
+  seekFeed: (id: string, to: string, options: SeekFeedOptions = {}) =>
+    http.post(apiRoutes.feeds.sourcesSeek(id), SourceSeekResultSchema, {
+      to,
+      dry_run: options.dryRun ?? false,
+      ...(options.ids ? { ids: options.ids } : {}),
+      ...(options.resume ? { resume: true } : {}),
+    }),
 };

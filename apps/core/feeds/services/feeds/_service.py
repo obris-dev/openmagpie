@@ -278,7 +278,8 @@ class FeedService:
         two resumes only the one that flips the row moves the sources; a late
         second one matches no row and writes its fields plainly, so it can't
         undo a resync made after the first. `.update()` skips auto_now, hence
-        `updated_at` here (mirrors `WatchCursorsMixin._save_active`)."""
+        `updated_at` here (the same guarded flip as `WatchCursorsMixin._save_active`,
+        which also returns whether it flipped the row; nothing here needs that)."""
         values = {**fields, "is_active": is_active, "updated_at": timezone.now()}
         row = Feed.objects.filter(account_id=self.account_id, id=feed.id)
         if is_active and not feed.is_active and row.filter(is_active=False).update(**values):

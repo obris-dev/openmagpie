@@ -2,15 +2,15 @@
 
 import { FormField, Input, Select } from "@magpie/ui";
 
+import { INTERVAL_UNIT } from "@/app/_lib/interval";
 import { localInput } from "@/app/_lib/local-time";
 import {
-  AGO_UNIT_LABEL,
   COLLECT_FROM,
   earliestFrom,
   fromOptions,
   type FromChoice,
 } from "../_lib/collect-from";
-import { INTERVAL_UNIT } from "@/app/_lib/interval";
+import { TimeAgoField } from "../../_components/time-ago-field";
 
 /** Where a resync moves sources to (`_lib/collect-from`): the option, and a
  * time ago or a date-time when it's one of those. Controlled; `problems` are
@@ -45,28 +45,13 @@ export function CollectFromField({
         />
       </FormField>
       {choice.to === COLLECT_FROM.AGO && (
-        <FormField label="How long ago" htmlFor={`${idPrefix}-ago`} error={problems.ago}>
-          <div className="flex gap-2">
-            <Input
-              id={`${idPrefix}-ago`}
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="any"
-              value={choice.ago.amount}
-              invalid={Boolean(problems.ago)}
-              className="min-w-0 flex-1"
-              onChange={(event) => onChange({ ...choice, ago: { ...choice.ago, amount: event.target.value } })}
-            />
-            <Select
-              label="Unit"
-              className="w-36"
-              value={choice.ago.unit}
-              onChange={(unit) => onChange({ ...choice, ago: { ...choice.ago, unit } })}
-              options={Object.values(INTERVAL_UNIT).map((unit) => ({ value: unit, label: AGO_UNIT_LABEL[unit] }))}
-            />
-          </div>
-        </FormField>
+        <TimeAgoField
+          id={`${idPrefix}-ago`}
+          value={choice.ago}
+          onChange={(ago) => onChange({ ...choice, ago })}
+          problem={problems.ago}
+          units={Object.values(INTERVAL_UNIT)}
+        />
       )}
       {choice.to === COLLECT_FROM.AT && (
         <FormField label="From" htmlFor={`${idPrefix}-at`} error={problems.at}>

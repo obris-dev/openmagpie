@@ -1,7 +1,7 @@
 "use client";
 
-import { Dialog as HeadlessDialog, DialogBackdrop, DialogPanel, DialogTitle, Description } from "@headlessui/react";
-import { useState, type ReactNode } from "react";
+import { Dialog as HeadlessDialog, DialogBackdrop, DialogPanel, DialogTitle, Description, Transition } from "@headlessui/react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import { Button } from "./button";
 import { cn } from "./cn";
@@ -23,6 +23,9 @@ export interface DialogProps {
    * went wrong. */
   footerNote?: ReactNode;
   size?: keyof typeof WIDTH;
+  /** Runs once the leave transition ends, just before the dialog unmounts
+   * and returns the focus to its opener (as the Drawer's). */
+  afterLeave?: () => void;
 }
 
 /** A modal: a real one (focus trap, Escape, focus return, scroll lock, the
@@ -38,35 +41,38 @@ export function Dialog({
   footer,
   footerNote,
   size = "sm",
+  afterLeave,
 }: DialogProps) {
   return (
-    <HeadlessDialog open={open} onClose={onClose} className="relative z-50">
-      <DialogBackdrop
-        transition
-        className="fixed inset-0 bg-ink/40 transition-opacity duration-150 data-closed:opacity-0"
-      />
-      <div className="fixed inset-0 flex items-end justify-center p-4 sm:items-center">
-        <DialogPanel
+    <Transition show={open} appear as={Fragment} afterLeave={afterLeave}>
+      <HeadlessDialog onClose={onClose} className="relative z-50">
+        <DialogBackdrop
           transition
-          className={cn(
-            "flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-lg border border-hairline bg-canvas shadow-lg",
-            "transition duration-150 data-closed:translate-y-2 data-closed:opacity-0",
-            WIDTH[size],
-          )}
-        >
-          <div className="px-6 pt-5">
-            <DialogTitle className="text-base font-semibold text-foreground">{title}</DialogTitle>
-            {description && <Description className="mt-1 text-sm text-muted">{description}</Description>}
-          </div>
-          {children && <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4">{children}</div>}
-          {footer && (
-            <FormActions note={footerNote} className="px-6 pt-5 pb-5">
-              {footer}
-            </FormActions>
-          )}
-        </DialogPanel>
-      </div>
-    </HeadlessDialog>
+          className="fixed inset-0 bg-ink/40 transition-opacity duration-150 data-closed:opacity-0"
+        />
+        <div className="fixed inset-0 flex items-end justify-center p-4 sm:items-center">
+          <DialogPanel
+            transition
+            className={cn(
+              "flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-lg border border-hairline bg-canvas shadow-lg",
+              "transition duration-150 data-closed:translate-y-2 data-closed:opacity-0",
+              WIDTH[size],
+            )}
+          >
+            <div className="px-6 pt-5">
+              <DialogTitle className="text-base font-semibold text-foreground">{title}</DialogTitle>
+              {description && <Description className="mt-1 text-sm text-muted">{description}</Description>}
+            </div>
+            {children && <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4">{children}</div>}
+            {footer && (
+              <FormActions note={footerNote} className="px-6 pt-5 pb-5">
+                {footer}
+              </FormActions>
+            )}
+          </DialogPanel>
+        </div>
+      </HeadlessDialog>
+    </Transition>
   );
 }
 
