@@ -148,6 +148,38 @@ setup() {
     [ -z "$output" ]
 }
 
+# cmd_versions with the install, its .env and GitHub's release list stubbed.
+versions_with() {
+    CURRENT="$1"
+    RELEASES="$2"
+    REPO_SLUG=obris-dev/openmagpie
+    require_install() { :; }
+    env_get() { printf '%s\n' "$CURRENT"; }
+    stable_releases() { printf '%s\n' $RELEASES; }
+    cmd_versions
+}
+
+@test "versions: one newer release is named once, as the newest" {
+    run versions_with v0.20.0-alpha.4 "v0.19.0 v0.20.0"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"newest         v0.20.0     upgrade with: magpie-admin upgrade"* ]]
+    [[ "$output" != *"newer "* ]]
+}
+
+@test "versions: several newer releases are listed" {
+    run versions_with v0.18.0 "v0.18.0 v0.19.0 v0.20.0"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"newest         v0.20.0     upgrade with: magpie-admin upgrade"* ]]
+    [[ "$output" == *"newer          v0.19.0 v0.20.0"* ]]
+}
+
+@test "versions: on the newest release, no newer line" {
+    run versions_with v0.20.0 "v0.19.0 v0.20.0"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"this install is on the newest release"* ]]
+    [[ "$output" != *"newer "* ]]
+}
+
 @test "files.txt lists every lib file magpie-admin loads, and every one in the repo" {
     loaded="$(sed -n 's|^    \. \./\(lib/[A-Za-z0-9_-]*\.sh\)$|\1|p' "$ROOT/selfhost/magpie-admin.sh")"
     [ -n "$loaded" ]
