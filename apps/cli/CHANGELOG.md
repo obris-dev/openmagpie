@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/obris-dev/openmagpie/compare/cli-v0.20.0...cli-v0.20.1) (2026-12-27)
+
+
+### 🐛 Bug Fixes
+
+* the CLI saves its sign-in when its home folder doesn't exist yet, and a self-hosted install starts faster ([#287](https://github.com/obris-dev/openmagpie/issues/287)) ([8c287fe](https://github.com/obris-dev/openmagpie/commit/8c287fe58274ca06948b91f49e26626a728f215b))
+
 ## [0.20.0](https://github.com/obris-dev/openmagpie/compare/cli-v0.10.0...cli-v0.20.0) (2026-12-27)
 
 
