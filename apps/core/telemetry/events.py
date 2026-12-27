@@ -93,6 +93,13 @@ def quickstart_completed(*, surface: str) -> None:
     client.capture("quickstart_completed", {"surface": surface})
 
 
+def install_completed(*, surface: str) -> None:
+    """A self-hosted install finished and is running (opt-out, so it sends unless
+    the operator turned telemetry off). Pairs with the hits on the curl | sh
+    one-liner for the install funnel (started -> completed)."""
+    client.capture("install_completed", {"surface": surface})
+
+
 def heartbeat(properties: HeartbeatProps) -> None:
     """One rolled-up event per instance per day (gauges + since-last counts).
     The caller (the heartbeat command) assembles the non-PII property dict; the

@@ -56,7 +56,8 @@ scheduler, e.g. `first_match`).
 | `feed_created` | `source_count`, `connector_kinds`, `surface` |
 | `watch_created` | `action_kinds`, `feed_count`, `surface` |
 | `first_match` | `action_kind`, `surface` (a watch's first-ever match) |
-| `quickstart_completed` | `surface` |
+| `install_completed` | `surface` (a self-hosted install finished and is running, once per `magpie-admin install`) |
+| `quickstart_completed` | `surface` (the dev quickstart finished) |
 
 > Funnel caveat: these fire on every install except those that turned telemetry
 > off, so the counts approximate all installs minus opt-outs. The quickstart seeds

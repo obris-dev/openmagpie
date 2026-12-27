@@ -161,6 +161,40 @@ next_release_with_a_new_file() {
     (cd "$D" && sh ./magpie-admin.sh settings)
 }
 
+# A stand-in docker with no volumes yet, as on a machine that never had an install.
+docker_without_volumes() {
+    cat > "$BIN/docker" <<'EOF2'
+#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_DOCKER_LOG"
+case "$*" in
+    *"volume inspect"*) exit 1 ;;
+    *pg_dump*) printf 'dump' ;;
+    *Server.Arch*) echo amd64 ;;
+esac
+exit 0
+EOF2
+}
+
+@test "a new install reports that it finished, once it's running" {
+    release v0.20.0 here
+    docker_without_volumes
+    one_liner v0.20.0
+    [ "$(version_in_env)" = v0.20.0 ]
+    grep -n 'emit_install_completed' "$FAKE_DOCKER_LOG"
+    up="$(grep -n 'up -d --wait' "$FAKE_DOCKER_LOG" | tail -n1 | cut -d: -f1)"
+    sent="$(grep -n 'emit_install_completed' "$FAKE_DOCKER_LOG" | cut -d: -f1)"
+    [ "$sent" -gt "$up" ]
+}
+
+@test "an upgrade doesn't report an install" {
+    release v0.20.0 here
+    next_release_with_a_new_file
+    installed_at v0.20.0
+    (cd "$D" && sh ./magpie-admin.sh upgrade v0.21.0)
+    [ "$(version_in_env)" = v0.21.0 ]
+    ! grep -q 'emit_install_completed' "$FAKE_DOCKER_LOG"
+}
+
 @test "a failed download changes nothing, and running it again finishes" {
     release v0.20.0 here
     next_release_with_a_new_file

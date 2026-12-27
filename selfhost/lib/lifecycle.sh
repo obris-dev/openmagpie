@@ -63,6 +63,13 @@ install_shim() {
     chmod 700 "$_bin/magpie-admin"
 }
 
+# The anonymous usage telemetry's "an install finished" event (nothing when
+# telemetry is off). Best-effort: it never stops an install.
+report_install() {
+    # shellcheck disable=SC2086  # MANAGE is the command, split on purpose
+    docker compose exec -T core $MANAGE emit_install_completed >/dev/null 2>&1 || true
+}
+
 # A fresh .env: the example, the version, and secrets of its own. Refused
 # when an earlier install's database is still here: its password and key
 # are in that install's .env, and these new ones couldn't open it.
@@ -121,6 +128,7 @@ cmd_install() {
         env_set OPENMAGPIE_VERSION "$_version" .env || fail "Couldn't write .env."
         install_shim
         cmd_import "$OPENMAGPIE_IMPORT_FROM"
+        report_install
         return
     fi
     configure_engine
@@ -129,6 +137,7 @@ cmd_install() {
     docker compose up -d --wait || fail "It didn't start: magpie-admin logs setup core web caddy says why."
     env_set OPENMAGPIE_VERSION "$_version" .env || fail "Couldn't write .env."
     install_shim
+    report_install
     printf '\n%s\n' "OpenMagpie collects ANONYMOUS usage telemetry (no content, no personal data). Turn it off: magpie-admin set DO_NOT_TRACK=1"
     where_to_go new
 }
