@@ -33,6 +33,7 @@ const sections = [
     'link index is at /llms.txt. Each source file below is wrapped in a `<doc\n' +
     'path="...">` tag.',
   mdDoc("README.md"),
+  mdDoc("apps/cli/README.md"),
   mdDoc("config/README.md"),
   mdDoc("examples/README.md"),
 ];

@@ -1,6 +1,6 @@
 # Running OpenMagpie yourself
 
-The self-hosted install: what it runs, how to operate it, and every setting it reads. The [README](README.md#install) has the one-line install. Developing OpenMagpie runs a different stack (a git checkout, `make`): see the README's quickstart.
+The self-hosted install: what it runs, how to operate it, and every setting it reads. The [README](README.md#install) has the one-line install. Developing OpenMagpie runs a different stack (a git checkout, `make`): see [CONTRIBUTING.md](CONTRIBUTING.md#development-setup).
 
 ## What it is
 
@@ -17,6 +17,17 @@ An install is one folder (`~/openmagpie-server` by default) holding:
 | `backups/` | database dumps `magpie-admin backup` writes |
 
 It runs the published images (`ghcr.io/obris-dev/openmagpie-core`, `openmagpie-web`) at `OPENMAGPIE_VERSION`, for amd64 and arm64. A new release's images follow it by a few minutes, so an install or upgrade to it right after it's published can find none yet: run it again shortly.
+
+## Installing a chosen release
+
+The one-line install takes the newest release. To install one from v0.20.0 on (see [the releases](https://github.com/obris-dev/openmagpie/releases)), name it to the installer:
+
+```bash
+curl -fsSLO https://openmagpie.ai/install.sh
+OPENMAGPIE_VERSION=vX.Y.Z sh install.sh
+```
+
+Run where there's already an install, it upgrades that install to the release instead; an install never goes back to an older one. A release before v0.20.0 installs as that release's quickstart, a git checkout.
 
 ## The services
 
@@ -65,6 +76,7 @@ Running the install is `magpie-admin` (on your PATH once installed, or `sh magpi
 | `ACCOUNTS_SIGNUP` | `open` | `first`: only the server's first account, then sign-up closes |
 | `ALLOWED_HOSTS` | any | serve only these names (its internal ones, `core` and `localhost`, are always kept) |
 | `WEBHOOK_BLOCK_PRIVATE_IPS`, `SOURCE_BLOCK_PRIVATE_IPS`, `WEBHOOK_REQUIRE_HTTPS` | `false` | keep webhooks and sources off private and plain-HTTP addresses |
+| `PRODUCT_HUNT_TOKEN` | unset | your Product Hunt developer token; Product Hunt sources need it |
 | `DO_NOT_TRACK` | unset | `1` turns off the anonymous usage telemetry |
 
 `magpie-admin set KEY=VALUE` changes one and applies it (`magpie-admin settings` lists them). Editing `.env` by hand works too: `magpie-admin start` applies it. `set` and `unset` refuse a few: `OPENMAGPIE_VERSION` (`upgrade` changes it), `SECRETS_ENCRYPTION_KEY` and `SECRETS_NEW_ENCRYPTION_KEY` (`rotate-key`), `POSTGRES_PASSWORD` (the database keeps the one it was made with), and `COMPOSE_PROJECT_NAME` and `COMPOSE_FILE` (the install's data lives under its own). A value is written as given, so `set` refuses one compose would read differently: with a line break, a `$`, a ` #`, or quotes or spaces at either end.
@@ -94,7 +106,7 @@ Caddy gets a certificate from Let's Encrypt, renews it, and redirects HTTP to HT
 ## Backups
 
 ```bash
-magpie-admin backup                         # backups/openmagpie-<date>.dump
+magpie-admin backup                         # backups/openmagpie-<version>-<date>-<time>.dump
 magpie-admin restore backups/<file>.dump    # replaces the database with it
 ```
 
