@@ -30,6 +30,7 @@ import { DEFAULT_RETENTION_DAYS } from "../_lib/feed-form";
 import { DeleteFeedDialog } from "./delete-feed-dialog";
 import { FeedDrawer } from "./feed-drawer";
 import { RESYNC_LABEL, RESYNC_NO_SOURCES, allSourcesDisplay } from "../_lib/resync";
+import { ResumeResyncDrawer } from "./resume-resync-drawer";
 import { SeekDrawer } from "./seek-drawer";
 
 /** One feed's frame (see DESIGN.md, "Detail"): the header with Pause /
@@ -80,6 +81,18 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
     overlaySwitched();
     switchTo(res.data);
   }
+
+  // What both resync drawers take from the page.
+  const resyncDrawer = {
+    retentionDays: feed.data?.retention_days ?? DEFAULT_RETENTION_DAYS,
+    open: resyncer.open,
+    onClose: resyncer.close,
+    afterLeave: () => {
+      resyncer.afterLeave();
+      afterOverlay();
+    },
+    onStale: () => void readAgain(),
+  };
 
   const details = [
     { label: "Status", value: <StatusDot label={status.label} tone={status.tone} /> },
@@ -201,25 +214,21 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
           onGone={() => router.replace(webRoutes.feeds)}
         />
       )}
-      {resyncer.mounted && (
-        <SeekDrawer
-          key={resyncer.key}
-          target={{ feedId: feed.id, display: allSourcesDisplay(sourceCount) }}
-          retentionDays={feed.data?.retention_days ?? DEFAULT_RETENTION_DAYS}
-          open={resyncer.open}
-          onClose={resyncer.close}
-          afterLeave={() => {
-            resyncer.afterLeave();
-            afterOverlay();
-          }}
-          resume={resyncResumes}
-          onResumed={(resumed) => {
-            overlaySwitched();
-            switchTo(resumed);
-          }}
-          onStale={() => void readAgain()}
-        />
-      )}
+      {resyncer.mounted &&
+        (resyncResumes ? (
+          <ResumeResyncDrawer
+            key={resyncer.key}
+            {...resyncDrawer}
+            feedId={feed.id}
+            display={allSourcesDisplay(sourceCount)}
+            onResumed={(resumed) => {
+              overlaySwitched();
+              switchTo(resumed);
+            }}
+          />
+        ) : (
+          <SeekDrawer key={resyncer.key} {...resyncDrawer} target={{ feedId: feed.id, display: allSourcesDisplay(sourceCount) }} />
+        ))}
       <DeleteFeedDialog
         feed={feed}
         open={deleting}

@@ -21,7 +21,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
-from common.api_params import is_truthy, parse_after, parse_limit, wants_dry_run
+from common.api_params import NO_DRY_RUN, asks_for_dry_run, is_truthy, parse_after, parse_limit, wants_dry_run
 from common.keyset import decode_cursor, encode_cursor
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.feed import (
@@ -259,12 +259,8 @@ class FeedDetailView(FeedScopedAPIView):
         asked for (`?dry_run=true` or in the body) is a 400 at `detail` rather
         than a real write. Takes `?sources=none` like GET, so the web header
         gets its lean shape back."""
-        # A body's dry_run is a JSON bool, read as one (`is_truthy` is for query strings).
-        if wants_dry_run(request) or (isinstance(request.data, dict) and request.data.get("dry_run") is True):
-            return Response(
-                {"detail": "A pause or resume can't be previewed. Send it without dry_run."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        if asks_for_dry_run(request):
+            return Response({"detail": NO_DRY_RUN}, status=status.HTTP_400_BAD_REQUEST)
         # The body's one definition is the shared contract (the CLI and the
         # web build theirs from it).
         try:

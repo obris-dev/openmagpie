@@ -17,7 +17,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
-from common.api_params import parse_after, parse_limit, wants_dry_run
+from common.api_params import NO_DRY_RUN, asks_for_dry_run, parse_after, parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.watch import (
     WatchActionInput,
@@ -198,8 +198,11 @@ class WatchDetailView(WatchScopedAPIView):
         `occurred_since` ago (`WatchChangeOperation`). Distinct from PUT, which
         replaces the chain too. Returns `WatchChangeResponse` (the detail view
         and the queued backfill's id), NOT the *_mutation envelope POST/PUT use:
-        there is no dry-run here. A start with earlier posts on a running watch
-        is a 409 at `detail`; on a watch with no steps a 400 at `detail`."""
+        there is no dry-run here, so one asked for is a 400 at `detail` rather
+        than a real write. A start with earlier posts on a running watch is a
+        409 at `detail`; on a watch with no steps a 400 at `detail`."""
+        if asks_for_dry_run(request):
+            return Response({"detail": NO_DRY_RUN}, status=status.HTTP_400_BAD_REQUEST)
         # The body's one definition is the shared contract (the CLI and the web
         # build theirs from it); feed ownership is checked against this account.
         try:

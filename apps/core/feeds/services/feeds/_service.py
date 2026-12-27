@@ -274,15 +274,15 @@ class FeedService:
         to the row (once) and, when turning on, move its sources to now. Run
         inside the caller's transaction.
 
-        Turning on is a guarded UPDATE (`... WHERE is_active = false`), so of
-        two resumes only the one that flips the row moves the sources; a late
-        second one matches no row and writes its fields plainly, so it can't
-        undo a resync made after the first. `.update()` skips auto_now, hence
-        `updated_at` here (the same guarded flip as `WatchCursorsMixin._save_active`,
-        which also returns whether it flipped the row; nothing here needs that)."""
+        Turning on is a guarded UPDATE (`... WHERE is_active = false`): the row
+        decides, never the request's copy, so only the resume that flips it
+        moves the sources (a late second one writes plainly and can't undo a
+        resync made after the first; a stale copy still moves them).
+        `.update()` skips auto_now, hence `updated_at` here (the guarded flip of
+        `WatchCursorsMixin._save_active`, which also returns whether it flipped)."""
         values = {**fields, "is_active": is_active, "updated_at": timezone.now()}
         row = Feed.objects.filter(account_id=self.account_id, id=feed.id)
-        if is_active and not feed.is_active and row.filter(is_active=False).update(**values):
+        if is_active and row.filter(is_active=False).update(**values):
             self.source_svc.start_from_now(feed)
         else:
             row.update(**values)
