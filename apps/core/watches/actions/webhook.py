@@ -32,14 +32,14 @@ from watches.delivered_item import feed_item_entry
 from watches.models import WatchAction
 from webhooks.services import WebhookService
 
-from ._delivery_action import DeliveryAction, SendTarget, TargetUnavailableError
+from ._delivery_action import HttpDeliveryAction, SendTarget, TargetUnavailableError
 from ._http_delivery import DeliveryMessages
 from .protocol import ActionContext, ActionItem
 
 logger = logging.getLogger("watches")
 
 
-class WebhookAction(DeliveryAction[WebhookConfig]):
+class WebhookAction(HttpDeliveryAction[WebhookConfig]):
     """Delivers items to a URL ; the response sets the run's result and the
     call is recorded."""
 

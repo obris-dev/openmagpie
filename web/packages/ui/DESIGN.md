@@ -757,8 +757,8 @@ after its nav icon (the eye, the feed's) and linking to its page (the
 watch's keeps the range), as a watch's step counts link: above the row's
 own link, underlined on hover, and its dot and word say
 what that run was: an Entered row says what the post's entry run did
-(Passed, Filtered out, Delivered, Failed, Waiting or Skipped; a log or
-extract step that ran reads Passed), the others carry the list's own word, and a
+(Passed, Filtered out, Delivered, Failed, Waiting or Skipped; an extract
+step that ran reads Passed, a log step Delivered), the others carry the list's own word, and a
 paused watch's waiting run reads Paused (narrowed to a paused watch, so do
 its Waiting cell, heading and empty line, as on a step's page). The rest of the row opens the same run drawer a step's page opens
 (`?run=<id>`); a run whose step was removed since has no link, and a link
@@ -1029,7 +1029,9 @@ chart reads in the reader's own time zone.
   "Test sent").
 - **A step that sends to a receiver (Webhook, OpenBower) reads
   "delivered"** once the receiver answered with a success; while it's
-  queued or retrying it reads Waiting. Log reads "logged".
+  queued or retrying it reads Waiting. Log reads "logged" on its step's
+  page, in its run's drawer and in a journey; an Activity row and its counts
+  read Delivered.
 - **Say once.** A number appears in one place per view (a section's icons,
   or the footer note), not in a heading, a tally and a button at once.
 

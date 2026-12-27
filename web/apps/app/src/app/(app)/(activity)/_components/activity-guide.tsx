@@ -3,6 +3,7 @@ import { ActivityRowStatusSchema } from "@magpie/schema";
 import { StatusDot, cn } from "@magpie/ui";
 
 import { LinkButton } from "@/app/_components/link-button";
+import { orList } from "@/app/_lib/or-list";
 import { SECTIONS, SECTION_ORDER } from "../../feeds/_lib/source-sections";
 import { StepNumber } from "../../watches/_components/step-number";
 import { ROLE_WORDS, STEP_ROLE, kindsOf } from "../../watches/_lib/step-forms";
@@ -158,7 +159,7 @@ function WatchPicture() {
           <li key={role} className="flex gap-2.5 px-3 py-2.5">
             <StepNumber n={index + 1} />
             <span className="min-w-0">
-              <span className="block font-medium text-foreground">{kindsOf(role).map(kindLabel).join(" or ")}</span>
+              <span className="block font-medium text-foreground">{orList(kindsOf(role).map(kindLabel))}</span>
               <span className="block text-muted">{ROLE_WORDS[role].line}</span>
             </span>
           </li>

@@ -10,7 +10,7 @@ inside a write's transaction (the check a write makes), and
 `resource_noun` (what it's called) read the same table. What each kind needs (its service, the
 config field a refusal sits under, what the step is told when it's gone,
 its noun) is one spec in `_KIND_SPECS`. Where a step sends at send time is the action's
-(`watches.actions`: `DeliveryAction.target`), not this."""
+(`watches.actions`: `HttpDeliveryAction.target`), not this."""
 
 from __future__ import annotations
 

@@ -18,7 +18,7 @@ from watches import run_messages
 from watches.models import WatchAction
 
 from ._engine_action import EngineActionMixin
-from .protocol import Action, ActionContext, ActionItem, ActionResult
+from .protocol import Action, ActionContext, ActionItem, ActionResult, ActionRole
 
 logger = logging.getLogger("watches")
 
@@ -27,6 +27,7 @@ class ExtractAction(EngineActionMixin, Action):
     """Runs the engine's field extraction against an item; always SUCCEEDS."""
 
     kind = WatchActionKind.EXTRACT.value
+    role = ActionRole.EXTRACT
 
     def run(self, action: WatchAction, *, items: list[ActionItem], context: ActionContext) -> ActionResult:
         # Shared prelude (load config, hydrate item, resolve engine, fetch external

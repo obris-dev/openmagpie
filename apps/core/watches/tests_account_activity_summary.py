@@ -17,6 +17,7 @@ from auth_api.operations.signup import SignupOperation
 from openmagpie_schema.watch import ActivityFigures
 from openmagpie_schema.watch_enums import ActivityList
 from watches.actions import registry as actions_registry
+from watches.actions.protocol import ActionRole
 from watches.models import WatchActionRun
 from watches.services.runs import WatchActionRunService
 
@@ -39,7 +40,8 @@ class ActivitySummaryTests(_Watches):
         self._run(self.webhook, RUN.FAILED, attempts=3)
         self._run(self.log, RUN.SUCCEEDED)
         figures = self._summary()["figures"]
-        self.assertEqual(figures, {"entered": 5, "filtered_out": 1, "delivered": 2, "failed": 1, "waiting": 1})
+        # Two webhook sends and one log line: the log delivers too.
+        self.assertEqual(figures, {"entered": 5, "filtered_out": 1, "delivered": 3, "failed": 1, "waiting": 1})
         for stage in ("entered", "filtered_out", "delivered", "failed", "waiting"):
             with self.subTest(stage=stage):
                 self.assertEqual(len(self._list(f"stage={stage}")["items"]), figures[stage])
@@ -50,12 +52,13 @@ class ActivitySummaryTests(_Watches):
         for step in (first, second, hook, other_hook, log):
             self._run(step, RUN.SUCCEEDED, item=item)
         share = self._summary(f"watch={self.fanout}")["figures"]
-        self.assertEqual((share["entered"], share["delivered"]), (1, 2))
+        # Two webhooks and the log: three deliveries of one post.
+        self.assertEqual((share["entered"], share["delivered"]), (1, 3))
 
     def test_a_plugin_filter_reads_like_a_built_in_one(self) -> None:
         class _KeywordGate:
             kind = "keyword_gate"
-            is_filter = True
+            role = ActionRole.FILTER
 
         with mock.patch.dict(actions_registry._REGISTRY, {_KeywordGate.kind: _KeywordGate()}):
             self._run(self.filter, RUN.GATED, kind=_KeywordGate.kind)
@@ -65,6 +68,18 @@ class ActivitySummaryTests(_Watches):
             rows = self._list("stage=entered")["items"]
             self.assertEqual(sorted(row["status"] for row in rows), ["filtered_out", "passed"])
             self.assertTrue(self._summary()["setup"]["filter_step"])
+
+    def test_a_plugin_delivery_reads_like_a_built_in_one(self) -> None:
+        # Declares the role without subclassing: delivers, and has no Send a test.
+        class _Sink:
+            kind = "sink"
+            role = ActionRole.DELIVERY
+
+        with mock.patch.dict(actions_registry._REGISTRY, {_Sink.kind: _Sink()}):
+            run = self._run(self.log, RUN.SUCCEEDED, kind=_Sink.kind)
+            self.assertEqual(self._summary()["figures"]["delivered"], 1)
+            self.assertEqual(self._statuses("stage=delivered"), [("delivered", str(run.action_id))])
+            self.assertIsNone(actions_registry.delivery_action_for(_Sink.kind))
 
     def test_a_chain_edit_doesnt_rewrite_what_happened(self) -> None:
         # Sent before the Log step was added: the Log never ran for this post.
@@ -124,8 +139,8 @@ class ActivitySummaryTests(_Watches):
         resp = client.post(f"/v1/watches/{resp.json()['id']}/actions", LOG, format="json")
         self.assertEqual(resp.status_code, 201, resp.content)
         setup = client.get("/v1/activity/summary").json()["setup"]
-        # A log step: a step, neither a filter nor a delivery.
-        self.assertEqual((setup["step"], setup["filter_step"], setup["delivery_step"]), (True, False, False))
+        # A log step: a step and a delivery, not a filter.
+        self.assertEqual((setup["step"], setup["filter_step"], setup["delivery_step"]), (True, False, True))
 
     def test_another_accounts_watch_is_a_404(self) -> None:
         other = SignupOperation(email="other@example.com", password="Str0ng-Passw0rd!").run()

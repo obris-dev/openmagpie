@@ -112,8 +112,11 @@ class ActivityListTests(_Watches):
     def test_delivered_is_a_succeeded_delivery_run(self) -> None:
         self._through()
         self._through(delivered=False)  # still sending: waiting, not delivered
-        self._run(self.log, RUN.SUCCEEDED)  # a watch that only logs delivers nothing
-        self.assertEqual(self._statuses("stage=delivered"), [("delivered", str(self.webhook.id))])
+        logged = self._run(self.log, RUN.SUCCEEDED)  # writing the log delivers too
+        self.assertEqual(
+            sorted(self._statuses("stage=delivered")),
+            sorted([("delivered", str(self.webhook.id)), ("delivered", str(logged.action_id))]),
+        )
 
     def test_filtered_out_and_failed_are_the_run_that_stopped_the_post(self) -> None:
         self._run(self.filter, RUN.GATED)
@@ -137,7 +140,7 @@ class ActivityListTests(_Watches):
         delivered = self._through()
         sending = self._through(delivered=False)
         stopped = self._run(self.filter, RUN.GATED).feed_item_id
-        logged = self._run(self.log, RUN.SUCCEEDED).feed_item_id  # a log first: it passed the post on
+        logged = self._run(self.log, RUN.SUCCEEDED).feed_item_id  # a log first: it delivered the post
         arriving = self._run(self.filter, RUN.PENDING, ago=None).feed_item_id  # entered, still waiting
         self._run(self.webhook, RUN.FAILED, attempts=3)  # a later step's run: not where a post entered
         rows = self._list("stage=entered")["items"]
@@ -149,7 +152,7 @@ class ActivityListTests(_Watches):
                 delivered: passed,
                 sending: passed,
                 stopped: ("filtered_out", str(self.filter.id)),
-                logged: ("passed", str(self.log.id)),
+                logged: ("delivered", str(self.log.id)),
                 arriving: ("waiting", str(self.filter.id)),
             },
         )

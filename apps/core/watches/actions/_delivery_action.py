@@ -1,7 +1,7 @@
-"""DeliveryAction: the shared run for the HTTP delivery kinds (webhook, bower),
-as `EngineActionMixin` is for the LLM kinds. Every delivery does the same
-steps: load its typed config, resolve where it sends (its own target, or its
-resource's, read at send time), build its body, deliver. A kind supplies
+"""`HttpDeliveryAction`: the shared run for the delivery kinds that send to a
+receiver (webhook, bower), as `EngineActionMixin` is for the LLM kinds. Every
+one does the same steps: load its typed config, resolve where it sends (its
+own target, or its resource's, read at send time), build its body, deliver. A kind supplies
 only what differs: `target` (where, how, and the words for its permanent
 outcomes), `body`, and `result_for`; the attempt and its status handling are
 `_http_delivery`'s. A step's Send a test (`watches.operations.step_test`)
@@ -24,7 +24,7 @@ from watches.models import WatchAction
 
 from ._config import load_typed
 from ._http_delivery import DeliveryMessages, HttpDelivery, deliver
-from .protocol import Action, ActionContext, ActionItem, ActionResult
+from .protocol import ActionContext, ActionItem, ActionResult, DeliveryAction
 
 
 class TargetUnavailableError(Exception):
@@ -54,9 +54,10 @@ class TestReading:
     detail: str | None = None
 
 
-class DeliveryAction[C: DeliveryConfigBase](Action):
-    """An HTTP delivery kind. `run` handles instant (one item) and digest (N
-    items) alike; a kind overrides `target`, `body` and `result_for`, and
+class HttpDeliveryAction[C: DeliveryConfigBase](DeliveryAction):
+    """A delivery kind that sends to a receiver over HTTP, so it can Send a
+    test (`registry.delivery_action_for`). `run` handles instant (one item)
+    and digest (N items) alike; a kind overrides `target`, `body` and `result_for`, and
     each raises until it does; one whose receiver says something worth a
     test's answer also reads it (`test_reads_answer`, `test_reading`)."""
 

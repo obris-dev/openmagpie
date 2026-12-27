@@ -5,7 +5,7 @@ The push itself is the integration's (`SignalPush`): the step hands it a
 `PushTarget` (its config in OpenBower's terms) and it resolves the URL,
 builds the body and reads the answer. The step keeps the run: its words for
 each outcome (`run_messages`, by where the URL is fixed: the step, or the
-saved signal in Settings), `DeliveryAction`'s run, and `_http_delivery`'s
+saved signal in Settings), `HttpDeliveryAction`'s run, and `_http_delivery`'s
 attempt.
 """
 
@@ -31,12 +31,12 @@ from watches import run_messages
 from watches.delivered_item import feed_item_entry
 from watches.models import WatchAction
 
-from ._delivery_action import DeliveryAction, SendTarget, TargetUnavailableError, TestReading
+from ._delivery_action import HttpDeliveryAction, SendTarget, TargetUnavailableError, TestReading
 from ._http_delivery import DeliveryMessages
 from .protocol import ActionContext, ActionItem
 
 
-class BowerAction(DeliveryAction[BowerConfig]):
+class BowerAction(HttpDeliveryAction[BowerConfig]):
     """Delivers items to a custom signal as rows."""
 
     kind = WatchActionKind.BOWER.value

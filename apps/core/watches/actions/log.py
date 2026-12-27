@@ -17,12 +17,12 @@ from watches import run_messages
 from watches.models import WatchAction
 
 from ._config import load_typed
-from .protocol import Action, ActionContext, ActionItem, ActionResult
+from .protocol import ActionContext, ActionItem, ActionResult, DeliveryAction
 
 logger = logging.getLogger("watches")
 
 
-class LogAction(Action):
+class LogAction(DeliveryAction):
     """Logs items under the configured prefix ; always SUCCEEDS. Instant logs
     one line, digest a numbered block."""
 

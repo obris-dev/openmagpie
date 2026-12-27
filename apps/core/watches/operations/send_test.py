@@ -49,7 +49,7 @@ class AnswerReader(Protocol):
     """What reads a test's answer: whether it reads the body at all
     (`test_reads_answer`), the result it makes of the status and the body
     (`result_for`, as a run's), and what the receiver said in it
-    (`test_reading`). A step's `DeliveryAction` is one."""
+    (`test_reading`). A step's `HttpDeliveryAction` is one."""
 
     test_reads_answer: ClassVar[bool]
 
