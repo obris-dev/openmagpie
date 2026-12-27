@@ -150,12 +150,16 @@ class FeedApi:
         )
         return SourceSetResult.model_validate(raw)
 
-    def seek_sources(self, feed_id: str, *, to: str, dry_run: bool) -> SourceSeekResult:
+    def seek_sources(self, feed_id: str, *, to: str, dry_run: bool, resume: bool = False) -> SourceSeekResult:
         """Move EVERY source watermark on the feed to `to` (a RAW window value the
         server resolves on its clock: a keyword like `now`, a duration, or ISO;
         required, no default). `dry_run` previews the per-direction tally without
-        writing."""
-        raw = self._http.post(routes.feeds.sources_seek(feed_id), json_body={"to": to, "dry_run": dry_run})
+        writing. `resume` resumes a paused feed in the same write (never with
+        `dry_run`); it's sent only when set."""
+        body: dict[str, object] = {"to": to, "dry_run": dry_run}
+        if resume:
+            body["resume"] = True
+        raw = self._http.post(routes.feeds.sources_seek(feed_id), json_body=body)
         return SourceSeekResult.model_validate(raw)
 
     def seek_source(self, source_id: str, *, to: str, dry_run: bool) -> SourceSeekResult:

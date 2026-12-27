@@ -25,6 +25,7 @@ from openmagpie_schema.watch import (
     PATH_MAX_ACTIONS,
     WATCH_MAX_FEEDS,
     WatchActionInput,
+    WatchChangeResponse,
     WatchFeedSummary,
     WatchListResponse,
     WatchMutationResponse,
@@ -204,4 +205,23 @@ def watch_mutation(
         actions=[wire for a in actions if (wire := watch_action_wire(a, known=known, names=names)) is not None],
         feeds=_feed_summaries(feeds),
         dry_run=dry_run,
+    )
+
+
+def watch_change(
+    watch: Watch,
+    *,
+    feed_ids: list[str],
+    actions: list[WatchAction],
+    feeds: list[tuple[Feed, int]],
+    backfill_id: str | None,
+) -> WatchChangeResponse:
+    """PATCH response: the detail view plus the backfill a start with earlier
+    posts queued (None otherwise)."""
+    known, names = known_kinds(), resource_names_of(actions)  # each read once for the chain
+    return WatchChangeResponse(
+        **watch_wire(watch, feed_ids=feed_ids).model_dump(),
+        actions=[wire for a in actions if (wire := watch_action_wire(a, known=known, names=names)) is not None],
+        feeds=_feed_summaries(feeds),
+        backfill_id=backfill_id,
     )

@@ -138,6 +138,20 @@ def _resolve_keyword(text: str, *, now: datetime, floor: datetime | None) -> dat
             assert_never(keyword)
 
 
+def relative_duration(raw: str) -> timedelta | None:
+    """A relative duration (`30m`, `2h`, `1d`, `2w`) as a timedelta, None when
+    `raw` isn't one. Raises `ValueError` for one too large to hold (the pattern
+    allows unbounded digits, and `timedelta` raises OverflowError, not
+    ValueError, so it's folded here: a caller maps it to a 400, never a 500)."""
+    rel = _REL_DURATION.fullmatch(raw.strip())
+    if rel is None:
+        return None
+    try:
+        return timedelta(**{_REL_UNIT[rel.group(2)]: int(rel.group(1))})
+    except OverflowError:
+        raise ValueError(f"{raw!r} is out of range") from None
+
+
 def resolve_window_value(raw: str, *, now: datetime, floor: datetime | None = None) -> datetime:
     """A window value / seek target -> an absolute aware datetime, anchored at `now`.
 
@@ -160,15 +174,12 @@ def resolve_window_value(raw: str, *, now: datetime, floor: datetime | None = No
     anchored = _resolve_keyword(text.lower(), now=now, floor=floor)
     if anchored is not None:
         return anchored
-    rel = _REL_DURATION.fullmatch(text)
-    if rel:
-        amount, unit = int(rel.group(1)), rel.group(2)
+    delta = relative_duration(text)
+    if delta is not None:
         try:
-            return now - timedelta(**{_REL_UNIT[unit]: amount})
+            return now - delta
         except OverflowError:
-            # The pattern allows unbounded digits; a huge duration overflows timedelta
-            # (raises OverflowError, NOT ValueError) -> fold it into the ValueError path
-            # so the caller still maps it to a 400 / BadParameter, never a 500.
+            # A duration past datetime.min: the same out-of-range 400.
             raise ValueError(f"{raw!r} is out of range") from None
     try:
         parsed = datetime.fromisoformat(text)
