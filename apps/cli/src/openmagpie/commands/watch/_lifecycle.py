@@ -84,10 +84,10 @@ def start(
     if detail.backfill_id is None:
         first = detail.actions[0].id if detail.actions else "<action-id>"
         console.warn(
-            "The server didn't queue the earlier items: it's older than this magpie. Update it, or run "
+            "The earlier items weren't queued. To run its first step on them, run "
             f"`magpie backfill submit --action {first} --occurred-since {change.occurred_since}`."
         )
-        raise typer.Exit(1)
+        raise typer.Exit(code=1)
     console.success(f"Queued its items from the last {change.occurred_since}: backfill {detail.backfill_id}.")
     console.log(f"Check progress:  magpie backfill status {detail.backfill_id}")
 

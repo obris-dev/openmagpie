@@ -4,6 +4,8 @@
 import type { SourceSeekResult } from "@magpie/schema";
 import { formatCount } from "@magpie/ui";
 
+import { COLLECT_FROM } from "./collect-from";
+
 /** A resync's names, as its menu items and its drawer's title show them. */
 export const RESYNC_LABEL = {
   RESYNC: "Resync from…",
@@ -20,6 +22,17 @@ export const RESYNC_BUTTON = {
  * Resync in the "⋯" menu, a paused one's Resume and resync): the feed has
  * no sources. */
 export const RESYNC_NO_SOURCES = "Add a source first";
+
+/** What a resume with a time says when its sources weren't moved (the
+ * answer has no `resynced_to`), or null: it says nothing otherwise, and
+ * nothing when the time sent was now, which a plain resume already is. */
+export function resumeNotice(resyncedTo: string | null, sent: string): { title: string; body: string } | null {
+  if (resyncedTo !== null || sent === COLLECT_FROM.NOW) return null;
+  return {
+    title: "Resumed from now",
+    body: "Its sources weren't moved. Resync the feed to collect the posts it missed.",
+  };
+}
 
 /** A whole feed's sources as a resync names them: "its 1 source", "all 40 sources". */
 export function allSourcesDisplay(n: number): string {

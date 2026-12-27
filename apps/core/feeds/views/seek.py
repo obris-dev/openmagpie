@@ -2,7 +2,7 @@
 
 `FeedSourcesSeekView` is `POST /v1/feeds/<id>/sources/seek` (every source on
 the feed); `SourceSeekView` is `POST /v1/feed-sources/<id>/seek` (one source by
-its own id). Both take `{to, dry_run?}` (the feed's also `ids?` and `resume?`),
+its own id). Both take `{to, dry_run?}` (the feed's also `ids?`),
 resolve `to` on the SERVER clock, and
 return the per-direction `SourceSeekResult`. Split from `views/feed.py` (the CRUD
 surface) so each module stays one concern, like `watches/views/backfill.py`.
@@ -20,7 +20,6 @@ from openmagpie_schema.feed import SourceSeekResult
 
 from ..api import FeedScopedAPIView, SourceNotFound, SourceSvcMixin
 from ..models import Source
-from ..operations.seek import FeedSeekOperation
 from ..policy import PolicyError, SourceWatermarkError
 from ..serializers import FeedSourcesSeekSerializer, SourceSeekSerializer
 from ..services.sources import FeedPausedError
@@ -47,16 +46,19 @@ def _seek_or_400(run: Callable[[str], SourceSeekResult], raw_to: str) -> Respons
     except PolicyError as exc:
         return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
     except FeedPausedError as exc:
-        return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(
+            {"error": FeedPausedError.CODE, "detail": str(exc), "feed_id": exc.feed_id},
+            status=status.HTTP_409_CONFLICT,
+        )
     return Response(result.model_dump(mode="json"), status=status.HTTP_200_OK)
 
 
 class FeedSourcesSeekView(FeedScopedAPIView):
     """POST /v1/feeds/<id>/sources/seek: move the feed's source watermarks to `to`
-    (body `{to: raw window value, dry_run?: bool, ids?: [...], resume?: bool}`;
+    (body `{to: raw window value, dry_run?: bool, ids?: [...]}`;
     `to` required), either direction: every source, or just `ids` (the web's
-    selection), in one atomic move. `resume: true` resumes a paused feed in the
-    same step and moves every source (`FeedSeekOperation`). Returns
+    selection), in one atomic move. A paused feed resumes and resyncs through
+    its PATCH (`resync_from`). Returns
     the per-direction tally (`SourceSeekResult`); `dry_run` previews it without
     writing. A verb route (not a PATCH on the collection) because the operation is
     a move with a preview, not a field set."""
@@ -67,9 +69,8 @@ class FeedSourcesSeekView(FeedScopedAPIView):
         serializer = FeedSourcesSeekSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
-        seek = FeedSeekOperation(self.feed)
         return _seek_or_400(
-            lambda to: seek.run(to=to, dry_run=d["dry_run"], ids=d.get("ids"), resume=d["resume"]),
+            lambda to: self.feed_svc.source_svc.seek(self.feed, to=to, dry_run=d["dry_run"], ids=d.get("ids")),
             d["to"],
         )
 

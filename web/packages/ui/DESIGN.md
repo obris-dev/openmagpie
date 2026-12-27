@@ -1013,6 +1013,11 @@ chart reads in the reader's own time zone.
   are kept. A server message shows as its own words (no "Value error, "
   prefix), under the field it's about whenever it names one, so the footer
   note stays for what no field can show.
+- **Never tell someone to update the server.** When an answer shows the
+  server didn't do part of what was asked, say what didn't happen and how
+  to get it done from here ("Its sources weren't moved. Resync the feed to
+  collect the posts it missed."), never "Update the server": the person
+  reading may have no server to update. The CLI follows the same rule.
 - **A button names its action without an article:** a verb alone where
   the page already names the thing ("Pause", "Start", "Edit", "Retry"),
   else a verb and its noun ("Send test", "Check key", "Refresh columns",

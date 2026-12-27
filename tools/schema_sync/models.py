@@ -48,6 +48,7 @@ from openmagpie_schema.feed import (
     SourceSetResult,
     SourceWire,
 )
+from openmagpie_schema.feed_change import FeedChangeInput, FeedChangeResponse
 from openmagpie_schema.feed_sources import (
     FeedInUseResponse,
     SourceBatchInput,
@@ -130,6 +131,8 @@ from openmagpie_schema.webhooks import (
 CONTRACT_MODELS = [
     # Feed read + write
     FeedView,
+    FeedChangeInput,
+    FeedChangeResponse,
     FeedMutationResponse,
     FeedListResponse,
     FeedWire,
@@ -300,6 +303,7 @@ EXCLUDED_MODELS = frozenset(
 # the emitted request shape matches the model's own validation shape.
 INPUT_MODELS = [
     FeedInput,
+    FeedChangeInput,
     WebhookInput,
     WebhookTestInput,
     ConnectionInput,

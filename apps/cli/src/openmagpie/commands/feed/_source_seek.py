@@ -20,10 +20,14 @@ from openmagpie_schema.run_windows import WindowKeyword, resolve_window_value
 from ... import console
 from ...api.feed import FeedApi, SourceSeekResult
 from ...context import app_ctx
+from ...http import ApiError
 from .._shared import _abort_unexpected, _handle_api_errors, _ts, window_value_grammar
 from ._apps import source_app
 
 _OLDEST = WindowKeyword.OLDEST.value
+
+# The server's code for a seek refused because the feed is paused.
+_FEED_PAUSED = "feed_paused"
 
 _SEEK_TO_HELP = (
     f"Target: {window_value_grammar(with_floor=True)}. `{_OLDEST}` is the feed's retention floor. "
@@ -33,11 +37,24 @@ _SEEK_TO_HELP = (
 
 def _seek_call(api: FeedApi, *, source_id: str | None, feed_id: str | None, to: str, dry_run: bool) -> SourceSeekResult:
     """Dispatch to the by-own-id or the feed-wide seek, so the preview and the
-    apply go through one place. The caller has already enforced exactly-one."""
-    if source_id is not None:
-        return api.seek_source(source_id, to=to, dry_run=dry_run)
-    assert feed_id is not None  # exactly-one is checked by the command
-    return api.seek_sources(feed_id, to=to, dry_run=dry_run)
+    apply go through one place. The caller has already enforced exactly-one.
+    A paused feed's refusal adds the command through it."""
+    try:
+        if source_id is not None:
+            return api.seek_source(source_id, to=to, dry_run=dry_run)
+        assert feed_id is not None  # exactly-one is checked by the command
+        return api.seek_sources(feed_id, to=to, dry_run=dry_run)
+    except ApiError as exc:
+        body = exc.body if isinstance(exc.body, dict) else {}
+        if exc.status != 409 or body.get("error") != _FEED_PAUSED:
+            raise
+        console.error(str(body.get("detail", "")))
+        paused = body.get("feed_id") or feed_id or "<feed_id>"
+        if source_id is None:
+            console.hint(f"Resume it and resync: `magpie feed resume {paused} --from {to}`.")
+        else:
+            console.hint(f"Resume it with `magpie feed resume {paused}`, then run this again.")
+        raise typer.Exit(code=1) from None
 
 
 def _seek_line(verb: str, r: SourceSeekResult) -> str:

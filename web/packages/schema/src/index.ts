@@ -59,9 +59,12 @@ export type {
   SourceWire,
 } from "./generated";
 
-// Feed writes: create / edit, and a feed's sources added, removed and moved.
+// Feed writes: create / edit, pause / resume, and a feed's sources added,
+// removed and moved.
 export {
   CuratedFeedConfigSchema,
+  FeedChangeInputSchema,
+  FeedChangeResponseSchema,
   FeedInputSchema,
   FeedInUseResponseSchema,
   FeedMutationResponseSchema,
@@ -77,6 +80,8 @@ export {
 } from "./generated";
 export type {
   CuratedFeedConfig,
+  FeedChangeInput,
+  FeedChangeResponse,
   FeedInput,
   FeedInUseResponse,
   FeedMutationResponse,

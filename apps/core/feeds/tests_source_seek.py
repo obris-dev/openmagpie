@@ -166,7 +166,7 @@ class SourceSeekTests(TestCase):
             with self.subTest(url=url):
                 resp = self.client.post(url, {"to": too_old}, format="json")
                 self.assertEqual(resp.status_code, 400, resp.content)
-                self.assertIn(f"retention window ({RETENTION_DAYS} day(s)", resp.json()["to"][0])
+                self.assertIn(f"this feed keeps ({RETENTION_DAYS} day(s)", resp.json()["to"][0])
         self.assertEqual(self._wm(self.a_id), PAST)
 
     def test_oldest_resolves_to_the_feeds_floor_on_both_routes(self) -> None:
@@ -247,7 +247,7 @@ class SourceSeekTests(TestCase):
         future = (timezone.now() + timedelta(days=1)).isoformat()
         resp = self.client.post(self.feed_url, {"to": future}, format="json")
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertTrue(resp.json()["to"][0].startswith("to is in the future"), resp.content)
+        self.assertEqual(resp.json()["to"], ["That's in the future. Pick a time up to now."], resp.content)
         self.assertEqual(self._wm(self.a_id), PAST)
 
     def test_form_encoded_dry_run_false_applies(self) -> None:
@@ -276,4 +276,4 @@ class SeekFloorPolicyTests(SimpleTestCase):
         with self.assertRaises(PolicyError) as ctx:
             enforce_seek_floor(below, retention_days=30, now=self.NOW)
         self.assertIn("30 day(s)", str(ctx.exception))
-        self.assertIn("retention", str(ctx.exception))
+        self.assertIn("further back than this feed keeps", str(ctx.exception))

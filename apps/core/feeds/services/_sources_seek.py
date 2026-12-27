@@ -25,7 +25,7 @@ from django.utils import timezone
 from common.db import ID_IN_CHUNK
 from feeds.configs import CuratedFeedConfig
 from feeds.models import Feed, Source
-from feeds.policy import PolicyError, SourceWatermarkError, enforce_seek_floor, enforce_source_watermark, seek_floor
+from feeds.policy import PolicyError, SourceWatermarkError, enforce_seek_target, seek_floor
 from feeds.registry import load_config
 from feeds.services.feeds import FeedService
 from openmagpie_schema.feed import SourceSeekResult
@@ -35,12 +35,20 @@ from openmagpie_schema.run_windows import resolve_window_value
 class FeedPausedError(Exception):
     """A seek on a paused feed. Resuming moves every source to now
     (`start_from_now`), which would silently undo a position set while paused,
-    so a paused feed takes no plain seek: resume first, then seek, or resume
-    and seek in one step (`FeedSeekOperation` with `resume`). The view layer
-    maps it to 409."""
+    so a paused feed takes no plain seek: it resumes and resyncs in one step
+    through its PATCH (`resync_from`, `FeedChangeOperation`). The view layer
+    maps it to 409, with `CODE` and the feed's id so a client can add its
+    own way through. The words differ for one source: resuming with a time
+    moves every source, so there it's resume, then resync."""
 
-    def __init__(self, feed_id: str) -> None:
-        super().__init__(f"Feed {feed_id} is paused: resume it first (resuming starts from now), then resync.")
+    CODE = "feed_paused"
+
+    def __init__(self, feed_id: str, *, one_source: bool = False) -> None:
+        super().__init__(
+            "This source's feed is paused. Resume the feed, then resync this source."
+            if one_source
+            else "This feed is paused. Resume it with a time to resync from, or resume it and then resync."
+        )
         self.feed_id = feed_id
 
 
@@ -69,9 +77,9 @@ class SourceSeekMixin:
         means an explicit `<retention>d` lands ON the floor and passes, instead of
         microseconds below a floor computed a moment later. `load_config` is what
         the poller's prune reads `retention_days` from, so floor and prune agree
-        by construction. Raises `SourceWatermarkError` (HTTP 400 keyed at `to`)
-        for a malformed or rejected target, plain `PolicyError` (keyed at
-        `detail`) for a feed without retention."""
+        by construction. Raises `SourceWatermarkError` (HTTP 400 keyed at the
+        field the target was sent as) for a malformed or rejected target, plain
+        `PolicyError` (keyed at `detail`) for a feed without retention."""
         # Narrow to the curated config (the poller does the same, polling.py)
         # so `retention_days` is a TYPED read: a renamed field fails ty rather
         # than silently switching the floor off, which a getattr default would.
@@ -84,12 +92,11 @@ class SourceSeekMixin:
         try:
             to = resolve_window_value(raw_to, now=now, floor=floor)
         except ValueError as exc:
-            # A malformed value is about `to` as much as a rejected one is; the
-            # subclass keys it there. (Bare ValueError out of a service is
+            # A malformed value is about the target as much as a rejected one
+            # is; the subclass keys it at the target's field. (Bare ValueError out of a service is
             # reserved for server bugs, which the view must NOT turn into 400s.)
             raise SourceWatermarkError(str(exc)) from None
-        to = enforce_source_watermark(to, field="to")
-        return enforce_seek_floor(to, retention_days=config.retention_days, now=now)
+        return enforce_seek_target(to, retention_days=config.retention_days, now=now)
 
     @staticmethod
     def _seek_rows(qs: QuerySet[Source], *, to: datetime, dry_run: bool) -> SourceSeekResult:
@@ -139,11 +146,13 @@ class SourceSeekMixin:
         `_seek_rows` tallies forward vs backward). `to` is the REQUIRED raw target
         string and goes through `_resolve_target`: `oldest` resolves to the feed's retention
         floor; an explicit instant must not be in the future nor older than that
-        floor (`SourceWatermarkError`, HTTP 400 keyed at `to`). Never the create
+        floor (`SourceWatermarkError`, HTTP 400 keyed at the field the target
+        was sent as: `to` here, `resync_from` for a resume's resync). Never the create
         path's "missing means now" default, so a seek can't silently
         fast-forward a feed. A non-curated feed is a plain `PolicyError` (keyed
         at `detail`). A paused feed is `FeedPausedError` (409). Backs
-        `POST /v1/feeds/<id>/sources/seek`."""
+        `POST /v1/feeds/<id>/sources/seek` and a resume's resync
+        (`FeedChangeOperation`)."""
         self._assert_curated(feed)
         self._assert_running(feed)
         target = self._resolve_target(feed, to)
@@ -166,12 +175,12 @@ class SourceSeekMixin:
         )
 
     @staticmethod
-    def _assert_running(feed: Feed) -> None:
+    def _assert_running(feed: Feed, *, one_source: bool = False) -> None:
         """Refuse a seek on a paused feed (`FeedPausedError`, 409): the resume
         would move the source back to now and drop the seek. Dry runs too, so a
         preview never shows a move the real request refuses."""
         if not feed.is_active:
-            raise FeedPausedError(str(feed.id))
+            raise FeedPausedError(str(feed.id), one_source=one_source)
 
     def start_from_now(self, feed: Feed, /) -> None:
         """Move every source of the feed to now, for a resume: what was
@@ -210,7 +219,7 @@ class SourceSeekMixin:
         `FeedPausedError` (409) for a paused one. Backs
         `POST /v1/feed-sources/<id>/seek`."""
         source, feed = self._resolve_owned_source(source_id)
-        self._assert_running(feed)
+        self._assert_running(feed, one_source=True)
         target = self._resolve_target(feed, to)
         return self._seek_rows(
             self._scoped(feed).filter(id=source.id),

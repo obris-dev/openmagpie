@@ -133,11 +133,19 @@ class FeedResumeTests(TestCase):
         return str(Source.objects.get(feed_id=self.feed_id).id)
 
     def test_a_seek_on_a_paused_feed_is_refused_and_moves_nothing(self) -> None:
-        for url in (f"{self.url}/sources/seek", f"/v1/feed-sources/{self._source_id()}/seek"):
+        cases = (
+            # Feed-wide, a resume can resync in one step; for one source,
+            # that would move every source, so it's resume, then resync.
+            (f"{self.url}/sources/seek", "Resume it with a time to resync from"),
+            (f"/v1/feed-sources/{self._source_id()}/seek", "Resume the feed, then resync this source."),
+        )
+        for url, words in cases:
             for dry_run in (False, True):
                 resp = self.client.post(url, {"to": "1d", "dry_run": dry_run}, format="json")
                 self.assertEqual(resp.status_code, 409, resp.content)
-                self.assertIn("resume it first", resp.json()["detail"])
+                body = resp.json()
+                self.assertEqual((body["error"], body["feed_id"]), ("feed_paused", self.feed_id))
+                self.assertIn(words, body["detail"])
         self.assertEqual(self._mark(), PAST)
 
     def test_a_seek_after_the_resume_keeps_its_place(self) -> None:

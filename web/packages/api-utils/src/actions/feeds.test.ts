@@ -40,6 +40,32 @@ describe("feedActions", () => {
     expect(JSON.parse(String(init.body))).toEqual({ is_active: false });
   });
 
+  it("resumes and resyncs with one PATCH", async () => {
+    const answer = { ...FEED_VIEW, is_active: true, resynced_to: "2026-01-01T00:00:00Z" };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(answer), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { feedActions } = await import("./feeds");
+
+    const result = await feedActions.resume("f1", "2h");
+
+    expect(result.status === "ok" && result.data.resynced_to).toBe("2026-01-01T00:00:00Z");
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://api.test/v1/feeds/f1?sources=none");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(String(init.body))).toEqual({ is_active: true, resync_from: "2h" });
+  });
+
+  it("reads an answer with no resynced_to as null: the sources weren't moved", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ...FEED_VIEW, is_active: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { feedActions } = await import("./feeds");
+
+    const result = await feedActions.resume("f1", "2h");
+
+    expect(result.status === "ok" && result.data.resynced_to).toBeNull();
+  });
+
   it("searches feeds by name, page after page", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
@@ -85,7 +111,6 @@ describe("feedActions", () => {
     ["removes every one", (a: Actions) => a.removeSources("f1", { all: true }), "DELETE", "/v1/feeds/f1/sources", { all: true }],
     ["resyncs a feed", (a: Actions) => a.seekFeed("f1", "today", { dryRun: true }), "POST", "/v1/feeds/f1/sources/seek", { to: "today", dry_run: true }],
     ["resyncs some sources", (a: Actions) => a.seekFeed("f1", "2h", { ids: ["s1", "s2"] }), "POST", "/v1/feeds/f1/sources/seek", { to: "2h", dry_run: false, ids: ["s1", "s2"] }],
-    ["resumes and resyncs a feed", (a: Actions) => a.seekFeed("f1", "2h", { resume: true }), "POST", "/v1/feeds/f1/sources/seek", { to: "2h", dry_run: false, resume: true }],
     ["edits with PUT", (a: Actions) => a.update("f1", EDIT), "PUT", "/v1/feeds/f1", EDIT],
     ["edits settings and sources together", (a: Actions) => a.update("f1", { ...EDIT, sources: [SUB] }), "PUT", "/v1/feeds/f1?replace_sources=true", { ...EDIT, sources: [SUB] }],
   ] as const)("%s", async (_name, call, method, path, body) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { feedActions } from "@magpie/api-utils";
+import { RESULT, feedActions } from "@magpie/api-utils";
 import type { SourceListResponse, SourceWire } from "@magpie/schema";
 import {
   Button,
@@ -129,6 +129,13 @@ export function FeedSourcesList({ initialSources }: { initialSources: SourceList
     updateFeed({ ...feed, source_count: sourceCount });
     clearSelection();
     list.reload();
+  }
+
+  // The feed changed since the page read it (paused in another tab): its
+  // header and this tab follow the feed as it is now.
+  async function readFeedAgain() {
+    const res = await feedActions.get(feed.id);
+    if (res.status === RESULT.OK) updateFeed(res.data);
   }
 
   async function remove() {
@@ -275,6 +282,7 @@ export function FeedSourcesList({ initialSources }: { initialSources: SourceList
           open={seeker.open}
           onClose={seeker.close}
           afterLeave={seeker.afterLeave}
+          onStale={() => void readFeedAgain()}
         />
       )}
     </div>
