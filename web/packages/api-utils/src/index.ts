@@ -17,6 +17,7 @@ export {
 export type {
   ConnectionCheck,
   ConnectionWrite,
+  FeedChange,
   FeedWrite,
   NewSource,
   SeekFeedOptions,

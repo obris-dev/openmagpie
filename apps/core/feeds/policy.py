@@ -23,14 +23,17 @@ Per-source watermark guards (rows on a different model than the config):
     moves a mark to an item time the connector actually returned.
   - `default_and_enforce_source_watermark` fills a missing value with now,
     then runs the check ; the Source create / set paths only.
-  - `enforce_seek_floor` rejects a seek target older than the feed's
-    retention window ; the seek path. A new source's chosen start gets the
+  - `enforce_seek_target` rejects a seek target in the future or older than
+    the feed's retention window (`enforce_seek_floor`) ; the seek path, in
+    words that name no field. A new source's chosen start gets the
     same floor (`seek_floor`) on a feed that has polled, in
     `SourceSetMixin.check_starts`, which also refuses one on a paused feed.
 
 Raises `PolicyError` (ValueError); callers map it to a 400. The watermark
 guards raise `SourceWatermarkError`, a subclass, so the HTTP layer can key
-a rejected target at `to` and a feed-level refusal at `detail` (a refused
+a rejected target at the field it was sent as (`to`, or a resume's
+`resync_from`) and a
+feed-level refusal at `detail` (a refused
 start on create / set is keyed at `sources`, as the other source refusals).
 """
 
@@ -68,7 +71,8 @@ class SourcesRefused(PolicyError):
 class SourceWatermarkError(PolicyError):
     """A watermark target that policy rejects: in the future, or older than
     the feed's retention window, or a new source's start on a paused feed. On a
-    seek it's about the `to` VALUE, so the HTTP layer keys it there; on create
+    seek it's about the target's value, so the HTTP layer keys it at that
+    field (`to`, or a resume's `resync_from`); on create
     / set it's keyed at `sources`, a 400 like any refused source (paused too:
     the request fixes it by dropping the start, where a paused seek's only fix
     is the feed's state, hence its 409 `FeedPausedError`). A plain
@@ -76,25 +80,32 @@ class SourceWatermarkError(PolicyError):
     no sources)."""
 
 
-def enforce_source_watermark(value: datetime, *, field: str = "last_event_at") -> datetime:
-    """Reject a future per-source watermark (a future `last_event_at` silently
-    disables the source until then), shared by the create / set rows (via
-    `default_and_enforce_source_watermark`, a backstop behind
-    `check_starts`, which refuses a future start first and names its source)
-    and the operator seek, which passes an always-present target: a seek
-    never defaults, so it must NOT route through the defaulting wrapper. `field` is
-    the wire name the message cites (`last_event_at` on create / set, `to` on
-    a seek), so the copy matches the key the HTTP layer reports it under.
-    Returns the value unchanged (a naive datetime is read as UTC,
-    `timezone.now()`'s zone, the same reading the shared window resolver gives
-    a naive ISO value)."""
+def enforce_source_watermark(value: datetime) -> datetime:
+    """Reject a future per-source `last_event_at` (it would silently disable
+    the source until then) on the create / set rows (via
+    `default_and_enforce_source_watermark`, a backstop behind `check_starts`,
+    which refuses a future start first and names its source). Keyed at
+    `sources`, so its words name the field. Returns the value unchanged (a
+    naive datetime is read as UTC, `timezone.now()`'s zone, the same reading
+    the shared window resolver gives a naive ISO value)."""
     now = timezone.now()
     v = value if value.tzinfo else value.replace(tzinfo=now.tzinfo)
     if v > now:
         raise SourceWatermarkError(
-            f"{field} is in the future ({value.isoformat()}); a future watermark silently disables the source until then"
+            f"last_event_at is in the future ({value.isoformat()}); a future watermark silently disables the source until then"
         )
     return value
+
+
+def enforce_seek_target(to: datetime, *, retention_days: int, now: datetime) -> datetime:
+    """Reject a seek target in the future or older than the feed's retention
+    window (`enforce_seek_floor`), both against the caller's `now`. Its words
+    name no field: the HTTP layer keys them at the one the target was sent as
+    (`to`, or a resume's `resync_from`), and each client shows them under its
+    own label for it."""
+    if to > now:
+        raise SourceWatermarkError("That's in the future. Pick a time up to now.")
+    return enforce_seek_floor(to, retention_days=retention_days, now=now)
 
 
 def seek_floor(*, retention_days: int, now: datetime | None = None) -> datetime:
@@ -134,10 +145,8 @@ def enforce_seek_floor(to: datetime, *, retention_days: int, now: datetime | Non
     floor = seek_floor(retention_days=retention_days, now=now)
     if to < floor:
         raise SourceWatermarkError(
-            f"to is older than this feed's retention window ({retention_days} day(s), before "
-            f"{floor.isoformat(timespec='seconds')}); items that far back were pruned and a re-poll "
-            "would record them as new and re-run every watch on them. Pick a later target, or `oldest` for the "
-            "deepest this feed allows."
+            f"That's further back than this feed keeps ({retention_days} day(s), to "
+            f"{floor.isoformat(timespec='seconds')}). Pick a later time, or oldest."
         )
     return to
 

@@ -1,9 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { allSourcesDisplay, tally } from "./resync";
+import { COLLECT_FROM } from "./collect-from";
+import { allSourcesDisplay, resumeNotice, tally } from "./resync";
 
 const result = (rewound: number, advanced: number, unchanged: number) =>
   ({ rewound, advanced, unchanged }) as Parameters<typeof tally>[0];
+
+describe("a resume with a time's notice", () => {
+  it("says nothing when the sources moved", () => {
+    expect(resumeNotice("2026-12-27T05:00:00Z", "2026-12-27T05:00:00.000Z")).toBeNull();
+  });
+
+  it("says the sources weren't moved and how to collect what it missed, never to update a server", () => {
+    const notice = resumeNotice(null, "2026-12-27T05:00:00.000Z");
+    expect(notice).toEqual({
+      title: "Resumed from now",
+      body: "Its sources weren't moved. Resync the feed to collect the posts it missed.",
+    });
+    expect(notice?.body).not.toMatch(/server/i);
+  });
+
+  it("says nothing when now was chosen: that's what a resume does", () => {
+    expect(resumeNotice(null, COLLECT_FROM.NOW)).toBeNull();
+  });
+});
 
 describe("a resync's toast", () => {
   it("counts sources, never posts, one part per kind of move", () => {

@@ -78,7 +78,8 @@ class PauseResumeCommandTests(unittest.TestCase):
         with self.assertRaises(typer.Exit) as raised:
             start("WID", occurred_since="2h", dry_run=False, yes=True)
         self.assertEqual(raised.exception.exit_code, 1)
-        self.assertIn("didn't queue", console.warn.call_args.args[0])
+        self.assertIn("weren't queued", console.warn.call_args.args[0])
+        self.assertNotIn("server", console.warn.call_args.args[0])
         self.assertIn("--occurred-since 2h", console.warn.call_args.args[0])
         console.log.assert_not_called()
 
@@ -214,93 +215,3 @@ class ActiveFlipNoteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class FeedResumeFromTests(unittest.TestCase):
-    """`feed resume --from`: resume and move every source in one write, asked first."""
-
-    def _feed(self, app_ctx) -> mock.Mock:
-        api = app_ctx.return_value.api.feed
-        api.get.return_value = mock.Mock(source_count=2)
-        api.get.return_value.name = "f"
-        api.seek_sources.return_value = mock.Mock(advanced=0, rewound=2, unchanged=0, source_count=2, to=None)
-        return api
-
-    @mock.patch("openmagpie.commands.feed._lifecycle.sys.stdin")
-    @mock.patch("openmagpie.commands.feed._lifecycle.console")
-    @mock.patch("openmagpie.commands.feed._lifecycle.app_ctx")
-    def test_piped_needs_yes(self, app_ctx, console, stdin) -> None:
-        from openmagpie.commands.feed._lifecycle import resume
-
-        stdin.isatty.return_value = False
-        api = self._feed(app_ctx)
-        with self.assertRaises(typer.Exit) as raised:
-            resume("FID", from_="2d", yes=False)
-        self.assertEqual(raised.exception.exit_code, 1)
-        self.assertIn("--yes", console.warn.call_args.args[0])
-        api.seek_sources.assert_not_called()
-        api.set_active.assert_not_called()
-
-    @mock.patch("openmagpie.commands.feed._lifecycle.typer.confirm", return_value=False)
-    @mock.patch("openmagpie.commands.feed._lifecycle.sys.stdin")
-    @mock.patch("openmagpie.commands.feed._lifecycle.console")
-    @mock.patch("openmagpie.commands.feed._lifecycle.app_ctx")
-    def test_a_no_sends_nothing(self, app_ctx, _console, stdin, confirm) -> None:
-        from openmagpie.commands.feed._lifecycle import resume
-
-        stdin.isatty.return_value = True
-        api = self._feed(app_ctx)
-        with self.assertRaises(typer.Exit):
-            resume("FID", from_="2d", yes=False)
-        self.assertEqual(confirm.call_args.args, ("Resume f and move its 2 sources to 2d?",))
-        api.seek_sources.assert_not_called()
-
-    @mock.patch("openmagpie.commands.feed._lifecycle.typer.confirm", return_value=True)
-    @mock.patch("openmagpie.commands.feed._lifecycle.sys.stdin")
-    @mock.patch("openmagpie.commands.feed._lifecycle.console")
-    @mock.patch("openmagpie.commands.feed._lifecycle.app_ctx")
-    def test_a_yes_resumes_and_moves_in_one_write(self, app_ctx, console, stdin, _confirm) -> None:
-        from openmagpie.commands.feed._lifecycle import resume
-
-        stdin.isatty.return_value = True
-        api = self._feed(app_ctx)
-        resume("FID", from_="2d", yes=False)
-        api.seek_sources.assert_called_once_with("FID", to="2d", dry_run=False, resume=True)
-        api.set_active.assert_not_called()
-        self.assertIn("Resumed feed FID; moved 2 of 2 source(s)", console.success.call_args.args[0])
-
-    @mock.patch("openmagpie.commands.feed._lifecycle.console")
-    @mock.patch("openmagpie.commands.feed._lifecycle.app_ctx")
-    def test_yes_skips_the_prompt(self, app_ctx, _console) -> None:
-        from openmagpie.commands.feed._lifecycle import resume
-
-        api = self._feed(app_ctx)
-        resume("FID", from_="2d", yes=True)
-        api.get.assert_not_called()
-        api.seek_sources.assert_called_once_with("FID", to="2d", dry_run=False, resume=True)
-
-    @mock.patch("openmagpie.commands.feed._lifecycle.app_ctx")
-    def test_a_bad_time_is_refused_locally(self, app_ctx) -> None:
-        from openmagpie.commands.feed._lifecycle import resume
-
-        with self.assertRaises(typer.BadParameter):
-            resume("FID", from_="soon", yes=True)
-        app_ctx.return_value.api.feed.seek_sources.assert_not_called()
-
-    def test_the_api_sends_resume_only_when_set(self) -> None:
-        from openmagpie.api.feed import FeedApi
-
-        http = mock.Mock()
-        http.post.return_value = {
-            "advanced": 0,
-            "rewound": 1,
-            "unchanged": 0,
-            "source_count": 1,
-            "to": "2026-01-01T00:00:00Z",
-            "dry_run": False,
-        }
-        api = FeedApi(http)
-        api.seek_sources("FID", to="2d", dry_run=False)
-        self.assertEqual(http.post.call_args.kwargs["json_body"], {"to": "2d", "dry_run": False})
-        api.seek_sources("FID", to="2d", dry_run=False, resume=True)
-        self.assertEqual(http.post.call_args.kwargs["json_body"], {"to": "2d", "dry_run": False, "resume": True})

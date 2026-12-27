@@ -2,14 +2,16 @@
 
 Input: `FeedCreateSerializer` (the HTTP request-validation boundary,
 delegating the `data` blob to the Pydantic registry). Output: plain
-builders (`feed_wire` / `feed_view` / `feed_mutation`) populating the
-shared `openmagpie_schema.feed` models, so the server is their authority
-and the CLI imports the same classes.
+builders (`feed_wire` / `feed_view` / `feed_mutation` / `feed_change`)
+populating the shared `openmagpie_schema` models, so the server is their
+authority and the CLI imports the same classes. A change's body (PATCH) is
+the contract's own `FeedChangeInput`, validated in the view.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Any
 
 from pydantic import TypeAdapter
@@ -33,6 +35,7 @@ from openmagpie_schema.feed import (
     SourceInput,
     SourceWire,
 )
+from openmagpie_schema.feed_change import FeedChangeResponse
 from openmagpie_schema.feed_sources import SOURCE_BATCH_MAX
 
 # The single adapter shared across the request-validation seams
@@ -94,14 +97,6 @@ class FeedCreateSerializer(serializers.Serializer):
         return attrs
 
 
-class FeedSetActiveSerializer(serializers.Serializer):
-    """PATCH /v1/feeds/<id> body: the pause/resume toggle. The config and the
-    source set are untouched (a full PUT would re-validate + merge); a resume
-    moves the sources' watermarks to now."""
-
-    is_active = serializers.BooleanField()
-
-
 class SourceSeekSerializer(serializers.Serializer):
     """POST /v1/feeds/<id>/sources/seek + /v1/feed-sources/<id>/seek body. `to`
     is REQUIRED (no "now" default: a seek must say where it is going, so an empty
@@ -119,9 +114,7 @@ class SourceSeekSerializer(serializers.Serializer):
 class FeedSourcesSeekSerializer(SourceSeekSerializer):
     """POST /v1/feeds/<id>/sources/seek body: `SourceSeekSerializer` plus
     optional `ids`, the feed's sources to move (the web's selected rows). Left
-    out, every source moves. Ids that aren't this feed's are ignored. `resume`
-    resumes a paused feed in the same step (`FeedSeekOperation`); it moves
-    every source and can't be previewed."""
+    out, every source moves. Ids that aren't this feed's are ignored."""
 
     ids = serializers.ListField(
         child=serializers.CharField(max_length=26),
@@ -129,14 +122,6 @@ class FeedSourcesSeekSerializer(SourceSeekSerializer):
         allow_empty=False,
         max_length=SOURCE_BATCH_MAX,
     )
-    resume = serializers.BooleanField(required=False, default=False)
-
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        if attrs["resume"] and attrs["dry_run"]:
-            raise serializers.ValidationError({"resume": ["A resume can't be previewed. Send it without dry_run."]})
-        if attrs["resume"] and "ids" in attrs:
-            raise serializers.ValidationError({"resume": ["A resume resyncs every source. Send it without ids."]})
-        return attrs
 
 
 # ── Output ─────────────────────────────────────────────────────────────
@@ -251,6 +236,14 @@ def feed_view(feed: Feed, *, watch_count: int, with_sources: bool = True) -> Fee
         source_count=len(sources_qs),
         watch_count=watch_count,
     )
+
+
+def feed_change(view: FeedView, *, resynced_to: datetime | None) -> FeedChangeResponse:
+    """PATCH response: the detail view plus the time a resume's resync moved
+    the sources to (None otherwise)."""
+    # dict(), not model_dump(): the source rows stay models, their computed
+    # `display` isn't fed back in as a field.
+    return FeedChangeResponse(**dict(view), resynced_to=resynced_to)
 
 
 def feed_mutation(feed: Feed, *, dry_run: bool, watch_count: int) -> FeedMutationResponse:

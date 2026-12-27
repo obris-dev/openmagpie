@@ -2152,6 +2152,147 @@
       "title": "ExtractStatus",
       "type": "string"
     },
+    "FeedChangeInput": {
+      "description": "Pause or resume a feed, and with a resume, `resync_from`: also move\nevery source to that time in the same step (a keyword, a duration or an\nexact time, as a resync's `to`). The one definition of the body, for the\nserver, the CLI and the web. Left out (or null), a resume starts from\nnow.",
+      "properties": {
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "resync_from": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resync From"
+        }
+      },
+      "required": [
+        "is_active"
+      ],
+      "title": "FeedChangeInput",
+      "type": "object"
+    },
+    "FeedChangeResponse": {
+      "description": "`PATCH /v1/feeds/<id>`'s answer: the feed, and with `resync_from`, the\ntime its sources were moved to (`resynced_to`, None otherwise). An older\nserver's answer has no `resynced_to`, so a client that sent `resync_from`\nand reads None knows the resync didn't happen.",
+      "properties": {
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "data": {
+          "$ref": "#/$defs/CuratedFeedConfig"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "last_polled_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Polled At"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "next_poll_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Poll At"
+        },
+        "poll_interval_seconds": {
+          "title": "Poll Interval Seconds",
+          "type": "integer"
+        },
+        "resynced_to": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resynced To"
+        },
+        "source_count": {
+          "default": 0,
+          "title": "Source Count",
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/SourceWire"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "summary": {
+          "$ref": "#/$defs/FeedConfigSummary"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        },
+        "watch_count": {
+          "default": 0,
+          "title": "Watch Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "is_active",
+        "poll_interval_seconds",
+        "user_id"
+      ],
+      "title": "FeedChangeResponse",
+      "type": "object"
+    },
     "FeedConfigSummary": {
       "description": "Display-only projection of a feed config for the CLI preview.\n\nBuilt server-side from the typed config (the only place that knows\nthe schema) so the CLI prints it without parsing the `data` blob.\nCurated feeds emit an empty summary because all per-source state\nsurfaces via FeedView.sources / source_count; the class stays as\na hook for future kinds that have non-source-shaped config to\nproject for the CLI.",
       "properties": {},
@@ -8203,6 +8344,12 @@
   "x-roots": [
     {
       "$ref": "#/$defs/FeedView"
+    },
+    {
+      "$ref": "#/$defs/FeedChangeInput"
+    },
+    {
+      "$ref": "#/$defs/FeedChangeResponse"
     },
     {
       "$ref": "#/$defs/FeedMutationResponse"

@@ -1,4 +1,6 @@
 import {
+  FeedChangeInputSchema,
+  FeedChangeResponseSchema,
   FeedInputSchema,
   FeedItemListResponseSchema,
   FeedListResponseSchema,
@@ -34,11 +36,13 @@ export type NewSource = z.input<typeof SourceInputSchema>;
  * resume a paused feed) and its whole `data` (a PUT replaces it). */
 export type FeedWrite = z.input<typeof FeedInputSchema>;
 
-/** A feed resync's options: a preview or a selection, or a resume (every
- * source, never previewed), never both. */
-export type SeekFeedOptions =
-  | { dryRun?: boolean; ids?: string[]; resume?: false }
-  | { dryRun?: false; ids?: never; resume: true };
+/** A change to a feed: pause or resume, and with a resume, `resync_from`.
+ * The contract's input shape (`FeedChangeInput`), the one the server
+ * validates with and the CLI builds from. */
+export type FeedChange = z.input<typeof FeedChangeInputSchema>;
+
+/** A feed resync's options: a preview, a selection, or both. */
+export type SeekFeedOptions = { dryRun?: boolean; ids?: string[] };
 
 /** One function per feed endpoint, all on the request funnel (an ApiResult,
  * a refresh on a lapsed session). Lists are keyset pages: pass the previous
@@ -67,10 +71,19 @@ export const feedActions = {
   /** The feed's detail, lean (its counts, not its source rows). */
   get: (id: string) => http.get(pageAfter(apiRoutes.feeds.detail(id), null, FEED_LEAN), FeedViewSchema),
 
-  /** Pause (false) or resume (true) polling. Answers the updated detail,
-   * lean (the source count, not the rows). */
-  setActive: (id: string, active: boolean) =>
-    http.patch(pageAfter(apiRoutes.feeds.detail(id), null, FEED_LEAN), FeedViewSchema, { is_active: active }),
+  /** Pause or resume. Answers the updated detail, lean (the source count,
+   * not the rows), and `resynced_to`. */
+  patch: (id: string, change: FeedChange) =>
+    http.patch(pageAfter(apiRoutes.feeds.detail(id), null, FEED_LEAN), FeedChangeResponseSchema, change),
+
+  /** Pause (false) or resume (true) polling, a resume from now. */
+  setActive: (id: string, active: boolean) => feedActions.patch(id, { is_active: active }),
+
+  /** Resume a paused feed and resync every source from `resyncFrom` (a
+   * keyword, a duration or an exact time), in one step. `resynced_to` in the
+   * answer is the time they moved to; an older server answers none, having
+   * resumed from now. */
+  resume: (id: string, resyncFrom: string) => feedActions.patch(id, { is_active: true, resync_from: resyncFrom }),
 
   /** Create a feed with its starting sources, in one go. */
   create: (feed: FeedWrite) => http.post(apiRoutes.feeds.index, FeedMutationResponseSchema, feed),
@@ -112,13 +125,12 @@ export const feedActions = {
 
   /** Resync a feed's sources from `to` (a keyword like `now` / `oldest`, a
    * duration like `2h`, or an exact time): all of them, or only `ids`, in one
-   * transaction. `dryRun` previews what moves which way; `resume` resumes a
-   * paused feed in the same step and moves every source, never previewed. */
+   * transaction. `dryRun` previews what moves which way. A paused feed
+   * resumes and resyncs through `resume`. */
   seekFeed: (id: string, to: string, options: SeekFeedOptions = {}) =>
     http.post(apiRoutes.feeds.sourcesSeek(id), SourceSeekResultSchema, {
       to,
       dry_run: options.dryRun ?? false,
       ...(options.ids ? { ids: options.ids } : {}),
-      ...(options.resume ? { resume: true } : {}),
     }),
 };

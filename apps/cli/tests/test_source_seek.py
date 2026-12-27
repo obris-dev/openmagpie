@@ -172,6 +172,35 @@ class SeekCommandTests(unittest.TestCase):
                 _run(source_id="SID")
         ac.api.feed.seek_source.assert_called_once_with("SID", to="now", dry_run=True)  # preview only
 
+    def test_a_paused_feed_says_the_command_through_it(self, app_ctx, console) -> None:
+        from openmagpie.http import ApiError
+
+        ac = self._ac(app_ctx)
+        paused = {"error": "feed_paused", "detail": "This feed is paused.", "feed_id": "FID"}
+        ac.api.feed.seek_sources.side_effect = ApiError(409, paused)
+        ac.api.feed.seek_source.side_effect = ApiError(409, paused)
+        cases = (
+            ({"feed_id": "FID"}, "Resume it and resync: `magpie feed resume FID --from 2d`."),
+            ({"source_id": "SID"}, "Resume it with `magpie feed resume FID`, then run this again."),
+        )
+        for scope, hint in cases:
+            with self.subTest(scope=scope):
+                with self.assertRaises(typer.Exit) as raised:
+                    _run(to="2d", yes=True, **scope)
+                self.assertEqual(raised.exception.exit_code, 1)
+                self.assertEqual(console.error.call_args.args[0], "This feed is paused.")
+                self.assertEqual(console.hint.call_args.args[0], hint)
+
+    def test_another_conflict_passes_through(self, app_ctx, _console) -> None:
+        from openmagpie.http import ApiError
+
+        ac = self._ac(app_ctx)
+        ac.api.feed.seek_sources.side_effect = ApiError(409, {"detail": "Something else."})
+        from openmagpie.commands.feed._source_seek import seek
+
+        with self.assertRaises(ApiError):
+            seek.__wrapped__(source_id=None, feed_id="FID", to="2d", dry_run=False, yes=True)
+
 
 if __name__ == "__main__":
     unittest.main()

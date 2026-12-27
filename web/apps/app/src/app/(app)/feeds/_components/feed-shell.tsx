@@ -66,20 +66,18 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
     resyncer.show();
   }
 
-  // A resume and resync answers with the resync's tally: the page shows the
-  // feed running at once, its next poll unknown, then reads the feed again
-  // for it.
-  async function resumed() {
-    switchTo((shown: FeedView) => ({ ...shown, is_active: true, next_poll_at: null }));
-    const res = await feedActions.get(feed.id);
-    if (res.status === RESULT.OK) setFeed(res.data);
-  }
-
   async function setActive(active: boolean) {
     setSwitching(true);
     const res = await feedActions.setActive(feed.id, active);
     setSwitching(false);
     if (!ensureOk(res, notify, active ? "Couldn't resume the feed" : "Couldn't pause the feed")) return;
+    switchTo(res.data);
+  }
+
+  async function readAgain() {
+    const res = await feedActions.get(feed.id);
+    if (res.status !== RESULT.OK) return;
+    overlaySwitched();
     switchTo(res.data);
   }
 
@@ -215,10 +213,11 @@ export function FeedShell({ initialFeed, children }: { initialFeed: FeedView; ch
             afterOverlay();
           }}
           resume={resyncResumes}
-          onResumed={() => {
+          onResumed={(resumed) => {
             overlaySwitched();
-            void resumed();
+            switchTo(resumed);
           }}
+          onStale={() => void readAgain()}
         />
       )}
       <DeleteFeedDialog

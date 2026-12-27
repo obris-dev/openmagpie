@@ -3,7 +3,8 @@
 `FeedListCreateView` handles POST (create) + GET (list). `FeedDetailView`
 handles GET / PUT / PATCH / DELETE on `/v1/feeds/<id>`: GET is the feed's
 config detail, PUT replaces its settings (and its sources, with
-`?replace_sources=true`), PATCH pauses / resumes. The source views live in `views/sources.py`, the
+`?replace_sources=true`), PATCH pauses / resumes (a resume with
+`resync_from` resyncs too). The source views live in `views/sources.py`, the
 watermark seek views (`POST .../seek`) in `views/seek.py`.
 
 The `/v1/feeds/<id>/...` views inherit `FeedScopedAPIView` and read
@@ -15,16 +16,19 @@ from __future__ import annotations
 
 import logging
 
+from pydantic import ValidationError as PydanticValidationError
 from rest_framework import status
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
 from common.api_params import is_truthy, parse_after, parse_limit, wants_dry_run
 from common.keyset import decode_cursor, encode_cursor
+from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.feed import (
     FeedItemListResponse,
     FeedListResponse,
 )
+from openmagpie_schema.feed_change import FeedChangeInput
 from openmagpie_schema.feed_sources import FeedInUseResponse, FeedInUseWatch
 from openmagpie_schema.text import NUL, NUL_REFUSED
 from telemetry import events as telemetry_events
@@ -38,13 +42,14 @@ from ..api import (
 )
 from ..models import FeedItem
 from ..models.feed import NAME_MAX_LENGTH
+from ..operations.change import FeedChangeOperation
 from ..operations.delete import FeedDeleteOperation, FeedInUseError
 from ..operations.watches import FeedWatches
-from ..policy import PolicyError, SourcesRefused, validate_source_specs
+from ..policy import PolicyError, SourcesRefused, SourceWatermarkError, validate_source_specs
 from ..serializers import (
     SOURCES_KEY,
     FeedCreateSerializer,
-    FeedSetActiveSerializer,
+    feed_change,
     feed_item_wire,
     feed_list_item,
     feed_mutation,
@@ -244,20 +249,37 @@ class FeedDetailView(FeedScopedAPIView):
         return Response(body.model_dump(mode="json"), status=status.HTTP_200_OK)
 
     def patch(self, request, feed_id: str):
-        """Pause/resume: flip is_active only (the poll pass skips inactive feeds).
-        Distinct from PUT, which full-replaces the config. Deliberately returns the
-        detail view (feed_view), NOT the *_mutation envelope POST/PUT use: a one-bit
-        toggle has no dry-run, so the mutation/dry_run wrapper doesn't apply.
-        Takes `?sources=none` like GET, so the web header gets its lean shape back."""
-        serializer = FeedSetActiveSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        self.feed_svc.set_active(self.feed, is_active=serializer.validated_data["is_active"])
-        return Response(
-            feed_view(self.feed, with_sources=_with_sources(request), watch_count=self._watch_count()).model_dump(
-                mode="json"
-            ),
-            status=status.HTTP_200_OK,
-        )
+        """Pause/resume (the poll pass skips inactive feeds), and with a resume,
+        `resync_from`: also move every source to that time in the same
+        transaction (`FeedChangeOperation`), so a refused time (400 at
+        `resync_from`) leaves the feed paused; a kind with no sources is a 400
+        at `detail`. Distinct from PUT, which full-replaces the config. Returns
+        `FeedChangeResponse` (the detail view and `resynced_to`), NOT the
+        *_mutation envelope POST/PUT use: there is no dry-run here, so one
+        asked for (`?dry_run=true` or in the body) is a 400 at `detail` rather
+        than a real write. Takes `?sources=none` like GET, so the web header
+        gets its lean shape back."""
+        # A body's dry_run is a JSON bool, read as one (`is_truthy` is for query strings).
+        if wants_dry_run(request) or (isinstance(request.data, dict) and request.data.get("dry_run") is True):
+            return Response(
+                {"detail": "A pause or resume can't be previewed. Send it without dry_run."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # The body's one definition is the shared contract (the CLI and the
+        # web build theirs from it).
+        try:
+            change = FeedChangeInput.model_validate(request.data)
+        except PydanticValidationError as exc:
+            return Response(pydantic_errors_to_drf(exc), status=status.HTTP_400_BAD_REQUEST)
+        try:
+            result = FeedChangeOperation(self.feed, change).run()
+        except SourceWatermarkError as exc:
+            return Response({"resync_from": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        except PolicyError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        view = feed_view(result.feed, with_sources=_with_sources(request), watch_count=self._watch_count())
+        answer = feed_change(view, resynced_to=result.resynced_to)
+        return Response(answer.model_dump(mode="json"), status=status.HTTP_200_OK)
 
     def delete(self, request, feed_id: str):
         try:
