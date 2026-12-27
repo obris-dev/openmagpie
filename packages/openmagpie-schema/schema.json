@@ -220,7 +220,7 @@
       "type": "string"
     },
     "ActivitySetup": {
-      "description": "What the account has, for a first-run guide: a feed, a watch, a watch\nwith a step (any kind: a watch with none never runs), a live watch, a\nfilter step, a step that sends to a receiver, and any activity at all.\nAccount-wide, whatever the summary's `?watch=`.",
+      "description": "What the account has, for a first-run guide: a feed, a watch, a watch\nwith a step (any kind: a watch with none never runs), a live watch, a\nfilter step, a delivery step (a receiver or the log), and any activity at all.\nAccount-wide, whatever the summary's `?watch=`.",
       "properties": {
         "activity": {
           "default": false,

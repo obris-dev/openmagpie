@@ -27,6 +27,9 @@ class LogAction(Action):
     one line, digest a numbered block."""
 
     kind = WatchActionKind.LOG.value
+    # Writing the log is where the watch's matches end up: a delivery
+    # (`protocol.is_delivery`), with no receiver to Send a test to.
+    is_delivery = True
 
     def run(self, action: WatchAction, *, items: list[ActionItem], context: ActionContext) -> ActionResult:
         config = load_typed(action, LogConfig, log_label="log")

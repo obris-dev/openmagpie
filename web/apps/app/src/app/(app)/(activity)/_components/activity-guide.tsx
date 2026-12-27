@@ -104,6 +104,11 @@ function GuideRow({ step, n, last }: { step: GuideStep; n: number; last: boolean
   );
 }
 
+/** Words as one choice: "A", "A or B", "A, B or C". */
+function orList(words: string[]): string {
+  return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
+}
+
 const ROW = ActivityRowStatusSchema.enum;
 const PICTURE_LABEL = "mb-2.5 text-xs text-muted";
 const PICTURE_BOX = "flex items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 py-2.5 text-sm text-foreground";
@@ -158,7 +163,7 @@ function WatchPicture() {
           <li key={role} className="flex gap-2.5 px-3 py-2.5">
             <StepNumber n={index + 1} />
             <span className="min-w-0">
-              <span className="block font-medium text-foreground">{kindsOf(role).map(kindLabel).join(" or ")}</span>
+              <span className="block font-medium text-foreground">{orList(kindsOf(role).map(kindLabel))}</span>
               <span className="block text-muted">{ROLE_WORDS[role].line}</span>
             </span>
           </li>

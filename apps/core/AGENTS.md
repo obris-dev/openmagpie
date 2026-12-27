@@ -89,7 +89,7 @@ watches/
                           own refusals
   actions/                EXECUTION registry: protocol.py (ONE Action interface: run(items, context) -> ActionResult
                           for every kind, uniform dispatch no branching ; OutboundActionResult adds the `outbound`
-                          OutboundCall record), registry.py (kind -> impl; the kinds that send to a receiver, `delivery_action_for` / `delivery_action_kinds`, and those that filter, `filter_kinds`, from an action's optional `is_filter` in protocol.py), the per-kind impls (semantic_filter.py /
+                          OutboundCall record), registry.py (kind -> impl; the kinds that send to a receiver, `delivery_action_for` (Send a test); the kinds that deliver, `delivery_kinds` (Activity: the receivers and the log), and those that filter, `filter_kinds`, from an action's optional `is_delivery` / `is_filter` in protocol.py), the per-kind impls (semantic_filter.py /
                           extract.py / webhook.py / bower.py / log.py) + shared bases (_engine_action.py the LLM kinds'
                           prepare, _delivery_action.py the HTTP delivery kinds' run, _fetch.py / _external.py),
                           _config.py (load_typed). `DeliveryAction` (webhook, bower) loads the config, resolves where

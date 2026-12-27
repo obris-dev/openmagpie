@@ -136,37 +136,58 @@ export function editedFields<D>(form: Pick<StepForm<D, unknown>, "fieldOf">, bef
   return keys.filter((key) => before[key] !== after[key]).map((key) => form.fieldOf[key]);
 }
 
-/** What a step does in its chain: keeps or drops posts (a filter), sends
- * them to a receiver (a delivery), or neither. A link can ask a watch's page
+/** What a step does in its chain: keeps or drops posts (a filter), delivers
+ * them where the watch's matches end up (a receiver or the server log), or
+ * neither. A link can ask a watch's page
  * to add one of a role (`?add=filter`, `?add=delivery`). */
 export const STEP_ROLE = { FILTER: "filter", DELIVERY: "delivery", OTHER: "other" } as const;
 export type StepRole = (typeof STEP_ROLE)[keyof typeof STEP_ROLE];
 
 /** Every built-in kind in the order the Add a step menu lists them, with the
- * line under its name and its role. Typed over the generated kind enum, so a
- * kind added to the contract fails the type check here until it's listed.
- * Which ones have a form yet is the form registry's (`_components/step-forms`). */
-export const STEP_KINDS: Record<WatchActionKind, { description: string; noun: string; one: string; role: StepRole }> = {
+ * line under its name, its role, and whether it sends to a receiver it can
+ * Send a test to (`testable`: the log delivers, but to no receiver). Typed
+ * over the generated kind enum, so a kind added to the contract fails the
+ * type check here until it's listed. Which ones have a form yet is the form
+ * registry's (`_components/step-forms`). */
+export const STEP_KINDS: Record<
+  WatchActionKind,
+  { description: string; noun: string; one: string; role: StepRole; testable: boolean }
+> = {
   semantic_filter: {
     description: "Keep the posts that match what you describe",
     noun: "filter",
     one: "a filter",
     role: STEP_ROLE.FILTER,
+    testable: false,
   },
   extract: {
     description: "Pull named fields out of each post",
     noun: "extract step",
     one: "an extract step",
     role: STEP_ROLE.OTHER,
+    testable: false,
   },
-  webhook: { description: "Send each post to a URL", noun: "webhook step", one: "a webhook step", role: STEP_ROLE.DELIVERY },
+  webhook: {
+    description: "Send each post to a URL",
+    noun: "webhook step",
+    one: "a webhook step",
+    role: STEP_ROLE.DELIVERY,
+    testable: true,
+  },
   bower: {
     description: "Send each post to an OpenBower signal",
     noun: "OpenBower step",
     one: "an OpenBower step",
     role: STEP_ROLE.DELIVERY,
+    testable: true,
   },
-  log: { description: "Write each post to the server log", noun: "log step", one: "a log step", role: STEP_ROLE.OTHER },
+  log: {
+    description: "Write each post to the server log",
+    noun: "log step",
+    one: "a log step",
+    role: STEP_ROLE.DELIVERY,
+    testable: false,
+  },
 };
 
 /** The kinds of one role, in the Add a step menu's order. */

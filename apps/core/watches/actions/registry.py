@@ -19,7 +19,7 @@ from ._delivery_action import DeliveryAction
 from .bower import BowerAction
 from .extract import ExtractAction
 from .log import LogAction
-from .protocol import BATCH_LIMITS, Action, batch_limit, is_filter
+from .protocol import BATCH_LIMITS, Action, batch_limit, is_delivery, is_filter
 from .semantic_filter import SemanticFilterAction
 from .webhook import WebhookAction
 
@@ -44,9 +44,9 @@ def get(kind: str) -> Action:
 
 def delivery_action_for(kind: str) -> DeliveryAction[Any] | None:
     """The action a step of `kind` sends through: the one answer to which
-    steps send to a receiver (a step's Send test; Activity reads the same
-    answer through `delivery_action_kinds`). None for a kind that sends nowhere, or one this server
-    doesn't have."""
+    steps send to a receiver (a step's Send test). Activity asks a wider
+    question, which kinds deliver (`delivery_kinds`: these and the log).
+    None for a kind that sends nowhere, or one this server doesn't have."""
     try:
         action = get(kind)
     except KeyError:
@@ -54,10 +54,11 @@ def delivery_action_for(kind: str) -> DeliveryAction[Any] | None:
     return action if isinstance(action, DeliveryAction) else None
 
 
-def delivery_action_kinds() -> frozenset[str]:
-    """The kinds that send to a receiver (a `DeliveryAction`), plugins'
-    included: read live, since a plugin registers at startup."""
-    return frozenset(kind for kind, action in _REGISTRY.items() if isinstance(action, DeliveryAction))
+def delivery_kinds() -> frozenset[str]:
+    """The kinds whose success delivers an item (`protocol.is_delivery`: the
+    receivers and the log), plugins' included: read live, since a plugin
+    registers at startup."""
+    return frozenset(kind for kind, action in _REGISTRY.items() if is_delivery(action))
 
 
 def filter_kinds() -> frozenset[str]:

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { STEP_ROLE, kindsOf } from "../../_lib/step-forms";
+import { STEP_KINDS, STEP_ROLE, kindsOf } from "../../_lib/step-forms";
 import { editableKind } from ".";
 
 describe("a step's kind, when it can be edited", () => {
@@ -17,11 +17,19 @@ describe("a step's kind, when it can be edited", () => {
   });
 });
 
-describe("which steps have Send test", () => {
-  it("is the deliveries, the ones that send somewhere: a webhook and an OpenBower step", () => {
-    // The server's `delivery_action_kinds` (its built-ins), and Activity's
+describe("each step's role", () => {
+  it("delivers for a webhook, an OpenBower and a log step, and filters for a filter", () => {
+    // The server's `delivery_kinds` (its built-ins), and Activity's
     // "Add a delivery".
-    expect(kindsOf(STEP_ROLE.DELIVERY)).toEqual(["webhook", "bower"]);
+    expect(kindsOf(STEP_ROLE.DELIVERY)).toEqual(["webhook", "bower", "log"]);
     expect(kindsOf(STEP_ROLE.FILTER)).toEqual(["semantic_filter"]);
+  });
+});
+
+describe("which steps have Send test", () => {
+  it("is the ones that send to a receiver: a webhook and an OpenBower step, not the log", () => {
+    // The server's `delivery_action_for`.
+    const testable = Object.entries(STEP_KINDS).filter(([, kind]) => kind.testable);
+    expect(testable.map(([name]) => name)).toEqual(["webhook", "bower"]);
   });
 });

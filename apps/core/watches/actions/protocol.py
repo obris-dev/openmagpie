@@ -130,6 +130,16 @@ def is_filter(action: object) -> bool:
     return getattr(action, "is_filter", False) is True
 
 
+# Optional: `is_delivery = True` as a class attribute marks a kind whose
+# success delivers an item: where the watch's matches end up (a receiver, or
+# the server log). Activity's Delivered list and figure read it, and its
+# first-run guide (a watch with a delivery step). Whether a kind can Send a
+# test is a separate question (`registry.delivery_action_for`).
+def is_delivery(action: object) -> bool:
+    """Whether an action's success delivers an item; False when unset."""
+    return getattr(action, "is_delivery", False) is True
+
+
 class Action(Protocol):
     """A runnable action kind. Declares its `kind` (matches a `WatchActionKind`
     value) and runs against one item (instant / filter) or many (digest) via

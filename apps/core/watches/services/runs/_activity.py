@@ -45,7 +45,7 @@ from openmagpie_schema.watch_enums import (
     ActivityRowStatus,
     WatchActionRunState,
 )
-from watches.actions.registry import action_kinds, delivery_action_kinds
+from watches.actions.registry import action_kinds, delivery_kinds
 from watches.models import WatchActionRun
 
 _RUN = WatchActionRunState
@@ -68,7 +68,7 @@ def _slices(listed: ActivityList) -> builtins.list[tuple[str, str]]:
 
     Filtered out and failed take every kind, since any step (a plugin's
     included) may gate or fail; delivered takes the delivery kinds
-    (`delivery_action_kinds`), so it reads the fewest slices. Entered and
+    (`delivery_kinds`), so it reads the fewest slices. Entered and
     waiting aren't slices (`_entered`, `queue_page`).
 
     Beyond the bound: past a cursor, each slice also passes the rows sharing
@@ -81,7 +81,7 @@ def _slices(listed: ActivityList) -> builtins.list[tuple[str, str]]:
     elif listed == ActivityList.FAILED:
         pairs = {(state.value, kind) for state in _GAVE_UP for kind in kinds}
     elif listed == ActivityList.DELIVERED:
-        pairs = {(_RUN.SUCCEEDED.value, kind) for kind in delivery_action_kinds()}
+        pairs = {(_RUN.SUCCEEDED.value, kind) for kind in delivery_kinds()}
     else:
         raise ValueError(f"activity has no finished list for {listed!r}")
     return sorted(pairs)
@@ -90,12 +90,12 @@ def _slices(listed: ActivityList) -> builtins.list[tuple[str, str]]:
 class _Fold:
     """How a finished run counts toward the lists, one rule for the figures
     and the series alike, so their totals agree: gated is filtered out, gave
-    up is failed, a succeeded delivery kind is delivered, any other success
+    up is failed, a succeeded delivery kind (a receiver or the log) is delivered, any other success
     (a pass) counts on no list. Entered is counted from the entries
     (`_entered`), not the finished runs. Raises for a state it doesn't know."""
 
     def __init__(self) -> None:
-        self.sending = delivery_action_kinds()
+        self.delivering = delivery_kinds()
 
     def add(self, counted: Counter[ActivityList], state: str, kind: str, n: int) -> None:
         if state == _RUN.GATED:
@@ -103,7 +103,7 @@ class _Fold:
         elif state in _GAVE_UP:
             counted[ActivityList.FAILED] += n
         elif state == _RUN.SUCCEEDED:
-            if kind in self.sending:
+            if kind in self.delivering:
                 counted[ActivityList.DELIVERED] += n
         else:
             raise ValueError(f"no Activity list counts a {state} run")
@@ -111,8 +111,9 @@ class _Fold:
 
 def run_status(run: WatchActionRun) -> ActivityRowStatus:
     """What a listed run was, from the run alone. A succeeded run of a step
-    that sends to no receiver passed (a filter let the item through; a log or
-    extract step, listed as where an item entered, handled it). Every
+    that delivers (a receiver or the log) delivered; any other succeeded run
+    passed (a filter let the item through; an extract step, listed as where an
+    item entered, handled it). Every
     finished state has a status (an entered list holds a first step's run
     in any of them); raises for a finished run in a state it doesn't know."""
     if run.completed_at is None:
@@ -121,7 +122,7 @@ def run_status(run: WatchActionRun) -> ActivityRowStatus:
         return ActivityRowStatus.FILTERED_OUT
     if run.state in _GAVE_UP:
         return ActivityRowStatus.FAILED
-    if run.state == _RUN.SUCCEEDED and run.kind in delivery_action_kinds():
+    if run.state == _RUN.SUCCEEDED and run.kind in delivery_kinds():
         return ActivityRowStatus.DELIVERED
     if run.state == _RUN.SUCCEEDED:
         return ActivityRowStatus.PASSED

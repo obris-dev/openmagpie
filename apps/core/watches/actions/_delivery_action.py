@@ -66,6 +66,8 @@ class DeliveryAction[C: DeliveryConfigBase](Action):
     # Whether its Send a test reads the receiver's answer (bounded), for what
     # `test_reading` says of it; else only the status, the body never read.
     test_reads_answer: ClassVar[bool] = False
+    # Its success delivers the item (`protocol.is_delivery`).
+    is_delivery: ClassVar[bool] = True
 
     def target(self, config: C, *, account_id: str) -> SendTarget:
         """Where a step with `config` sends, read now. Raises
