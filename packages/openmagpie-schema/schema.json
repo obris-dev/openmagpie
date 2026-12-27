@@ -173,7 +173,7 @@
       "type": "object"
     },
     "ActivityRowStatus": {
-      "description": "What one Activity row's run was, from the run alone: PASSED (a step that\nsends to no receiver ran on the item: a filter let it through, a log or\nextract step handled it), FILTERED_OUT, DELIVERED, FAILED or WAITING, as\nin `ActivityList`, or SKIPPED (a step that chose not to run on it). An\nentered list's rows are what the item's first step did, any of these;\nevery other list's rows carry its own name. Where an item went next is\nits journey (its run's detail).",
+      "description": "What one Activity row's run was, from the run alone: PASSED (a step that\ndoesn't deliver ran on the item: a filter let it through, an extract step\nhandled it), FILTERED_OUT, DELIVERED, FAILED or WAITING, as\nin `ActivityList`, or SKIPPED (a step that chose not to run on it). An\nentered list's rows are what the item's first step did, any of these;\nevery other list's rows carry its own name. Where an item went next is\nits journey (its run's detail).",
       "enum": [
         "passed",
         "filtered_out",
@@ -6473,7 +6473,7 @@
       "type": "object"
     },
     "WatchActionKind": {
-      "description": "The kind of node in a watch's action chain ; selects the impl + the\nconfig/result contract.\n\nIts families:\n  - FILTER:   semantic_filter ; gates the chain (a pass=false GATES).\n  - EXTRACT:  extract ; hydrates declared fields onto the run's result.\n              Gates nothing, delivers nothing ; always advances.\n  - DELIVERY: webhook, bower ; send the item to a receiver.\n  - log writes the item to the server log: neither gates nor sends.\nDelivery cadence (instant vs digest), on webhook, bower and log, is a\n`delivery` field in the action's config, NOT a separate kind.",
+      "description": "The kind of node in a watch's action chain ; selects the impl + the\nconfig/result contract.\n\nIts families:\n  - FILTER:   semantic_filter ; gates the chain (a pass=false GATES).\n  - EXTRACT:  extract ; hydrates declared fields onto the run's result.\n              Gates nothing, delivers nothing ; always advances.\n  - DELIVERY: webhook, bower, log ; webhook and bower send the item\n              to a receiver, log writes it to the server log.\nDelivery cadence (instant vs digest), on webhook, bower and log, is a\n`delivery` field in the action's config, NOT a separate kind.",
       "enum": [
         "semantic_filter",
         "extract",

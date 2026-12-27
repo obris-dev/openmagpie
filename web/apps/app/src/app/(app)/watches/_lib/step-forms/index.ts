@@ -136,10 +136,9 @@ export function editedFields<D>(form: Pick<StepForm<D, unknown>, "fieldOf">, bef
   return keys.filter((key) => before[key] !== after[key]).map((key) => form.fieldOf[key]);
 }
 
-/** What a step does in its chain: keeps or drops posts (a filter), delivers
- * them where the watch's matches end up (a receiver or the server log), or
- * neither. A link can ask a watch's page
- * to add one of a role (`?add=filter`, `?add=delivery`). */
+/** What a step does in its chain: keeps or drops posts (a filter), sends
+ * them to a receiver or writes them to the server log (a delivery), or
+ * neither. A link can ask a watch's page to add one of a role (`?add=filter`, `?add=delivery`). */
 export const STEP_ROLE = { FILTER: "filter", DELIVERY: "delivery", OTHER: "other" } as const;
 export type StepRole = (typeof STEP_ROLE)[keyof typeof STEP_ROLE];
 

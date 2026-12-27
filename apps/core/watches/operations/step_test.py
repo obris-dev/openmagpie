@@ -1,7 +1,7 @@
 """Send a test from a delivery step (a webhook or an OpenBower step: a watch's
 step drawer, or `magpie watch action test`; Settings' test of a saved webhook
 is `webhook_test`): what that step would send, now, to where it sends,
-through the step's own action (`DeliveryAction`: its `target`, as a send
+through the step's own action (`HttpDeliveryAction`: its `target`, as a send
 reads it, its `body` and its reading of the answer). The watch's real id and
 name, the step's id (a new one for a step not added yet), its delivery (a
 digest carries its window, ending now), and its newest item with its map
@@ -29,7 +29,7 @@ from feeds.models import FeedItem
 from feeds.services import FeedItemService
 from openmagpie_schema.watch import StepTestResponse
 from openmagpie_schema.watch_actions import DeliveryConfigBase, MissingInput, MissingReason
-from watches.actions._delivery_action import DeliveryAction, TargetUnavailableError
+from watches.actions._delivery_action import HttpDeliveryAction, TargetUnavailableError
 from watches.actions.protocol import ActionContext, ActionItem
 from watches.delivery_key import delivery_key_of
 from watches.models import Watch, WatchAction
@@ -51,7 +51,7 @@ class NoSuchStepError(Exception):
 
 def not_testable(kind: str) -> str:
     """What a test from a step of `kind` that sends nowhere is refused with."""
-    return f"A {kind} step doesn't send anywhere, so it has no test to send."
+    return f"A {kind} step has no receiver to send a test to."
 
 
 def step_test_config(watch: Watch, kind: str, config: dict[str, Any], *, step_id: str | None) -> DeliveryConfigBase:
@@ -81,7 +81,7 @@ class StepTestOperation:
     step's, or None for one not added yet."""
 
     def __init__(
-        self, watch: Watch, action: DeliveryAction[Any], config: DeliveryConfigBase, *, action_id: str | None = None
+        self, watch: Watch, action: HttpDeliveryAction[Any], config: DeliveryConfigBase, *, action_id: str | None = None
     ) -> None:
         self.watch = watch
         self.action = action

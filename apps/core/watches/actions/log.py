@@ -17,19 +17,17 @@ from watches import run_messages
 from watches.models import WatchAction
 
 from ._config import load_typed
-from .protocol import Action, ActionContext, ActionItem, ActionResult
+from ._delivery_action import DeliveryAction
+from .protocol import ActionContext, ActionItem, ActionResult
 
 logger = logging.getLogger("watches")
 
 
-class LogAction(Action):
+class LogAction(DeliveryAction):
     """Logs items under the configured prefix ; always SUCCEEDS. Instant logs
     one line, digest a numbered block."""
 
     kind = WatchActionKind.LOG.value
-    # Writing the log is where the watch's matches end up: a delivery
-    # (`protocol.is_delivery`), with no receiver to Send a test to.
-    is_delivery = True
 
     def run(self, action: WatchAction, *, items: list[ActionItem], context: ActionContext) -> ActionResult:
         config = load_typed(action, LogConfig, log_label="log")

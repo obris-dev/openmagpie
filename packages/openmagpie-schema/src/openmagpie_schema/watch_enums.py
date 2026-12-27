@@ -26,8 +26,8 @@ class WatchActionKind(StrEnum):
       - FILTER:   semantic_filter ; gates the chain (a pass=false GATES).
       - EXTRACT:  extract ; hydrates declared fields onto the run's result.
                   Gates nothing, delivers nothing ; always advances.
-      - DELIVERY: webhook, bower ; send the item to a receiver.
-      - log writes the item to the server log: neither gates nor sends.
+      - DELIVERY: webhook, bower, log ; webhook and bower send the item
+                  to a receiver, log writes it to the server log.
     Delivery cadence (instant vs digest), on webhook, bower and log, is a
     `delivery` field in the action's config, NOT a separate kind.
     """
@@ -132,8 +132,9 @@ class ActivityList(StrEnum):
         again only when a `replace` backfill deletes its entry; listed and counted by when the run was created, the other
         finished lists by when they finished.
       - FILTERED_OUT: a filter held it back (a gated run).
-      - DELIVERED: a step sent it to a receiver (a succeeded webhook or
-        OpenBower run). An item sent to two receivers is two deliveries.
+      - DELIVERED: a delivery step succeeded on it (a webhook or OpenBower
+        run sent it, or a log step wrote it), wherever that step sits in the
+        chain. An item sent to two receivers is two deliveries.
       - FAILED: a step gave up on it (failed on its last try, or errored).
       - WAITING: still on its way (a run with no completion: queued,
         running, retrying, or held while its watch is paused).
@@ -156,8 +157,8 @@ class ActivitySeriesBucket(StrEnum):
 
 class ActivityRowStatus(StrEnum):
     """What one Activity row's run was, from the run alone: PASSED (a step that
-    sends to no receiver ran on the item: a filter let it through, a log or
-    extract step handled it), FILTERED_OUT, DELIVERED, FAILED or WAITING, as
+    doesn't deliver ran on the item: a filter let it through, an extract step
+    handled it), FILTERED_OUT, DELIVERED, FAILED or WAITING, as
     in `ActivityList`, or SKIPPED (a step that chose not to run on it). An
     entered list's rows are what the item's first step did, any of these;
     every other list's rows carry its own name. Where an item went next is

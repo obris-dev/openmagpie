@@ -105,9 +105,9 @@ class ActionTestTests(unittest.TestCase):
         )
 
     def test_a_step_that_sends_nowhere_is_refused_in_the_servers_words(self) -> None:
-        body = {"error": "step_not_testable", "detail": "A log step doesn't send anywhere, so it has no test to send."}
+        body = {"error": "step_not_testable", "detail": "A log step has no receiver to send a test to."}
         _, console, code = self._run(ApiError(400, body))
-        console.error.assert_called_once_with("Refused: A log step doesn't send anywhere, so it has no test to send.")
+        console.error.assert_called_once_with("Refused: A log step has no receiver to send a test to.")
         self.assertEqual(code, 1)
 
     def test_an_older_server_without_the_test_says_to_update_it(self) -> None:

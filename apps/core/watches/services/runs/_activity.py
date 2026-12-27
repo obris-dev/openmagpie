@@ -90,9 +90,10 @@ def _slices(listed: ActivityList) -> builtins.list[tuple[str, str]]:
 class _Fold:
     """How a finished run counts toward the lists, one rule for the figures
     and the series alike, so their totals agree: gated is filtered out, gave
-    up is failed, a succeeded delivery kind (a receiver or the log) is delivered, any other success
-    (a pass) counts on no list. Entered is counted from the entries
-    (`_entered`), not the finished runs. Raises for a state it doesn't know."""
+    up is failed, a succeeded delivery kind (a receiver or the log) is
+    delivered, any other success (a pass) counts on no list. Entered is
+    counted from the entries (`_entered`), not the finished runs. Raises for
+    a state it doesn't know."""
 
     def __init__(self) -> None:
         self.delivering = delivery_kinds()
@@ -113,9 +114,9 @@ def run_status(run: WatchActionRun) -> ActivityRowStatus:
     """What a listed run was, from the run alone. A succeeded run of a step
     that delivers (a receiver or the log) delivered; any other succeeded run
     passed (a filter let the item through; an extract step, listed as where an
-    item entered, handled it). Every
-    finished state has a status (an entered list holds a first step's run
-    in any of them); raises for a finished run in a state it doesn't know."""
+    item entered, handled it). Every finished state has a status (an entered
+    list holds a first step's run in any of them); raises for a finished run
+    in a state it doesn't know."""
     if run.completed_at is None:
         return ActivityRowStatus.WAITING
     if run.state == _RUN.GATED:

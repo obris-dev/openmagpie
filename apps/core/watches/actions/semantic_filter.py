@@ -17,7 +17,7 @@ from watches import run_messages
 from watches.models import WatchAction
 
 from ._engine_action import EngineActionMixin
-from .protocol import Action, ActionContext, ActionItem, ActionResult
+from .protocol import Action, ActionContext, ActionItem, ActionResult, ActionRole
 
 logger = logging.getLogger("watches")
 
@@ -26,7 +26,7 @@ class SemanticFilterAction(EngineActionMixin, Action):
     """Runs the relevance engine against an item and gates on the score."""
 
     kind = WatchActionKind.SEMANTIC_FILTER.value
-    is_filter = True
+    role = ActionRole.FILTER
 
     def run(self, action: WatchAction, *, items: list[ActionItem], context: ActionContext) -> ActionResult:
         # Shared prelude (load config, hydrate item, resolve engine, fetch external

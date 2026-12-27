@@ -212,8 +212,8 @@ def step_out_of_order(exc: StepOrderError) -> Response:
 
 
 def step_not_testable(detail: str) -> Response:
-    """The refusal of a test from a step that doesn't send anywhere (a
-    filter, an extract, a log): 400 `step_not_testable`."""
+    """The refusal of a test from a step with no receiver (a filter, an
+    extract, a log): 400 `step_not_testable`."""
     return Response({"error": STEP_NOT_TESTABLE, "detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
 

@@ -15,11 +15,11 @@ from common.models import reject_bad_plugin_kind
 from openmagpie_schema.watch_actions import WatchActionConfigBase
 from watches.delivered_item import check_delivered_item_hooks
 
-from ._delivery_action import DeliveryAction
+from ._delivery_action import HttpDeliveryAction
 from .bower import BowerAction
 from .extract import ExtractAction
 from .log import LogAction
-from .protocol import BATCH_LIMITS, Action, batch_limit, is_delivery, is_filter
+from .protocol import BATCH_LIMITS, ROLE, Action, ActionRole, batch_limit, role_of
 from .semantic_filter import SemanticFilterAction
 from .webhook import WebhookAction
 
@@ -42,7 +42,7 @@ def get(kind: str) -> Action:
     return _REGISTRY[kind]
 
 
-def delivery_action_for(kind: str) -> DeliveryAction[Any] | None:
+def delivery_action_for(kind: str) -> HttpDeliveryAction[Any] | None:
     """The action a step of `kind` sends through: the one answer to which
     steps send to a receiver (a step's Send test). Activity asks a wider
     question, which kinds deliver (`delivery_kinds`: these and the log).
@@ -51,20 +51,24 @@ def delivery_action_for(kind: str) -> DeliveryAction[Any] | None:
         action = get(kind)
     except KeyError:
         return None
-    return action if isinstance(action, DeliveryAction) else None
+    return action if isinstance(action, HttpDeliveryAction) else None
 
 
 def delivery_kinds() -> frozenset[str]:
-    """The kinds whose success delivers an item (`protocol.is_delivery`: the
+    """The kinds whose success delivers an item (`ActionRole.DELIVERY`: the
     receivers and the log), plugins' included: read live, since a plugin
     registers at startup."""
-    return frozenset(kind for kind, action in _REGISTRY.items() if is_delivery(action))
+    return _kinds_of(ActionRole.DELIVERY)
 
 
 def filter_kinds() -> frozenset[str]:
-    """The kinds that decide whether an item goes on (`protocol.is_filter`),
+    """The kinds that decide whether an item goes on (`ActionRole.FILTER`),
     plugins' included: read live."""
-    return frozenset(kind for kind, action in _REGISTRY.items() if is_filter(action))
+    return _kinds_of(ActionRole.FILTER)
+
+
+def _kinds_of(role: ActionRole) -> frozenset[str]:
+    return frozenset(kind for kind, action in _REGISTRY.items() if role_of(action) is role)
 
 
 def action_kinds() -> frozenset[str]:
@@ -75,11 +79,12 @@ def action_kinds() -> frozenset[str]:
 def register(action: Action) -> None:
     """Register a plugin action impl by its `kind`. Raises if `kind` is empty (mirrors
     the config registry) or a built-in (a plugin can't silently replace a core
-    executor; pick a distinct kind), or if a batch limit or a `delivered_item` it
-    has is the wrong shape."""
+    executor; pick a distinct kind), or if its role, a batch limit or a
+    `delivered_item` it has is the wrong shape."""
     reject_bad_plugin_kind(
         action.kind, builtin_kinds=_BUILTIN_KINDS, noun="action", owner=f"{type(action).__name__}.kind"
     )
+    _check_role(action)
     for name in BATCH_LIMITS:
         limit = batch_limit(action, name)
         # A zero limit would gather an empty slice and close a window with runs still pending.
@@ -93,6 +98,17 @@ def register(action: Action) -> None:
         # whichever hook loaded last.
         raise ValueError(f"action kind {action.kind!r} already has an executor ({type(existing).__name__})")
     _REGISTRY[action.kind] = action
+
+
+def _check_role(action: Action) -> None:
+    """A role, when set, is an `ActionRole`, and a kind that sends to a
+    receiver delivers."""
+    name = type(action).__name__
+    role = role_of(action)
+    if role is not None and not isinstance(role, ActionRole):
+        raise ValueError(f"{name}.{ROLE} must be an ActionRole or unset, got {role!r}")
+    if isinstance(action, HttpDeliveryAction) and role is not ActionRole.DELIVERY:
+        raise ValueError(f"{name} sends to a receiver, so its {ROLE} must be {ActionRole.DELIVERY!r}, got {role!r}")
 
 
 def register_action(

@@ -17,6 +17,7 @@ from auth_api.operations.signup import SignupOperation
 from openmagpie_schema.watch import ActivityFigures
 from openmagpie_schema.watch_enums import ActivityList
 from watches.actions import registry as actions_registry
+from watches.actions.protocol import ActionRole
 from watches.models import WatchActionRun
 from watches.services.runs import WatchActionRunService
 
@@ -57,7 +58,7 @@ class ActivitySummaryTests(_Watches):
     def test_a_plugin_filter_reads_like_a_built_in_one(self) -> None:
         class _KeywordGate:
             kind = "keyword_gate"
-            is_filter = True
+            role = ActionRole.FILTER
 
         with mock.patch.dict(actions_registry._REGISTRY, {_KeywordGate.kind: _KeywordGate()}):
             self._run(self.filter, RUN.GATED, kind=_KeywordGate.kind)
@@ -67,6 +68,18 @@ class ActivitySummaryTests(_Watches):
             rows = self._list("stage=entered")["items"]
             self.assertEqual(sorted(row["status"] for row in rows), ["filtered_out", "passed"])
             self.assertTrue(self._summary()["setup"]["filter_step"])
+
+    def test_a_plugin_delivery_reads_like_a_built_in_one(self) -> None:
+        # Declares the role without subclassing: delivers, and has no Send a test.
+        class _Sink:
+            kind = "sink"
+            role = ActionRole.DELIVERY
+
+        with mock.patch.dict(actions_registry._REGISTRY, {_Sink.kind: _Sink()}):
+            run = self._run(self.log, RUN.SUCCEEDED, kind=_Sink.kind)
+            self.assertEqual(self._summary()["figures"]["delivered"], 1)
+            self.assertEqual(self._statuses("stage=delivered"), [("delivered", str(run.action_id))])
+            self.assertIsNone(actions_registry.delivery_action_for(_Sink.kind))
 
     def test_a_chain_edit_doesnt_rewrite_what_happened(self) -> None:
         # Sent before the Log step was added: the Log never ran for this post.

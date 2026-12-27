@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from typing import Any, Protocol
 
 from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
@@ -121,23 +122,28 @@ def batch_limit(action: object, name: str) -> int | None:
     return getattr(action, name, None)
 
 
-# Optional: `is_filter = True` as a class attribute marks a kind that decides
-# whether an item goes on (a pass GATES the chain); Activity's first-run
-# guide reads it (a watch with a filter step). Off the Action protocol, as the batch limits
-# are; `is_filter` reads it.
-def is_filter(action: object) -> bool:
-    """Whether an action decides whether an item goes on; False when unset."""
-    return getattr(action, "is_filter", False) is True
+class ActionRole(StrEnum):
+    """What a kind does in its chain, one per kind: FILTER decides whether an
+    item goes on (a pass GATES the chain), EXTRACT hydrates fields onto the
+    run, DELIVERY sends the item to a receiver or writes it to the server
+    log. Activity reads it: its Filtered out and Delivered
+    lists, and its setup (an empty list's "Add a ...")."""
+
+    FILTER = "filter"
+    EXTRACT = "extract"
+    DELIVERY = "delivery"
 
 
-# Optional: `is_delivery = True` as a class attribute marks a kind whose
-# success delivers an item: where the watch's matches end up (a receiver, or
-# the server log). Activity's Delivered list and figure read it, and its
-# first-run guide (a watch with a delivery step). Whether a kind can Send a
-# test is a separate question (`registry.delivery_action_for`).
-def is_delivery(action: object) -> bool:
-    """Whether an action's success delivers an item; False when unset."""
-    return getattr(action, "is_delivery", False) is True
+# Optional: `role` as a class attribute, an `ActionRole`. Off the Action
+# protocol, as the batch limits are; `role_of` reads it and `register` checks
+# it. A kind with no role is listed by Activity only where it entered. Whether
+# a kind can Send a test is a separate question (`registry.delivery_action_for`).
+ROLE = "role"
+
+
+def role_of(action: object) -> ActionRole | None:
+    """An action's role, None when it sets none."""
+    return getattr(action, ROLE, None)
 
 
 class Action(Protocol):

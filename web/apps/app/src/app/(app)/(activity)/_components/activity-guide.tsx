@@ -3,6 +3,7 @@ import { ActivityRowStatusSchema } from "@magpie/schema";
 import { StatusDot, cn } from "@magpie/ui";
 
 import { LinkButton } from "@/app/_components/link-button";
+import { orList } from "@/app/_lib/or-list";
 import { SECTIONS, SECTION_ORDER } from "../../feeds/_lib/source-sections";
 import { StepNumber } from "../../watches/_components/step-number";
 import { ROLE_WORDS, STEP_ROLE, kindsOf } from "../../watches/_lib/step-forms";
@@ -102,11 +103,6 @@ function GuideRow({ step, n, last }: { step: GuideStep; n: number; last: boolean
       </div>
     </li>
   );
-}
-
-/** Words as one choice: "A", "A or B", "A, B or C". */
-function orList(words: string[]): string {
-  return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
 }
 
 const ROW = ActivityRowStatusSchema.enum;
