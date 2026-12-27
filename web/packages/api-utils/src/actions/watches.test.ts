@@ -42,6 +42,17 @@ describe("watchActions", () => {
     if (result.status === "ok") expect(result.data.items?.[0]?.name).toBe("Leads");
   });
 
+  it("reads a start's answer with no backfill_id as null: its earlier posts weren't queued", async () => {
+    const watch = { ...PAGE.items[0], is_active: true };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(watch), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { watchActions } = await import("./watches");
+
+    const result = await watchActions.start("w1", "2h");
+
+    expect(result.status === "ok" && result.data.backfill_id).toBeNull();
+  });
+
   it("reads one watch with its steps", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({}), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);

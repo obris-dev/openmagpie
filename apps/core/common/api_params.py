@@ -39,6 +39,20 @@ def wants_dry_run(request: Request) -> bool:
     return is_truthy(request.query_params.get("dry_run"))
 
 
+# What a change that has no preview answers a dry run with (a 400 at `detail`).
+NO_DRY_RUN = "This change can't be previewed. Send it without dry_run."
+
+
+def asks_for_dry_run(request: Request) -> bool:
+    """True when a request asks for a dry run in either place: the query
+    string (`wants_dry_run`) or the body, where `dry_run` is a JSON bool and
+    only `true` asks (a string is no bool, never run through `is_truthy`).
+    For a change with no preview, which refuses it (`NO_DRY_RUN`) rather than
+    write for real."""
+    body = request.data if isinstance(request.data, dict) else {}
+    return wants_dry_run(request) or body.get("dry_run") is True
+
+
 def parse_limit(request: Request, *, default: int = DEFAULT_LIMIT, maximum: int = MAX_LIMIT) -> int:
     """Read `?limit=`, clamped to [1, maximum]; falls back to `default`
     when absent or unparseable."""

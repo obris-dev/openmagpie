@@ -119,7 +119,7 @@ class FeedChangeTests(TestCase):
         ):
             resp = self.client.patch(url, body, format="json")
             self.assertEqual(resp.status_code, 400, resp.content)
-            self.assertEqual(resp.json(), {"detail": "A pause or resume can't be previewed. Send it without dry_run."})
+            self.assertEqual(resp.json(), {"detail": "This change can't be previewed. Send it without dry_run."})
         self.assertFalse(self._active())
         self.assertEqual(self._wm(), mark)
 

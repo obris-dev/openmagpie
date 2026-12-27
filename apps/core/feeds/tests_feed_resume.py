@@ -69,6 +69,19 @@ class FeedResumeTests(TestCase):
         self.assertTrue(svc.get(self.feed_id).is_active)
         self.assertEqual(self._mark(), PAST)
 
+    def test_a_resume_read_as_running_but_paused_since_still_starts_from_now(self) -> None:
+        # The request read the feed running; it was paused before the write.
+        svc = FeedService(account_id=str(Feed.objects.get(id=self.feed_id).account_id))
+        svc.set_active(svc.get(self.feed_id), is_active=True)
+        stale = svc.get(self.feed_id)
+        Feed.objects.filter(id=self.feed_id).update(is_active=False)
+        Source.objects.filter(feed_id=self.feed_id).update(last_event_at=PAST)
+
+        before = timezone.now()
+        svc.set_active(stale, is_active=True)
+        self.assertTrue(svc.get(self.feed_id).is_active)
+        self.assertGreaterEqual(self._mark(), before)
+
     def test_a_pause_leaves_the_sources_where_they_are(self) -> None:
         self.client.patch(self.url, {"is_active": True}, format="json")
         mark = self._mark()

@@ -3,13 +3,13 @@
 import { useEffect, useId, useState } from "react";
 import { RESULT, fieldErrors, watchActions } from "@magpie/api-utils";
 import type { WatchView } from "@magpie/schema";
-import { Button, Dialog } from "@magpie/ui";
+import { Button, Dialog, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { AGO_DEFAULT, type AgoAmount } from "@/app/_lib/time-ago";
 import { TimeAgoField } from "../../_components/time-ago-field";
 import { occurredSinceProblem, occurredSinceValue } from "../_lib/occurred-since";
-import { START_EARLIER } from "../_lib/start";
+import { START_EARLIER, startNotice } from "../_lib/start";
 
 /** Start a paused watch with earlier posts too: the posts its feeds already
  * have from up to a day back, then new ones (the header's "Start with
@@ -32,6 +32,7 @@ export function StartWatchDialog({
   afterLeave?: () => void;
 }) {
   const id = useId();
+  const notify = useNotification();
   const formId = `${id}-form`;
   const amountId = `${id}-since`;
   const [since, setSince] = useState<AgoAmount>(AGO_DEFAULT);
@@ -60,7 +61,8 @@ export function StartWatchDialog({
       return;
     }
     setBusy(true);
-    const res = await watchActions.start(watchId, occurredSinceValue(since));
+    const value = occurredSinceValue(since);
+    const res = await watchActions.start(watchId, value);
     setBusy(false);
     if (redirectIfUnauthenticated(res)) return;
     if (res.status !== RESULT.OK) {
@@ -75,6 +77,8 @@ export function StartWatchDialog({
       return;
     }
     onStarted(res.data);
+    const notice = startNotice(res.data.backfill_id, value);
+    if (notice) notify(notice);
     onClose();
   }
 

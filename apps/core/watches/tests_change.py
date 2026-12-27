@@ -69,6 +69,31 @@ class ChangeTests(TestCase):
         self.assertIsNone(response.json()["backfill_id"])
         self.assertFalse(self._jobs(watch_id).exists())
 
+    def test_a_dry_run_is_refused_not_applied(self) -> None:
+        watch_id = self._watch()
+        for url, body in (
+            (f"/v1/watches/{watch_id}?dry_run=true", {"is_active": True, "occurred_since": "2h"}),
+            (f"/v1/watches/{watch_id}", {"is_active": True, "dry_run": True}),
+        ):
+            with self.subTest(url=url, body=body):
+                response = self.client.patch(url, body, format="json")
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertEqual(
+                    response.json(), {"detail": "This change can't be previewed. Send it without dry_run."}
+                )
+        self.assertFalse(Watch.objects.get(id=watch_id).is_active)
+        self.assertFalse(self._jobs(watch_id).exists())
+
+    def test_a_body_dry_run_that_is_not_true_is_no_dry_run(self) -> None:
+        # A body's dry_run is a JSON bool: false, or a string, asks for none.
+        watch_id = self._watch()
+        for dry_run in (False, "true"):
+            with self.subTest(dry_run=dry_run):
+                self.client.patch(f"/v1/watches/{watch_id}", {"is_active": False}, format="json")
+                response = self._start(watch_id, dry_run=dry_run)
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertTrue(Watch.objects.get(id=watch_id).is_active)
+
     def test_more_than_a_day_back_is_refused_and_the_watch_stays_paused(self) -> None:
         watch_id = self._watch()
         response = self._start(watch_id, occurred_since="25h")
