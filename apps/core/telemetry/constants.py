@@ -13,7 +13,7 @@ from openmagpie_schema.telemetry import SURFACE_HEADER, Surface
 DEPLOYMENT_SELF_HOSTED = "self_hosted"
 
 # Inbound-header allowlist (server policy): a client may declare cli/web/api but
-# NOT system, which is server-set only (the scheduler / quickstart) so it can't be
+# NOT system, which is server-set only (the scheduler, the quickstart, the install) so it can't be
 # spoofed via the header. Surface (the enum) + SURFACE_HEADER are the shared
 # CLI<->server contract in openmagpie_schema, re-exported here for server imports.
 ALLOWED_SURFACES = frozenset(Surface) - {Surface.SYSTEM}

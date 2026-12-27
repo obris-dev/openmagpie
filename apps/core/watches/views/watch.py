@@ -109,7 +109,7 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         # Anonymous telemetry (no-op only when opted out). Emitted from this API seam,
         # not the service, so the quickstart seed isn't counted (quickstart_completed
-        # covers the install). No enabled() pre-gate like feed_created: the props are
+        # and install_completed cover the install). No enabled() pre-gate like feed_created: the props are
         # already in memory (no query to skip) and capture() self-gates. Guarded so a
         # hiccup never fails the create.
         with telemetry_events.guard():

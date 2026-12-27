@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
-# Upgrades end to end, without Docker or the network: each version's own
-# magpie-admin and the one-liner (scripts/install.sh), from the versions
-# installs run today to this one, and from this one to a next release that
-# adds a file. A stand-in curl serves each version's files from git as
+# Installs and upgrades end to end, without Docker or the network: each
+# version's own magpie-admin and the one-liner (scripts/install.sh), from the
+# versions installs run today to this one, and from this one to a next release
+# that adds a file; and what a new install reports and keeps. A stand-in curl serves each version's files from git as
 # GitHub would at its tag; a stand-in docker says yes to everything.
 # Needs the repo's history (the earlier versions are read from git).
 # Run: make local-selfhost-test
@@ -182,6 +182,56 @@ EOF2
     [ "$(version_in_env)" = v0.21.0 ]
     has_release_files v0.21.0
     (cd "$D" && sh ./magpie-admin.sh settings)
+}
+
+# A stand-in docker with no volumes yet, as on a machine that never had an install.
+docker_without_volumes() {
+    cat > "$BIN/docker" <<'EOF2'
+#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_DOCKER_LOG"
+case "$*" in
+    *"volume inspect"*) exit 1 ;;
+    *pg_dump*) printf 'dump' ;;
+    *Server.Arch*) echo amd64 ;;
+esac
+exit 0
+EOF2
+}
+
+@test "a new install reports that it finished, once it's running" {
+    release v0.20.0 here
+    docker_without_volumes
+    run one_liner v0.20.0
+    [ "$status" -eq 0 ]
+    # Told about telemetry, and where it's running, before it reports.
+    printf '%s\n' "$output" | grep -q 'ANONYMOUS usage telemetry'
+    [ "$(version_in_env)" = v0.20.0 ]
+    [ "$(grep -c 'emit_install_completed' "$FAKE_DOCKER_LOG")" = 1 ]
+    up="$(grep -n 'up -d --wait' "$FAKE_DOCKER_LOG" | tail -n1 | cut -d: -f1)"
+    sent="$(grep -n 'emit_install_completed' "$FAKE_DOCKER_LOG" | cut -d: -f1)"
+    [ "$sent" -gt "$up" ]
+}
+
+@test "an install resumed with DO_NOT_TRACK keeps it, so it sends nothing" {
+    release v0.20.0 here
+    docker_without_volumes
+    # A first run stopped after writing its .env (and its key), before it
+    # started anything: the next run keeps that .env.
+    installed_at v0.20.0
+    printf 'SECRETS_ENCRYPTION_KEY=test-key\n' > "$D/.env"
+    DO_NOT_TRACK=1 one_liner v0.20.0
+    grep -q '^DO_NOT_TRACK=1$' "$D/.env"
+    [ "$(version_in_env)" = v0.20.0 ]
+}
+
+@test "an upgrade doesn't report an install" {
+    release v0.20.0 here
+    next_release_with_a_new_file
+    installed_at v0.20.0
+    (cd "$D" && sh ./magpie-admin.sh upgrade v0.21.0)
+    [ "$(version_in_env)" = v0.21.0 ]
+    run grep -q 'emit_install_completed' "$FAKE_DOCKER_LOG"
+    [ "$status" -eq 1 ]
 }
 
 @test "a failed download changes nothing, and running it again finishes" {
