@@ -100,13 +100,9 @@ local-dbshell: ## Open a psql shell on the Postgres db service
 	docker compose exec db psql -U openmagpie -d openmagpie
 
 local-migrate: ## Run Django database migrations + ensure cache table exists + bootstrap OAuth Application
-	# The full manual DB setup / re-run (e.g. after `makemigrations`). The
-	# quickstart (scripts/quickstart/run.sh) runs migrate + bootstrap once, and
-	# the core-setup compose one-shot runs createcachetable before core serves
-	# (for /healthz); keep these three in sync with those.
-	$(MAKE) local-manage CMD=migrate
-	$(MAKE) local-manage CMD=createcachetable
-	$(MAKE) local-manage CMD=bootstrap_oauth_app
+	# The full manual DB setup / re-run (e.g. after `makemigrations`), the same
+	# command the quickstart and a self-hosted install's setup run.
+	$(MAKE) local-manage CMD=prepare_database
 
 local-tick: ## Run one pipeline pass: poll feeds -> trigger watches -> run backfills -> drain runs -> flush digests -> send email -> clean deleted feeds
 	$(MAKE) local-manage CMD="poll_due_feeds"

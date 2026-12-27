@@ -1,7 +1,8 @@
 """A self-hosted install (DJANGO_ENV=selfhost): one address behind its proxy,
 reached by whatever IP or name its owner uses. The settings module's
 defaults, links into the app and the cookie check built from the request,
-session cookies Secure only over HTTPS, and who can sign up."""
+session cookies Secure only over HTTPS, who can sign up, and what its setup
+service runs."""
 
 import json
 import os
@@ -12,9 +13,10 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from django.core.cache import cache
+from django.conf import settings
 from django.core.management import call_command
-from django.db import DatabaseError
+from django.core.management.base import CommandError
+from django.db import DatabaseError, connection
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from oauth2_provider.models import get_application_model
 from rest_framework.exceptions import PermissionDenied
@@ -86,14 +88,39 @@ class SelfhostSettingsTests(SimpleTestCase):
 
 
 class PrepareDatabaseTests(TestCase):
-    def test_it_leaves_the_cli_sign_in_app_and_the_cache_table_in_place(self) -> None:
+    """What a self-hosted install's `setup` service runs before core serves."""
+
+    def test_it_makes_a_missing_cache_table_and_the_cli_sign_in_app(self) -> None:
+        # The test database already has the cache table; drop it (Postgres rolls
+        # the DDL back with the test) so the command has to make it.
+        with connection.cursor() as cursor:
+            cursor.execute(f"DROP TABLE {settings.CACHE_LOCATION}")
         call_command("prepare_database", stdout=StringIO())
+        self.assertIn(settings.CACHE_LOCATION, connection.introspection.table_names())
         self.assertTrue(get_application_model().objects.filter(name=CLI_APPLICATION_NAME).exists())
-        cache.set("prepare-database-check", "ok")
-        self.assertEqual(cache.get("prepare-database-check"), "ok")
-        # Again, on a database that already has all three.
+        # Again, on a database that already has everything.
         call_command("prepare_database", stdout=StringIO())
         self.assertEqual(get_application_model().objects.filter(name=CLI_APPLICATION_NAME).count(), 1)
+
+    def test_it_migrates_first_and_a_failing_step_stops_the_rest(self) -> None:
+        ran: list[str] = []
+
+        def step(name: str, *args: Any, **options: Any) -> None:
+            ran.append(name)
+            if name == "migrate":
+                self.assertFalse(options["interactive"])
+                if fail:
+                    raise CommandError("the migration failed")
+
+        fail = False
+        with mock.patch("common.management.commands.prepare_database.call_command", side_effect=step):
+            call_command("prepare_database", stdout=StringIO())
+            self.assertEqual(ran, ["migrate", "createcachetable", "bootstrap_oauth_app"])
+            ran.clear()
+            fail = True
+            with self.assertRaises(CommandError):
+                call_command("prepare_database", stdout=StringIO())
+        self.assertEqual(ran, ["migrate"])
 
 
 @override_settings(**SELFHOST_REQUESTS)
