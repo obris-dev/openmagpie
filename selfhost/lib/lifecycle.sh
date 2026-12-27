@@ -160,12 +160,14 @@ cmd_upgrade() {
 }
 
 # An upgrade's last part, in the version upgraded to: the passes running
-# now finish and let go of their locks, then it starts at $1.
+# now finish and let go of their locks, then it starts at $1. The version is
+# written first, so an upgrade cut off here still starts this version's
+# compose file on this version's images.
 cmd_finish_upgrade() {
     require_docker
     load_lib
-    stop_jobs core cron || true
     env_set OPENMAGPIE_VERSION "$1" .env || fail "Couldn't write .env."
+    stop_jobs core cron || true
     check_ports
     docker compose up -d --wait --remove-orphans || fail "It didn't start: magpie-admin logs setup core web caddy says why."
     ok "Upgraded to $1 (setup applied any new migrations)"

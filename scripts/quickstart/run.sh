@@ -60,12 +60,11 @@ configure_engine
 # returns with the stack up.
 docker compose up --build -d --wait
 
-# The model tables + CLI OAuth app the quickstart needs. Explicit and one-time
-# here (not auto-run on every `up`), so the dev loop controls when migrations
-# apply via `make local-migrate`. --noinput: stdin is closed under curl|sh.
-# (manage() comes from _lib.sh, sourced above.)
-manage migrate --noinput
-manage bootstrap_oauth_app
+# The model tables, cache table and CLI OAuth app the quickstart needs, in one
+# boot. Explicit and one-time here (not auto-run on every `up`), so the dev loop
+# controls when migrations apply via `make local-migrate`. It never prompts, so a
+# closed stdin under curl|sh is fine. (manage() comes from _lib.sh, sourced above.)
+manage prepare_database
 
 # Install the local `magpie` CLI so the next-steps below are copy-paste runnable.
 # It's our own small, removable tool and the only way to get `magpie` today, so

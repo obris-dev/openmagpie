@@ -107,8 +107,8 @@ SUBJECT line.
 - **The commit TYPE picks the section a reader sees.** Release notes are grouped
   into emoji sections (`changelog-sections` in `release-please-config.json`):
   ✨ Features (`feat`), 🐛 Bug Fixes (`fix`), ⚡ Performance (`perf`), ⏪ Reverts
-  (`revert`), 📝 Documentation (`docs`). Everything else (`refactor`, `chore`, `ci`,
-  `test`, `build`, `style`) is hidden, so those changes stay out of the notes
+  (`revert`). Everything else (`docs`, `refactor`, `chore`, `ci`, `test`, `build`,
+  `style`) is hidden, so those changes stay out of the notes
   entirely. Pick the type deliberately: it decides both the section and whether a
   change shows up at all.
 - **A changelog entry says what the feature DOES for a user, not how it's built.**

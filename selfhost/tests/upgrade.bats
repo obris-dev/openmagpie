@@ -151,6 +151,29 @@ next_release_with_a_new_file() {
     (cd "$D" && sh ./magpie-admin.sh settings)
 }
 
+@test "an upgrade writes the new version before it stops the passes" {
+    release v0.20.0 here
+    release v0.21.0 here
+    installed_at v0.20.0
+    # Asked to stop the passes, the stand-in docker notes the version .env has
+    # then: an upgrade cut off there still starts the new compose file on the
+    # new images.
+    cat > "$BIN/docker" <<'EOF2'
+#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_DOCKER_LOG"
+case "$*" in
+    *stop_due_jobs*) sed -n 's/^OPENMAGPIE_VERSION=//p' .env | tail -n1 >> "$FAKE_DOCKER_LOG.versions" ;;
+    *pg_dump*) printf 'dump' ;;
+    *Server.Arch*) echo amd64 ;;
+esac
+exit 0
+EOF2
+    (cd "$D" && sh ./magpie-admin.sh upgrade v0.21.0)
+    [ "$(version_in_env)" = v0.21.0 ]
+    [ -s "$FAKE_DOCKER_LOG.versions" ]
+    [ "$(sort -u "$FAKE_DOCKER_LOG.versions")" = v0.21.0 ]
+}
+
 @test "this version upgraded by the one-liner to a release that adds a file" {
     release v0.20.0 here
     next_release_with_a_new_file
