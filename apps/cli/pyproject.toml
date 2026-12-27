@@ -1,6 +1,6 @@
 [project]
 name = "openmagpie"
-version = "0.10.0"
+version = "0.20.0"
 description = "The magpie CLI, for an OpenMagpie server."
 readme = "README.md"
 license = "Apache-2.0"
