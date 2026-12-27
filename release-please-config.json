@@ -28,6 +28,7 @@
     "apps/cli": {
       "release-type": "python",
       "component": "cli",
+      "make-latest": false,
       "package-name": "openmagpie",
       "changelog-path": "CHANGELOG.md",
       "release-as": "0.20.0"

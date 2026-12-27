@@ -88,17 +88,14 @@ If your assistant can't browse the web, paste the contents of
 first (or run `magpie feed template` and `magpie watch template` and paste those).
 `create` validates everything, so the assistant just iterates against any error.
 
-Prefer a guided walk-through instead? `magpie quickstart` does one interactively.
-
 ## Where matches show up
 
-- In the pipeline's terminal output: the `log` action writes one line per match,
-  tagged with the watch's prefix (e.g. `[oss starter]`, `[devtools starter]`).
-  Run a pass with `make local-tick` (poll, then trigger, drain, flush).
-- In the CLI activity log: `magpie activity summary --action <action_id>` (run
-  `magpie auth login` first).
-
-The web UI does not show matches yet, so check the terminal or the CLI.
+- In the web app: the Activity page.
+- In the CLI: `magpie activity summary --action <action_id>` and `magpie
+  activity list --action <action_id>`.
+- In the server log: the `log` step writes one line per match, tagged with the
+  watch's prefix (e.g. `[oss starter]`, `[devtools starter]`); `magpie-admin
+  logs cron` on an install.
 
 ## Upgrading to a push
 
