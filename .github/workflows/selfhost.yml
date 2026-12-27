@@ -50,15 +50,20 @@ jobs:
           printf '%s\n' "$out" | tee -a "$GITHUB_OUTPUT"
 
   # On the architectures in scripts/ci/image-platforms.sh, each on a runner of
-  # its own. The legs report under the one `install` gate below.
+  # its own, and in three parts that run side by side, each on an install of
+  # its own: `install` (the busy-port install, its checks, and missing install
+  # files), `admin` (magpie-admin's commands) and `restore` (backup and
+  # restore). The legs report under the one `install` gate below.
   install-on:
-    name: install / ${{ matrix.arch }}
+    name: install / ${{ matrix.arch }} / ${{ matrix.part }}
     needs: paths
     if: needs.paths.outputs.install == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
+        arch: [amd64, arm64]
+        part: [install, admin, restore]
         include:
           - { arch: amd64, runner: ubuntu-24.04 }
           - { arch: arm64, runner: ubuntu-24.04-arm }
@@ -75,7 +80,9 @@ jobs:
 
       # Built as images.yml builds them, in its cache scopes (one per image and
       # architecture): main's layers are read, and this PR's are kept for its
-      # own re-runs (only the final layers, so PRs don't crowd out main's).
+      # own re-runs (only the final layers, so PRs don't crowd out main's), by
+      # the `install` part only, so an architecture's three legs don't write
+      # the same scope at once.
       - name: Build the core image
         uses: docker/build-push-action@v6
         with:
@@ -84,7 +91,7 @@ jobs:
           load: true
           tags: ghcr.io/obris-dev/openmagpie-core:ci
           cache-from: type=gha,scope=openmagpie-core-${{ matrix.arch }}
-          cache-to: type=gha,scope=openmagpie-core-${{ matrix.arch }},mode=min
+          cache-to: ${{ matrix.part == 'install' && format('type=gha,scope=openmagpie-core-{0},mode=min', matrix.arch) || '' }}
 
       - name: Build the web image
         uses: docker/build-push-action@v6
@@ -95,12 +102,13 @@ jobs:
           load: true
           tags: ghcr.io/obris-dev/openmagpie-web:ci
           cache-from: type=gha,scope=openmagpie-web-${{ matrix.arch }}
-          cache-to: type=gha,scope=openmagpie-web-${{ matrix.arch }},mode=min
+          cache-to: ${{ matrix.part == 'install' && format('type=gha,scope=openmagpie-web-{0},mode=min', matrix.arch) || '' }}
 
       # Something else on the machine holds 443: the install stops before
       # starting anything, naming the port and the override to use. When the
       # runner already has a listener on 443, that one is the holder.
       - name: Hold port 443
+        if: matrix.part == 'install'
         run: |
           if sudo ss -ltnH 'sport = :443' | grep -q .; then
             echo "443 is already held on this runner:"; sudo ss -ltnp 'sport = :443'
@@ -109,6 +117,7 @@ jobs:
           fi
 
       - name: Install, stopped by the busy port
+        if: matrix.part == 'install'
         run: |
           if OPENMAGPIE_SOURCE="$GITHUB_WORKSPACE" sh scripts/install.sh 2> install.err; then
             echo "installed over a busy port 443"; exit 1
@@ -119,16 +128,34 @@ jobs:
 
       # The line the message printed, run as it is.
       - name: Install again, with the line it gave
+        if: matrix.part == 'install'
         run: |
           line="$(sed -n 's/^ *To use other ports instead: //p' install.err)"
           echo "$line"
           sh -c "$line"
 
+      # The other parts install directly, on 8443 like the line above (so a
+      # runner that already holds 443 doesn't stop them), with the owner
+      # account the install part signs up in its checks.
+      - name: Install
+        if: matrix.part != 'install'
+        run: OPENMAGPIE_HTTPS_PORT=8443 OPENMAGPIE_SOURCE="$GITHUB_WORKSPACE" sh scripts/install.sh
+
+      - name: Sign up the owner
+        if: matrix.part != 'install'
+        run: |
+          code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://127.0.0.1' -H 'Content-Type: application/json' \
+            -d '{"email":"owner@example.com","password":"Plum-Harbor-Lantern-42"}' http://127.0.0.1/v1/auth/signup)"
+          test "$code" = 201
+
       - name: Check it
+        if: matrix.part == 'install'
         working-directory: ${{ env.OPENMAGPIE_DIR }}
         run: |
           set -eu
           base=http://127.0.0.1
+          # The port named on the install's run is kept.
+          grep -q '^OPENMAGPIE_HTTPS_PORT=8443$' .env
           # Core answers through Caddy, at any address.
           curl -fsS "$base/healthz"
           curl -fsS -H "Host: 10.1.2.3" "$base/healthz" >/dev/null
@@ -156,6 +183,7 @@ jobs:
           fi
 
       - name: Run it with magpie-admin
+        if: matrix.part == 'admin'
         working-directory: ${{ env.OPENMAGPIE_DIR }}
         run: |
           set -eu
@@ -165,8 +193,6 @@ jobs:
             curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://127.0.0.1' -H 'Content-Type: application/json' \
               -d "{\"email\":\"$1\",\"password\":\"Plum-Harbor-Lantern-42\"}" "$base/v1/auth/signup"
           }
-          # The port named on the install's run is kept.
-          grep -q '^OPENMAGPIE_HTTPS_PORT=8443$' .env
           # Every service is listed, the one-off setup as done.
           admin versions | grep -q '^  this install *ci$'
           admin status | tee status.out
@@ -214,6 +240,7 @@ jobs:
       # public password on the network, or a dump from a newer version, is
       # stopped.
       - name: Back up and restore
+        if: matrix.part == 'restore'
         working-directory: ${{ env.OPENMAGPIE_DIR }}
         run: |
           set -eu
@@ -270,6 +297,7 @@ jobs:
       # An install upgraded by a magpie-admin from before files.txt has
       # only the files that one knew of: the next command gets the rest.
       - name: Missing install files come back
+        if: matrix.part == 'install'
         working-directory: ${{ env.OPENMAGPIE_DIR }}
         run: |
           set -eu
