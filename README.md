@@ -22,7 +22,10 @@
 ---
 
 <p align="center">
-  <img src="assets/cli-tour.gif" alt="magpie CLI tour: the feed's sources, the watch's semantic filter, then the matches with scores and links" width="900">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/activity-dark.png">
+    <img src="assets/activity-light.png" alt="The Activity page: posts entered, filtered out and delivered over the last 7 days, with the delivered posts listed below" width="900">
+  </picture>
 </p>
 
 ## What it does
