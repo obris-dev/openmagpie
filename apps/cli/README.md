@@ -1,5 +1,9 @@
 # magpie
 
+[![PyPI](https://badgen.net/pypi/v/openmagpie)](https://pypi.org/project/openmagpie/)
+[![Python](https://badgen.net/pypi/python/openmagpie)](https://pypi.org/project/openmagpie/)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/obris-dev/openmagpie/blob/main/LICENSE)
+
 The `magpie` CLI, talks to an OpenMagpie server. Every command's options: `magpie <command> --help`.
 
 ## Install
