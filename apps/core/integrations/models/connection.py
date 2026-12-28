@@ -29,8 +29,8 @@ class Connection(BaseModel):
         # The list: an account's newest first (`-id`), a page at a time.
         # Unique by account, kind and name: a kind an account keeps one of
         # has no name, so it's one per account; a kind it keeps several of
-        # names each. At most one default per kind, and a default has a name.
-        # No rule names a kind, so a new kind needs none.
+        # names each. At most one default per kind. No rule names a kind, so
+        # a new kind needs none; which kinds have a default is the service's.
         indexes = [
             models.Index(fields=["account_id", "id"], name="connection_acct_id_idx"),
             # The accounts with a connection of a kind, oldest first (`llm_accounts`).
@@ -41,7 +41,6 @@ class Connection(BaseModel):
             models.UniqueConstraint(
                 fields=["account_id", "kind"], condition=models.Q(is_default=True), name="uniq_connection_default"
             ),
-            models.CheckConstraint(condition=~models.Q(is_default=True, name=""), name="connection_default_named"),
         ]
 
     def __str__(self) -> str:

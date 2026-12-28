@@ -25,10 +25,9 @@ class LLMProbeOperation:
     def default(self) -> Connection | None:
         return self.svc.default_of(ConnectionKind.LLM)
 
-    def default_status(self) -> EngineStatus | None:
-        """The default connection's status, or None when the account has none."""
-        default = self.default
-        return None if default is None else _status(default, self._engine(default))
+    def status_of(self, connection: Connection) -> EngineStatus:
+        """`connection`'s status (one this probe's `default` read)."""
+        return _status(connection, self._engine(connection))
 
     def _engine(self, connection: Connection) -> Engine | ConnectionNeeded:
         try:

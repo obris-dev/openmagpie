@@ -20,10 +20,10 @@ name; several LLMs, each named, one the default.
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, ClassVar, Literal, Self
+from typing import Annotated, Any, ClassVar, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from .masking import REDACTED, SecretNotKeptError
 from .text import StoredStr
@@ -224,40 +224,51 @@ class OpenAICompatSettings(ConnectionSettingsBase):
         return v
 
 
-# A connection's name when its address has no host to name it for.
-FALLBACK_CONNECTION_NAME = "LLM"
-
-
-def connection_name_for(address: str) -> str:
+def connection_name_for(address: str, *, fallback: str) -> str:
     """The name a connection gets from its address when it's given none
-    (the hand-off, a create with no name): its host."""
-    return urlsplit(address).hostname or FALLBACK_CONNECTION_NAME
+    (the hand-off, a create with no name): its host, with its port when the
+    address gives one (`localhost:11434`, so two servers on one machine read
+    apart); `fallback` (its kind's label) when it has no host."""
+    parts = urlsplit(address)
+    host = parts.hostname
+    if not host:
+        return fallback
+    if ":" in host:  # an IPv6 address, bracketed as in a URL
+        host = f"[{host}]"
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    return f"{host}:{port}" if port else host
 
 
-class ConnectionInput(BaseModel):
-    """The body of a create or edit (`POST /v1/connections`, `PUT
-    /v1/connections/<id>`): its kind and that kind's settings, checked against
-    its model. An account has one connection of most kinds, and several of a
-    kind that keeps several (an LLM's, `CONNECTION_KINDS`), each with a
-    `name`; `is_default` makes it the one steps use when they name none (the
-    first of the kind is always the default). On an edit a secret sent
-    back masked keeps the saved one, and `name` or `is_default` left out
-    (null) keeps it. Read-only fields an edit seed carries (`id`,
-    `created_at`) are ignored."""
+class ConnectionSettingsInput(BaseModel):
+    """A connection's kind and that kind's settings, checked against its
+    model: what a create, an edit and a check all send. Read-only fields an
+    edit seed carries (`id`, `created_at`) are ignored."""
 
     kind: ConnectionKind
     settings: dict[str, Any] = Field(default_factory=dict)
-    name: StoredStr | None = Field(default=None, max_length=CONNECTION_NAME_MAX)
-    is_default: bool | None = None
     model_config = {"extra": "ignore", "hide_input_in_errors": True}
 
-    @field_validator("name")
-    @classmethod
-    def _check_name(cls, v: str | None) -> str | None:
-        return None if v is None else v.strip()
+
+class ConnectionInput(ConnectionSettingsInput):
+    """The body of a create or edit (`POST /v1/connections`, `PUT
+    /v1/connections/<id>`). How many of a kind an account keeps is its
+    `cardinality` (`CONNECTION_KINDS`): one OpenBower, with no name; several
+    LLMs, each with a `name` (its host when a create gives none), and
+    `is_default` making it the one steps use when they name none (the first
+    of the kind always is). On an edit a secret sent back masked keeps the
+    saved one, and `name` or `is_default` left out (null) keeps it. A name
+    is stripped before its length is checked."""
+
+    name: Annotated[StoredStr, StringConstraints(strip_whitespace=True)] | None = Field(
+        default=None, max_length=CONNECTION_NAME_MAX
+    )
+    is_default: bool | None = None
 
 
-class ConnectionCheckInput(ConnectionInput):
+class ConnectionCheckInput(ConnectionSettingsInput):
     """`POST /v1/connections/check`: check settings with the service without
     saving them. With `connection_id`, a secret sent back masked is that
     connection's (checking a change before it's saved)."""

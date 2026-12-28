@@ -20,9 +20,15 @@ _CONNECTION_COLUMNS = [
     col("ID:id"),
     col("KIND:kind"),
     col("NAME:name"),
-    col("DEFAULT:is_default", fmt=lambda v: "default" if v else ""),
+    col("DEFAULT:is_default", fmt=lambda v: is_default_word(v)),
     col("URL:address"),
 ]
+
+
+def is_default_word(is_default: bool) -> str:
+    """Whether a connection is its kind's default, the same in the list and
+    the detail view."""
+    return "yes" if is_default else console.EMPTY
 
 
 def connection_record(connection: ConnectionWire) -> dict[str, Any]:
@@ -43,11 +49,7 @@ def _print_connection(connection: ConnectionWire | ConnectionMutationResponse, t
     console.header(title)
     rows: list[tuple[str, str]] = [
         ("kind", str(connection.kind)),
-        *(
-            (("name", connection.name), ("default", "yes" if connection.is_default else "no"))
-            if connection.name
-            else ()
-        ),
+        *((("name", connection.name), ("default", is_default_word(connection.is_default))) if connection.name else ()),
         *((name, console.EMPTY if value in (None, "") else str(value)) for name, value in connection.settings.items()),
     ]
     columns: list[console.Column[tuple[str, str]]] = [

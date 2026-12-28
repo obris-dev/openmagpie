@@ -20,7 +20,7 @@ from .operations.probe import LLMProbeOperation, engine_kind
 class EngineListView(AccountScopedAPIView):
     """GET /v1/engines: the account's default LLM connection, the one a step
     runs on, with its reachability and models; none when it has none.
-    `default_status()` never raises, so an unreachable server renders as
+    `status_of()` never raises, so an unreachable server renders as
     `available=False, unreachable_reason=...`, and a connection that can't
     be used (its key unreadable, its address blocked) says why the same way:
     the endpoint always returns 200 (a "what is the state of the world"
@@ -31,9 +31,8 @@ class EngineListView(AccountScopedAPIView):
         default = probe.default
         if default is None:
             return Response(EngineListResponse().model_dump(mode="json"))
-        status = probe.default_status()
         body = EngineListResponse(
-            items=[status] if status is not None else [],
+            items=[probe.status_of(default)],
             default_kind=engine_kind(default),
             default_connection_id=str(default.id),
         )

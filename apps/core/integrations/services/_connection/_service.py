@@ -12,7 +12,7 @@ another server is always a new secret, never the saved one kept, so a key
 is only ever sent where it was entered for.
 
 An account keeps one connection of most kinds and several of a kind that
-keeps several (an LLM's), named, one the default (`SeveralConnectionRules`).
+keeps several (an LLM's), named, one the default (`CardinalityRules`).
 A step runs on the account's default."""
 
 from __future__ import annotations
@@ -25,13 +25,13 @@ from django.utils import timezone
 from pydantic import ValidationError
 
 from common.delivery_policy import delivery_url_refusal
-from openmagpie_schema.connection_kinds import UnknownApiError, keeps_several, kind_label, kind_limit, settings_class
+from openmagpie_schema.connection_kinds import UnknownApiError, settings_class
 from openmagpie_schema.connections import (
     ConnectionCheckResponse,
     ConnectionInput,
     ConnectionKind,
     ConnectionSettingsBase,
-    connection_name_for,
+    ConnectionSettingsInput,
 )
 from openmagpie_schema.masking import SecretNotKeptError
 from openmagpie_schema.urls import url_origin
@@ -42,7 +42,6 @@ from ...models import Connection
 from ...operations.check import ConnectionCheckOperation
 from ...outbound import policy_of
 from .._errors import (
-    AT_LIMIT,
     RECONNECT_KEY,
     RECONNECT_ROW,
     ConnectionChanged,
@@ -50,8 +49,8 @@ from .._errors import (
     ConnectionGone,
     ConnectionRefused,
 )
+from ._cardinality import DEFAULT_FIELD, NAME_FIELD, CardinalityRules
 from ._reads import SECRET_OWNER_KIND, ConnectionReads
-from ._several import DEFAULT_FIELD, NAME_FIELD, SeveralConnectionRules
 
 _KIND = "kind"
 
@@ -60,8 +59,8 @@ class ConnectionService(ConnectionReads):
     """Connections of one account: its reads (`ConnectionReads`), and every write."""
 
     @cached_property
-    def several_rules(self) -> SeveralConnectionRules:
-        return SeveralConnectionRules(self.rows)
+    def cardinality(self) -> CardinalityRules:
+        return CardinalityRules(self.rows)
 
     @cached_property
     def writes(self) -> SecretOwnerWrites:
@@ -70,13 +69,13 @@ class ConnectionService(ConnectionReads):
             kind=SECRET_OWNER_KIND,
             gone=ConnectionGone,
             changed=ConnectionChanged,
-            taken=self._taken_meanwhile,
+            taken=lambda connection: self.cardinality.taken_meanwhile(connection),
         )
         return SecretOwnerWrites(owner, self.vault)
 
     # ── writes ─────────────────────────────────────────────────────────
 
-    def resolve(self, data: ConnectionInput, prior: Connection | None) -> ConnectionSettingsBase:
+    def resolve(self, data: ConnectionSettingsInput, prior: Connection | None) -> ConnectionSettingsBase:
         """`data`'s settings checked as its kind says, each secret sent back
         masked replaced by `prior`'s (None for a new one). Raises
         `ConnectionRefused` naming the field, or pydantic's `ValidationError`
@@ -85,7 +84,7 @@ class ConnectionService(ConnectionReads):
         return resolved
 
     def _resolve(
-        self, data: ConnectionInput, prior: Connection | None
+        self, data: ConnectionSettingsInput, prior: Connection | None
     ) -> tuple[ConnectionSettingsBase, ConnectionSettingsBase | None]:
         """`resolve`, and the saved settings it kept from (opened once, for
         an edit to compare against)."""
@@ -109,7 +108,7 @@ class ConnectionService(ConnectionReads):
             raise ConnectionRefused(refusal, cls.ADDRESS_FIELD)
         return resolved, saved
 
-    def check(self, data: ConnectionInput, prior: Connection | None) -> ConnectionCheckResponse:
+    def check(self, data: ConnectionSettingsInput, prior: Connection | None) -> ConnectionCheckResponse:
         """What the service says of `data`'s settings, saving nothing."""
         return ConnectionCheckOperation(self.resolve(data, prior)).run()
 
@@ -127,19 +126,13 @@ class ConnectionService(ConnectionReads):
         self._insert(connection, resolved, asked=bool(data.is_default))
         return connection
 
-    def seed(self, *, user_id: str, settings: ConnectionSettingsBase, name: str | None = None) -> Connection:
+    def seed(self, *, user_id: str, settings: ConnectionSettingsBase) -> Connection:
         """A connection the server hands an account from its own settings
         (`LLMConnectionSeedOperation`), as `create` but not checked with the
-        service, named for its host unless `name` says:
-        the operator's settings, taken as they are (a server that's down
-        while this one starts mustn't lose them)."""
-        if keeps_several(settings.KIND) and not name:
-            name = self.several_rules.free_name(
-                settings.KIND, connection_name_for(str(getattr(settings, settings.ADDRESS_FIELD)))
-            )
-        connection = self._new_row(
-            user_id=user_id, kind=settings.KIND, name=name or "", resolved=settings, is_default=None
-        )
+        service, named for its host: the operator's settings, taken as they
+        are (a server that's down while this one starts mustn't lose them)."""
+        name = self.cardinality.seed_name(settings.KIND, str(getattr(settings, settings.ADDRESS_FIELD)))
+        connection = self._new_row(user_id=user_id, kind=settings.KIND, name=name, resolved=settings, is_default=None)
         self._insert(connection, settings, asked=False)
         return connection
 
@@ -197,7 +190,7 @@ class ConnectionService(ConnectionReads):
         row as it was read goes (`ConnectionChanged` when another write came
         since, as one that made it the default)."""
         self._assert_scope(connection)
-        self.several_rules.refuse_delete(connection)
+        self.cardinality.refuse_delete(connection)
         self.writes.delete(connection, if_unchanged=True)
 
     # ── helpers ────────────────────────────────────────────────────────
@@ -205,11 +198,8 @@ class ConnectionService(ConnectionReads):
     def _build(self, *, user_id: str, data: ConnectionInput) -> tuple[Connection, ConnectionSettingsBase]:
         resolved = self.resolve(data, None)
         address = str(getattr(resolved, resolved.ADDRESS_FIELD))
-        name = self.several_rules.name_for(data.kind, data.name, prior=None, address=address)
-        self.several_rules.refuse_default(data.kind, data.is_default)
-        if not keeps_several(data.kind):
-            self._refuse_taken(data.kind)
-        self._refuse_at_limit(data.kind)
+        name = self.cardinality.name_for(data.kind, data.name, prior=None, address=address)
+        self.cardinality.refuse_create(data.kind, data.is_default)
         self._refuse_unchecked(resolved)
         connection = self._new_row(
             user_id=user_id, kind=data.kind, name=name, resolved=resolved, is_default=data.is_default
@@ -225,13 +215,13 @@ class ConnectionService(ConnectionReads):
         resolved: ConnectionSettingsBase,
         is_default: bool | None,
     ) -> Connection:
-        """The unsaved row, its default as `SeveralConnectionRules` says."""
+        """The unsaved row, its default as `CardinalityRules` says."""
         return Connection(
             user_id=user_id,
             account_id=self.account_id,
             kind=kind.value,
             name=name,
-            is_default=self.several_rules.default_for(kind, is_default),
+            is_default=self.cardinality.default_for(kind, is_default),
             settings=resolved.public(),
         )
 
@@ -240,10 +230,8 @@ class ConnectionService(ConnectionReads):
     ) -> tuple[Connection, ConnectionSettingsBase, ConnectionSettingsBase | None]:
         resolved, prior = self._resolve(data, connection)
         address = str(getattr(resolved, resolved.ADDRESS_FIELD))
-        name = self.several_rules.name_for(
-            ConnectionKind(connection.kind), data.name, prior=connection, address=address
-        )
-        self.several_rules.refuse_edit(connection, data.is_default)
+        name = self.cardinality.name_for(ConnectionKind(connection.kind), data.name, prior=connection, address=address)
+        self.cardinality.refuse_edit(connection, data.is_default)
         if resolved != prior:
             self._refuse_unchecked(resolved)
         connection.settings = resolved.public()
@@ -271,33 +259,6 @@ class ConnectionService(ConnectionReads):
             return None, RECONNECT_KEY
         except ValidationError:
             return None, RECONNECT_ROW
-
-    def _refuse_taken(self, kind: ConnectionKind) -> None:
-        """An account has one connection of a kind it doesn't keep several
-        of (a kind never changes, so only a create asks)."""
-        if self.rows(kind).exists():
-            raise self._already_connected(kind)
-
-    def _refuse_at_limit(self, kind: ConnectionKind) -> None:
-        """A create past the most of `kind` an account keeps (checked before
-        the service is called; two creates at once can pass it together)."""
-        limit = kind_limit(kind)
-        if limit is not None and self.rows(kind).count() >= limit:
-            raise ConnectionRefused(AT_LIMIT.format(limit=limit, label=kind_label(kind)), _KIND)
-
-    @staticmethod
-    def _already_connected(kind: ConnectionKind) -> ConnectionRefused:
-        return ConnectionRefused(f"{kind_label(kind)} is already connected: edit that connection instead", _KIND)
-
-    def _taken_meanwhile(self, connection: Connection) -> ConnectionRefused | ConnectionDefaultTaken:
-        """Which unique key a write the database refused ran into, read
-        again now that the other write is in: the kind (one kept one of), a
-        name (as the name check refuses it), else the one default."""
-        kind = ConnectionKind(connection.kind)
-        if not keeps_several(kind):
-            return self._already_connected(kind)
-        except_id = str(connection.id) if connection.id else None
-        return self.several_rules.name_taken(kind, connection.name, except_id=except_id) or ConnectionDefaultTaken()
 
     def _clearing_default(self, kind: ConnectionKind, *, except_id: str | None) -> Callable[[], None]:
         """The row write that clears the account's default of `kind` (but

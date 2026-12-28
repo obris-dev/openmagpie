@@ -18,8 +18,19 @@ FALLBACK_NAME = "LLM"
 
 
 def name_for(base_url: str) -> str:
-    """A connection's name from its address: its host."""
-    return urlsplit(base_url).hostname or FALLBACK_NAME
+    """A connection's name from its address: its host, with its port when
+    the address gives one."""
+    parts = urlsplit(base_url)
+    host = parts.hostname
+    if not host:
+        return FALLBACK_NAME
+    if ":" in host:
+        host = f"[{host}]"
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    return f"{host}:{port}" if port else host
 
 
 def name_and_default_each_llm_connection(apps, schema_editor):
@@ -77,9 +88,5 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name='connection',
             constraint=models.UniqueConstraint(condition=models.Q(('is_default', True)), fields=('account_id', 'kind'), name='uniq_connection_default'),
-        ),
-        migrations.AddConstraint(
-            model_name='connection',
-            constraint=models.CheckConstraint(condition=models.Q(('is_default', True), ('name', ''), _negated=True), name='connection_default_named'),
         ),
     ]

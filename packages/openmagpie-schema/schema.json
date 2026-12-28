@@ -1394,33 +1394,8 @@
           "default": null,
           "title": "Connection Id"
         },
-        "is_default": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Is Default"
-        },
         "kind": {
           "$ref": "#/$defs/ConnectionKind"
-        },
-        "name": {
-          "anyOf": [
-            {
-              "maxLength": 255,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Name"
         },
         "settings": {
           "additionalProperties": true,
@@ -1485,7 +1460,7 @@
       "type": "object"
     },
     "ConnectionInput": {
-      "description": "The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`): its kind and that kind's settings, checked against\nits model. An account has one connection of most kinds, and several of a\nkind that keeps several (an LLM's, `CONNECTION_KINDS`), each with a\n`name`; `is_default` makes it the one steps use when they name none (the\nfirst of the kind is always the default). On an edit a secret sent\nback masked keeps the saved one, and `name` or `is_default` left out\n(null) keeps it. Read-only fields an edit seed carries (`id`,\n`created_at`) are ignored.",
+      "description": "The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`). How many of a kind an account keeps is its\n`cardinality` (`CONNECTION_KINDS`): one OpenBower, with no name; several\nLLMs, each with a `name` (its host when a create gives none), and\n`is_default` making it the one steps use when they name none (the first\nof the kind always is). On an edit a secret sent back masked keeps the\nsaved one, and `name` or `is_default` left out (null) keeps it. A name\nis stripped before its length is checked.",
       "properties": {
         "is_default": {
           "anyOf": [

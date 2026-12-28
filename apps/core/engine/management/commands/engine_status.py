@@ -30,9 +30,9 @@ class Command(BaseCommand):
         account_id = _account_id(account=options.get("account"), email=options.get("email"))
         probe = LLMProbeOperation(account_id=account_id)
         default = probe.default
-        status = probe.default_status()
-        if status is None or default is None:
+        if default is None:
             raise CommandError(f"Account {account_id} has no LLM connection.")
+        status = probe.status_of(default)
         if not status.available:
             fix = f" {status.how_to_fix}" if status.how_to_fix else ""
             # CommandError (not SystemExit): still exits 1 for tick.sh's gate,

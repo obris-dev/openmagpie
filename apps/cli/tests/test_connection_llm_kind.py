@@ -13,7 +13,7 @@ from unittest import mock
 import typer
 
 from openmagpie.commands._shared.connections import connection_fix
-from openmagpie.commands.connection import _crud, _kinds
+from openmagpie.commands.connection import _crud, _kinds, _render
 from openmagpie.commands.connection._render import _CONNECTION_COLUMNS, connection_record
 from openmagpie_schema.connections import ConnectionKind, ConnectionWire
 
@@ -40,7 +40,13 @@ class LLMRowTests(unittest.TestCase):
             (record["address"], record["name"], record["is_default"]), ("http://ollama.test:11434/v1", "ollama", True)
         )
         fmt = {c.header: c.fmt for c in _CONNECTION_COLUMNS}["DEFAULT"]
-        self.assertEqual((fmt and fmt(True), fmt and fmt(False)), ("default", ""))
+        self.assertEqual((fmt and fmt(True), fmt and fmt(False)), ("yes", "-"))
+
+    def test_the_detail_view_shows_its_name_and_default_as_the_list_does(self) -> None:
+        with mock.patch.object(_render.console, "table") as table, mock.patch.object(_render.console, "header"):
+            _render._print_connection(_llm(), "Connection")
+        rows = dict(table.call_args.args[0])
+        self.assertEqual((rows["name"], rows["default"]), ("ollama", "yes"))
 
     def test_a_row_of_an_api_this_magpie_doesnt_know_shows_none(self) -> None:
         self.assertEqual(connection_record(_llm({**LLM_SETTINGS, "api": "anthropic"}))["address"], "")
@@ -63,7 +69,10 @@ class LLMEditTests(unittest.TestCase):
         with mock.patch.object(_crud, "_run_mutation") as run:
             _crud.edit.__wrapped__("c3", url="http://laptop.test:1234/v1", key=False, dry_run=False, yes=True)
         # FAILS (the "a key isn't kept for another server" refusal) if a key left empty counts as one.
-        self.assertEqual(run.call_args.args[1]["settings"]["base_url"], "http://laptop.test:1234/v1")
+        body = run.call_args.args[1]
+        self.assertEqual(body["settings"]["base_url"], "http://laptop.test:1234/v1")
+        # An edit that doesn't say keeps the name and the default (null), as an older server reads it.
+        self.assertEqual((body["name"], body["is_default"]), (None, None))
 
     def test_create_is_refused_saying_it_cant_yet(self) -> None:
         with mock.patch.object(_kinds, "console") as console, self.assertRaises(typer.Exit):

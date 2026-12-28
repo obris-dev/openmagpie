@@ -10,9 +10,8 @@ from rest_framework.test import APIClient
 
 from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
-from integrations.models import Connection
 from integrations.services import ConnectionService
-from openmagpie_schema.connections import OpenAICompatSettings
+from openmagpie_schema.connections import ConnectionKind, OpenAICompatSettings
 from openmagpie_schema.engine import EngineStatus
 
 ENGINE = "engine.engines.openai_compat.engine.OpenAICompatEngine"
@@ -86,12 +85,17 @@ class EngineStatusAccountTests(TestCase):
         mine = ConnectionService(account_id=self.accounts[0])
         laptop = OpenAICompatSettings(base_url="http://laptop.test/v1", default_model="m1")
         mine.seed(user_id="u", settings=laptop)
-        Connection.objects.filter(account_id=self.accounts[1]).delete()
+        theirs = ConnectionService(account_id=self.accounts[1])
+        default = theirs.default_of(ConnectionKind.LLM)
+        assert default is not None
+        theirs.delete(default)
         out = StringIO()
         # FAILS ("Several accounts ...") if each connection counted as an account.
         with self._statuses(True):
             call_command("engine_status", stdout=out)
         self.assertIn("llm0.test: LLM reachable", out.getvalue())
+        # The heartbeat counts the same way: two connections, one account.
+        self.assertEqual(ConnectionService.Global.account_count(ConnectionKind.LLM), 1)
 
     def test_the_heartbeat_counts_accounts_with_an_llm_and_calls_none(self) -> None:
         from telemetry.management.commands.emit_telemetry_heartbeat import Command

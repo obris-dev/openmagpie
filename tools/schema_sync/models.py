@@ -269,6 +269,7 @@ EXCLUDED_MODELS = frozenset(
         "DeliveryItemFields",
         "_BowerConnectCommon",
         "ConnectionSettingsBase",
+        "ConnectionSettingsInput",
         "_AuthBase",
         "WebhookTarget",
         "TargetFields",

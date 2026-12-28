@@ -33,7 +33,7 @@ class LLMSeedTests(TestCase):
         assert connection is not None
         self.assertEqual(connection.settings["default_model"], "qwen3.5:9b")
         # Named for its host, and the account's default.
-        self.assertEqual((connection.name, connection.is_default), ("ollama.test", True))
+        self.assertEqual((connection.name, connection.is_default), ("ollama.test:11434", True))
         self.assertFalse(ConnectionService(account_id=later).rows(ConnectionKind.LLM).exists())
 
     @override_settings(ENGINE_BASE_URL="http://ollama.test:11434/v1", ENGINE_MODEL="")

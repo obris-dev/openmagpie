@@ -48,15 +48,28 @@ class ConnectionReads:
         @staticmethod
         def llm_accounts(limit: int) -> builtins.list[str]:
             """The ids of accounts (at most `limit`) with an LLM connection,
-            each once (by its default; oldest first): what a server-wide
-            look at the LLMs in use asks."""
-            rows = Connection.objects.filter(kind=ConnectionKind.LLM.value, is_default=True).order_by("id")
+            each once, oldest first: what a server-wide look at the LLMs in
+            use asks."""
+            rows = ConnectionReads.Global.one_per_account(ConnectionKind.LLM).order_by("id")
             return [str(account_id) for account_id in rows.values_list("account_id", flat=True)[:limit]]
 
         @staticmethod
         def account_count(kind: ConnectionKind) -> int:
             """How many accounts have a connection of `kind` (telemetry gauge)."""
-            return Connection.objects.filter(kind=kind.value).values("account_id").distinct().count()
+            return ConnectionReads.Global.one_per_account(kind).count()
+
+        @staticmethod
+        def one_per_account(kind: ConnectionKind) -> models.QuerySet[Connection]:
+            """One connection of `kind` per account that has any: its only
+            one, or its default (the one-default key holds one per account).
+            A kind kept several of without a default has no one row per
+            account, so it's refused."""
+            rows = Connection.objects.filter(kind=kind.value)
+            if keeps_a_default(kind):
+                return rows.filter(is_default=True)
+            if keeps_several(kind):
+                raise ValueError(f"{kind} connections have no one per account to count by")
+            return rows
 
         @staticmethod
         def secret_id_by_connection_id(connection_ids: Sequence[str]) -> dict[str, str]:
@@ -140,8 +153,9 @@ class ConnectionReads:
         return self.usable_of(connection)
 
     def has_llm(self) -> bool:
-        """Whether the account has an LLM connection (usable or not)."""
-        return self.rows(ConnectionKind.LLM).exists()
+        """Whether the account has an LLM connection to run on (usable or
+        not): its default, the one runs use."""
+        return self.default_of(ConnectionKind.LLM) is not None
 
     def usable_llm(self) -> UsableConnection:
         """The account's default LLM connection with its secrets, as `usable`
