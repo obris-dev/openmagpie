@@ -15,7 +15,7 @@ const navLinks = [
 /**
  * Hamburger menu below 880px (mobile + tablet; the nav gates on min-[880px]).
  * Toggles a full-width drawer below
- * the header with the on-page section links, then the Blog link and waitlist
+ * the header with the on-page section links, then the Blog link and Get started
  * CTA below a divider.
  */
 export function MobileMenu() {
@@ -34,14 +34,14 @@ export function MobileMenu() {
       </button>
 
       {open && (
-        <div className="absolute inset-x-0 top-full border-b border-ink/10 bg-paper/95 backdrop-blur-xl dark:border-paper/10 dark:bg-ink/95 sm:inset-x-auto sm:right-4 sm:mt-2 sm:w-64 sm:rounded-2xl sm:border sm:shadow-xl sm:shadow-ink/10 dark:sm:shadow-black/30">
+        <div className="absolute inset-x-0 top-full border-b border-ink/10 bg-canvas/95 backdrop-blur-xl dark:border-paper/10 sm:inset-x-auto sm:right-4 sm:mt-2 sm:w-64 sm:rounded-2xl sm:border sm:shadow-xl sm:shadow-ink/10 dark:sm:shadow-black/30">
           <div className="mx-auto flex max-w-6xl flex-col gap-1 px-6 py-4 sm:px-2 sm:py-2">
             {navLinks.map((l) => (
               <a
                 key={l.href}
                 href={l.href}
                 onClick={() => setOpen(false)}
-                className="rounded-md px-3 py-2 text-sm font-medium text-ink-muted hover:bg-paper-soft hover:text-ink dark:text-ink-subtle dark:hover:bg-ink-soft dark:hover:text-paper"
+                className="rounded-md px-3 py-2 text-sm font-medium text-ink-muted hover:bg-ink/5 hover:text-ink dark:text-ink-subtle dark:hover:bg-ink-soft dark:hover:text-paper"
               >
                 {l.label}
               </a>
@@ -50,7 +50,7 @@ export function MobileMenu() {
               <a
                 href={links.blog}
                 onClick={() => setOpen(false)}
-                className="rounded-md px-3 py-2 text-sm font-medium text-ink-muted hover:bg-paper-soft hover:text-ink dark:text-ink-subtle dark:hover:bg-ink-soft dark:hover:text-paper"
+                className="rounded-md px-3 py-2 text-sm font-medium text-ink-muted hover:bg-ink/5 hover:text-ink dark:text-ink-subtle dark:hover:bg-ink-soft dark:hover:text-paper"
               >
                 Blog
               </a>

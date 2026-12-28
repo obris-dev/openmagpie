@@ -47,7 +47,7 @@
 
 html {
   font-family: var(--font-sans);
-  background: var(--color-paper);
+  background: var(--color-canvas);
   color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -55,7 +55,6 @@ html {
 }
 
 html.dark {
-  background: var(--color-ink);
   color: var(--color-paper);
 }
 

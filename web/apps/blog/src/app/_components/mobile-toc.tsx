@@ -41,7 +41,7 @@ export function MobileToc({ sections }: { sections: Section[] }) {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label="On this page"
-        className="fixed bottom-6 right-6 z-40 flex size-12 items-center justify-center rounded-full border border-ink/10 bg-paper text-ink-subtle shadow-lg transition-colors hover:text-ink lg:hidden dark:border-paper/10 dark:bg-ink dark:hover:text-paper"
+        className="fixed bottom-6 right-6 z-40 flex size-12 items-center justify-center rounded-full border border-ink/10 bg-surface text-ink-subtle shadow-lg transition-colors hover:text-ink lg:hidden dark:border-paper/10 dark:hover:text-paper"
       >
         <svg
           width="20"
@@ -77,7 +77,7 @@ export function MobileToc({ sections }: { sections: Section[] }) {
         <div
           ref={panelRef}
           tabIndex={-1}
-          className={`absolute inset-y-0 right-0 flex w-72 max-w-[80%] flex-col overflow-y-auto bg-paper p-6 shadow-xl outline-none transition-transform duration-200 ease-out dark:bg-ink ${
+          className={`absolute inset-y-0 right-0 flex w-72 max-w-[80%] flex-col overflow-y-auto bg-surface p-6 shadow-xl outline-none transition-transform duration-200 ease-out dark:bg-ink ${
             open ? "translate-x-0" : "translate-x-full"
           }`}
         >

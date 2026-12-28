@@ -27,7 +27,7 @@ export function HowItWorks({ band }: { band?: boolean }) {
           <ConsoleLabel>How it works</ConsoleLabel>
           <Heading>Describe what matters. Magpie watches the rest.</Heading>
           <Lead className="mt-5 max-w-sm">
-            Three steps from a feed to the threads worth your reply.
+            Three steps from a feed to the posts worth your reply.
           </Lead>
         </div>
 

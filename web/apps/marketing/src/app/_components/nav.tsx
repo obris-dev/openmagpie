@@ -6,7 +6,7 @@ import { STAR_COUNT, formatStarCount } from "../_lib/github-stars";
 
 export function Nav() {
   return (
-    <header className="fixed inset-x-0 top-0 z-50 border-b border-ink/10 bg-paper/70 backdrop-blur-xl dark:border-paper/10 dark:bg-ink/70">
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-ink/10 bg-canvas/70 backdrop-blur-xl dark:border-paper/10">
       <div
         aria-hidden
         className="h-px w-full bg-gradient-to-r from-transparent via-signal/60 to-transparent"

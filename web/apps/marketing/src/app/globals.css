@@ -10,6 +10,11 @@
  * (next-themes adds the class to <html>) instead of `prefers-color-scheme`. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* The faint ink wash behind bands and cards on the light ground. */
+@utility bg-tint {
+  background-color: color-mix(in oklab, var(--color-ink) 2%, transparent);
+}
+
 /* Restore the pointer cursor Tailwind v4 preflight strips from buttons. */
 @layer base {
   button:not(:disabled),
@@ -21,7 +26,7 @@
 
 html {
   font-family: var(--font-sans);
-  background: var(--color-paper);
+  background: var(--color-canvas);
   color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -29,7 +34,6 @@ html {
 }
 
 html.dark {
-  background: var(--color-ink);
   color: var(--color-paper);
 }
 

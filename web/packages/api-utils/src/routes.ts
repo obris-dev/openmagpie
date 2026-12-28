@@ -157,8 +157,6 @@ export const apiRoutes = {
   sourceKinds: `/${VERSION}/source-kinds`,
   // Public instance facts (deployment mode), read by the app middleware before any page.
   instance: `/${VERSION}/instance`,
-  // Public, unauthenticated waitlist signup (called from the marketing site).
-  waitlist: `/${VERSION}/waitlist`,
 } as const;
 
 /** NEXT_PUBLIC_API_URL's value for an API on the page's own origin (a
@@ -191,7 +189,7 @@ export function resolveApiBase(): string {
 
 /**
  * Build the URL a browser fetches for a route path (e.g.
- * `apiRoutes.waitlist`): absolute, or relative to the page for an API on its
+ * `apiRoutes.instance`): absolute, or relative to the page for an API on its
  * own origin. Absolute URLs pass through unchanged, matching `apiFetch`. This
  * is the one place base + path are joined for browser fetches.
  */

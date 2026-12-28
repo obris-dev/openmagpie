@@ -171,8 +171,8 @@
   --role-control: #6b7280;
   --role-track: #ffffff;
   --role-faint: color-mix(in oklab, var(--color-ink) 40%, transparent);
-  --role-canvas: var(--color-paper-soft);
-  --role-surface: var(--color-paper);
+  --role-canvas: #ffffff;
+  --role-surface: #ffffff;
   --role-hairline: color-mix(in oklab, var(--color-ink) 10%, transparent);
   --role-edge: color-mix(in oklab, var(--color-ink) 15%, transparent);
   --role-wash: color-mix(in oklab, var(--color-ink) 5%, transparent);

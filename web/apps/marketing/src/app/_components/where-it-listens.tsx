@@ -1,19 +1,27 @@
 import { ConsoleLabel } from "./console-label";
 import { Section, Heading } from "./section";
 
+// Mirrors the README's sources table: keep the two in step.
 const lanes = [
   {
     tag: "Today",
     live: true,
     title: "Public discussion",
-    body: "Reddit, Hacker News, and any RSS or Atom feed, news, blogs, and forums that publish one.",
-    sources: ["Reddit", "Hacker News", "RSS / Atom"],
+    body: "Reddit, Hacker News, X, YouTube, Product Hunt, and any RSS or Atom feed: news, blogs, and forums that publish one.",
+    sources: ["Reddit", "Hacker News", "X", "YouTube", "Product Hunt", "RSS / Atom"],
   },
   {
     tag: "Next",
     live: false,
+    title: "More social networks",
+    body: "Facebook, TikTok, and Instagram.",
+    sources: ["Facebook", "TikTok", "Instagram"],
+  },
+  {
+    tag: "Planned",
+    live: false,
     title: "Communities you're in",
-    body: "Slack workspaces and LinkedIn you already belong to. No admin or app install required.",
+    body: "Slack workspaces and LinkedIn groups you already belong to. No admin or app install required.",
     sources: ["Slack", "LinkedIn"],
   },
 ];
@@ -26,9 +34,9 @@ export function WhereItListens({ band }: { band?: boolean }) {
         Wherever communities are having the conversation.
       </Heading>
 
-      <div className="mt-14 grid gap-12 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-ink/10 sm:dark:divide-paper/10">
-        {lanes.map((l, i) => (
-          <div key={l.title} className={`reveal ${i === 0 ? "sm:pr-12" : "sm:pl-12"}`}>
+      <div className="mt-14 grid gap-12 lg:grid-cols-3 lg:gap-0 lg:divide-x lg:divide-ink/10 lg:dark:divide-paper/10">
+        {lanes.map((l) => (
+          <div key={l.title} className="reveal lg:px-10 lg:first:pl-0 lg:last:pr-0">
             <div className="flex items-center gap-2.5">
               <span
                 aria-hidden

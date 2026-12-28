@@ -8,7 +8,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./site": "./src/site.ts",
-    "./waitlist": "./src/actions/waitlist.ts",
     "./server": "./src/server.ts"
   },
   "dependencies": {

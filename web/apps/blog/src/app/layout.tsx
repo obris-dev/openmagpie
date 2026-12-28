@@ -66,7 +66,7 @@ export default function RootLayout({
           otherwise warns. The theme class itself lives on <html>. */}
       <body
         suppressHydrationWarning
-        className="flex min-h-dvh flex-col bg-paper text-ink antialiased dark:bg-ink dark:text-paper"
+        className="flex min-h-dvh flex-col bg-canvas text-ink antialiased dark:text-paper"
       >
         <ThemeHeadScript />
         <Providers>

@@ -33,7 +33,7 @@ export function Section({
   return (
     <section
       id={id}
-      className={`relative border-b border-ink/10 dark:border-paper/10 ${band ? "bg-paper-soft/40 dark:bg-ink-soft/30" : ""} ${className}`}
+      className={`relative border-b border-ink/10 dark:border-paper/10 ${band ? "bg-tint dark:bg-ink-soft/30" : ""} ${className}`}
     >
       <Container className="py-20 sm:py-28">{children}</Container>
     </section>

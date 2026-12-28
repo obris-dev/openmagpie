@@ -35,7 +35,7 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${poppins.variable} ${geistMono.variable}`}
     >
-      <body className="bg-paper text-ink antialiased dark:bg-ink dark:text-paper">
+      <body className="bg-canvas text-ink antialiased dark:text-paper">
         <ThemeHeadScript />
         <Providers>{children}</Providers>
       </body>
