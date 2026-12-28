@@ -37,7 +37,7 @@ def with_check(answer: ConnectionCheckResponse):
     importing (and so running again) this module's test class."""
     operation = mock.MagicMock()
     operation.return_value.run.return_value = answer
-    return mock.patch("integrations.services._connection.ConnectionCheckOperation", operation)
+    return mock.patch("integrations.services._connection._service.ConnectionCheckOperation", operation)
 
 
 class ConnectionApiTests(TestCase):
