@@ -1,7 +1,6 @@
-import { Mascot } from "@magpie/ui";
+import { INSTALL_COMMAND_PLACEMENT, Mascot } from "@magpie/ui";
 import { siteMeta } from "@magpie/api-utils/site";
-import { GithubLink } from "./github-link";
-import { WaitlistForm } from "./waitlist-form";
+import { InstallBlock } from "./install-block";
 import { LiveTicker } from "./live-ticker";
 import { Container } from "./section";
 
@@ -28,7 +27,7 @@ export function Hero() {
           {badges.map((b) => (
             <span
               key={b}
-              className="rounded-full border border-ink/10 bg-paper-soft px-3 py-1 text-xs font-medium text-ink-muted dark:border-paper/10 dark:bg-ink-soft dark:text-paper/70"
+              className="rounded-full border border-ink/10 bg-surface px-3 py-1 text-xs font-medium text-ink-muted dark:border-paper/10 dark:text-paper/70"
             >
               {b}
             </span>
@@ -51,34 +50,16 @@ export function Hero() {
               className="load-in max-w-xl text-lg leading-relaxed text-ink-muted dark:text-paper/70"
               style={{ animationDelay: "160ms" }}
             >
-              OpenMagpie is an open-source, self-hostable social listening tool
-              for Reddit, Hacker News, and your feeds. Describe what you care
-              about in natural language, and it surfaces the threads worth your
-              reply, so you spend your time engaging, not searching.
+              OpenMagpie is an open-source, self-hostable social listening tool.
+              Describe what you care about in plain language, and it surfaces
+              the posts worth your reply from the communities you follow, so you
+              spend your time engaging, not searching.
             </p>
             <div
               className="load-in mt-8 max-w-lg"
               style={{ animationDelay: "240ms" }}
             >
-              <div className="mb-3">
-                <p className="text-sm font-semibold text-ink dark:text-paper">
-                  Want to click instead of type?
-                </p>
-                <p className="text-sm text-ink-muted dark:text-paper/70">
-                  Sign up and we&apos;ll email you when the UI is ready.
-                </p>
-              </div>
-              <WaitlistForm idPrefix="hero" />
-              <p className="mt-3 text-sm text-ink-subtle dark:text-paper/55">
-                One email, when it ships. Want to get going today?{" "}
-                <GithubLink
-                  iconClassName="mr-1 inline-block size-3.5 align-[-0.15em]"
-                  className="font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline dark:text-paper/70 dark:hover:text-paper"
-                >
-                  Start with the CLI on GitHub
-                </GithubLink>
-                .
-              </p>
+              <InstallBlock placement={INSTALL_COMMAND_PLACEMENT.HERO} />
             </div>
           </div>
 

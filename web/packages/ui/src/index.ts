@@ -1,6 +1,9 @@
 export { AdvancedSettings } from "./advanced-settings";
 export { Button, buttonClasses } from "./button";
 export type { ButtonProps, ButtonVariant } from "./button";
+export { InstallCommand } from "./install-command";
+export { INSTALL_COMMAND_PLACEMENT } from "./analytics-events";
+export type { InstallCommandPlacement } from "./analytics-events";
 export { Input, fieldClasses } from "./input";
 export { Select } from "./select";
 export type { SelectOption, SelectProps } from "./select";

@@ -86,8 +86,8 @@ export default async function OpengraphImage() {
             maxWidth: 600,
           }}
         >
-          Open-source, self-hostable social listening for Reddit, Hacker News,
-          and your feeds.
+          Open-source, self-hostable social listening. Surfaces the posts
+          worth your reply from the communities you follow.
         </div>
       </div>
     ),

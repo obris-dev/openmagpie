@@ -17,19 +17,6 @@
   --font-brand: var(--font-poppins), var(--font-inter), system-ui, sans-serif;
 }
 
-/* The app's grounds (see web/packages/ui/DESIGN.md): the page, sidebar and
- * header are one plain ground (white / ink) with hairlines doing the
- * separating; `surface` is for what floats or holds input (menus, popovers,
- * fields, analytic tiles). Scoped to the app so marketing keeps its paper. */
-:root {
-  --role-canvas: #ffffff;
-  --role-surface: #ffffff;
-}
-.dark {
-  --role-canvas: var(--color-ink);
-  --role-surface: var(--color-ink-soft);
-}
-
 /* Tailwind v4's preflight resets `cursor: default` on <button>; restore the
  * intuitive pointer for every interactive element so we don't have to sprinkle
  * `cursor-pointer` everywhere. Disabled state stays default. Labels for

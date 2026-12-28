@@ -12,7 +12,7 @@ const magpie = [
   "Open source, Apache 2.0",
   "Self-hosted on your own box",
   "Bring your own LLM",
-  "Natural-language matching, scored on meaning",
+  "Plain-language matching, scored on meaning",
   "Auditable, every poll, judgement, and delivery is traceable",
   "Free to run, you only pay for your own hardware and model",
 ];
@@ -28,7 +28,7 @@ export function Comparison({ band }: { band?: boolean }) {
       </Lead>
 
       <div className="mt-12 grid gap-5 lg:grid-cols-2">
-        <div className="reveal rounded-2xl border border-ink/10 bg-paper-soft/50 p-7 dark:border-paper/10 dark:bg-ink-soft/40">
+        <div className="reveal rounded-2xl border border-ink/10 bg-tint p-7 dark:border-paper/10 dark:bg-ink-soft/40">
           <div className="font-mono text-xs uppercase tracking-[0.2em] text-ink-subtle dark:text-paper/55">
             Closed SaaS
           </div>
@@ -47,7 +47,7 @@ export function Comparison({ band }: { band?: boolean }) {
           </ul>
         </div>
 
-        <div className="reveal relative overflow-hidden rounded-2xl border border-signal/40 bg-paper p-7 shadow-lg shadow-signal/10 dark:bg-ink-soft">
+        <div className="reveal relative overflow-hidden rounded-2xl border border-signal/40 bg-surface p-7 shadow-lg shadow-signal/10">
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0 dark:bg-[radial-gradient(ellipse_at_top_right,_rgba(0,183,195,0.12),_transparent_60%)]"

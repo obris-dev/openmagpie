@@ -1,14 +1,9 @@
-import { Emblem } from "@magpie/ui";
+import { Emblem, InstallCommand, INSTALL_COMMAND_PLACEMENT } from "@magpie/ui";
 import { siteMeta } from "@magpie/api-utils/site";
-
-import { CopyCommand } from "./copy-command";
-
-const INSTALL_COMMAND = "curl -fsSL https://openmagpie.ai | sh";
 
 /** What a hosted deployment shows on every route, signed in or not: Magpie
  * collects with each person's own accounts, so it runs on their machine, not
- * ours. One column with the install command as the one bold element; the
- * command block is dark in both themes, like the sidebar. */
+ * ours. One column: what it is, then the install command. */
 export function RunItYourself() {
   return (
     <main className="grid min-h-dvh place-items-center bg-canvas px-6 py-16">
@@ -26,7 +21,10 @@ export function RunItYourself() {
         </p>
 
         <div className="mt-10">
-          <CopyCommand command={INSTALL_COMMAND} />
+          <InstallCommand
+            command={siteMeta.installCommand}
+            placement={INSTALL_COMMAND_PLACEMENT.SELF_HOST}
+          />
         </div>
 
         <a

@@ -15,5 +15,3 @@ export { webhookActions } from "./webhooks";
 export type { WebhookTest, WebhookWrite } from "./webhooks";
 export type { BowerConnectNewWrite, StepWrite, WatchChange, WatchWrite } from "./watches";
 export type { FeedChange, FeedWrite, NewSource, SeekFeedOptions } from "./feeds";
-export { waitlistActions, WAITLIST_SOURCE } from "./waitlist";
-export type { WaitlistResult, WaitlistSource } from "./waitlist";

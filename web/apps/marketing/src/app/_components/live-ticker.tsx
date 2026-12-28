@@ -14,7 +14,7 @@ const matches = [
  */
 export function LiveTicker() {
   return (
-    <div className="ticker relative overflow-hidden rounded-2xl border border-ink/10 bg-paper-soft/70 shadow-xl shadow-ink/5 backdrop-blur-sm dark:border-paper/10 dark:bg-ink-soft/70 dark:shadow-black/30">
+    <div className="ticker relative overflow-hidden rounded-2xl border border-ink/10 bg-canvas dark:border-paper/10">
       <div className="flex items-center gap-2 border-b border-ink/10 px-4 py-3 dark:border-paper/10">
         <span className="pulse-dot size-2 rounded-full bg-signal" />
         <span className="font-mono text-xs uppercase tracking-[0.18em] text-signal">

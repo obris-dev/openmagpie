@@ -18,17 +18,23 @@ function toBareOrigin(value: string): string {
   return url.origin;
 }
 
+/** The public website, where the install script is served. */
+const PUBLIC_SITE_URL = "https://openmagpie.ai";
+
 /** Shared brand + site data: one source of truth for every app, so name and
  * description never drift. `url` is the CURRENT app's origin, set per build via
  * NEXT_PUBLIC_SITE_URL (marketing -> openmagpie.ai, app -> its own origin). */
 export const siteMeta = {
   name: "OpenMagpie",
   url: stripTrailingSlash(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://openmagpie.ai",
+    process.env.NEXT_PUBLIC_SITE_URL ?? PUBLIC_SITE_URL,
   ),
   repoUrl: "https://github.com/obris-dev/openmagpie",
+  // The self-hosted install, run on the machine it installs to. Always the
+  // public site, whichever app shows it.
+  installCommand: `curl -fsSL ${PUBLIC_SITE_URL} | sh`,
   description:
-    "Open-source, self-hostable social listening for Reddit, Hacker News, and your feeds. Describe what you care about in natural language and OpenMagpie surfaces the threads worth your reply.",
+    "Open-source, self-hostable social listening. Describe what you care about in plain language and OpenMagpie surfaces the posts worth your reply from the communities you follow.",
   tagline: "Open source social listening",
   // The product's headline in two beats (the marketing hero styles the second).
   pitch: {
