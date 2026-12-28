@@ -57,6 +57,6 @@ class SignupOperation:
             account_id=str(account.id),
         )
         # A new install's first account gets the server's LLM settings as its
-        # LLM connection (once; later accounts add their own).
+        # default LLM connection (once; later accounts add their own).
         LLMConnectionSeed().seed_new_account(account_id=str(account.id), user_id=str(user.id))
         return user

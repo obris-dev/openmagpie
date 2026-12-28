@@ -1,6 +1,6 @@
 """`LLMConnectionSeed`: the server's own LLM settings (`ENGINE_BASE_URL`,
 `ENGINE_API_KEY`, `ENGINE_MODEL`, `ENGINE_REASONING_EFFORT`, set at install)
-handed once to the accounts there as each one's LLM connection.
+handed once to the accounts there as each one's default LLM connection.
 
 A server upgraded onto LLM connections hands them to every account it has
 as it starts (`seed_existing`, from `prepare_database`); a new install has
@@ -13,13 +13,14 @@ hand nothing off, and leave it unspent."""
 from __future__ import annotations
 
 import logging
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from pydantic import ValidationError
 
 from accounts.services.profiles import UserProfileGlobal
-from openmagpie_schema.connections import ConnectionKind, OpenAICompatSettings
+from openmagpie_schema.connections import OpenAICompatSettings
 
 from ..models import ConnectionSeed
 from ..services import ConnectionService
@@ -34,7 +35,7 @@ class LLMConnectionSeed:
 
     def seed_existing(self) -> int:
         """Give every account there now (not a service account, with an
-        owner) a connection from the settings; how many got one.
+        owner) a default connection from the settings; how many got one.
         None when it's spent, there are no settings, or no accounts yet."""
         llm = self._settings()
         if llm is None or self._spent():
@@ -45,7 +46,7 @@ class LLMConnectionSeed:
         return self._hand_off(llm, owners)
 
     def seed_new_account(self, *, account_id: str, user_id: str) -> bool:
-        """Give a new account a connection from the settings, unless
+        """Give a new account a default connection from the settings, unless
         it's spent; whether it got one."""
         llm = self._settings()
         if llm is None or self._spent():
@@ -60,13 +61,14 @@ class LLMConnectionSeed:
     def _hand_off(llm: OpenAICompatSettings, owners: dict[str, str]) -> int:
         """The claim, then a connection for each account, in one transaction:
         another start or signup that claims first leaves this one nothing."""
+        name = urlsplit(llm.base_url).hostname or llm.base_url
         try:
             with transaction.atomic():
                 ConnectionSeed.objects.create(key=SEED_KEY)
                 for account_id, user_id in owners.items():
                     svc = ConnectionService(account_id=account_id)
-                    if svc.find_by_kind(ConnectionKind.OPENAI_COMPAT) is None:
-                        svc.seed(user_id=user_id, settings=llm)
+                    if svc.default_llm() is None:
+                        svc.seed(user_id=user_id, name=name, settings=llm)
         except IntegrityError:
             return 0  # claimed meanwhile
         logger.info("llm seed: handed the server's LLM settings to %d account(s)", len(owners))

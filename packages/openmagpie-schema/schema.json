@@ -1394,8 +1394,33 @@
           "default": null,
           "title": "Connection Id"
         },
+        "is_default": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Default"
+        },
         "kind": {
           "$ref": "#/$defs/ConnectionKind"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
         },
         "settings": {
           "additionalProperties": true,
@@ -1460,10 +1485,35 @@
       "type": "object"
     },
     "ConnectionInput": {
-      "description": "The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`): its kind and that kind's settings, checked against\nits model. An account has one connection of each kind. On an edit a\nsecret sent back masked keeps the saved one. Read-only fields an edit seed\ncarries (`id`, `created_at`) are ignored.",
+      "description": "The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`): its kind and that kind's settings, checked against\nits model. An account has one connection of most kinds, and several of\nan LLM kind (`LLM_KINDS`), each with a `name`; `is_default` makes it the\none steps use when they name none (the first of a kind is the default\nwithout it). On an edit a secret sent back masked keeps the saved one,\nand `name` or `is_default` left out (null) keeps it. Read-only fields an\nedit seed carries (`id`, `created_at`) are ignored.",
       "properties": {
+        "is_default": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Default"
+        },
         "kind": {
           "$ref": "#/$defs/ConnectionKind"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
         },
         "settings": {
           "additionalProperties": true,
@@ -1544,6 +1594,11 @@
           "default": null,
           "title": "Id"
         },
+        "is_default": {
+          "default": false,
+          "title": "Is Default",
+          "type": "boolean"
+        },
         "kind": {
           "anyOf": [
             {
@@ -1554,6 +1609,11 @@
             }
           ],
           "title": "Kind"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
         },
         "settings": {
           "additionalProperties": true,
@@ -1672,6 +1732,11 @@
           "title": "Id",
           "type": "string"
         },
+        "is_default": {
+          "default": false,
+          "title": "Is Default",
+          "type": "boolean"
+        },
         "kind": {
           "anyOf": [
             {
@@ -1682,6 +1747,11 @@
             }
           ],
           "title": "Kind"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
         },
         "settings": {
           "additionalProperties": true,
@@ -1752,7 +1822,7 @@
       "type": "string"
     },
     "EngineListResponse": {
-      "description": "`GET /v1/engines` envelope. One entry for the account's LLM\nconnection, none when it has none; `default_connection_id` is the one a\nstep runs on (empty when the account has none), and `default_kind` that\nconnection's kind.",
+      "description": "`GET /v1/engines` envelope. One entry per LLM connection of the\naccount, its default first; `default_connection_id` is the one a step\nthat names none runs on (empty when the account has none), and\n`default_kind` that connection's kind.",
       "properties": {
         "default_connection_id": {
           "default": "",
@@ -1832,6 +1902,11 @@
         },
         "kind": {
           "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
           "type": "string"
         },
         "unreachable_reason": {

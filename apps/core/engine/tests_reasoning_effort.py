@@ -135,7 +135,7 @@ class ReasoningEffortCheckTests(SimpleTestCase):
 
 
 class EngineStatusTests(TestCase):
-    """engine_status reports each account's LLM connection, naming
+    """engine_status reports each account's default LLM connection, naming
     its reasoning effort only when it's set, and exits 1 when there's none."""
 
     def _status(self, effort: ReasoningEffort | None) -> str:
@@ -143,7 +143,7 @@ class EngineStatusTests(TestCase):
         account_id = AccountService.Global.primary_account_id_for(user_id=str(user.id))
         assert account_id is not None
         llm = OpenAICompatSettings(base_url="http://llm.test/v1", default_model="m", reasoning_effort=effort)
-        ConnectionService(account_id=account_id).seed(user_id=str(user.id), settings=llm)
+        ConnectionService(account_id=account_id).seed(user_id=str(user.id), name="Home", settings=llm)
         out = StringIO()
         with _patch_client(_client(models=("m",))):
             call_command("engine_status", stdout=out)

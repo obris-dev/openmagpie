@@ -1,5 +1,6 @@
 """`/v1/connections`: an account's connections (list, create, read, edit,
-delete) and a check. A body is checked as the shared models say
+delete), and a check. An LLM connection's delete is refused while it's the
+default and others are left. A body is checked as the shared models say
 (`ConnectionInput`, `ConnectionCheckInput`, then its kind's settings); a
 refusal names its field. Every create, edit and check is throttled per user
 (`connection_check`: one may call the service); reads aren't."""
@@ -82,7 +83,8 @@ class ConnectionListCreateView(_CallsOutThrottled, ConnectionSvcMixin, AccountSc
 
 
 class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
-    """GET / PUT / DELETE /v1/connections/<id>; a delete disconnects."""
+    """GET / PUT / DELETE /v1/connections/<id>; a delete disconnects. An LLM
+    connection's is refused (400) while it's the default and others are left."""
 
     def get(self, request, connection_id: str):
         return Response(connection_wire(self.connection).model_dump(mode="json"))
@@ -106,7 +108,10 @@ class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
         return Response(connection_mutation(connection, dry_run=dry_run).model_dump(mode="json"))
 
     def delete(self, request, connection_id: str):
-        self.connection_svc.delete(self.connection)
+        try:
+            self.connection_svc.delete(self.connection)
+        except ConnectionRefused as exc:
+            return _refused(exc)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

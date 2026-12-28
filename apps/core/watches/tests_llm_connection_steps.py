@@ -27,9 +27,9 @@ def _account(email: str) -> tuple[APIClient, str, str]:
     return client, account_id, str(user.id)
 
 
-def _connection(account_id: str, user_id: str) -> str:
-    llm = OpenAICompatSettings(base_url="http://home.test/v1", default_model="m")
-    return str(ConnectionService(account_id=account_id).seed(user_id=user_id, settings=llm).id)
+def _connection(account_id: str, user_id: str, name: str) -> str:
+    llm = OpenAICompatSettings(base_url=f"http://{name.lower()}.test/v1", default_model="m")
+    return str(ConnectionService(account_id=account_id).seed(user_id=user_id, name=name, settings=llm).id)
 
 
 class LLMConnectionRunTests(TestCase):
@@ -45,11 +45,14 @@ class LLMConnectionRunTests(TestCase):
         self.assertEqual(getattr(result, "state", None), WatchActionRunState.ERRORED)
         self.assertEqual(getattr(result, "error", None), "This account has no LLM connection to run it on.")
 
-    def test_a_step_runs_on_the_accounts_connection(self) -> None:
-        _connection(self.account_id, self.user_id)
-        engine = engine_registry.engine_for(self.account_id)
-        assert isinstance(engine, OpenAICompatEngine)
-        self.assertEqual((engine.base_url, engine.default_model), ("http://home.test/v1", "m"))
+    def test_a_step_runs_on_its_pin_else_the_default(self) -> None:
+        home = _connection(self.account_id, self.user_id, "Home")
+        away = _connection(self.account_id, self.user_id, "Away")
+        on_default = engine_registry.engine_for(self.account_id, None)
+        on_pin = engine_registry.engine_for(self.account_id, away)
+        assert isinstance(on_default, OpenAICompatEngine) and isinstance(on_pin, OpenAICompatEngine)
+        self.assertEqual((on_default.base_url, on_pin.base_url), ("http://home.test/v1", "http://away.test/v1"))
+        self.assertNotEqual(home, away)
 
 
 def _item() -> ActionItem:

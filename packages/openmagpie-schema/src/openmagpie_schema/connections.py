@@ -12,7 +12,8 @@ secret: it's kept in the clear and reads back empty.
 A kind is the API it speaks, not the company behind it: `openai_compat` is
 any server speaking OpenAI's API (OpenAI, Ollama, vLLM, LM Studio); another
 API (Anthropic's) is a kind of its own. An account keeps one connection of
-each kind.
+most kinds; of an LLM kind (`LLM_KINDS`) it keeps several, each named, one
+of them its default.
 """
 
 from datetime import datetime
@@ -32,7 +33,8 @@ OPENBOWER_EXAMPLE_ADDRESS = "https://openbower.example.com"
 CONNECTION_SECRET_MAX = 4096
 # The longest address a connection keeps (stored and shown in the clear).
 CONNECTION_ADDRESS_MAX = 2048
-# The longest model name a connection keeps.
+# The longest name a connection keeps, and the longest model name.
+CONNECTION_NAME_MAX = 255
 CONNECTION_MODEL_MAX = 255
 
 
@@ -41,6 +43,11 @@ class ConnectionKind(StrEnum):
 
     OPENBOWER = "openbower"
     OPENAI_COMPAT = "openai_compat"
+
+
+# The kinds an LLM-backed step (filter, extract) runs on. Of these an account
+# keeps several, each named, one of them its default; of any other kind, one.
+LLM_KINDS = frozenset({ConnectionKind.OPENAI_COMPAT})
 
 
 class ReasoningEffort(StrEnum):
@@ -219,12 +226,23 @@ def settings_class(kind: ConnectionKind) -> type[ConnectionSettingsBase]:
 class ConnectionInput(BaseModel):
     """The body of a create or edit (`POST /v1/connections`, `PUT
     /v1/connections/<id>`): its kind and that kind's settings, checked against
-    its model. An account has one connection of each kind. On an edit a
-    secret sent back masked keeps the saved one. Read-only fields an edit seed
-    carries (`id`, `created_at`) are ignored."""
+    its model. An account has one connection of most kinds, and several of
+    an LLM kind (`LLM_KINDS`), each with a `name`; `is_default` makes it the
+    one steps use when they name none (the first of a kind is the default
+    without it). On an edit a secret sent back masked keeps the saved one,
+    and `name` or `is_default` left out (null) keeps it. Read-only fields an
+    edit seed carries (`id`, `created_at`) are ignored."""
 
     kind: ConnectionKind
     settings: dict[str, Any] = Field(default_factory=dict)
+    name: StoredStr | None = Field(default=None, max_length=CONNECTION_NAME_MAX)
+    is_default: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _check_name(cls, v: str | None) -> str | None:
+        return None if v is None else v.strip()
+
     model_config = {"extra": "ignore", "hide_input_in_errors": True}
 
 
@@ -245,6 +263,9 @@ class ConnectionWire(BaseModel):
     # The enum first, so a known kind reads as one; anything else as text.
     kind: ConnectionKind | str = Field(union_mode="left_to_right")
     settings: dict[str, Any] = Field(default_factory=dict)
+    # Empty, and false, for a kind an account keeps one of.
+    name: str = ""
+    is_default: bool = False
     # creator, audit/display only (account-scoped reads, not an ownership filter)
     user_id: str
     created_at: datetime | None = None

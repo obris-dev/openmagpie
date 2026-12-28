@@ -5,6 +5,10 @@ secret kept only from the saved one at the same server (`restored`), the
 address's write-time policy (`delivery_url_refusal`), and then the service
 itself (`ConnectionCheckOperation`) whenever the key or the address is new.
 
+An account keeps one connection of most kinds and several of an LLM kind,
+named, one the default (`LLMConnectionRules`). A step runs on the
+account's default.
+
 The row and its secret are written as `vault.SecretOwnerWrites` writes any
 owner's (the vault its own store; an edit writes only what changed, and is
 refused when another edit wrote the row since it was read). A key moving to
@@ -16,10 +20,12 @@ from __future__ import annotations
 import json
 from functools import cached_property
 
+from django.db import transaction
 from pydantic import ValidationError
 
 from common.delivery_policy import delivery_url_refusal
 from openmagpie_schema.connections import (
+    LLM_KINDS,
     ConnectionCheckResponse,
     ConnectionInput,
     ConnectionKind,
@@ -34,6 +40,7 @@ from vault.services import SecretOwner, SecretOwnerWrites
 from ...models import Connection
 from ...operations.check import ConnectionCheckOperation
 from .._errors import RECONNECT_KEY, RECONNECT_ROW, ConnectionChanged, ConnectionGone, ConnectionRefused
+from ._llm_rules import DEFAULT_FIELD, NAME_FIELD, NAME_TAKEN_MEANWHILE, LLMConnectionRules
 from ._reads import SECRET_OWNER_KIND, ConnectionReads
 
 _KIND = "kind"
@@ -41,6 +48,10 @@ _KIND = "kind"
 
 class ConnectionService(ConnectionReads):
     """Connections of one account: its reads (`ConnectionReads`), and every write."""
+
+    @cached_property
+    def llm_rules(self) -> LLMConnectionRules:
+        return LLMConnectionRules(self._rows)
 
     @cached_property
     def writes(self) -> SecretOwnerWrites:
@@ -97,22 +108,28 @@ class ConnectionService(ConnectionReads):
 
     def create(self, *, user_id: str, data: ConnectionInput) -> Connection:
         """Its secret first, then the row pointing at it. A second connection
-        of the kind saved between the check and here (the unique constraint)
-        is the same refusal, and its secret is dropped."""
+        of the kind (or of the name) saved between the check and here (the
+        unique constraint) is the same refusal, and its secret is dropped."""
         connection, resolved = self._build(user_id=user_id, data=data)
-        self.writes.create(connection, self._secrets_json(resolved))
+        self._insert(connection, resolved)
         return connection
 
-    def seed(self, *, user_id: str, settings: ConnectionSettingsBase) -> Connection:
+    def seed(self, *, user_id: str, name: str, settings: ConnectionSettingsBase) -> Connection:
         """A connection the server hands an account from its own settings
         (`LLMConnectionSeed`), as `create` but not checked with the service:
         the operator's settings, taken as they are (a server that's down
         while this one starts mustn't lose them)."""
-        connection = Connection(
-            user_id=user_id, account_id=self.account_id, kind=settings.KIND.value, settings=settings.public()
-        )
-        self.writes.create(connection, self._secrets_json(settings))
+        connection = self._new_row(user_id=user_id, kind=settings.KIND, name=name, resolved=settings, is_default=None)
+        self._insert(connection, settings)
         return connection
+
+    def _insert(self, connection: Connection, resolved: ConnectionSettingsBase) -> None:
+        """Clear the account's other default when this one is, then the row,
+        in one transaction."""
+        with transaction.atomic():
+            if connection.is_default:
+                self.llm_rules.clear_default(except_id=None)
+            self.writes.create(connection, self._secrets_json(resolved))
 
     def update(self, connection: Connection, data: ConnectionInput, *, dry_run: bool) -> Connection:
         """Writes only what changed (`SecretOwnerWrites.update`): the key
@@ -122,44 +139,79 @@ class ConnectionService(ConnectionReads):
         Raises `ConnectionChanged` when another edit wrote it since it was
         read, `ConnectionGone` when it was deleted."""
         stored = dict(connection.settings)
+        stored_name, was_default = connection.name, connection.is_default
         connection, resolved, prior = self._build_update(connection, data)
         if dry_run:
             return connection
         address = settings_class(ConnectionKind(connection.kind)).ADDRESS_FIELD
         moved = url_origin(str(connection.settings.get(address, ""))) != url_origin(str(stored.get(address, "")))
         secrets_changed = prior is None or moved or resolved.secrets() != prior.secrets()
-        self.writes.update(
-            connection,
-            value=self._secrets_json(resolved) if secrets_changed else None,
-            fields={"settings": connection.settings} if connection.settings != stored else {},
-        )
+        fields: dict[str, object] = {"settings": connection.settings} if connection.settings != stored else {}
+        if connection.name != stored_name:
+            fields[NAME_FIELD] = connection.name
+        if connection.is_default != was_default:
+            fields[DEFAULT_FIELD] = connection.is_default
+        with transaction.atomic():
+            if connection.is_default and not was_default:
+                self.llm_rules.clear_default(except_id=str(connection.id))
+            self.writes.update(
+                connection, value=self._secrets_json(resolved) if secrets_changed else None, fields=fields
+            )
         return connection
 
     def delete(self, connection: Connection) -> None:
         """Disconnect: the row goes, then its secret, once the delete
-        commits. Nothing points at a connection (a saved signal sends without
-        it), so nothing refuses."""
+        commits. The default LLM connection is refused while the account has
+        others (`ConnectionRefused`); the last can go."""
         self._assert_scope(connection)
+        self.llm_rules.refuse_delete(connection)
         self.writes.delete(connection)
 
     # ── helpers ────────────────────────────────────────────────────────
 
     def _build(self, *, user_id: str, data: ConnectionInput) -> tuple[Connection, ConnectionSettingsBase]:
         resolved = self.resolve(data, None)
-        self._refuse_taken(data.kind)
+        name = self.llm_rules.name_for(data.kind, data.name, prior=None)
+        self.llm_rules.refuse_default(data.kind, data.is_default)
+        if data.kind not in LLM_KINDS:
+            self._refuse_taken(data.kind)
         self._refuse_unchecked(resolved)
-        connection = Connection(
-            user_id=user_id, account_id=self.account_id, kind=data.kind.value, settings=resolved.public()
+        connection = self._new_row(
+            user_id=user_id, kind=data.kind, name=name, resolved=resolved, is_default=data.is_default
         )
         return connection, resolved
+
+    def _new_row(
+        self,
+        *,
+        user_id: str,
+        kind: ConnectionKind,
+        name: str,
+        resolved: ConnectionSettingsBase,
+        is_default: bool | None,
+    ) -> Connection:
+        """The unsaved row, the default as `LLMConnectionRules` says."""
+        return Connection(
+            user_id=user_id,
+            account_id=self.account_id,
+            kind=kind.value,
+            name=name,
+            is_default=self.llm_rules.default_for(kind, is_default),
+            settings=resolved.public(),
+        )
 
     def _build_update(
         self, connection: Connection, data: ConnectionInput
     ) -> tuple[Connection, ConnectionSettingsBase, ConnectionSettingsBase | None]:
         resolved, prior = self._resolve(data, connection)
+        name = self.llm_rules.name_for(ConnectionKind(connection.kind), data.name, prior=connection)
+        self.llm_rules.refuse_edit(connection, data.is_default)
         if resolved != prior:
             self._refuse_unchecked(resolved)
         connection.settings = resolved.public()
+        connection.name = name
+        if data.is_default:
+            connection.is_default = True
         return connection, resolved, prior
 
     @staticmethod
@@ -183,13 +235,17 @@ class ConnectionService(ConnectionReads):
             return None, RECONNECT_ROW
 
     def _refuse_taken(self, kind: ConnectionKind) -> None:
-        """An account has one connection of each kind (a kind never changes,
-        so only a create asks)."""
+        """An account has one connection of each kind that isn't an LLM's (a
+        kind never changes, so only a create asks)."""
         if Connection.objects.filter(account_id=self.account_id, kind=kind.value).exists():
             raise self._taken(kind)
 
     @staticmethod
     def _taken(kind: ConnectionKind) -> ConnectionRefused:
+        """The refusal of a row the unique keys turned down: another of the
+        kind, or for an LLM's another of the name (or default) saved meanwhile."""
+        if kind in LLM_KINDS:
+            return ConnectionRefused(NAME_TAKEN_MEANWHILE, NAME_FIELD)
         label = settings_class(kind).LABEL
         return ConnectionRefused(f"{label} is already connected: edit that connection instead", _KIND)
 

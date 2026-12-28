@@ -11,7 +11,7 @@ from integrations.operations.seed import LLMConnectionSeed
 
 
 class Command(BaseCommand):
-    help = "Give each account the server's LLM settings as its LLM connection, once (idempotent)."
+    help = "Give each account the server's LLM settings as its default LLM connection, once (idempotent)."
 
     def handle(self, *args: Any, **options: Any) -> None:
         if seeded := LLMConnectionSeed().seed_existing():

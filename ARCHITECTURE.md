@@ -44,7 +44,7 @@ same change.
   it. Glue that only names its kind stays per kind (`_signal_resource`, each
   app's Used by view). Nothing else is built for a kind that doesn't exist
   yet: one connection per kind per account, with no name, until a kind needs
-  several.
+  several (LLM connections do: named, several per account, one the default).
 - **All kinds in one table, each entry handed whole.** Everything known about a
   kind is one entry in one table, and code takes the kind's entry (or its key,
   to look the entry up) rather than its fields passed one by one, so a new kind

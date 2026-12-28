@@ -1,5 +1,5 @@
 """`manage.py engine_status` - report the LLM reachability + available models
-of each account's LLM connection, using the REAL engine (the OpenAI
+of each account's default LLM connection, using the REAL engine (the OpenAI
 client, from inside the container so it hits the LLM by the same network path
 a judge will). The single in-container reachability check: the quickstart's
 tick step gates on the exit code (0 = every one reachable, 1 = one isn't, or
@@ -12,26 +12,25 @@ from django.core.management.base import BaseCommand, CommandError
 
 from engine import registry as engine_registry
 from integrations.services import ConnectionNeeded, ConnectionService
-from openmagpie_schema.connections import ConnectionKind
 
 # The most accounts' connections one run reports.
 MAX_ACCOUNTS = 20
 
 
 class Command(BaseCommand):
-    help = "Report each account's LLM connection's reachability + models; exit 1 if one is unreachable."
+    help = "Report each account's default LLM connection's reachability + models; exit 1 if one is unreachable."
 
     def handle(self, *args: Any, **options: Any) -> None:
-        account_ids = ConnectionService.Global.llm_accounts(MAX_ACCOUNTS)
+        account_ids = ConnectionService.Global.default_llm_accounts(MAX_ACCOUNTS)
         if not account_ids:
             raise CommandError("No account has an LLM connection yet.")
         failed: list[str] = []
         for account_id in account_ids:
             svc = ConnectionService(account_id=account_id)
-            connection = svc.find_by_kind(ConnectionKind.OPENAI_COMPAT)
+            connection = svc.default_llm()
             if connection is None:
-                continue  # deleted since the ids were read
-            label = f"account {account_id}"
+                continue  # its default was deleted since the ids were read
+            label = f"account {account_id}, {connection.name}"
             try:
                 usable = svc.usable_of(connection)
             except ConnectionNeeded as exc:

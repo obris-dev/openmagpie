@@ -73,7 +73,7 @@ class EngineActionMixin(ExternalFetchMixin):
         except UnhydrateablePayload as exc:
             logger.exception("%s: unhydrateable item for action=%s: %s", self.kind, action.id, exc)
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ITEM_UNREADABLE)
-        # The account's LLM connection (resolved here, not stored). None to run on, or one that can't be used, is a
+        # The account's default LLM connection (resolved here, not stored). None to run on, or one that can't be used, is a
         # PERMANENT defect until the account fixes it -> ERRORED, saying why;
         # the engine call's OWN errors (down, bad JSON) still propagate -> FAILED.
         if config.engine.kind and config.engine.kind not in engine_registry.kinds():

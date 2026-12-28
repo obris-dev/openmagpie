@@ -1,5 +1,6 @@
-"""Engine registry: the engine an LLM step runs on, built from the
-account's LLM connection (`integrations`, `ConnectionService.usable_llm`).
+"""Engine registry: the engine an LLM step runs on, built from one of the
+account's LLM connections (`integrations`, `ConnectionService.usable_llm`):
+the one the step is pinned to (`connection_id`), else the account's default.
 
 A connection's kind is the API it speaks, and each kind has one engine class
 (`ENGINES`): `OpenAICompatEngine` for every server that speaks OpenAI's API.
@@ -32,13 +33,14 @@ _KEPT_ENGINES = 64
 _override: Engine | None = None
 
 
-def engine_for(account_id: str) -> Engine:
-    """The engine for the account's LLM connection. Raises
-    `integrations.services.ConnectionNeeded` when there's none to use (none
-    at all, its key unreadable, its address blocked)."""
+def engine_for(account_id: str, connection_id: str | None = None) -> Engine:
+    """The engine for the account's LLM connection `connection_id`, or its
+    default one when None. Raises `integrations.services.ConnectionNeeded`
+    when there's none to use (none at all, its key unreadable, its address
+    blocked)."""
     if _override is not None:
         return _override
-    usable = ConnectionService(account_id=account_id).usable_llm()
+    usable = ConnectionService(account_id=account_id).usable_llm(connection_id)
     return engine_of(usable.settings)
 
 

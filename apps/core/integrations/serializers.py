@@ -16,6 +16,8 @@ def _wire_fields(connection: Connection) -> dict[str, Any]:
         "id": str(connection.id) if connection.id else None,
         "kind": connection.kind,
         "settings": ConnectionService.redacted_settings(connection),
+        "name": connection.name,
+        "is_default": connection.is_default,
         "user_id": connection.user_id,
         "created_at": connection.created_at,
         "updated_at": connection.updated_at,

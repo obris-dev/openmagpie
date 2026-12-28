@@ -1,7 +1,7 @@
-"""An account's connections as read: by id or kind, a row's settings
-masked for every read, and, the one place a row's secrets are opened
-(through the vault), a connection ready to call its service with
-(`usable`). `ConnectionService` adds the writes."""
+"""An account's connections as read: by id or kind, its LLM connections
+and their default, a row's settings masked for every read, and, the one
+place a row's secrets are opened (through the vault), a connection ready to
+call its service with (`usable`). `ConnectionService` adds the writes."""
 
 from __future__ import annotations
 
@@ -11,10 +11,11 @@ from collections.abc import Sequence
 from functools import cached_property
 from typing import NamedTuple
 
+from django.db import models
 from pydantic import ValidationError
 
 from common.safe_http import outbound_block_reason
-from openmagpie_schema.connections import ConnectionKind, ConnectionSettingsBase, settings_class
+from openmagpie_schema.connections import LLM_KINDS, ConnectionKind, ConnectionSettingsBase, settings_class
 from openmagpie_schema.masking import REDACTED
 from vault.box import SecretsUnreadable
 from vault.models import Secret
@@ -23,6 +24,7 @@ from vault.services import SecretService
 
 from ...models import Connection
 from .._errors import ConnectionNeeded
+from ._llm_rules import LLM_KIND_VALUES
 
 # What holds a connection's secret, as the vault records it.
 SECRET_OWNER_KIND = SecretOwnerKind.CONNECTION
@@ -43,11 +45,11 @@ class ConnectionReads:
         """Across accounts: what the vault's sweep asks."""
 
         @staticmethod
-        def llm_accounts(limit: int) -> builtins.list[str]:
-            """The ids of accounts (at most `limit`) with an LLM connection,
-            oldest connection first: what a server-wide probe of the LLMs in
-            use asks."""
-            rows = Connection.objects.filter(kind=ConnectionKind.OPENAI_COMPAT.value).order_by("id")
+        def default_llm_accounts(limit: int) -> builtins.list[str]:
+            """The ids of accounts (at most `limit`) with a default LLM
+            connection, oldest connection first: what a server-wide probe of
+            the LLMs in use asks."""
+            rows = Connection.objects.filter(is_default=True, kind__in=LLM_KIND_VALUES).order_by("id")
             return [str(account_id) for account_id in rows.values_list("account_id", flat=True)[:limit]]
 
         @staticmethod
@@ -62,6 +64,10 @@ class ConnectionReads:
         if not account_id:
             raise ValueError("ConnectionService needs an account_id")
         self.account_id = account_id
+
+    def _rows(self) -> models.QuerySet[Connection]:
+        """The account's LLM connections."""
+        return Connection.objects.filter(account_id=self.account_id, kind__in=LLM_KIND_VALUES)
 
     @cached_property
     def vault(self) -> SecretService:
@@ -81,8 +87,18 @@ class ConnectionReads:
         return Connection.objects.get(id=connection_id, account_id=self.account_id)
 
     def find_by_kind(self, kind: ConnectionKind) -> Connection | None:
-        """The account's connection of `kind` (there's one at most), or None."""
+        """The account's connection of `kind`, one it keeps one of, or None."""
+        if kind in LLM_KINDS:
+            raise ValueError(f"an account keeps several {kind} connections: ask for one by id or the default")
         return Connection.objects.filter(account_id=self.account_id, kind=kind.value).first()
+
+    def llms(self, limit: int) -> builtins.list[Connection]:
+        """The account's LLM connections, the default first, then by name."""
+        return list(self._rows().order_by("-is_default", "name", "id")[:limit])
+
+    def default_llm(self) -> Connection | None:
+        """The account's default LLM connection, or None when it has none."""
+        return self._rows().filter(is_default=True).first()
 
     @staticmethod
     def redacted_settings(connection: Connection) -> dict[str, object]:
@@ -115,10 +131,14 @@ class ConnectionReads:
             raise ConnectionNeeded.missing(kind)
         return self.usable_of(connection)
 
-    def usable_llm(self) -> UsableConnection:
-        """The account's LLM connection with its secrets, as `usable`
-        (`ConnectionNeeded.no_llm` when it has none)."""
-        connection = self.find_by_kind(ConnectionKind.OPENAI_COMPAT)
+    def usable_llm(self, connection_id: str | None) -> UsableConnection:
+        """The LLM connection `connection_id`, or the account's default when
+        None, with its secrets, as `usable` (`ConnectionNeeded` saying why
+        not; `no_llm` when there's none to use)."""
+        rows = self._rows()
+        connection = (
+            rows.filter(is_default=True).first() if connection_id is None else rows.filter(id=connection_id).first()
+        )
         if connection is None:
             raise ConnectionNeeded.no_llm()
         return self.usable_of(connection)

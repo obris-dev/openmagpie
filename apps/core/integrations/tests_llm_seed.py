@@ -10,7 +10,6 @@ from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
 from integrations.models import Connection, ConnectionSeed
 from integrations.services import ConnectionService
-from openmagpie_schema.connections import ConnectionKind
 
 LLM = {"ENGINE_BASE_URL": "http://ollama.test:11434/v1", "ENGINE_MODEL": "qwen3.5:9b", "ENGINE_API_KEY": ""}
 
@@ -30,9 +29,9 @@ class LLMSeedTests(TestCase):
             call_command("seed_llm_connections")
         rows = Connection.objects.filter(kind="openai_compat")
         self.assertEqual(sorted(rows.values_list("account_id", flat=True)), sorted([first, second]))
-        connection = ConnectionService(account_id=first).find_by_kind(ConnectionKind.OPENAI_COMPAT)
+        connection = ConnectionService(account_id=first).default_llm()
         assert connection is not None
-        self.assertEqual(connection.settings["default_model"], "qwen3.5:9b")
+        self.assertEqual((connection.name, connection.settings["default_model"]), ("ollama.test", "qwen3.5:9b"))
 
     @override_settings(**LLM)
     def test_a_new_installs_first_account_gets_it_and_no_later_one(self) -> None:
@@ -40,8 +39,8 @@ class LLMSeedTests(TestCase):
         self.assertFalse(ConnectionSeed.objects.exists())
         first = _signup("first@example.com")
         later = _signup("later@example.com")
-        self.assertIsNotNone(ConnectionService(account_id=first).find_by_kind(ConnectionKind.OPENAI_COMPAT))
-        self.assertIsNone(ConnectionService(account_id=later).find_by_kind(ConnectionKind.OPENAI_COMPAT))
+        self.assertIsNotNone(ConnectionService(account_id=first).default_llm())
+        self.assertIsNone(ConnectionService(account_id=later).default_llm())
 
     @override_settings(ENGINE_BASE_URL="http://ollama.test:11434/v1", ENGINE_MODEL="")
     def test_no_model_hands_nothing_off_and_leaves_it_unspent(self) -> None:

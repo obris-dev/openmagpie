@@ -18,6 +18,8 @@ const SAVED = {
   kind: "openbower",
   settings: { server_url: "https://openbower.example.com:8443", api_key: "***" },
   user_id: "u1",
+  name: "",
+  is_default: false,
   created_at: null,
   updated_at: null,
 };
