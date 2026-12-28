@@ -30,10 +30,12 @@ def known_kind(connection: AnyConnection) -> ConnectionKind | None:
 
 
 def label(connection: AnyConnection) -> str:
-    """How a connection is called: its kind's label ("OpenBower"), or a newer
-    kind's plain name; an account has one of each kind."""
+    """How a connection is called: its kind's label ("OpenBower") or a newer
+    kind's plain name, then its own name for a kind an account keeps
+    several of ("OpenAI-compatible LLM Home")."""
     kind = known_kind(connection)
-    return settings_class(kind).LABEL if kind is not None else str(connection.kind)
+    kind_label = settings_class(kind).LABEL if kind is not None else str(connection.kind)
+    return f"{kind_label} {connection.name}" if connection.name else kind_label
 
 
 def newer_kind(connection: AnyConnection) -> str:
