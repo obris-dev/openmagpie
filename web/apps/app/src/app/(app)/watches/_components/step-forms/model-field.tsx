@@ -34,7 +34,12 @@ export function ModelField({
       if (cancelled) return;
       setEngines(
         res.status === RESULT.OK
-          ? { status: "ok", engines: res.data.items ?? [], defaultKind: res.data.default_kind ?? "" }
+          ? {
+              status: "ok",
+              // A step runs on the account's default LLM connection: its models only.
+              engines: (res.data.items ?? []).filter((engine) => engine.connection_id === res.data.default_connection_id),
+              defaultKind: res.data.default_kind ?? "",
+            }
           : { status: "error" },
       );
     }

@@ -14,7 +14,7 @@ import typer
 
 from openmagpie.commands._shared.connections import connection_fix
 from openmagpie.commands.connection import _crud, _kinds
-from openmagpie.commands.connection._render import connection_record
+from openmagpie.commands.connection._render import _CONNECTION_COLUMNS, connection_record
 from openmagpie_schema.connections import ConnectionKind, ConnectionWire
 
 LLM_SETTINGS = {"api": "openai_compat", "base_url": "http://ollama.test:11434/v1", "api_key": "", "default_model": "m"}
@@ -22,13 +22,25 @@ LLM_SETTINGS = {"api": "openai_compat", "base_url": "http://ollama.test:11434/v1
 
 def _llm(settings: dict | None = None) -> ConnectionWire:
     return ConnectionWire.model_validate(
-        {"id": "c3", "kind": "llm", "settings": settings or LLM_SETTINGS, "user_id": "u"}
+        {
+            "id": "c3",
+            "kind": "llm",
+            "name": "ollama",
+            "is_default": True,
+            "settings": settings or LLM_SETTINGS,
+            "user_id": "u",
+        }
     )
 
 
 class LLMRowTests(unittest.TestCase):
-    def test_a_list_row_shows_its_address(self) -> None:
-        self.assertEqual(connection_record(_llm())["address"], "http://ollama.test:11434/v1")
+    def test_a_list_row_shows_its_address_name_and_default(self) -> None:
+        record = connection_record(_llm())
+        self.assertEqual(
+            (record["address"], record["name"], record["is_default"]), ("http://ollama.test:11434/v1", "ollama", True)
+        )
+        fmt = {c.header: c.fmt for c in _CONNECTION_COLUMNS}["DEFAULT"]
+        self.assertEqual((fmt and fmt(True), fmt and fmt(False)), ("default", ""))
 
     def test_a_row_of_an_api_this_magpie_doesnt_know_shows_none(self) -> None:
         self.assertEqual(connection_record(_llm({**LLM_SETTINGS, "api": "anthropic"}))["address"], "")

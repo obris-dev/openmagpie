@@ -13,11 +13,14 @@ from ... import console
 from ...api.connection import ConnectionMutationResponse, ConnectionWire
 from .._shared import col
 
-# Default `connection list` columns: what it is and where it connects
+# Default `connection list` columns: what it is, its name and whether it's
+# the default (a kind an account keeps several of), and where it connects
 # (`address`, from `connection_record`).
 _CONNECTION_COLUMNS = [
     col("ID:id"),
     col("KIND:kind"),
+    col("NAME:name"),
+    col("DEFAULT:is_default", fmt=lambda v: "default" if v else ""),
     col("URL:address"),
 ]
 
@@ -40,6 +43,11 @@ def _print_connection(connection: ConnectionWire | ConnectionMutationResponse, t
     console.header(title)
     rows: list[tuple[str, str]] = [
         ("kind", str(connection.kind)),
+        *(
+            (("name", connection.name), ("default", "yes" if connection.is_default else "no"))
+            if connection.name
+            else ()
+        ),
         *((name, console.EMPTY if value in (None, "") else str(value)) for name, value in connection.settings.items()),
     ]
     columns: list[console.Column[tuple[str, str]]] = [

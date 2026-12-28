@@ -1,0 +1,106 @@
+"""An account keeps several LLM connections through `/v1/connections`, each
+named, one the default: the first is the default, a name is needed and not
+taken twice, making another the default moves it, the default can't be
+unset or deleted while others are left (the last can go), a kind kept one of
+takes no name or default, and `/v1/engines` lists them all, the default first."""
+
+from typing import Any
+from unittest import mock
+
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from accounts.services import AccountService
+from auth_api.operations.signup import SignupOperation
+from integrations.models import Connection
+from integrations.services import ConnectionService
+from integrations.services._connection._several import DELETE_DEFAULT, KEEP_A_DEFAULT
+from integrations.tests_connections import with_check
+from integrations.tests_llm_connections import OK, _llm
+from openmagpie_schema.connection_kinds import keeps_several
+from openmagpie_schema.connections import ConnectionKind
+from openmagpie_schema.engine import EngineStatus
+
+LAPTOP = "http://laptop.test:1234/v1"
+
+
+class SeveralLLMConnectionTests(TestCase):
+    def setUp(self) -> None:
+        user = SignupOperation(email="several@example.com", password="Str0ng-Passw0rd!").run()
+        account_id = AccountService.Global.primary_account_id_for(user_id=str(user.id))
+        assert account_id is not None
+        self.account_id: str = account_id
+        self.client = APIClient()
+        self.client.force_authenticate(user=user)
+
+    def _send(self, method: str, path: str, body: dict[str, Any] | None, status: int) -> dict[str, Any]:
+        with with_check(OK):
+            resp = getattr(self.client, method)(path, body, format="json")
+        self.assertEqual(resp.status_code, status, resp.content)
+        return resp.json() if resp.content else {}
+
+    def _create(self, body: dict[str, Any], status: int = 201) -> dict[str, Any]:
+        return self._send("post", "/v1/connections", body, status)
+
+    def _defaults(self) -> list[str]:
+        return [c.name for c in Connection.objects.filter(account_id=self.account_id, is_default=True)]
+
+    def test_the_first_is_the_default_and_making_another_one_moves_it(self) -> None:
+        first = self._create(_llm())
+        second = self._create(_llm(url=LAPTOP, name="laptop"))
+        self.assertEqual((first["is_default"], second["is_default"]), (True, False))
+        moved = self._send(
+            "put", f"/v1/connections/{second['id']}", {**_llm(url=LAPTOP), "name": None, "is_default": True}, 200
+        )
+        self.assertEqual((moved["name"], moved["is_default"]), ("laptop", True))
+        # FAILS if the old default isn't cleared in the same write.
+        self.assertEqual(self._defaults(), ["laptop"])
+        third = self._create({**_llm(url="http://box.test:8080/v1", name="box"), "is_default": True})
+        self.assertTrue(third["is_default"])
+        self.assertEqual(self._defaults(), ["box"])
+
+    def test_a_name_is_needed_and_not_taken_twice(self) -> None:
+        self._create(_llm())
+        nameless = self._create({**_llm(url=LAPTOP), "name": "  "}, status=400)
+        self.assertIn("Name it", nameless["name"][0])
+        taken = self._create(_llm(url=LAPTOP), status=400)
+        self.assertIn("already an LLM connection named ollama", taken["name"][0])
+
+    def test_the_default_cant_be_unset_or_deleted_while_others_are_left_and_the_last_can_go(self) -> None:
+        first = self._create(_llm())
+        second = self._create(_llm(url=LAPTOP, name="laptop"))
+        unset = self._send("put", f"/v1/connections/{first['id']}", {**_llm(), "is_default": False}, 400)
+        self.assertEqual(unset["is_default"], [KEEP_A_DEFAULT])
+        refused = self._send("delete", f"/v1/connections/{first['id']}", None, 400)
+        self.assertEqual(refused["is_default"], [DELETE_DEFAULT])
+        self._send("delete", f"/v1/connections/{second['id']}", None, 204)
+        self._send("delete", f"/v1/connections/{first['id']}", None, 204)
+        self.assertFalse(Connection.objects.filter(account_id=self.account_id).exists())
+
+    def test_a_kind_kept_one_of_takes_no_name_or_default(self) -> None:
+        bower = {"kind": "openbower", "settings": {"server_url": "https://openbower.example.com", "api_key": "k"}}
+        for extra, field in (({"name": "mine"}, "name"), ({"is_default": True}, "is_default")):
+            with self.subTest(extra=extra):
+                self.assertIn(field, self._create({**bower, **extra}, status=400))
+
+    def test_the_step_runs_on_the_default(self) -> None:
+        self._create(_llm())
+        second = self._create(_llm(url=LAPTOP, name="laptop"))
+        svc = ConnectionService(account_id=self.account_id)
+        self.assertEqual(getattr(svc.usable_llm().settings, "base_url", None), "http://ollama.test:11434/v1")
+        self._send(
+            "put", f"/v1/connections/{second['id']}", {**_llm(url=LAPTOP, name="laptop"), "is_default": True}, 200
+        )
+        self.assertEqual(getattr(svc.usable_llm().settings, "base_url", None), LAPTOP)
+
+    def test_engines_lists_every_one_the_default_first(self) -> None:
+        self._create(_llm())
+        second = self._create({**_llm(url=LAPTOP, name="laptop"), "is_default": True})
+        up = EngineStatus(kind="openai_compat", available=True, default_model="m1")
+        with mock.patch("engine.engines.OpenAICompatEngine.status", return_value=up):
+            body = self.client.get("/v1/engines").json()
+        self.assertEqual([i["name"] for i in body["items"]], ["laptop", "ollama"])
+        self.assertEqual(body["default_connection_id"], second["id"])
+
+    def test_the_kind_table_says_which_kinds_keep_several(self) -> None:
+        self.assertEqual({k for k in ConnectionKind if keeps_several(k)}, {ConnectionKind.LLM})

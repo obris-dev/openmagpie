@@ -33,7 +33,8 @@ OPENBOWER_EXAMPLE_ADDRESS = "https://openbower.example.com"
 CONNECTION_SECRET_MAX = 4096
 # The longest address a connection keeps (stored and shown in the clear).
 CONNECTION_ADDRESS_MAX = 2048
-# The longest model name a connection keeps.
+# The longest name a connection keeps, and the longest model name.
+CONNECTION_NAME_MAX = 255
 CONNECTION_MODEL_MAX = 255
 
 
@@ -221,16 +222,37 @@ class OpenAICompatSettings(ConnectionSettingsBase):
         return v
 
 
+# A connection's name when its address has no host to name it for.
+FALLBACK_CONNECTION_NAME = "LLM"
+
+
+def connection_name_for(address: str) -> str:
+    """The name a connection gets from its address (the hand-off's, the
+    CLI's when none is given): its host."""
+    return urlsplit(address).hostname or FALLBACK_CONNECTION_NAME
+
+
 class ConnectionInput(BaseModel):
     """The body of a create or edit (`POST /v1/connections`, `PUT
     /v1/connections/<id>`): its kind and that kind's settings, checked against
-    its model. An account has one connection of each kind. On an edit a
-    secret sent back masked keeps the saved one. Read-only fields an edit seed
-    carries (`id`, `created_at`) are ignored."""
+    its model. An account has one connection of most kinds, and several of a
+    kind that keeps several (an LLM's, `CONNECTION_KINDS`), each with a
+    `name`; `is_default` makes it the one steps use when they name none (the
+    first of the kind is the default without it). On an edit a secret sent
+    back masked keeps the saved one, and `name` or `is_default` left out
+    (null) keeps it. Read-only fields an edit seed carries (`id`,
+    `created_at`) are ignored."""
 
     kind: ConnectionKind
     settings: dict[str, Any] = Field(default_factory=dict)
+    name: StoredStr | None = Field(default=None, max_length=CONNECTION_NAME_MAX)
+    is_default: bool | None = None
     model_config = {"extra": "ignore", "hide_input_in_errors": True}
+
+    @field_validator("name")
+    @classmethod
+    def _check_name(cls, v: str | None) -> str | None:
+        return None if v is None else v.strip()
 
 
 class ConnectionCheckInput(ConnectionInput):
@@ -250,6 +272,9 @@ class ConnectionWire(BaseModel):
     # The enum first, so a known kind reads as one; anything else as text.
     kind: ConnectionKind | str = Field(union_mode="left_to_right")
     settings: dict[str, Any] = Field(default_factory=dict)
+    # Empty, and false, for a kind an account keeps one of.
+    name: str = ""
+    is_default: bool = False
     # creator, audit/display only (account-scoped reads, not an ownership filter)
     user_id: str
     created_at: datetime | None = None

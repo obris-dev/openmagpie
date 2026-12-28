@@ -18,8 +18,8 @@ from .operations.probe import LLMProbeOperation, engine_kind
 
 
 class EngineListView(AccountScopedAPIView):
-    """GET /v1/engines: the account's LLM connection, with its reachability
-    and models; none when it has none.
+    """GET /v1/engines: each of the account's LLM connections, the default
+    first, with its reachability and models; none when it has none.
     `status()` never raises, so an unreachable server renders as
     `available=False, unreachable_reason=...`, and a connection that can't
     be used (its key unreadable, its address blocked) says why the same way:
@@ -28,10 +28,10 @@ class EngineListView(AccountScopedAPIView):
 
     def get(self, request):
         probe = LLMProbeOperation(account_id=request.account_id)
-        status, connection = probe.status(), probe.connection
-        if status is None or connection is None:
+        default = probe.default
+        if default is None:
             return Response(EngineListResponse().model_dump(mode="json"))
         body = EngineListResponse(
-            items=[status], default_kind=engine_kind(connection), default_connection_id=str(connection.id)
+            items=probe.statuses(), default_kind=engine_kind(default), default_connection_id=str(default.id)
         )
         return Response(body.model_dump(mode="json"))

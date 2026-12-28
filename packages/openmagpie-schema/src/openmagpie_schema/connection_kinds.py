@@ -20,11 +20,14 @@ from .connections import (
 @dataclass(frozen=True)
 class ConnectionKindSpec:
     """A kind's name in messages and its settings: one model (`settings`), or
-    one per API it can speak (`apis`, picked by the settings' `api`)."""
+    one per API it can speak (`apis`, picked by the settings' `api`).
+    `several`: an account keeps several of the kind, each named, one of them
+    its default; else one, with no name."""
 
     label: str
     settings: type[ConnectionSettingsBase] | None = None
     apis: Mapping[str, type[ConnectionSettingsBase]] = field(default_factory=dict)
+    several: bool = False
 
     def classes(self) -> tuple[type[ConnectionSettingsBase], ...]:  # every model the kind's settings can be
         return (self.settings,) if self.settings is not None else tuple(self.apis.values())
@@ -32,7 +35,9 @@ class ConnectionKindSpec:
 
 CONNECTION_KINDS: dict[ConnectionKind, ConnectionKindSpec] = {
     ConnectionKind.OPENBOWER: ConnectionKindSpec("OpenBower", settings=OpenBowerSettings),
-    ConnectionKind.LLM: ConnectionKindSpec("LLM", apis={LLMApi.OPENAI_COMPAT.value: OpenAICompatSettings}),
+    ConnectionKind.LLM: ConnectionKindSpec(
+        "LLM", apis={LLMApi.OPENAI_COMPAT.value: OpenAICompatSettings}, several=True
+    ),
 }
 
 
@@ -44,6 +49,11 @@ class UnknownApiError(ValueError):
 
 def kind_label(kind: ConnectionKind) -> str:
     return CONNECTION_KINDS[kind].label
+
+
+def keeps_several(kind: ConnectionKind) -> bool:
+    """Whether an account keeps several connections of `kind` (named, one the default)."""
+    return CONNECTION_KINDS[kind].several
 
 
 def settings_class(kind: ConnectionKind, settings: Mapping[str, Any] | None = None) -> type[ConnectionSettingsBase]:

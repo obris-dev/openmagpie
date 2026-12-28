@@ -1,6 +1,5 @@
 """`/v1/connections` for an LLM connection (`openai_compat`): checked with
-the LLM before it's saved, one per account (a second refused, as for any
-kind), a key left empty reads back empty and one that's set masked, and its
+the LLM before it's saved, a key left empty reads back empty and one that's set masked, and its
 address follows LLM_BLOCK_PRIVATE_IPS rather than the webhook rules."""
 
 from typing import Any
@@ -22,8 +21,12 @@ LOCAL = "http://192.168.1.5:11434/v1"
 WEBHOOKS_LOCKED = {"WEBHOOK_BLOCK_PRIVATE_IPS": True, "WEBHOOK_REQUIRE_HTTPS": True}
 
 
-def _llm(url: str = "http://ollama.test:11434/v1", key: str = "") -> dict[str, Any]:
-    return {"kind": "llm", "settings": {"api": "openai_compat", "base_url": url, "api_key": key, "default_model": "m1"}}
+def _llm(url: str = "http://ollama.test:11434/v1", key: str = "", name: str = "ollama") -> dict[str, Any]:
+    return {
+        "kind": "llm",
+        "name": name,
+        "settings": {"api": "openai_compat", "base_url": url, "api_key": key, "default_model": "m1"},
+    }
 
 
 class LLMConnectionTests(TestCase):
@@ -42,11 +45,6 @@ class LLMConnectionTests(TestCase):
         if status == 201:
             check.assert_called_once()
         return resp.json()
-
-    def test_one_per_account(self) -> None:
-        self._create(_llm())
-        refused = self._create(_llm(url="http://laptop.test:1234/v1"), status=400)
-        self.assertIn("already connected", refused["kind"][0])
 
     def test_it_stores_the_api_it_speaks_and_one_it_doesnt_name_is_refused_under_api(self) -> None:
         for api in (None, "anthropic"):

@@ -1,0 +1,65 @@
+"""An account keeps several connections of a kind that keeps several (an
+LLM's), each named, one its default; one of any other kind, with no name.
+An account had at most one LLM connection before this: it becomes the
+account's default, named for its address's host (as the hand-off names one,
+`connection_name_for`), so its steps keep running on it.
+
+Self-contained: the naming below is the app's as of this migration
+(`openmagpie_schema.connections.connection_name_for`), frozen here."""
+
+from urllib.parse import urlsplit
+
+from django.db import migrations, models
+
+KIND = "llm"
+FALLBACK_NAME = "LLM"
+
+
+def name_for(base_url: str) -> str:
+    """A connection's name from its address: its host."""
+    return urlsplit(base_url).hostname or FALLBACK_NAME
+
+
+def name_and_default_each_llm_connection(apps, schema_editor):
+    Connection = apps.get_model("integrations", "Connection")
+    for connection in Connection.objects.filter(kind=KIND, name="").iterator(chunk_size=500):
+        connection.name = name_for(str(connection.settings.get("base_url", "")))
+        connection.is_default = True
+        connection.save(update_fields=["name", "is_default"])
+
+
+class Migration(migrations.Migration):
+
+    dependencies = [
+        ('integrations', '0003_llm_connections_from_settings'),
+    ]
+
+    operations = [
+        migrations.RemoveConstraint(
+            model_name='connection',
+            name='uniq_connection_account_kind',
+        ),
+        migrations.AddField(
+            model_name='connection',
+            name='is_default',
+            field=models.BooleanField(default=False, verbose_name='is default'),
+        ),
+        migrations.AddField(
+            model_name='connection',
+            name='name',
+            field=models.CharField(blank=True, default='', max_length=255, verbose_name='name'),
+        ),
+        migrations.RunPython(name_and_default_each_llm_connection, migrations.RunPython.noop),
+        migrations.AddConstraint(
+            model_name='connection',
+            constraint=models.UniqueConstraint(fields=('account_id', 'kind', 'name'), name='uniq_connection_account_kind_name'),
+        ),
+        migrations.AddConstraint(
+            model_name='connection',
+            constraint=models.UniqueConstraint(condition=models.Q(('is_default', True)), fields=('account_id', 'kind'), name='uniq_connection_default'),
+        ),
+        migrations.AddConstraint(
+            model_name='connection',
+            constraint=models.CheckConstraint(condition=models.Q(('is_default', True), ('name', ''), _negated=True), name='connection_default_named'),
+        ),
+    ]

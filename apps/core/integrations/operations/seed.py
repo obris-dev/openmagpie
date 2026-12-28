@@ -48,7 +48,7 @@ class LLMConnectionSeedOperation:
             if AccountService.Global.others_exist(self.account_id):
                 return False
             svc = ConnectionService(account_id=self.account_id)
-            if svc.find_by_kind(ConnectionKind.LLM) is not None:
+            if svc.rows(ConnectionKind.LLM).exists():
                 return False
             svc.seed(user_id=self.user_id, settings=llm)
         logger.info("llm seed: handed the server's LLM settings to the first account")

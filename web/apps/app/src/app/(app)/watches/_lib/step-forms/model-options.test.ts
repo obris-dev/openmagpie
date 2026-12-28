@@ -7,6 +7,7 @@ import { modelOptions, type EngineRead } from "./model-options";
 const engine = (kind: string, models: string[], defaultModel = ""): EngineStatus => ({
   kind,
   connection_id: null,
+  name: "",
   available: true,
   available_models: models,
   default_model: defaultModel,

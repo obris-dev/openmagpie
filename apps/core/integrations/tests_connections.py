@@ -63,7 +63,8 @@ class ConnectionApiTests(TestCase):
         self.assertEqual(check.call_args.args[0].api_key, KEY)
         body = resp.json()
         self.assertEqual((body["kind"], body["settings"]), ("openbower", {"server_url": SERVER, "api_key": "***"}))
-        self.assertNotIn("name", body)
+        # A kind an account keeps one of has no name and no default.
+        self.assertEqual((body["name"], body["is_default"]), ("", False))
         row = Connection.objects.get(id=body["id"])
         # FAILS if the key is stored in the clear anywhere on the row, or its
         # secret isn't the vault's, sealed and recording what holds it.

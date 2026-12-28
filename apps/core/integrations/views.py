@@ -82,7 +82,8 @@ class ConnectionListCreateView(_CallsOutThrottled, ConnectionSvcMixin, AccountSc
 
 
 class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
-    """GET / PUT / DELETE /v1/connections/<id>; a delete disconnects."""
+    """GET / PUT / DELETE /v1/connections/<id>; a delete disconnects. The
+    default of a kind kept several of is refused (400) while others are left."""
 
     def get(self, request, connection_id: str):
         return Response(connection_wire(self.connection).model_dump(mode="json"))
@@ -106,7 +107,10 @@ class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
         return Response(connection_mutation(connection, dry_run=dry_run).model_dump(mode="json"))
 
     def delete(self, request, connection_id: str):
-        self.connection_svc.delete(self.connection)
+        try:
+            self.connection_svc.delete(self.connection)
+        except ConnectionRefused as exc:
+            return _refused(exc)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

@@ -16,12 +16,11 @@ from pydantic import BaseModel
 
 
 class EngineStatus(BaseModel):
-    """The reachability of the account's LLM connection.
+    """The reachability of one of the account's LLM connections.
 
     `kind` is the engine it runs on (the API it speaks, `openai_compat`).
     `default_model` is the connection's default model, the one a step
-    uses when its `engine.model` is empty; empty when the connection can't
-    be used.
+    uses when its `engine.model` is empty.
 
     `available_models` is the upstream's loaded set when reachable;
     when unreachable it's an empty list (the server didn't see anything
@@ -29,8 +28,9 @@ class EngineStatus(BaseModel):
     """
 
     kind: str
-    # The account's LLM connection this is (`/v1/connections`).
+    # The account's LLM connection this is (`/v1/connections`), and its name.
     connection_id: str | None = None
+    name: str = ""
     default_model: str = ""
     available: bool
     available_models: list[str] = []
@@ -44,10 +44,10 @@ class EngineStatus(BaseModel):
 
 
 class EngineListResponse(BaseModel):
-    """`GET /v1/engines` envelope. One entry for the account's LLM
-    connection, none when it has none; `default_connection_id` is the one a
-    step runs on (null when the account has none), and `default_kind` the
-    engine that connection runs on."""
+    """`GET /v1/engines` envelope. One entry per LLM connection of the
+    account, the default first, none when it has none;
+    `default_connection_id` is the one a step runs on (null when the account
+    has none), and `default_kind` the engine that connection runs on."""
 
     items: list[EngineStatus] = []
     default_kind: str = ""
