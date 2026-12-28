@@ -275,11 +275,12 @@ BACKFILL_CLAIMABLE_STATES = frozenset({WatchActionBackfillState.PENDING, WatchAc
 
 class ActionResourceKind(StrEnum):
     """What a step can point at that's saved apart from it, set up once and
-    shared (`WatchActionConfigBase.resource`). Today every kind is a delivery
-    step's destination, what its Send to picks: a saved webhook, or a saved
-    OpenBower signal; another kind of step could point at another kind
-    later. Recorded beside the step so the steps using one are one lookup
-    (its Used by, its delete refused while any do)."""
+    shared (`WatchActionConfigBase.resource`): a delivery step's destination,
+    what its Send to picks (a saved webhook, a saved OpenBower signal), or
+    the LLM connection a filter or extract step runs on. Recorded beside the
+    step so the steps using one are one lookup (its Used by, its delete
+    refused while any do)."""
 
     WEBHOOK = "webhook"
     OPENBOWER_SIGNAL = "openbower_signal"
+    LLM_CONNECTION = "llm_connection"

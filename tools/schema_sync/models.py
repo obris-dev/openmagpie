@@ -25,10 +25,12 @@ from openmagpie_schema.connections import (
     ConnectionCheckInput,
     ConnectionCheckResponse,
     ConnectionInput,
+    ConnectionInUseResponse,
     ConnectionListResponse,
     ConnectionMutationResponse,
     ConnectionNeededResponse,
     ConnectionWire,
+    OpenAICompatSettings,
     OpenBowerSettings,
 )
 from openmagpie_schema.engine import EngineListResponse, EngineStatus
@@ -175,7 +177,9 @@ CONTRACT_MODELS = [
     ConnectionCheckInput,
     ConnectionCheckResponse,
     ConnectionNeededResponse,
+    ConnectionInUseResponse,
     OpenBowerSettings,
+    OpenAICompatSettings,
     # Saved OpenBower signals (Settings | OpenBower, `magpie openbower
     # signal`): read, create, import or edit (the webhook URL masked on read)
     OpenBowerSignalWire,
@@ -309,6 +313,7 @@ INPUT_MODELS = [
     ConnectionInput,
     ConnectionCheckInput,
     OpenBowerSettings,
+    OpenAICompatSettings,
     WatchInput,
     WatchChangeInput,
     SemanticFilterActionInput,

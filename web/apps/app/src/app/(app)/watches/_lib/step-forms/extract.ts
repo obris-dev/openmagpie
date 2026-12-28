@@ -1,6 +1,6 @@
 import type { ExtractConfig } from "@magpie/schema";
 
-import { engineOf, readLinkedChanged, savedModel, savedReadLinked } from "./engine";
+import { engineOf, readLinkedChanged, savedConnection, savedModel, savedReadLinked } from "./engine";
 import { newCheck } from "@/app/_lib/form-check";
 import { nextRowKey } from "@/app/_lib/row-key";
 import { checkNames, rowKey } from "./keys";
@@ -88,6 +88,7 @@ export const EXTRACT_FORM: StepForm<ExtractValues, ExtractConfig> = {
     [EXTRACT_FIELD.INSTRUCTIONS]: values.instructions.trim(),
     [EXTRACT_FIELD.READ_LINKED]: values.readLinked,
     [EXTRACT_FIELD.ENGINE]: engineOf(values.model),
+    connection_id: savedConnection(prior),
   }),
   changed: (values) => readLinkedChanged(values.readLinked),
   check: (values) => {

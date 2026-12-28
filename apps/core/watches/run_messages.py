@@ -88,9 +88,9 @@ BACKFILL_TIMED_OUT_EXHAUSTED = "The backfill repeatedly timed out and has exhaus
 
 def engine_rejected(*, reasoning_effort_sent: str) -> str:
     """The LLM answered, but rejected the request as malformed/unauthorized/not-found
-    (a 4xx retrying can't fix): a server-config defect, not a transient blip. Names
-    ENGINE_REASONING_EFFORT only when the refused request carried it."""
-    named = "ENGINE_BASE_URL, ENGINE_MODEL, ENGINE_API_KEY, and ENGINE_REASONING_EFFORT"
+    (a 4xx retrying can't fix): its connection's settings, not a transient blip.
+    Names the reasoning setting only when the refused request carried it."""
+    named = "address, API key, model, and reasoning"
     if not reasoning_effort_sent:
-        named = "ENGINE_BASE_URL, ENGINE_MODEL, and ENGINE_API_KEY"
-    return f"The LLM rejected the request as misconfigured (verify {named} on the server)."
+        named = "address, API key, and model"
+    return f"The LLM rejected the request as misconfigured (check its connection's {named})."

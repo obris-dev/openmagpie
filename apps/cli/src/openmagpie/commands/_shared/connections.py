@@ -12,6 +12,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from openmagpie_schema.connections import (
+    LLM_KINDS,
     ConnectionKind,
     ConnectionNeededResponse,
     ConnectionProblem,
@@ -25,10 +26,17 @@ from .upgrade import UPGRADE_HINT
 KIND_FLAG = "--kind"
 ADDRESS_FLAG = "--url"
 SECRET_FLAG = "--key"
+# An LLM connection's own settings (`openai_compat`).
+NAME_FLAG = "--name"
+MODEL_FLAG = "--model"
+REASONING_FLAG = "--reasoning"
+DEFAULT_FLAG = "--default"
 
 
 def create_command(kind: str) -> str:
     """How to connect `kind`: the command, its key read as `create` says."""
+    if kind in LLM_KINDS:
+        return f"magpie connection create {KIND_FLAG} {kind} {ADDRESS_FLAG} <address> {MODEL_FLAG} <model>"
     return f"magpie connection create {KIND_FLAG} {kind} {ADDRESS_FLAG} <address>"
 
 

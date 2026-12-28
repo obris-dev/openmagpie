@@ -28,8 +28,12 @@ def check(connection_id: str = typer.Argument(..., help="Connection id.")) -> No
     result = ac.api.connection.check(_check_body(connection))
     if result.ok:
         console.success(f"{label(connection)} works | {result.duration_ms} ms")
+        if result.models:
+            console.log(f"Models: {', '.join(result.models)}")
         return
     console.error(f"{label(connection)}: {result.error or 'the check failed'} | {result.duration_ms} ms")
+    if result.models:
+        console.log(f"Models it serves: {', '.join(result.models)}")
     if hint := _fix_for(cls, connection, result.field):
         console.hint(hint)
     raise typer.Exit(code=1)

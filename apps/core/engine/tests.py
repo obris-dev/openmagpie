@@ -20,7 +20,7 @@ from openai import (
     UnprocessableEntityError,
 )
 
-from engine import checks, registry
+from engine import checks
 from engine.engines import EngineRequestRejected, OpenAICompatEngine
 from engine.scripts import probe
 from openmagpie_schema.watch_actions import ExtractField
@@ -109,7 +109,7 @@ class JudgeTests(SimpleTestCase):
         eng = OpenAICompatEngine(base_url="http://llm.test/v1", default_model="")
         with self.assertRaises(EngineRequestRejected) as ctx:
             eng.judge(PAYLOAD, instructions="x")
-        self.assertIn("ENGINE_MODEL", str(ctx.exception))
+        self.assertIn("default model", str(ctx.exception))
 
 
 class JudgeErrorBucketTests(SimpleTestCase):
@@ -123,7 +123,7 @@ class JudgeErrorBucketTests(SimpleTestCase):
     def test_401_is_permanent_auth_error(self) -> None:
         with self.assertRaises(EngineRequestRejected) as ctx:
             self._judge_raising(_api_error(AuthenticationError, 401))
-        self.assertIn("ENGINE_API_KEY", str(ctx.exception))
+        self.assertIn("API key", str(ctx.exception))
 
     def test_403_is_permanent_auth_error(self) -> None:
         with self.assertRaises(EngineRequestRejected):
@@ -132,7 +132,7 @@ class JudgeErrorBucketTests(SimpleTestCase):
     def test_404_points_at_url_and_model(self) -> None:
         with self.assertRaises(EngineRequestRejected) as ctx:
             self._judge_raising(_api_error(NotFoundError, 404))
-        self.assertIn("ENGINE_BASE_URL", str(ctx.exception))
+        self.assertIn("address", str(ctx.exception))
 
     def test_400_is_permanent(self) -> None:
         with self.assertRaises(EngineRequestRejected):
@@ -272,40 +272,20 @@ class ProbeTests(SimpleTestCase):
 
 
 class ChecksTests(SimpleTestCase):
-    """engine.W001 warns (never errors) when ENGINE_MODEL is unset, so `up` boots."""
+    """engine.W001 warns (never errors) when ENGINE_BASE_URL is set without
+    ENGINE_MODEL (nothing would be handed off), so `up` boots."""
 
     def test_warns_when_model_unset(self) -> None:
-        with self.settings(ENGINE_MODEL=""):
+        with self.settings(ENGINE_BASE_URL="http://llm.test/v1", ENGINE_MODEL=""):
             self.assertEqual([w.id for w in checks.engine_model_configured()], ["engine.W001"])
 
     def test_no_warning_when_model_set(self) -> None:
-        with self.settings(ENGINE_MODEL="qwen2.5:7b"):
+        with self.settings(ENGINE_BASE_URL="http://llm.test/v1", ENGINE_MODEL="qwen2.5:7b"):
             self.assertEqual(checks.engine_model_configured(), [])
 
-
-class RegistryTests(SimpleTestCase):
-    def setUp(self) -> None:
-        # register() swaps the eagerly-built module-global engine; restore the
-        # real one after any test that overrides it.
-        self.addCleanup(setattr, registry, "_engine", registry._engine)
-
-    def test_only_default_kind_is_recognized(self) -> None:
-        self.assertEqual(registry.kinds(), ["openai_compat"])
-
-    def test_empty_kind_resolves_to_the_engine(self) -> None:
-        self.assertIsInstance(registry.get(""), OpenAICompatEngine)
-
-    def test_default_kind_returns_the_same_instance(self) -> None:
-        self.assertIs(registry.get("openai_compat"), registry.get(""))
-
-    def test_unknown_kind_raises_keyerror(self) -> None:
-        with self.assertRaises(KeyError):
-            registry.get("ollama")
-
-    def test_register_overrides(self) -> None:
-        fake = _engine()
-        registry.register(fake)
-        self.assertIs(registry.get(""), fake)
+    def test_no_warning_without_an_address(self) -> None:
+        with self.settings(ENGINE_BASE_URL="", ENGINE_MODEL=""):
+            self.assertEqual(checks.engine_model_configured(), [])
 
 
 class ExternalContentPromptTests(SimpleTestCase):

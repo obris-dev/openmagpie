@@ -16,7 +16,7 @@ promise, not a contract):
      `temperature`, and `models.list()` - never the long tail (logprobs,
      tool_choice, n, ...) that backends commonly leave unimplemented. The one
      exception is opt-in: `reasoning_effort`, sent only when the operator sets
-     ENGINE_REASONING_EFFORT.
+     the connection's reasoning effort.
   2. We don't assume the fuzzy parts work - the JSON schema is ALSO in the system
      prompt, and `JudgmentJSON.model_validate_json` validates the reply whether or
      not the backend honored `response_format`. A backend that silently ignores it
@@ -94,13 +94,12 @@ class OpenAICompatEngine:
         # would read ambiguously.
         self.default_model = default_model
         self.api_key = api_key
-        # ENGINE_REASONING_EFFORT: ENGINE_MODEL's, sent only with requests to that
-        # model (a step's own `engine.model` never gets it), and never when empty.
+        # The connection's reasoning effort: its default model's, sent only with
+        # requests to that model (a step's own `engine.model` never gets it), and
+        # never when empty.
         self.reasoning_effort = reasoning_effort
-        # Built once here, not lazily: the engine is constructed at registry init on the
-        # startup thread before any drain worker exists, so eager construction is race-free
-        # where a lazy check-then-set would let N worker threads each build a client (N-1
-        # orphaned). The client opens no sockets until first use. max_retries
+        # Built once here, with the engine (the registry keeps one engine per connection's
+        # settings). The client opens no sockets until first use. max_retries
         # (ENGINE_MAX_RETRIES) is the SDK's own exponential backoff for transient failures
         # and 429s, so a rate-limit burst makes a worker wait rather than fast-fail and let
         # the drain instantly claim the next (also-doomed) run, burning attempts queue-wide.
@@ -127,14 +126,11 @@ class OpenAICompatEngine:
 
     def _resolve_model(self, model: str | None) -> str:
         """The per-call model, or the instance default. No model anywhere
-        (ENGINE_MODEL unset + no per-action pin) is a permanent config defect ->
+        (no default model on the connection + no per-action pin) is a permanent config defect ->
         EngineRequestRejected (ERRORED), not a model="" request the backend 4xx's on."""
         resolved_model = model or self.default_model
         if not resolved_model:
-            raise EngineRequestRejected(
-                "no model configured: set ENGINE_MODEL (or the action's engine.model). "
-                "List your LLM's models with: python -m engine.scripts.probe <ENGINE_BASE_URL>"
-            )
+            raise EngineRequestRejected("no model to run: the step names none and its connection has no default model")
         return resolved_model
 
     def _complete(self, params: dict[str, Any]) -> _Completion:
@@ -164,7 +160,7 @@ class OpenAICompatEngine:
 
     def _base_params(self, *, model: str, system_prompt: str, user_prompt: str) -> dict[str, Any]:
         """The typed base chat request (model, greedy temperature, system+user
-        messages, and the reasoning effort when `model` is ENGINE_MODEL), dumped
+        messages, and the reasoning effort when `model` is the default model), dumped
         to the kwargs dict the client splats. Callers layer the structured-output
         schema on via `_apply_json_schema`."""
         return ChatRequest(
@@ -332,8 +328,8 @@ class OpenAICompatEngine:
                 available=False,
                 unreachable_reason=f"the LLM at {self.base_url} is unreachable or returned an unexpected response ({type(exc).__name__}: {exc})",
                 how_to_fix=(
-                    f"Confirm an OpenAI-compatible LLM is serving at {self.base_url} (its `/v1` base URL). "
-                    f"Fix `ENGINE_BASE_URL` (and `ENGINE_API_KEY` if it needs auth) in the server's env and restart."
+                    f"Confirm an OpenAI-compatible LLM is serving at {self.base_url} (its `/v1` base URL), "
+                    f"and check the connection's address and API key."
                 ),
             )
         return EngineStatus(

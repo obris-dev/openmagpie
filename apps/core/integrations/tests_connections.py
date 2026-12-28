@@ -37,7 +37,7 @@ def with_check(answer: ConnectionCheckResponse):
     importing (and so running again) this module's test class."""
     operation = mock.MagicMock()
     operation.return_value.run.return_value = answer
-    return mock.patch("integrations.services._connection.ConnectionCheckOperation", operation)
+    return mock.patch("integrations.services._connection._service.ConnectionCheckOperation", operation)
 
 
 class ConnectionApiTests(TestCase):
@@ -63,7 +63,8 @@ class ConnectionApiTests(TestCase):
         self.assertEqual(check.call_args.args[0].api_key, KEY)
         body = resp.json()
         self.assertEqual((body["kind"], body["settings"]), ("openbower", {"server_url": SERVER, "api_key": "***"}))
-        self.assertNotIn("name", body)
+        # One of a kind an account keeps one of: no name, never the default.
+        self.assertEqual((body["name"], body["is_default"]), ("", False))
         row = Connection.objects.get(id=body["id"])
         # FAILS if the key is stored in the clear anywhere on the row, or its
         # secret isn't the vault's, sealed and recording what holds it.

@@ -1,37 +1,57 @@
-"""`manage.py engine_status` - report the configured LLM engine's reachability +
-available models, using the REAL engine (the OpenAI client, from inside the
-container so it hits the LLM by the same network path a judge will). The single
-in-container reachability check: the quickstart's tick step gates on the exit code
-(0 = reachable, 1 = not), and an operator can run it to debug ENGINE_BASE_URL /
-ENGINE_API_KEY. Read-only; never mutates anything."""
+"""`manage.py engine_status` - report the LLM reachability + available models
+of each account's default LLM connection, using the REAL engine (the OpenAI
+client, from inside the container so it hits the LLM by the same network path
+a judge will). The single in-container reachability check: the quickstart's
+tick step gates on the exit code (0 = every one reachable, 1 = one isn't, or
+there's none), and an operator can run it to debug a connection. Read-only;
+never mutates anything."""
 
 from typing import Any
 
-from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from engine import registry as engine_registry
+from integrations.services import ConnectionNeeded, ConnectionService
+
+# The most accounts' connections one run reports.
+MAX_ACCOUNTS = 20
 
 
 class Command(BaseCommand):
-    help = "Report the configured LLM engine's reachability + available models; exit 1 if unreachable."
+    help = "Report each account's default LLM connection's reachability + models; exit 1 if one is unreachable."
 
     def handle(self, *args: Any, **options: Any) -> None:
-        # Ask the configured engine for its reachability snapshot. status() never
-        # raises - it maps unreachable / auth / shape-drift into an EngineStatus
-        # with a reason instead.
-        engine = engine_registry.get()
-        status = engine.status()
-        if not status.available:
-            # CommandError (not raise SystemExit): still exits 1 for tick.sh's gate,
+        account_ids = ConnectionService.Global.default_llm_accounts(MAX_ACCOUNTS)
+        if not account_ids:
+            raise CommandError("No account has an LLM connection yet.")
+        failed: list[str] = []
+        for account_id in account_ids:
+            svc = ConnectionService(account_id=account_id)
+            connection = svc.default_llm()
+            if connection is None:
+                continue  # its default was deleted since the ids were read
+            label = f"account {account_id}, {connection.name}"
+            try:
+                usable = svc.usable_of(connection)
+            except ConnectionNeeded as exc:
+                failed.append(f"{label}: {exc}")
+                continue
+            # status() never raises: it maps unreachable / auth / shape-drift
+            # into an EngineStatus with a reason instead.
+            status = engine_registry.engine_of(usable.settings).status()
+            if not status.available:
+                fix = f" {status.how_to_fix}" if status.how_to_fix else ""
+                failed.append(f"{label}: {status.unreachable_reason or 'the LLM is unreachable'}{fix}")
+                continue
+            models = ", ".join(status.available_models) or "(none reported)"
+            # The reasoning effort rides with the default model's requests, so a
+            # run refused over it can be traced from here.
+            effort = getattr(usable.settings, "reasoning_effort", None)
+            sent = f"; reasoning effort {effort.value!r}" if effort else ""
+            self.stdout.write(
+                f"{label}: LLM reachable; default model {status.default_model!r}{sent}; available: {models}"
+            )
+        if failed:
+            # CommandError (not SystemExit): still exits 1 for tick.sh's gate,
             # but is catchable under call_command instead of tearing down a runner.
-            msg = status.unreachable_reason or "the LLM is unreachable"
-            if status.how_to_fix:
-                msg = f"{msg}\n{status.how_to_fix}"
-            raise CommandError(msg)
-        models = ", ".join(status.available_models) or "(none reported)"
-        # The reasoning effort rides with the default model's requests, so a run
-        # refused over it can be traced from here.
-        effort = settings.ENGINE_REASONING_EFFORT
-        sent = f"; reasoning effort {effort!r}" if effort else ""
-        self.stdout.write(f"LLM reachable; default model {status.default_model!r}{sent}; available: {models}")
+            raise CommandError("\n".join(failed))

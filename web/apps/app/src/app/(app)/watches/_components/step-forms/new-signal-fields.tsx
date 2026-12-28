@@ -133,7 +133,7 @@ export function NewSignalFields({
     };
     document.addEventListener("visibilitychange", shown);
     const stop = onConnectionChanged(({ kind }) => {
-      if (kind === ConnectionKindSchema.value) checkAgain();
+      if (kind === ConnectionKindSchema.enum.openbower) checkAgain();
     });
     return () => {
       document.removeEventListener("visibilitychange", shown);

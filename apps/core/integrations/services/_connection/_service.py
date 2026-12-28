@@ -1,10 +1,15 @@
 """An account's connections: list, read, create, edit, delete. The one place
-`Connection` rows are read or written, and the one place their secrets are
-opened (`settings_of`, through the vault, `vault.SecretService`). A write is
+`Connection` rows are written (`ConnectionReads` reads them). A write is
 checked as its kind says (`ConnectionSettingsBase`): its shape, a masked
 secret kept only from the saved one at the same server (`restored`), the
 address's write-time policy (`delivery_url_refusal`), and then the service
 itself (`ConnectionCheckOperation`) whenever the key or the address is new.
+
+An account keeps one connection of most kinds and several of an LLM kind,
+named, one the default (`LLMConnectionRules`). A step points at an LLM
+connection (`ActionResourceKind.LLM_CONNECTION`), so `watches`
+reads and locks those rows by id (`ResourceRowsMixin`, over the LLM kinds
+only) and refuses a delete while a step does.
 
 The row and its secret are written as `vault.SecretOwnerWrites` writes any
 owner's (the vault its own store; an edit writes only what changed, and is
@@ -14,76 +19,41 @@ is only ever sent where it was entered for."""
 
 from __future__ import annotations
 
-import builtins
 import json
-from collections.abc import Sequence
 from functools import cached_property
-from typing import NamedTuple
 
+from django.db import transaction
 from pydantic import ValidationError
 
 from common.delivery_policy import delivery_url_refusal
-from common.safe_http import outbound_block_reason
 from openmagpie_schema.connections import (
+    LLM_KINDS,
     ConnectionCheckResponse,
     ConnectionInput,
     ConnectionKind,
     ConnectionSettingsBase,
     settings_class,
 )
-from openmagpie_schema.masking import REDACTED, SecretNotKeptError
+from openmagpie_schema.masking import SecretNotKeptError
 from openmagpie_schema.urls import url_origin
 from vault.box import SecretsUnreadable
-from vault.models import Secret
-from vault.owners import SecretOwnerKind
-from vault.services import SecretOwner, SecretOwnerWrites, SecretService
+from vault.services import SecretOwner, SecretOwnerWrites
 
-from ..models import Connection
-from ..operations.check import ConnectionCheckOperation
-from ._errors import (
-    RECONNECT_KEY,
-    RECONNECT_ROW,
-    ConnectionChanged,
-    ConnectionGone,
-    ConnectionNeeded,
-    ConnectionRefused,
-)
+from ...models import Connection
+from ...operations.check import ConnectionCheckOperation
+from .._errors import RECONNECT_KEY, RECONNECT_ROW, ConnectionChanged, ConnectionGone, ConnectionRefused
+from ._llm_rules import DEFAULT_FIELD, NAME_FIELD, NAME_TAKEN_MEANWHILE, LLMConnectionRules
+from ._reads import SECRET_OWNER_KIND, ConnectionReads
 
 _KIND = "kind"
-# What holds a connection's secret, as the vault records it.
-SECRET_OWNER_KIND = SecretOwnerKind.CONNECTION
 
 
-class UsableConnection(NamedTuple):
-    """The account's connection of a kind, with its secrets opened: what a
-    call to its service needs."""
-
-    connection_id: str
-    settings: ConnectionSettingsBase
-
-
-class ConnectionService:
-    """Connections of one account."""
-
-    class Global:
-        """Across accounts: what the vault's sweep asks."""
-
-        @staticmethod
-        def secret_id_by_connection_id(connection_ids: Sequence[str]) -> dict[str, str]:
-            """A map of each of these connections' ids to the id of the
-            secret it points at now; a connection that's gone is missing from
-            it. The vault's sweep asks a batch at a time (`vault.owners`)."""
-            rows = Connection.objects.filter(id__in=connection_ids).values_list("id", "secret_id")
-            return {str(connection_id): str(secret_id) for connection_id, secret_id in rows}
-
-    def __init__(self, *, account_id: str) -> None:
-        if not account_id:
-            raise ValueError("ConnectionService needs an account_id")
-        self.account_id = account_id
+class ConnectionService(ConnectionReads):
+    """Connections of one account: its reads (`ConnectionReads`), and every write."""
 
     @cached_property
-    def vault(self) -> SecretService:
-        return SecretService(account_id=self.account_id)
+    def llm_rules(self) -> LLMConnectionRules:
+        return LLMConnectionRules(self._rows)
 
     @cached_property
     def writes(self) -> SecretOwnerWrites:
@@ -95,79 +65,6 @@ class ConnectionService:
             taken=lambda connection: self._taken(ConnectionKind(connection.kind)),
         )
         return SecretOwnerWrites(owner, self.vault)
-
-    # ── reads ──────────────────────────────────────────────────────────
-
-    def list(self, *, after: str | None, limit: int, kind: ConnectionKind | None = None) -> builtins.list[Connection]:
-        """Newest first, `limit` rows after the cursor id `after`."""
-        rows = Connection.objects.filter(account_id=self.account_id)
-        if kind is not None:
-            rows = rows.filter(kind=kind.value)
-        if after:
-            rows = rows.filter(id__lt=after)
-        return list(rows.order_by("-id")[:limit])
-
-    def get(self, connection_id: str) -> Connection:
-        """The account's connection `connection_id`; raises `Connection.DoesNotExist`."""
-        return Connection.objects.get(id=connection_id, account_id=self.account_id)
-
-    def find_by_kind(self, kind: ConnectionKind) -> Connection | None:
-        """The account's connection of `kind` (there's one at most), or None."""
-        return Connection.objects.filter(account_id=self.account_id, kind=kind.value).first()
-
-    @staticmethod
-    def redacted_settings(connection: Connection) -> dict[str, object]:
-        """What every read shows: the clear settings and each secret as
-        `***`, the vault never opened."""
-        secret_fields = settings_class(ConnectionKind(connection.kind)).SECRET_FIELDS
-        return {**connection.settings, **dict.fromkeys(secret_fields, REDACTED)}
-
-    def settings_of(self, connection: Connection) -> ConnectionSettingsBase:
-        """The saved settings with their secrets, for the moment one is used
-        (a check, a call to the service): the one place a row's secrets are
-        opened, so it holds the row to this account first. Raises
-        `SecretsUnreadable` when the key that sealed them is gone, and
-        pydantic's `ValidationError` for a row today's checks refuse."""
-        self._assert_scope(connection)
-        cls = settings_class(ConnectionKind(connection.kind))
-        return cls.model_validate({**connection.settings, **self._open_secrets(connection)})
-
-    def usable(self, kind: ConnectionKind) -> UsableConnection:
-        """The account's `kind` connection with its secrets, ready to call
-        the service with; or `ConnectionNeeded` saying why not: there's
-        none, its secrets can't be read (the key changed), the row fails
-        today's checks, or this server's policy now refuses its address
-        (scheme and an IP literal only: no DNS lookup, so a resolver's
-        hiccup isn't read as a refusal; where a name resolves is checked at
-        connect time)."""
-        cls = settings_class(kind)
-        connection = self.find_by_kind(kind)
-        if connection is None:
-            raise ConnectionNeeded.missing(kind)
-        connection_id = str(connection.id)
-        try:
-            settings = self.settings_of(connection)
-        except SecretsUnreadable as exc:
-            raise ConnectionNeeded.key_unreadable(kind, connection_id) from exc
-        except ValidationError as exc:
-            raise ConnectionNeeded.row_stale(kind, connection_id) from exc
-        if blocked := outbound_block_reason(str(getattr(settings, cls.ADDRESS_FIELD)), resolve_dns=False):
-            raise ConnectionNeeded.address_blocked(kind, connection_id, blocked)
-        return UsableConnection(connection_id, settings)
-
-    def _open_secrets(self, connection: Connection) -> dict[str, str]:
-        """The connection's secrets (one JSON object of the kind's secret
-        fields, in the vault). Raises `SecretsUnreadable` when the key doesn't
-        open them, they're gone, or they open to anything but an object."""
-        try:
-            opened = json.loads(
-                self.vault.open(connection.secret_id, owner_kind=SECRET_OWNER_KIND, owner_id=str(connection.id))
-            )
-        except Secret.DoesNotExist as exc:
-            raise SecretsUnreadable() from exc
-        if not isinstance(opened, dict):
-            raise SecretsUnreadable()
-        return {str(name): str(value) for name, value in opened.items()}
 
     # ── writes ─────────────────────────────────────────────────────────
 
@@ -213,11 +110,28 @@ class ConnectionService:
 
     def create(self, *, user_id: str, data: ConnectionInput) -> Connection:
         """Its secret first, then the row pointing at it. A second connection
-        of the kind saved between the check and here (the unique constraint)
-        is the same refusal, and its secret is dropped."""
+        of the kind (or of the name) saved between the check and here (the
+        unique constraint) is the same refusal, and its secret is dropped."""
         connection, resolved = self._build(user_id=user_id, data=data)
-        self.writes.create(connection, self._secrets_json(resolved))
+        self._insert(connection, resolved)
         return connection
+
+    def seed(self, *, user_id: str, name: str, settings: ConnectionSettingsBase) -> Connection:
+        """A connection the server hands an account from its own settings
+        (`LLMConnectionSeed`), as `create` but not checked with the service:
+        the operator's settings, taken as they are (a server that's down
+        while this one starts mustn't lose them)."""
+        connection = self._new_row(user_id=user_id, kind=settings.KIND, name=name, resolved=settings, is_default=None)
+        self._insert(connection, settings)
+        return connection
+
+    def _insert(self, connection: Connection, resolved: ConnectionSettingsBase) -> None:
+        """Clear the account's other default when this one is, then the row,
+        in one transaction."""
+        with transaction.atomic():
+            if connection.is_default:
+                self.llm_rules.clear_default(except_id=None)
+            self.writes.create(connection, self._secrets_json(resolved))
 
     def update(self, connection: Connection, data: ConnectionInput, *, dry_run: bool) -> Connection:
         """Writes only what changed (`SecretOwnerWrites.update`): the key
@@ -227,44 +141,82 @@ class ConnectionService:
         Raises `ConnectionChanged` when another edit wrote it since it was
         read, `ConnectionGone` when it was deleted."""
         stored = dict(connection.settings)
+        stored_name, was_default = connection.name, connection.is_default
         connection, resolved, prior = self._build_update(connection, data)
         if dry_run:
             return connection
         address = settings_class(ConnectionKind(connection.kind)).ADDRESS_FIELD
         moved = url_origin(str(connection.settings.get(address, ""))) != url_origin(str(stored.get(address, "")))
         secrets_changed = prior is None or moved or resolved.secrets() != prior.secrets()
-        self.writes.update(
-            connection,
-            value=self._secrets_json(resolved) if secrets_changed else None,
-            fields={"settings": connection.settings} if connection.settings != stored else {},
-        )
+        fields: dict[str, object] = {"settings": connection.settings} if connection.settings != stored else {}
+        if connection.name != stored_name:
+            fields[NAME_FIELD] = connection.name
+        if connection.is_default != was_default:
+            fields[DEFAULT_FIELD] = connection.is_default
+        with transaction.atomic():
+            if connection.is_default and not was_default:
+                self.llm_rules.clear_default(except_id=str(connection.id))
+            self.writes.update(
+                connection, value=self._secrets_json(resolved) if secrets_changed else None, fields=fields
+            )
         return connection
 
     def delete(self, connection: Connection) -> None:
         """Disconnect: the row goes, then its secret, once the delete
-        commits. Nothing points at a connection (a saved signal sends without
-        it), so nothing refuses."""
+        commits. The default LLM connection is refused while the account has
+        others (`ConnectionRefused`); the last can go. A step can point at an
+        LLM connection, so its delete goes through
+        `watches.operations.resource_steps.ResourceDeleteOperation`, which
+        locks it and refuses while one does (as a saved webhook's)."""
         self._assert_scope(connection)
+        self.llm_rules.refuse_delete(connection)
         self.writes.delete(connection)
 
     # ── helpers ────────────────────────────────────────────────────────
 
     def _build(self, *, user_id: str, data: ConnectionInput) -> tuple[Connection, ConnectionSettingsBase]:
         resolved = self.resolve(data, None)
-        self._refuse_taken(data.kind)
+        name = self.llm_rules.name_for(data.kind, data.name, prior=None)
+        self.llm_rules.refuse_default(data.kind, data.is_default)
+        if data.kind not in LLM_KINDS:
+            self._refuse_taken(data.kind)
         self._refuse_unchecked(resolved)
-        connection = Connection(
-            user_id=user_id, account_id=self.account_id, kind=data.kind.value, settings=resolved.public()
+        connection = self._new_row(
+            user_id=user_id, kind=data.kind, name=name, resolved=resolved, is_default=data.is_default
         )
         return connection, resolved
+
+    def _new_row(
+        self,
+        *,
+        user_id: str,
+        kind: ConnectionKind,
+        name: str,
+        resolved: ConnectionSettingsBase,
+        is_default: bool | None,
+    ) -> Connection:
+        """The unsaved row, the default as `LLMConnectionRules` says."""
+        return Connection(
+            user_id=user_id,
+            account_id=self.account_id,
+            kind=kind.value,
+            name=name,
+            is_default=self.llm_rules.default_for(kind, is_default),
+            settings=resolved.public(),
+        )
 
     def _build_update(
         self, connection: Connection, data: ConnectionInput
     ) -> tuple[Connection, ConnectionSettingsBase, ConnectionSettingsBase | None]:
         resolved, prior = self._resolve(data, connection)
+        name = self.llm_rules.name_for(ConnectionKind(connection.kind), data.name, prior=connection)
+        self.llm_rules.refuse_edit(connection, data.is_default)
         if resolved != prior:
             self._refuse_unchecked(resolved)
         connection.settings = resolved.public()
+        connection.name = name
+        if data.is_default:
+            connection.is_default = True
         return connection, resolved, prior
 
     @staticmethod
@@ -288,13 +240,17 @@ class ConnectionService:
             return None, RECONNECT_ROW
 
     def _refuse_taken(self, kind: ConnectionKind) -> None:
-        """An account has one connection of each kind (a kind never changes,
-        so only a create asks)."""
+        """An account has one connection of each kind that isn't an LLM's (a
+        kind never changes, so only a create asks)."""
         if Connection.objects.filter(account_id=self.account_id, kind=kind.value).exists():
             raise self._taken(kind)
 
     @staticmethod
     def _taken(kind: ConnectionKind) -> ConnectionRefused:
+        """The refusal of a row the unique keys turned down: another of the
+        kind, or for an LLM's another of the name (or default) saved meanwhile."""
+        if kind in LLM_KINDS:
+            return ConnectionRefused(NAME_TAKEN_MEANWHILE, NAME_FIELD)
         label = settings_class(kind).LABEL
         return ConnectionRefused(f"{label} is already connected: edit that connection instead", _KIND)
 
@@ -305,7 +261,3 @@ class ConnectionService:
         result = ConnectionCheckOperation(resolved).run()
         if not result.ok:
             raise ConnectionRefused(result.error or "the check failed", result.field or resolved.ADDRESS_FIELD)
-
-    def _assert_scope(self, connection: Connection) -> None:
-        if connection.account_id != self.account_id:
-            raise ValueError(f"connection {connection.id} is not in account {self.account_id}")

@@ -33,6 +33,9 @@ from watches.services import (
 from ... import client, events
 from ...service import TelemetryService
 
+# How many accounts' default LLM connections the heartbeat probes for "an LLM answers".
+_ENGINES_PROBED = 3
+
 _WINDOW = timedelta(hours=24)  # rollup lookback
 _MIN_INTERVAL = timedelta(hours=20)  # min spacing between heartbeats (see handle)
 
@@ -83,11 +86,18 @@ class Command(BaseCommand):
 
     @staticmethod
     def _engine_reachable() -> bool:
-        # engine.status() probes the configured LLM and never raises; guard the
-        # import/iteration anyway so a heartbeat can't break on an engine quirk.
+        # Whether an account's default LLM connection answers (the first few:
+        # a probe each). engine.status() never raises; guard the import and
+        # the reads anyway so a heartbeat can't break on an engine quirk.
         try:
             from engine import registry
+            from integrations.services import ConnectionService
 
-            return any(registry.get(kind).status().available for kind in registry.kinds())
+            for account_id in ConnectionService.Global.default_llm_accounts(_ENGINES_PROBED):
+                svc = ConnectionService(account_id=account_id)
+                connection = svc.default_llm()
+                if connection is not None and registry.engine_of(svc.usable_of(connection).settings).status().available:
+                    return True
+            return False
         except Exception:
             return False

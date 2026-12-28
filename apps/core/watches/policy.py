@@ -8,13 +8,15 @@ predicates over the already-shape-valid config.
 Guards today:
   - a semantic_filter's or extract's `engine.kind`, when pinned, must be a
     registered engine (else the run 500s mid-poll instead of failing at create).
+    Its `connection_id` must be one of the account's LLM connections: the
+    step's resource, checked (and locked on a write) as a webhook's is.
   - an action's kind is fixed once it exists (`kind_change_refusal` /
     `enforce_kind_unchanged`, a rule over the stored row, not the config): the
     views refuse a change up front (409 `kind_immutable`, like a feed's kind),
     and the service enforces it again as the backstop.
   - a save can't leave out a delivery's saved `fields` map or a kind's
     `KEPT_WHEN_SAVED` setting (a webhook's `auth` or `webhook_id`, an
-    OpenBower step's `signal_id`)
+    OpenBower step's `signal_id`, an LLM step's `connection_id`)
     (`outdated_client_refusal`):
     only a client older than that setting does, and it would drop what it
     can't see (400 `client_outdated`).
@@ -101,12 +103,9 @@ def _enforce_engine_registered(config: EngineActionConfigBase) -> None:
     an unknown engine."""
     kind = config.engine.kind
     if not kind:
-        # Defaulted at runtime ; the default itself is a deploy invariant
-        # (settings + engine.registry), not operator input, so not gated here.
+        # Defaulted at runtime (the connection's own kind), so not gated here.
         return
-    try:
-        engine_registry.get(kind)
-    except KeyError:
+    if kind not in engine_registry.kinds():
         raise PolicyError(
             f"unknown engine kind {kind!r}; registered: {engine_registry.kinds() or '(none)'} "
             f"(default is {engine_registry.DEFAULT_KIND!r}; leave engine.kind empty to use it)"

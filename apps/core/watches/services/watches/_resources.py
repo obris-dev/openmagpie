@@ -1,15 +1,16 @@
 """`ResourcesMixin`, mixed into `WatchActionService` (which provides
 `account_id`): what a step save checks of the resource it points at (a
-saved webhook, `webhook_id`; a saved OpenBower signal, `signal_id`), each
+saved webhook, `webhook_id`; a saved OpenBower signal, `signal_id`; an LLM
+connection, `connection_id`), each
 scoped to the account: `resource_of` (no query), `missing_resources`
 once for a whole chain before anything is written, `lock_resources`
 inside a write's transaction (the check a write makes), and
 `resource_names` for a read. For a guarded delete
 (`watches.operations.resource_steps.ResourceDeleteOperation`), the module's
 `resource_service` (its lock for the delete, then the delete) and
-`resource_noun` (what it's called) read the same table. What each kind needs (its service, the
-config field a refusal sits under, what the step is told when it's gone,
-its noun) is one spec in `_KIND_SPECS`. Where a step sends at send time is the action's
+`resource_repoint` (what a refused delete says to do) read the same table. What each kind
+needs (its service, the config field a refusal sits under, what the step is
+told when it's gone, what to do before its delete) is one spec in `_KIND_SPECS`. Where a step sends at send time is the action's
 (`watches.actions`: `HttpDeliveryAction.target`), not this."""
 
 from __future__ import annotations
@@ -19,8 +20,9 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any, Protocol
 
-from integrations.models import OpenBowerSignal
+from integrations.models import Connection, OpenBowerSignal
 from integrations.openbower.services.signals import OpenBowerSignalService
+from integrations.services import ConnectionService
 from openmagpie_schema.watch_actions import ActionResource, WatchActionConfigBase
 from openmagpie_schema.watch_enums import ActionResourceKind
 from watches.models.watch_action import WatchAction
@@ -134,12 +136,12 @@ class _KindSpec[Row]:
     looks it up (which ids are the account's, a lock while the step is
     written, their names, a lock and the delete for one), the config field
     that names it (where a refusal sits), what the step is told when it's
-    gone, and what a person calls it."""
+    gone, and what a refused delete says to do first."""
 
     service: Callable[[str], ResourceService[Row]]
     config_field: str
     gone_message: str
-    noun: str
+    repoint: str
 
 
 # Every kind of resource, one spec each (a kind with none raises in `_spec`;
@@ -151,13 +153,19 @@ _KIND_SPECS: dict[ActionResourceKind, _KindSpec[Any]] = {
         service=lambda account_id: WebhookService(account_id=account_id),
         config_field="webhook_id",
         gone_message="there's no saved webhook {id}: pick one from Settings | Webhooks",
-        noun="webhook",
+        repoint="Point the steps that send to it at another webhook or a URL of their own first.",
     ),
     ActionResourceKind.OPENBOWER_SIGNAL: _KindSpec[OpenBowerSignal](
         service=lambda account_id: OpenBowerSignalService(account_id=account_id),
         config_field="signal_id",
         gone_message="there's no saved OpenBower signal {id}: pick one from Settings | OpenBower",
-        noun="signal",
+        repoint="Point the steps that send to it at another signal or a URL of their own first.",
+    ),
+    ActionResourceKind.LLM_CONNECTION: _KindSpec[Connection](
+        service=lambda account_id: ConnectionService(account_id=account_id),
+        config_field="connection_id",
+        gone_message="there's no LLM connection {id} in this account: pick another, or leave it empty for the default",
+        repoint="Point the steps that use it at another connection or the default first.",
     ),
 }
 
@@ -177,9 +185,9 @@ def resource_service(kind: ActionResourceKind, account_id: str) -> ResourceServi
     return _spec(kind).service(account_id)
 
 
-def resource_noun(kind: ActionResourceKind) -> str:
-    """What a person calls `kind` ("webhook", "signal"), for words that name it."""
-    return _spec(kind).noun
+def resource_repoint(kind: ActionResourceKind) -> str:
+    """What a refused delete of a `kind` says to do first."""
+    return _spec(kind).repoint
 
 
 def _by_kind(resources: Iterable[ActionResource | None]) -> dict[ActionResourceKind, list[str]]:

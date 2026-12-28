@@ -65,7 +65,7 @@ class UsableTests(TestCase):
         self._stored()
         with (
             mock.patch(
-                "integrations.services._connection.outbound_block_reason", return_value="a private address"
+                "integrations.services._connection._reads.outbound_block_reason", return_value="a private address"
             ) as why,
         ):
             refusal = self._refusal()

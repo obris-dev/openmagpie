@@ -1,53 +1,80 @@
-"""Engine registry: the single relevance engine, configured from Django settings.
+"""Engine registry: the engine an LLM step runs on, built from one of the
+account's LLM connections (`integrations`, `ConnectionService.usable_llm`):
+the one the step is pinned to (`connection_id`), else the account's default.
 
-There's one engine - `OpenAICompatEngine` against `ENGINE_BASE_URL` - because every
-backend we support speaks the OpenAI `/v1` API, so no per-backend "kind" routing
-is needed (the endpoint + the spec are enough). The Protocol + this thin registry
-remain as the seam: the watch-action config's free-string `engine.kind` is
-validated against `kinds()` (only the default), and a future divergent backend
-could be registered here without touching the call sites or the config schema.
+A connection's kind is the API it speaks, and each kind has one engine class
+(`ENGINES`): `OpenAICompatEngine` for every server that speaks OpenAI's API.
+A new API (Anthropic's) is a kind of its own with its own engine, one entry
+here. A step's free-string `engine.kind` is still validated against `kinds()`.
+Engines are built once per connection's settings and kept (`_built`), so a
+drain doesn't build a client per run, and an edit of the connection (new
+settings) builds a new one.
 """
+
+from __future__ import annotations
+
+from functools import lru_cache
 
 from django.conf import settings
 
+from integrations.services import ConnectionService
+from openmagpie_schema.connections import ConnectionKind, ConnectionSettingsBase, OpenAICompatSettings, settings_class
+
 from .engines import Engine, OpenAICompatEngine
 
-# The only registered kind; an empty `engine.kind` in config resolves to it.
+# The engine for each LLM kind of connection.
+ENGINES: dict[ConnectionKind, type[OpenAICompatEngine]] = {ConnectionKind.OPENAI_COMPAT: OpenAICompatEngine}
+# The kind a step's empty `engine.kind` means (the one engine there is).
 DEFAULT_KIND = OpenAICompatEngine.kind
+# How many connections' engines are kept built at once.
+_KEPT_ENGINES = 64
+
+# A test's stub, used in place of every connection's engine (`register`).
+_override: Engine | None = None
 
 
-def _build() -> Engine:
-    return OpenAICompatEngine(
-        base_url=settings.ENGINE_BASE_URL,
-        default_model=settings.ENGINE_MODEL,
-        api_key=settings.ENGINE_API_KEY,
+def engine_for(account_id: str, connection_id: str | None) -> Engine:
+    """The engine for the account's LLM connection `connection_id`, or its
+    default one when None. Raises `integrations.services.ConnectionNeeded`
+    when there's none to use (none at all, its key unreadable, its address
+    blocked)."""
+    if _override is not None:
+        return _override
+    usable = ConnectionService(account_id=account_id).usable_llm(connection_id)
+    return engine_of(usable.settings)
+
+
+def engine_of(connection: ConnectionSettingsBase) -> Engine:
+    """The engine for an LLM connection's settings (built once per settings)."""
+    return _built(connection.KIND, connection.model_dump_json())
+
+
+@lru_cache(maxsize=_KEPT_ENGINES)
+def _built(kind: ConnectionKind, settings_json: str) -> Engine:
+    """An engine for one connection's settings (their JSON, so equal
+    settings share one); raises for a kind with no engine."""
+    engine_cls = ENGINES.get(kind)
+    if engine_cls is None:
+        raise ValueError(f"no engine for connection kind {kind!r}: add one to ENGINES")
+    connection = settings_class(kind).model_validate_json(settings_json)
+    assert isinstance(connection, OpenAICompatSettings)  # the one engine's settings
+    return engine_cls(
+        base_url=connection.base_url,
+        default_model=connection.default_model,
+        api_key=connection.api_key,
         max_retries=settings.ENGINE_MAX_RETRIES,
-        reasoning_effort=settings.ENGINE_REASONING_EFFORT,
+        reasoning_effort=connection.reasoning_effort.value if connection.reasoning_effort else "",
     )
 
 
-# Built eagerly at import (the constructor stores config and a socket-less client,
-# no network), so there's no lazy check-then-set to race under a threaded server.
-# register() swaps it for tests.
-_engine: Engine = _build()
-
-
-def get(kind: str = "") -> Engine:
-    """The configured engine. Empty kind (or the default kind) resolves to it;
-    any other kind raises KeyError so the config policy maps a bad pin to a clean
-    400 at the write boundary rather than a mid-poll failure."""
-    if kind and kind != DEFAULT_KIND:
-        raise KeyError(kind)
-    return _engine
-
-
 def kinds() -> list[str]:
-    """Recognized engine kinds (just the default). Used by config validation to
-    reject a bad `engine.kind` at create time rather than mid-poll."""
-    return [DEFAULT_KIND]
+    """Recognized engine kinds. Used by config validation to reject a bad
+    `engine.kind` at save time rather than mid-poll."""
+    return [engine_cls.kind for engine_cls in ENGINES.values()]
 
 
-def register(engine: Engine) -> None:
-    """Override the engine (test-only: used to stub the LLM)."""
-    global _engine
-    _engine = engine
+def register(engine: Engine | None) -> None:
+    """Use `engine` for every connection (test-only: stubs the LLM); None
+    goes back to each connection's own."""
+    global _override
+    _override = engine
