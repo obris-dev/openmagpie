@@ -2,9 +2,10 @@
 #
 # Score the seeded backlog: run one pipeline pass (poll -> trigger -> drain ->
 # digest), but ONLY if the LLM is reachable - else the semantic_filter has
-# nothing to call. Reachability is `manage.py engine_status` (the REAL engine,
-# in-container, so it hits the LLM the same way a judge will); on failure we skip
-# the tick and print how to point ENGINE_BASE_URL at an LLM and re-run. Run by
+# nothing to call. Reachability is `manage.py engine_status` for the quickstart's
+# account (the REAL engine, in-container, so it hits the LLM the same way a judge
+# will); on failure we skip the tick and print what to check on the account's LLM
+# connection and re-run. Run by
 # the quickstart (scripts/quickstart/run.sh) after seeding, and runnable on its
 # own (like `make local-tick`, but without its email send and deleted-feed
 # cleanup, which a local trial doesn't need).
@@ -24,12 +25,12 @@ cd "$ROOT"
 # output clean and relies on the recovery message below. Either way, a failure
 # skips the tick: the example stays seeded, just unscored until an LLM is set.
 if [ -n "${OPENMAGPIE_QUICKSTART:-}" ]; then
-    manage engine_status >/dev/null 2>&1 && _reachable=1 || _reachable=0
+    manage engine_status --email "$(seed_email)" >/dev/null 2>&1 && _reachable=1 || _reachable=0
 else
-    manage engine_status >/dev/null && _reachable=1 || _reachable=0
+    manage engine_status --email "$(seed_email)" >/dev/null && _reachable=1 || _reachable=0
 fi
 if [ "$_reachable" = 0 ]; then
-    echo "No OpenAI-compatible LLM found at the configured ENGINE_BASE_URL, so the example wasn't scored (everything else is seeded and ready). To score it: point ENGINE_BASE_URL (the /v1 base URL) and ENGINE_API_KEY (if your LLM needs one) at your LLM in apps/core/.env. For a host LLM use host.docker.internal, not localhost (ENGINE_BASE_URL is read inside the container). Then reload + tick: docker compose down && docker compose up -d --wait, then make local-tick."
+    echo "No LLM answered at the account's LLM connection, so the example wasn't scored (everything else is seeded and ready). To score it: make sure that LLM is running and reachable from the containers (for one on this machine, its address uses host.docker.internal, not localhost), or edit the account's LLM connection to point at another. Then run make local-tick. Editing ENGINE_BASE_URL in apps/core/.env no longer changes an account that exists."
     exit 0
 fi
 

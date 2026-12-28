@@ -53,21 +53,26 @@ class EngineRequestRejected(ValueError):
     """A `judge()` / `extract()` call was rejected by the engine in a way that
     PROVES a permanent request/config defect - retrying won't fix it. The cases: the
     backend doesn't support OpenAI structured outputs (json_schema), or the
-    auth/endpoint/model 4xx's (401/403 bad `ENGINE_API_KEY`; 404 wrong
-    `ENGINE_BASE_URL`/`ENGINE_MODEL`; 400/422 a malformed request).
+    auth/endpoint/model 4xx's (401/403 a bad API key; 404 a wrong
+    address or model; 400/422 a malformed request).
 
     Distinct from transient failures (engine down, rate-limited, malformed JSON),
     which keep propagating as recoverable. The action runner maps this to an
     ERRORED run - like the unknown-engine-kind path - so the operator sees the
     exact fix instead of the same 4xx retrying every cycle.
 
-    `reasoning_effort_sent` is the ENGINE_REASONING_EFFORT the refused request
+    `reasoning_effort_sent` is the reasoning effort the refused request
     carried ("" when it carried none), so the run's message names that setting
     only when it could be the cause."""
 
     def __init__(self, message: str, *, reasoning_effort_sent: str = "") -> None:
         super().__init__(message)
         self.reasoning_effort_sent = reasoning_effort_sent
+
+
+class EngineAddressBlocked(EngineRequestRejected):
+    """The call never left: the LLM's name resolved to an address this
+    server's outbound rule refuses (`LLM_BLOCK_PRIVATE_IPS`)."""
 
 
 class Engine(Protocol):

@@ -1,7 +1,7 @@
 """The chat-completions request shape the OpenAICompatEngine builds and splats.
 
 A typed builder for the universal-subset params (model, messages, temperature),
-plus the opt-in `reasoning_effort` (ENGINE_REASONING_EFFORT, outside the subset),
+plus the opt-in `reasoning_effort` (the connection's reasoning effort, outside the subset),
 kept in its own module so `engine.py` reads as the request/response FLOW rather
 than the request SHAPE. The structured-output `response_format` is layered on
 after `as_params()` by the engine's `_apply_json_schema` hook - a dict-level seam
@@ -33,7 +33,7 @@ class ChatRequest(BaseModel):
     # temperature=0 -> greedy decoding: same payload + prompt -> same output across
     # runs, so the prompt is what's under test, not LLM sampling noise.
     temperature: float = 0
-    # ENGINE_REASONING_EFFORT; None leaves the key out of the request entirely.
+    # The connection's reasoning effort; None leaves the key out of the request entirely.
     reasoning_effort: str | None = None
 
     def as_params(self) -> dict[str, Any]:

@@ -14,7 +14,8 @@ from typing import NamedTuple
 from pydantic import ValidationError
 
 from common.safe_http import outbound_block_reason
-from openmagpie_schema.connections import ConnectionKind, ConnectionSettingsBase, settings_class
+from openmagpie_schema.connection_kinds import UnknownApiError, settings_class
+from openmagpie_schema.connections import ConnectionKind, ConnectionSettingsBase
 from openmagpie_schema.masking import REDACTED
 from vault.box import SecretsUnreadable
 from vault.models import Secret
@@ -22,6 +23,7 @@ from vault.owners import SecretOwnerKind
 from vault.services import SecretService
 
 from ...models import Connection
+from ...outbound import policy_of
 from .._errors import ConnectionNeeded
 
 # What holds a connection's secret, as the vault records it.
@@ -41,6 +43,19 @@ class ConnectionReads:
 
     class Global:
         """Across accounts: what the vault's sweep asks."""
+
+        @staticmethod
+        def llm_accounts(limit: int) -> builtins.list[str]:
+            """The ids of accounts (at most `limit`) with an LLM connection,
+            oldest connection first: what a server-wide probe of the LLMs in
+            use asks."""
+            rows = Connection.objects.filter(kind=ConnectionKind.LLM.value).order_by("id")
+            return [str(account_id) for account_id in rows.values_list("account_id", flat=True)[:limit]]
+
+        @staticmethod
+        def account_count(kind: ConnectionKind) -> int:
+            """How many accounts have a connection of `kind` (telemetry gauge)."""
+            return Connection.objects.filter(kind=kind.value).values("account_id").distinct().count()
 
         @staticmethod
         def secret_id_by_connection_id(connection_ids: Sequence[str]) -> dict[str, str]:
@@ -78,10 +93,14 @@ class ConnectionReads:
 
     @staticmethod
     def redacted_settings(connection: Connection) -> dict[str, object]:
-        """What every read shows: the clear settings and each secret as
-        `***`, the vault never opened."""
-        secret_fields = settings_class(ConnectionKind(connection.kind)).SECRET_FIELDS
-        return {**connection.settings, **dict.fromkeys(secret_fields, REDACTED)}
+        """What every read shows: the clear settings and each secret that's
+        set as `***` (one left empty is in the clear), the vault never opened."""
+        try:
+            secret_fields = settings_class(ConnectionKind(connection.kind), connection.settings).SECRET_FIELDS
+        except UnknownApiError:  # an API a newer version saved: its secrets are in the vault, none here
+            secret_fields = ()
+        masked = [name for name in secret_fields if name not in connection.settings]
+        return {**connection.settings, **dict.fromkeys(masked, REDACTED)}
 
     def settings_of(self, connection: Connection) -> ConnectionSettingsBase:
         """The saved settings with their secrets, for the moment one is used
@@ -90,7 +109,7 @@ class ConnectionReads:
         `SecretsUnreadable` when the key that sealed them is gone, and
         pydantic's `ValidationError` for a row today's checks refuse."""
         self._assert_scope(connection)
-        cls = settings_class(ConnectionKind(connection.kind))
+        cls = settings_class(ConnectionKind(connection.kind), connection.settings)
         return cls.model_validate({**connection.settings, **self._open_secrets(connection)})
 
     def usable(self, kind: ConnectionKind) -> UsableConnection:
@@ -101,19 +120,41 @@ class ConnectionReads:
         (scheme and an IP literal only: no DNS lookup, so a resolver's
         hiccup isn't read as a refusal; where a name resolves is checked at
         connect time)."""
-        cls = settings_class(kind)
         connection = self.find_by_kind(kind)
         if connection is None:
             raise ConnectionNeeded.missing(kind)
+        return self.usable_of(connection)
+
+    def has_llm(self) -> bool:
+        """Whether the account has an LLM connection (usable or not)."""
+        return self.find_by_kind(ConnectionKind.LLM) is not None
+
+    def usable_llm(self) -> UsableConnection:
+        """The account's LLM connection with its secrets, as `usable`
+        (`ConnectionNeeded.no_llm` when it has none)."""
+        connection = self.find_by_kind(ConnectionKind.LLM)
+        if connection is None:
+            raise ConnectionNeeded.no_llm()
+        return self.usable_of(connection)
+
+    def usable_of(self, connection: Connection) -> UsableConnection:
+        """`connection`, one of this account's, with its secrets, as `usable`
+        (`settings_of` refuses another account's before opening its secrets)."""
+        kind = ConnectionKind(connection.kind)
         connection_id = str(connection.id)
+        try:
+            cls = settings_class(kind, connection.settings)
+        except UnknownApiError as exc:  # an API a newer version saved
+            raise ConnectionNeeded.row_stale(kind, connection_id) from exc
         try:
             settings = self.settings_of(connection)
         except SecretsUnreadable as exc:
-            raise ConnectionNeeded.key_unreadable(kind, connection_id) from exc
+            raise ConnectionNeeded.key_unreadable(kind, connection_id, cls) from exc
         except ValidationError as exc:
-            raise ConnectionNeeded.row_stale(kind, connection_id) from exc
-        if blocked := outbound_block_reason(str(getattr(settings, cls.ADDRESS_FIELD)), resolve_dns=False):
-            raise ConnectionNeeded.address_blocked(kind, connection_id, blocked)
+            raise ConnectionNeeded.row_stale(kind, connection_id, cls) from exc
+        address = str(getattr(settings, cls.ADDRESS_FIELD))
+        if blocked := outbound_block_reason(address, resolve_dns=False, policy=policy_of(kind)):
+            raise ConnectionNeeded.address_blocked(kind, connection_id, blocked, cls)
         return UsableConnection(connection_id, settings)
 
     def _open_secrets(self, connection: Connection) -> dict[str, str]:

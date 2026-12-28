@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from common.delivery_policy import delivery_url_block_reason
+from common.outbound_policy import WEBHOOK_POLICY
 from integrations.services import ConnectionNeeded, ConnectionService
 from openmagpie_schema.connections import ConnectionKind, OpenBowerSettings
 from openmagpie_schema.openbower import OPENBOWER_EXTERNAL_ID_MAX
@@ -114,7 +115,7 @@ class OpenBowerAPIMixin:
         sheet = created.sheet
         if OpenBowerClient.Global.external_id_of(created.webhook_url) != sheet.id:
             raise SignalCreatedOddly("its webhook URL isn't that signal's", external_id=sheet.id, label=sheet.label)
-        if reason := delivery_url_block_reason(created.webhook_url):
+        if reason := delivery_url_block_reason(created.webhook_url, policy=WEBHOOK_POLICY):
             raise SignalCreatedOddly(
                 f"this server can't send to its webhook URL: {reason}", external_id=sheet.id, label=sheet.label
             )

@@ -49,6 +49,13 @@ refuse_owned() {
     esac
 }
 
+# The settings read once, to give the first account its LLM connection;
+# after that each account keeps its own in Settings.
+seed_only() {
+    case "$1" in ENGINE_BASE_URL | ENGINE_API_KEY | ENGINE_MODEL | ENGINE_REASONING_EFFORT) return 0 ;; esac
+    return 1
+}
+
 # A setting's name: letters, digits and _, not starting with a digit.
 valid_name() {
     case "$1" in "" | [0-9]* | *[!A-Za-z0-9_]*) fail "$1 isn't a setting name (letters, digits and _)." ;; esac
@@ -106,6 +113,9 @@ cmd_set() {
                 fi
                 ;;
         esac
+        if seed_only "$_key"; then
+            info "$_key only sets the LLM the first account starts with; changing it changes no account that exists."
+        fi
         if ! grep -q "^$_key=" .env && ! grep -Eq "^#? *$_key=" env.example; then
             info "$_key isn't in env.example (DEPLOY.md lists the settings); setting it anyway."
         fi

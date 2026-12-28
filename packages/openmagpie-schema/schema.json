@@ -1410,7 +1410,7 @@
       "type": "object"
     },
     "ConnectionCheckResponse": {
-      "description": "What the service said: `ok`, else `error` in a few words (which field\nit's about in `field`), and how long the call took.",
+      "description": "What the service said: `ok`, else `error` in a few words (which field\nit's about in `field`), and how long the call took. `models` are the\nones an LLM serves, for picking its default (empty for other kinds).",
       "properties": {
         "duration_ms": {
           "default": 0,
@@ -1440,6 +1440,13 @@
           ],
           "default": null,
           "title": "Field"
+        },
+        "models": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Models",
+          "type": "array"
         },
         "ok": {
           "title": "Ok",
@@ -1473,7 +1480,8 @@
     "ConnectionKind": {
       "description": "The services an account can connect.",
       "enum": [
-        "openbower"
+        "openbower",
+        "llm"
       ],
       "title": "ConnectionKind",
       "type": "string"
@@ -1744,8 +1752,20 @@
       "type": "string"
     },
     "EngineListResponse": {
-      "description": "`GET /v1/engines` envelope. One entry per registered engine kind, and\n`default_kind`: the engine an action's empty `engine.kind` resolves to, so\na client can tell which engine a step that names none uses (there may be\nseveral engines later).",
+      "description": "`GET /v1/engines` envelope. One entry for the account's LLM\nconnection, none when it has none; `default_connection_id` is the one a\nstep runs on (null when the account has none), and `default_kind` the\nengine that connection runs on.",
       "properties": {
+        "default_connection_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default Connection Id"
+        },
         "default_kind": {
           "default": "",
           "title": "Default Kind",
@@ -1764,7 +1784,7 @@
       "type": "object"
     },
     "EngineSpec": {
-      "description": "Which engine + model an LLM-backed action uses.\n\n`kind == \"\"` means \"use the server default\" ; the server fills it\nfrom settings and rejects an unregistered kind (policy ; the pure\npackage can't know the registry). `model`, when non-empty, is the\nper-call model override the engine runs with (else the engine's\nserver-side default).",
+      "description": "Which engine + model an LLM-backed action uses.\n\nA step runs on the account's LLM connection, on the API that connection\nspeaks. `kind` doesn't pick it: a saved step keeps it as it was, and a\nsave refuses one this server has no engine for (policy; the pure package\ncan't know the registry). `model`, when non-empty, is the model the step\nruns with (else the connection's default model).",
       "properties": {
         "kind": {
           "default": "",
@@ -1781,7 +1801,7 @@
       "type": "object"
     },
     "EngineStatus": {
-      "description": "Per-engine reachability snapshot.\n\n`default_model` is what the engine would use when a config leaves\n`engine.model` empty (the server-side default). It may be empty when\nthe server has no default model configured.\n\n`available_models` is the upstream's loaded set when reachable;\nwhen unreachable it's an empty list (the server didn't see anything\nand shouldn't pretend it did).",
+      "description": "The reachability of the account's LLM connection.\n\n`kind` is the engine it runs on (the API it speaks, `openai_compat`).\n`default_model` is the connection's default model, the one a step\nuses when its `engine.model` is empty; empty when the connection can't\nbe used.\n\n`available_models` is the upstream's loaded set when reachable;\nwhen unreachable it's an empty list (the server didn't see anything\nand shouldn't pretend it did).",
       "properties": {
         "available": {
           "title": "Available",
@@ -1794,6 +1814,18 @@
           },
           "title": "Available Models",
           "type": "array"
+        },
+        "connection_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Connection Id"
         },
         "default_model": {
           "default": "",
@@ -4034,6 +4066,52 @@
       "title": "NewVideoPayload",
       "type": "object"
     },
+    "OpenAICompatSettings": {
+      "additionalProperties": false,
+      "description": "A server that speaks OpenAI's API (`/v1/models`, `/v1/chat/completions`):\nOpenAI, Ollama, vLLM, LM Studio. Its address, a key when it takes one,\nthe model a step uses when it names none, and how hard a reasoning model\nthinks (not sent when unset).",
+      "properties": {
+        "api": {
+          "const": "openai_compat",
+          "default": "openai_compat",
+          "title": "Api",
+          "type": "string"
+        },
+        "api_key": {
+          "default": "",
+          "maxLength": 4096,
+          "title": "Api Key",
+          "type": "string"
+        },
+        "base_url": {
+          "maxLength": 2048,
+          "title": "Base Url",
+          "type": "string"
+        },
+        "default_model": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Default Model",
+          "type": "string"
+        },
+        "reasoning_effort": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReasoningEffort"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "base_url",
+        "default_model"
+      ],
+      "title": "OpenAICompatSettings",
+      "type": "object"
+    },
     "OpenBowerSettings": {
       "additionalProperties": false,
       "description": "An OpenBower server and an API key made in it (Settings | API keys),\nused to create signals.",
@@ -4645,6 +4723,20 @@
       },
       "title": "ProductHuntLaunchesSourceSpec",
       "type": "object"
+    },
+    "ReasoningEffort": {
+      "description": "How hard a reasoning model thinks before it answers, as OpenAI's API\nand Ollama's take it (`reasoning_effort`). Not sent when unset.",
+      "enum": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "title": "ReasoningEffort",
+      "type": "string"
     },
     "RedditSubredditSourceSpec": {
       "description": "Identity of one subreddit source. Bound to RedditSubRedditConnector.",
@@ -8455,6 +8547,9 @@
     },
     {
       "$ref": "#/$defs/OpenBowerSettings"
+    },
+    {
+      "$ref": "#/$defs/OpenAICompatSettings"
     },
     {
       "$ref": "#/$defs/OpenBowerSignalWire"

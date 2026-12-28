@@ -21,7 +21,7 @@ from watches.tests_extract import _context, _item, _StubEngine
 class SemanticFilterRunTests(SimpleTestCase):
     def setUp(self) -> None:
         # register() swaps the module-global engine; restore the real one after.
-        self.addCleanup(setattr, engine_registry, "_engine", engine_registry._engine)
+        self.addCleanup(engine_registry.register, None)
 
     def _run(self, score: float, threshold: float):
         engine_registry.register(_StubEngine(score=score))

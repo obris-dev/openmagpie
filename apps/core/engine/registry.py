@@ -1,53 +1,113 @@
-"""Engine registry: the single relevance engine, configured from Django settings.
+"""Engine registry: the engine an LLM step runs on, built from the
+account's LLM connection (`integrations`, `ConnectionService.usable_llm`).
 
-There's one engine - `OpenAICompatEngine` against `ENGINE_BASE_URL` - because every
-backend we support speaks the OpenAI `/v1` API, so no per-backend "kind" routing
-is needed (the endpoint + the spec are enough). The Protocol + this thin registry
-remain as the seam: the watch-action config's free-string `engine.kind` is
-validated against `kinds()` (only the default), and a future divergent backend
-could be registered here without touching the call sites or the config schema.
+An LLM connection's settings name the API it speaks (`api`), and each API
+has one entry in `ENGINES` building its engine from those settings:
+`OpenAICompatEngine` for every server that speaks OpenAI's API. A new API
+(Anthropic's) is a settings model of the same `llm` kind with its own engine,
+one entry here. A step's free-string `engine.kind` is still validated against
+`kinds()`.
+Engines are built once per connection's settings and kept (`_built`), so a
+drain doesn't build a client per run, and an edit of the connection (new
+settings) builds a new one.
 """
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from functools import lru_cache
 
 from django.conf import settings
 
+from common.outbound_policy import LLM_POLICY
+from integrations.services import ConnectionService
+from openmagpie_schema.connections import API_FIELD, ConnectionSettingsBase, LLMApi, OpenAICompatSettings
+
 from .engines import Engine, OpenAICompatEngine
 
-# The only registered kind; an empty `engine.kind` in config resolves to it.
-DEFAULT_KIND = OpenAICompatEngine.kind
+# Builds an API's engine from a connection's settings, the retries and
+# whether private addresses are blocked.
+EngineBuild = Callable[[ConnectionSettingsBase, int, bool], Engine]
 
 
-def _build() -> Engine:
+def _openai_compat(connection: ConnectionSettingsBase, max_retries: int, block_private_ips: bool) -> Engine:
+    if not isinstance(connection, OpenAICompatSettings):
+        raise TypeError(f"OpenAI-compatible engine given {type(connection).__name__}")
     return OpenAICompatEngine(
-        base_url=settings.ENGINE_BASE_URL,
-        default_model=settings.ENGINE_MODEL,
-        api_key=settings.ENGINE_API_KEY,
-        max_retries=settings.ENGINE_MAX_RETRIES,
-        reasoning_effort=settings.ENGINE_REASONING_EFFORT,
+        base_url=connection.base_url,
+        default_model=connection.default_model,
+        api_key=connection.api_key,
+        max_retries=max_retries,
+        reasoning_effort=connection.reasoning_effort.value if connection.reasoning_effort else "",
+        block_private_ips=block_private_ips,
     )
 
 
-# Built eagerly at import (the constructor stores config and a socket-less client,
-# no network), so there's no lazy check-then-set to race under a threaded server.
-# register() swaps it for tests.
-_engine: Engine = _build()
+# The engine for each API an LLM connection can speak.
+ENGINES: dict[LLMApi, EngineBuild] = {LLMApi.OPENAI_COMPAT: _openai_compat}
+# The kind a step's empty `engine.kind` means (the one engine there is).
+DEFAULT_KIND = LLMApi.OPENAI_COMPAT.value
+# How many connections' engines are kept built at once.
+_KEPT_ENGINES = 64
+
+# A test's stub, used in place of every connection's engine (`register`).
+_override: Engine | None = None
 
 
-def get(kind: str = "") -> Engine:
-    """The configured engine. Empty kind (or the default kind) resolves to it;
-    any other kind raises KeyError so the config policy maps a bad pin to a clean
-    400 at the write boundary rather than a mid-poll failure."""
-    if kind and kind != DEFAULT_KIND:
-        raise KeyError(kind)
-    return _engine
+def engine_for(account_id: str) -> Engine:
+    """The engine for the account's LLM connection. Raises
+    `integrations.services.ConnectionNeeded` when there's none to use (none
+    at all, its key unreadable, its address blocked)."""
+    if _override is not None:
+        return _override
+    usable = ConnectionService(account_id=account_id).usable_llm()
+    return engine_of(usable.settings)
+
+
+def engine_of(connection: ConnectionSettingsBase) -> Engine:
+    """The engine for an LLM connection's settings (built once per settings);
+    raises for settings of an API with no engine."""
+    api = getattr(connection, API_FIELD, None)
+    if api not in ENGINES:
+        raise ValueError(f"no engine for {type(connection).__name__}: add its API to ENGINES")
+    return _built(
+        LLMApi(api),
+        type(connection),
+        connection.model_dump_json(),
+        settings.ENGINE_MAX_RETRIES,
+        LLM_POLICY.block_private_ips,
+    )
+
+
+@lru_cache(maxsize=_KEPT_ENGINES)
+def _built(
+    api: LLMApi,
+    settings_cls: type[ConnectionSettingsBase],
+    settings_json: str,
+    max_retries: int,
+    block_private_ips: bool,
+) -> Engine:
+    """An engine for one connection's settings (their JSON, so equal
+    settings share one), keyed by everything else it's built from: the
+    retries and this server's outbound rule for LLMs."""
+    return ENGINES[api](settings_cls.model_validate_json(settings_json), max_retries, block_private_ips)
 
 
 def kinds() -> list[str]:
-    """Recognized engine kinds (just the default). Used by config validation to
-    reject a bad `engine.kind` at create time rather than mid-poll."""
-    return [DEFAULT_KIND]
+    """Recognized engine kinds. Used by config validation to reject a bad
+    `engine.kind` at save time rather than mid-poll."""
+    return [api.value for api in ENGINES]
 
 
-def register(engine: Engine) -> None:
-    """Override the engine (test-only: used to stub the LLM)."""
-    global _engine
-    _engine = engine
+def register(engine: Engine | None) -> None:
+    """Use `engine` for every connection (test-only: stubs the LLM); None
+    goes back to each connection's own."""
+    global _override
+    _override = engine
+    forget_built()
+
+
+def forget_built() -> None:
+    """Drop every built engine, so the next is built anew (test-only: an
+    engine built while a test patched the SDK client mustn't reach another)."""
+    _built.cache_clear()

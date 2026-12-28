@@ -25,8 +25,8 @@ class HeartbeatProps(TypedDict):
 
     os: str
     arch: str
-    engine_reachable: bool
     accounts: int
+    accounts_with_llm: int
     feeds: int
     watches: int
     sources_by_kind: dict[str, int]

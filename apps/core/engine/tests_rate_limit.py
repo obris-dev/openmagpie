@@ -17,6 +17,7 @@ from openai import RateLimitError
 
 from engine import registry
 from engine.engines import EngineRequestRejected, OpenAICompatEngine
+from openmagpie_schema.connections import OpenAICompatSettings
 from sources.payloads import SourcePayload
 
 ENGINE_MOD = "engine.engines.openai_compat.engine"
@@ -59,10 +60,13 @@ class RateLimitTests(SimpleTestCase):
             OpenAICompatEngine(base_url="http://llm.test/v1", default_model="m", max_retries=5)
         self.assertEqual(openai_cls.call_args.kwargs["max_retries"], 5)
 
-    @override_settings(ENGINE_BASE_URL="http://llm.test/v1", ENGINE_MODEL="m", ENGINE_API_KEY="", ENGINE_MAX_RETRIES=7)
+    @override_settings(ENGINE_MAX_RETRIES=7)
     def test_registry_build_forwards_the_setting(self) -> None:
-        # The "backoff for every backend" claim rides on registry._build passing
+        # The "backoff for every backend" claim rides on the registry passing
         # settings.ENGINE_MAX_RETRIES, not just the constructor accepting it.
+        llm = OpenAICompatSettings(base_url="http://retries.test/v1", default_model="m")
+        self.addCleanup(registry.forget_built)
+        registry.forget_built()
         with mock.patch(f"{ENGINE_MOD}.OpenAI") as openai_cls:
-            registry._build()
+            registry.engine_of(llm)
         self.assertEqual(openai_cls.call_args.kwargs["max_retries"], 7)

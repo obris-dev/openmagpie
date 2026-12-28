@@ -18,7 +18,9 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from engine import registry as engine_registry
-from engine.engines import Engine
+from engine.engines import Engine, EngineAddressBlocked, EngineRequestRejected
+from integrations.services import ConnectionNeeded
+from openmagpie_schema.connections import ConnectionProblem
 from openmagpie_schema.watch_actions import EngineActionConfigBase, ExternalContentStatus
 from openmagpie_schema.watch_enums import WatchActionRunState
 from sources.payload_registry import UnhydrateablePayload, hydrate_data
@@ -32,6 +34,20 @@ from ._fetch import ExternalFetchMixin
 from .protocol import ActionItem, ActionResult
 
 logger = logging.getLogger("watches")
+
+
+# A run's words for each reason its connection can't be used (every problem has some).
+_CONNECTION_WORDS: dict[ConnectionProblem, str] = {
+    ConnectionProblem.MISSING: run_messages.NO_LLM_CONNECTION,
+    ConnectionProblem.RECONNECT: run_messages.LLM_CONNECTION_UNUSABLE,
+}
+
+
+def rejected_words(exc: EngineRequestRejected) -> str:
+    """A run's words for a call the engine refused for good."""
+    if isinstance(exc, EngineAddressBlocked):
+        return run_messages.LLM_ADDRESS_BLOCKED
+    return run_messages.engine_rejected(reasoning_effort_sent=exc.reasoning_effort_sent)
 
 
 @dataclass(frozen=True)
@@ -56,9 +72,9 @@ class EngineActionMixin(ExternalFetchMixin):
     def _prepare(self, action: WatchAction, items: list[ActionItem]) -> _Prepared | ActionResult:
         """Load + validate config, hydrate the one item, resolve the engine, and
         fetch the optional linked article. On success -> `_Prepared`. A PERMANENT
-        defect (bad config / unreadable item / unknown engine) -> an ERRORED
+        defect (bad config / unreadable item / no usable LLM connection) -> an ERRORED
         `ActionResult` (terminal, never retried): retrying re-parses the same bad
-        blob / can't rehydrate / can't register the kind. Transient engine failures
+        blob / can't rehydrate / has no connection to run on. Transient engine failures
         are the caller's to handle on the engine call itself (-> the drain's FAILED)."""
         assert len(items) == 1, f"{self.kind} runs one item at a time"
         try:
@@ -72,14 +88,14 @@ class EngineActionMixin(ExternalFetchMixin):
         except UnhydrateablePayload as exc:
             logger.exception("%s: unhydrateable item for action=%s: %s", self.kind, action.id, exc)
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ITEM_UNREADABLE)
-        # Empty engine.kind = the server default (resolved here, not stored). An
-        # unregistered kind is a PERMANENT config/deploy defect -> ERRORED; the
-        # engine call's OWN errors (down, bad JSON) still propagate -> FAILED.
+        # The account's LLM connection (resolved here, not stored). None to run on, or one that can't be used, is a
+        # PERMANENT defect until the account fixes it -> ERRORED, saying why;
+        # the engine call's OWN errors (down, bad JSON) still propagate -> FAILED.
         try:
-            engine = engine_registry.get(config.engine.kind)
-        except KeyError:
-            logger.warning("%s: unknown engine kind=%r for action=%s", self.kind, config.engine.kind, action.id)
-            return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ENGINE_UNAVAILABLE)
+            engine = engine_registry.engine_for(action.account_id)
+        except ConnectionNeeded as exc:
+            logger.warning("%s: no usable LLM connection for action=%s: %s", self.kind, action.id, exc)
+            return ActionResult(state=WatchActionRunState.ERRORED, error=_CONNECTION_WORDS[exc.problem])
         # Opt-in: fetch the item's external link and fold its text into the call
         # (best-effort). No-op when off or the item has no external link.
         external_content, enrichment_status = resolve_external_content(

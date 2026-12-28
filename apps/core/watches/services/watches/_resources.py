@@ -21,10 +21,12 @@ from typing import Any, Protocol
 
 from integrations.models import OpenBowerSignal
 from integrations.openbower.services.signals import OpenBowerSignalService
-from openmagpie_schema.watch_actions import ActionResource, WatchActionConfigBase
+from integrations.services import ConnectionNeeded, ConnectionService
+from openmagpie_schema.watch_actions import ActionResource, EngineActionConfigBase, WatchActionConfigBase
 from openmagpie_schema.watch_enums import ActionResourceKind
 from watches.models.watch_action import WatchAction
 from watches.policy import PolicyError
+from watches.registry import get_config_class
 from webhooks.models import Webhook
 from webhooks.services import WebhookService
 
@@ -98,6 +100,26 @@ class ResourcesMixin:
             names |= {ActionResource(kind, id_): name for id_, name in self._resource_svc(kind).names(ids).items()}
         return names
 
+    @cached_property
+    def _has_llm(self) -> bool:
+        return ConnectionService(account_id=self.account_id).has_llm()
+
+    def llm_refusal(self, kind: str) -> str | None:
+        """Why a step of `kind` can't be saved: an LLM step (filter, extract)
+        on an account with no LLM connection, whose every run would error.
+        None otherwise. A connection that can't be used is left to the run,
+        which says why."""
+        if issubclass(get_config_class(kind), EngineActionConfigBase) and not self._has_llm:
+            return str(ConnectionNeeded.no_llm())
+        return None
+
+    def assert_llm(self, rows: Sequence[WatchAction], *, chain: bool = False) -> None:
+        """`llm_refusal` for steps being written: under the step for a chain
+        (`StepInputError`), else the step's own `PolicyError`."""
+        for index, row in enumerate(rows):
+            if words := self.llm_refusal(str(row.kind)):
+                raise StepInputError(words, index=index, path="") if chain else PolicyError(words)
+
     def assert_resources(self, resources: Iterable[ActionResource | None]) -> None:
         """Refuse when one of these isn't the account's (`ResourceGoneError`),
         as a write's lock would: a dry run's check, which takes no lock."""
@@ -121,6 +143,7 @@ class ResourcesMixin:
         """`lock_resources` for a whole chain's write, a refusal under the
         step that points at it (`StepInputError`: `actions.N.config.webhook_id` /
         `signal_id`)."""
+        self.assert_llm(chain, chain=True)
         try:
             self.lock_resources([row.resource for row in chain])
         except ResourceGoneError as exc:

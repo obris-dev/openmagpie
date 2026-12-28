@@ -12,7 +12,8 @@ from typing import NoReturn
 
 import typer
 
-from openmagpie_schema.connections import ConnectionKind, ConnectionSettingsBase, settings_class
+from openmagpie_schema.connection_kinds import UnknownApiError, kind_label, settings_class
+from openmagpie_schema.connections import ConnectionKind, ConnectionSettingsBase
 
 from ... import console
 from ...api.connection import ConnectionMutationResponse, ConnectionWire
@@ -33,7 +34,7 @@ def label(connection: AnyConnection) -> str:
     """How a connection is called: its kind's label ("OpenBower"), or a newer
     kind's plain name; an account has one of each kind."""
     kind = known_kind(connection)
-    return settings_class(kind).LABEL if kind is not None else str(connection.kind)
+    return kind_label(kind) if kind is not None else str(connection.kind)
 
 
 def newer_kind(connection: AnyConnection) -> str:
@@ -59,7 +60,10 @@ def settings_class_or_refuse(connection: AnyConnection, verb: str) -> type[Conne
     kind = known_kind(connection)
     if kind is None:
         refuse(f"Can't {verb} connection {connection.id}: its kind ({connection.kind}) is newer than this magpie.")
-    cls = settings_class_or_refuse_kind(kind)
+    try:
+        cls = settings_class_or_refuse_kind(kind, connection.settings)
+    except UnknownApiError:
+        refuse(f"Can't {verb} connection {connection.id}: the API it speaks is newer than this magpie.")
     if unknown := sorted(set(connection.settings) - set(cls.model_fields)):
         refuse(
             f"Can't {verb} connection {connection.id}: it has settings this magpie doesn't know "
@@ -68,10 +72,13 @@ def settings_class_or_refuse(connection: AnyConnection, verb: str) -> type[Conne
     return cls
 
 
-def settings_class_or_refuse_kind(kind: ConnectionKind) -> type[ConnectionSettingsBase]:
-    """A known kind's settings, refused when it has more than one secret:
-    this version reads one key (`--key`)."""
-    cls = settings_class(kind)
+def settings_class_or_refuse_kind(
+    kind: ConnectionKind, settings: dict[str, object] | None = None
+) -> type[ConnectionSettingsBase]:
+    """A known kind's settings (for a kind of several APIs, the one
+    `settings` names; raises `UnknownApiError` when they name none), refused
+    when it has more than one secret: this version reads one key (`--key`)."""
+    cls = settings_class(kind, settings)
     if len(cls.SECRET_FIELDS) != 1:
         refuse(f"This magpie can't set {cls.LABEL}'s secrets ({', '.join(cls.SECRET_FIELDS)}).")
     return cls

@@ -255,10 +255,10 @@ configure_engine() {
 
     # Skipped (no LLM): leave .env entirely untouched (writing the last typed,
     # unreachable URL would clobber a returning user's good config), and don't ask
-    # for a model. It boots on whatever .env already has (the engine.W001 warning
-    # flags a missing model).
+    # for a model. The first account then starts with whatever .env already has,
+    # or with no LLM connection.
     if [ "$_skipped" = 1 ]; then
-        printf '  Continuing without configuring an LLM; %s left as-is. Set ENGINE_BASE_URL/ENGINE_MODEL there when ready.\n' "$_envf" > /dev/tty
+        printf '  Continuing without configuring an LLM; %s left as-is. Without an LLM in it, the account starts with no LLM connection: add one to the account when ready.\n' "$_envf" > /dev/tty
         return 0
     fi
     _model="$(pick_model "$_models")"

@@ -21,6 +21,7 @@ from functools import cached_property
 from typing import Any
 
 from common.delivery_policy import delivery_url_refusal
+from common.outbound_policy import WEBHOOK_POLICY
 from common.resource_rows import ResourceRowsMixin
 from openmagpie_schema.masking import URL_MASKED_REFUSAL, SecretNotKeptError, looks_redacted_url
 from openmagpie_schema.watch_actions import WebhookTarget
@@ -161,7 +162,7 @@ class WebhookService(ResourceRowsMixin[Webhook]):
         # Checked again in full: a value kept from a saved row (one saved
         # before a check got stricter) is refused here, under its field.
         target = WebhookTarget.model_validate({**target_fields(submitted), **restored})
-        if refusal := delivery_url_refusal(target.url):
+        if refusal := delivery_url_refusal(target.url, policy=WEBHOOK_POLICY):
             raise WebhookRefused(refusal, _URL)
         return target
 

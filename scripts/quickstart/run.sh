@@ -107,7 +107,7 @@ manage emit_quickstart_completed >/dev/null 2>&1 || true
 # Normalize the email like the seed does (it stores .strip().lower()), so a
 # custom SEED_EMAIL prints the value you'd actually log in with. Password is
 # kept verbatim (case-sensitive).
-seed_email="$(printf '%s' "${SEED_EMAIL:-local@openmagpie.local}" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+seed_email="$(seed_email)"
 seed_password="${SEED_PASSWORD:-openmagpie-local}"
 # Color the copy-paste bits (CLI commands + login creds) when stdout is a
 # terminal; headers/labels stay plain. printf for the escapes (echo mangles them).

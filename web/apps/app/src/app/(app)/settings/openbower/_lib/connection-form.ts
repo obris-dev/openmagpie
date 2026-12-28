@@ -6,7 +6,7 @@ import { MASKED } from "@/app/_lib/masked";
 import { shownHost } from "@/app/_lib/webhook-target";
 
 /** This page's kind of connection, as the contract names it. */
-export const OPENBOWER_KIND = ConnectionKindSchema.value;
+export const OPENBOWER_KIND = ConnectionKindSchema.enum.openbower;
 
 /** The OpenBower connection's settings, by the names the server files a
  * refusal under (a 400's keys, a check's `field`). */

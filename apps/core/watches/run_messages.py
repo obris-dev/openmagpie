@@ -20,7 +20,6 @@ NO_EXECUTOR = "This action type can't be run by the current server."
 ITEM_UNREADABLE = "The source item couldn't be read (its stored format is no longer recognized)."
 CONFIG_INVALID = "This action's configuration is invalid and can't be run."
 RESULT_INVALID = "The action produced a result that doesn't match its registered result schema."
-ENGINE_UNAVAILABLE = "The configured engine isn't available on this server."
 
 WEBHOOK_BLOCKED = "The webhook destination is not allowed by server policy."
 WEBHOOK_REJECTED = "The webhook endpoint rejected the request (check the URL and credentials)."
@@ -86,11 +85,23 @@ BACKFILL_TIMED_OUT = "The backfill exceeded its time limit and was reset to retr
 BACKFILL_TIMED_OUT_EXHAUSTED = "The backfill repeatedly timed out and has exhausted its retry attempts."
 
 
+# An LLM step's connection (`integrations.services.ConnectionNeeded`, by its problem).
+NO_LLM_CONNECTION = "This account has no LLM connection to run it on."
+LLM_CONNECTION_UNUSABLE = (
+    "The account's LLM connection can't be used as saved (its key, its settings or its address): "
+    "check it and enter it again."
+)
+LLM_ADDRESS_BLOCKED = (
+    "The LLM connection's address is a private one, which this server doesn't call: "
+    "point the connection at an address it may call."
+)
+
+
 def engine_rejected(*, reasoning_effort_sent: str) -> str:
     """The LLM answered, but rejected the request as malformed/unauthorized/not-found
-    (a 4xx retrying can't fix): a server-config defect, not a transient blip. Names
-    ENGINE_REASONING_EFFORT only when the refused request carried it."""
-    named = "ENGINE_BASE_URL, ENGINE_MODEL, ENGINE_API_KEY, and ENGINE_REASONING_EFFORT"
+    (a 4xx retrying can't fix): its connection's settings, not a transient blip.
+    Names the reasoning setting only when the refused request carried it."""
+    named = "address, API key, model, and reasoning"
     if not reasoning_effort_sent:
-        named = "ENGINE_BASE_URL, ENGINE_MODEL, and ENGINE_API_KEY"
-    return f"The LLM rejected the request as misconfigured (verify {named} on the server)."
+        named = "address, API key, and model"
+    return f"The LLM rejected the request as misconfigured (check its connection's {named})."

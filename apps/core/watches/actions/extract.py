@@ -14,10 +14,9 @@ import logging
 from engine.engines import EngineRequestRejected
 from openmagpie_schema.watch_actions import ExtractConfig, ExtractField, ExtractResult, ExtractStatus
 from openmagpie_schema.watch_enums import WatchActionKind, WatchActionRunState
-from watches import run_messages
 from watches.models import WatchAction
 
-from ._engine_action import EngineActionMixin
+from ._engine_action import EngineActionMixin, rejected_words
 from .protocol import Action, ActionContext, ActionItem, ActionResult, ActionRole
 
 logger = logging.getLogger("watches")
@@ -53,7 +52,7 @@ class ExtractAction(EngineActionMixin, Action):
             logger.error("extract: engine rejected request for action=%s: %s", action.id, exc)
             return ActionResult(
                 state=WatchActionRunState.ERRORED,
-                error=run_messages.engine_rejected(reasoning_effort_sent=exc.reasoning_effort_sent),
+                error=rejected_words(exc),
             )
 
         result = ExtractResult(

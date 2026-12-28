@@ -97,7 +97,7 @@ def _action(config: dict) -> WatchAction:
 class ExtractRunTests(SimpleTestCase):
     def setUp(self) -> None:
         # register() swaps the module-global engine; restore the real one after.
-        self.addCleanup(setattr, engine_registry, "_engine", engine_registry._engine)
+        self.addCleanup(engine_registry.register, None)
 
     def _run(self, stub: _StubEngine, *, config: dict | None = None, item: ActionItem | None = None):
         engine_registry.register(stub)
@@ -130,23 +130,23 @@ class ExtractRunTests(SimpleTestCase):
         self.assertEqual(out.state, WatchActionRunState.ERRORED)
         self.assertEqual(out.error, run_messages.CONFIG_INVALID)
 
-    def test_unknown_engine_errors(self) -> None:
+    def test_a_saved_engine_kind_doesnt_pick_the_engine(self) -> None:
+        # The account's LLM connection does; an old step's kind is kept as it was.
         out = self._run(
             _StubEngine(), config={"fields": FIELDS, "fetch_external_content": False, "engine": {"kind": "nope"}}
         )
-        self.assertEqual(out.state, WatchActionRunState.ERRORED)
-        self.assertEqual(out.error, run_messages.ENGINE_UNAVAILABLE)
+        self.assertNotEqual(out.state, WatchActionRunState.ERRORED)
 
     def test_engine_rejection_errors(self) -> None:
         out = self._run(_StubEngine(raises=EngineRequestRejected("bad request")))
         self.assertEqual(out.state, WatchActionRunState.ERRORED)
         self.assertEqual(out.error, run_messages.engine_rejected(reasoning_effort_sent=""))
-        self.assertNotIn("ENGINE_REASONING_EFFORT", out.error)
+        self.assertNotIn("reasoning", out.error)
 
     def test_engine_rejection_names_the_reasoning_effort_only_when_sent(self) -> None:
         out = self._run(_StubEngine(raises=EngineRequestRejected("bad request", reasoning_effort_sent="high")))
         self.assertEqual(out.state, WatchActionRunState.ERRORED)
-        self.assertIn("ENGINE_REASONING_EFFORT", out.error)
+        self.assertIn("reasoning", out.error)
 
     def test_unhydratable_item_errors(self) -> None:
         bad = ActionItem(data={"source": "x", "kind": "totally_unknown"}, key="x:1", source_label="x", source_kind="x")

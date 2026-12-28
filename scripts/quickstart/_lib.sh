@@ -12,6 +12,10 @@
 # Run a Django management command in the core container.
 manage() { docker compose exec -T core uv run --package openmagpie-core python apps/core/manage.py "$@"; }
 
+# The quickstart account's email, normalized like seed_quickstart stores it
+# (SEED_EMAIL, else its default; stripped, lower case).
+seed_email() { printf '%s' "${SEED_EMAIL:-local@openmagpie.local}" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
+
 # The command that runs manage.py in a container: a checkout's by default; a
 # self-hosted install sets its own (one that never re-syncs the image).
 OPENMAGPIE_MANAGE_RUN="${OPENMAGPIE_MANAGE_RUN:-uv run --package openmagpie-core python apps/core/manage.py}"

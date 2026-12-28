@@ -23,9 +23,23 @@ from openai import (
     UnprocessableEntityError,
 )
 
-from ..base import EngineRequestRejected
+from common.safe_http import SsrfBlocked
+
+from ..base import EngineAddressBlocked, EngineRequestRejected
 
 logger = logging.getLogger("engine")
+
+
+def blocked_words(exc: BaseException, *, base_url: str) -> str | None:
+    """Why the call never left: this server's outbound rule refused the
+    address the LLM's name resolved to (`SsrfBlocked`, under the SDK's
+    connection error), or None. Not transient: every retry is refused too."""
+    cause: BaseException | None = exc
+    while cause is not None:
+        if isinstance(cause, SsrfBlocked):
+            return f"this server can't call the LLM at {base_url}: its address is a private one ({cause})"
+        cause = cause.__cause__ or cause.__context__
+    return None
 
 
 def raise_for_completion_error(exc: OpenAIError, *, base_url: str, params: dict[str, Any]) -> NoReturn:
@@ -33,14 +47,16 @@ def raise_for_completion_error(exc: OpenAIError, *, base_url: str, params: dict[
     permanent 4xx config defect, or the original exception re-raised for a transient one
     (RateLimit / 5xx / timeout / connection) that the drain retries. `params` carries the
     request so a rejection message can name the value we sent."""
+    if words := blocked_words(exc, base_url=base_url):
+        raise EngineAddressBlocked(f"{words}; point the connection at an address this server may call") from exc
     if isinstance(exc, AuthenticationError | PermissionDeniedError):
         raise EngineRequestRejected(
-            f"the LLM at {base_url} rejected auth ({exc.status_code}); check ENGINE_API_KEY"
+            f"the LLM at {base_url} rejected auth ({exc.status_code}); check the connection's API key"
         ) from exc
     if isinstance(exc, NotFoundError):
         raise EngineRequestRejected(
             f"the LLM at {base_url} has no such endpoint/model ({exc.status_code}); "
-            f"check ENGINE_BASE_URL and ENGINE_MODEL"
+            f"check the connection's address and the model"
         ) from exc
     if isinstance(exc, BadRequestError | UnprocessableEntityError):
         _raise_bad_request(exc, base_url=base_url, params=params)
@@ -63,7 +79,7 @@ def _raise_bad_request(
     exc: BadRequestError | UnprocessableEntityError, *, base_url: str, params: dict[str, Any]
 ) -> NoReturn:
     """A 400/422. One whose `param` is `reasoning_effort` refuses the
-    ENGINE_REASONING_EFFORT we sent and says so. Any other while we sent it says,
+    connection's reasoning effort we sent and says so. Any other while we sent it says,
     after its own message, that it was sent: backends word that refusal in their
     own ways (Ollama sets no `param`), so it's named as sent, never guessed from
     the words. A 4xx that refuses the temperature we send means deterministic (greedy)
@@ -77,21 +93,25 @@ def _raise_bad_request(
     if effort and param == "reasoning_effort":
         raise EngineRequestRejected(
             f"the LLM at {base_url} rejected reasoning_effort={effort!r} ({exc.status_code}): "
-            f"set ENGINE_REASONING_EFFORT to a value this model takes, or unset it so the field isn't sent.",
+            f"set the connection's reasoning to a value this model takes, or turn it off so the field isn't sent.",
             reasoning_effort_sent=effort,
         ) from exc
-    sent = f" ENGINE_REASONING_EFFORT={effort!r} was sent; if this model doesn't think, unset it." if effort else ""
+    sent = (
+        f" Reasoning {effort!r} was sent; if this model doesn't think, turn the connection's reasoning off."
+        if effort
+        else ""
+    )
     if param == "temperature" or ("temperature" in text and ("does not support" in text or "unsupported" in text)):
         raise EngineRequestRejected(
             f"the LLM at {base_url} rejected temperature={params.get('temperature')!r} "
             f"({exc.status_code}): this model accepts only its default temperature, so "
             f"deterministic (greedy) scoring is unavailable and its judgments vary between "
-            f"runs on the same input. Set ENGINE_MODEL to a model that accepts temperature=0 "
+            f"runs on the same input. Pick a model that accepts temperature=0 "
             f"for reproducible scores (some reasoning models lock temperature to their default).{sent}",
             reasoning_effort_sent=effort,
         ) from exc
     raise EngineRequestRejected(
         f"the LLM at {base_url} rejected the request as malformed ({exc.status_code}); "
-        f"it may not support OpenAI structured outputs (json_schema) - check ENGINE_BASE_URL/ENGINE_MODEL.{sent}",
+        f"it may not support OpenAI structured outputs (json_schema); check the connection's address and the model.{sent}",
         reasoning_effort_sent=effort,
     ) from exc

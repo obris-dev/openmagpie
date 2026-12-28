@@ -23,6 +23,7 @@ from django.db import IntegrityError
 
 from accounts.models.user import User
 from accounts.services import AccountService, UserProfileService, UserService
+from integrations.operations.seed import LLMConnectionSeedOperation
 
 
 class EmailAlreadyExists(Exception):
@@ -55,4 +56,7 @@ class SignupOperation:
             user_id=str(user.id),
             account_id=str(account.id),
         )
+        # A new install's first account gets the server's LLM settings as its
+        # LLM connection (accounts after it add their own).
+        LLMConnectionSeedOperation(account_id=str(account.id), user_id=str(user.id)).run()
         return user

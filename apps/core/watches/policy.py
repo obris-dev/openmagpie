@@ -25,6 +25,7 @@ from typing import Any
 from django.conf import settings
 
 from common.delivery_policy import delivery_url_refusal
+from common.outbound_policy import WEBHOOK_POLICY
 from engine import registry as engine_registry
 from openmagpie_schema.watch_actions import (
     BowerConfig,
@@ -86,7 +87,7 @@ def enforce_digest_interval(config: DeliveryCadenceFields) -> None:
 def _enforce_url_safety(url: str) -> None:
     """Write-time SSRF gate (`delivery_url_refusal`, shared with saved
     webhooks); DNS is re-checked at send time."""
-    if refusal := delivery_url_refusal(url):
+    if refusal := delivery_url_refusal(url, policy=WEBHOOK_POLICY):
         raise PolicyError(refusal)
 
 
@@ -101,12 +102,9 @@ def _enforce_engine_registered(config: EngineActionConfigBase) -> None:
     an unknown engine."""
     kind = config.engine.kind
     if not kind:
-        # Defaulted at runtime ; the default itself is a deploy invariant
-        # (settings + engine.registry), not operator input, so not gated here.
+        # Defaulted at runtime (the connection's own kind), so not gated here.
         return
-    try:
-        engine_registry.get(kind)
-    except KeyError:
+    if kind not in engine_registry.kinds():
         raise PolicyError(
             f"unknown engine kind {kind!r}; registered: {engine_registry.kinds() or '(none)'} "
             f"(default is {engine_registry.DEFAULT_KIND!r}; leave engine.kind empty to use it)"
