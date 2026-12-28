@@ -18,9 +18,10 @@ A step runs on the account's default."""
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from functools import cached_property
 
-from django.db import transaction
+from django.utils import timezone
 from pydantic import ValidationError
 
 from common.delivery_policy import delivery_url_refusal
@@ -40,7 +41,14 @@ from vault.services import SecretOwner, SecretOwnerWrites
 from ...models import Connection
 from ...operations.check import ConnectionCheckOperation
 from ...outbound import policy_of
-from .._errors import RECONNECT_KEY, RECONNECT_ROW, ConnectionChanged, ConnectionGone, ConnectionRefused
+from .._errors import (
+    RECONNECT_KEY,
+    RECONNECT_ROW,
+    ConnectionChanged,
+    ConnectionDefaultTaken,
+    ConnectionGone,
+    ConnectionRefused,
+)
 from ._reads import SECRET_OWNER_KIND, ConnectionReads
 from ._several import DEFAULT_FIELD, NAME_FIELD, SeveralConnectionRules
 
@@ -61,7 +69,7 @@ class ConnectionService(ConnectionReads):
             kind=SECRET_OWNER_KIND,
             gone=ConnectionGone,
             changed=ConnectionChanged,
-            taken=lambda connection: self._taken(ConnectionKind(connection.kind)),
+            taken=self._taken_meanwhile,
         )
         return SecretOwnerWrites(owner, self.vault)
 
@@ -115,7 +123,7 @@ class ConnectionService(ConnectionReads):
         of the kind (or of the name) saved between the check and here (the
         unique constraint) is the same refusal, and its secret is dropped."""
         connection, resolved = self._build(user_id=user_id, data=data)
-        self._insert(connection, resolved)
+        self._insert(connection, resolved, asked=bool(data.is_default))
         return connection
 
     def seed(self, *, user_id: str, settings: ConnectionSettingsBase, name: str | None = None) -> Connection:
@@ -129,15 +137,23 @@ class ConnectionService(ConnectionReads):
         connection = self._new_row(
             user_id=user_id, kind=settings.KIND, name=name or "", resolved=settings, is_default=None
         )
-        self._insert(connection, settings)
+        self._insert(connection, settings, asked=False)
         return connection
 
-    def _insert(self, connection: Connection, resolved: ConnectionSettingsBase) -> None:
-        """The account's other default cleared when this one is, then the
-        row, in one transaction."""
-        with transaction.atomic():
-            if connection.is_default:
-                self.several_rules.clear_default(ConnectionKind(connection.kind), except_id=None)
+    def _insert(self, connection: Connection, resolved: ConnectionSettingsBase, *, asked: bool) -> None:
+        """The row, with the account's other default cleared in its
+        transaction when this one was asked to be the default. One that's
+        the default only as the account's first (`asked` false) clears
+        nothing: when another was saved as the default meanwhile (the
+        one-default index), it's saved as not the default instead."""
+        kind = ConnectionKind(connection.kind)
+        before = self._clearing_default(kind, except_id=None) if asked else None
+        try:
+            self.writes.create(connection, self._secrets_json(resolved), before=before)
+        except ConnectionDefaultTaken:
+            if asked:
+                raise
+            connection.is_default = False
             self.writes.create(connection, self._secrets_json(resolved))
 
     def update(self, connection: Connection, data: ConnectionInput, *, dry_run: bool) -> Connection:
@@ -145,8 +161,10 @@ class ConnectionService(ConnectionReads):
         alone, in place; the settings alone; or both, as a new secret. A
         saved key that can't be read is written anew, and an address on
         another server always takes a new secret, even holding the same key.
-        Raises `ConnectionChanged` when another edit wrote it since it was
-        read, `ConnectionGone` when it was deleted."""
+        Made the default, the account's other default is cleared in the same
+        row write. Raises `ConnectionChanged` when another edit wrote it
+        since it was read, `ConnectionGone` when it was deleted,
+        `ConnectionDefaultTaken` when another was made the default meanwhile."""
         stored, stored_name, was_default = dict(connection.settings), connection.name, connection.is_default
         connection, resolved, prior = self._build_update(connection, data)
         if dry_run:
@@ -159,21 +177,25 @@ class ConnectionService(ConnectionReads):
             fields[NAME_FIELD] = connection.name
         if connection.is_default != was_default:
             fields[DEFAULT_FIELD] = connection.is_default
-        with transaction.atomic():
-            if connection.is_default and not was_default:
-                self.several_rules.clear_default(ConnectionKind(connection.kind), except_id=str(connection.id))
-            self.writes.update(
-                connection, value=self._secrets_json(resolved) if secrets_changed else None, fields=fields
-            )
+        kind = ConnectionKind(connection.kind)
+        made_default = connection.is_default and not was_default
+        self.writes.update(
+            connection,
+            value=self._secrets_json(resolved) if secrets_changed else None,
+            fields=fields,
+            before=self._clearing_default(kind, except_id=str(connection.id)) if made_default else None,
+        )
         return connection
 
     def delete(self, connection: Connection) -> None:
         """Disconnect: the row goes, then its secret, once the delete
         commits. The default of a kind kept several of is refused while the
-        account has others (`ConnectionRefused`); the last can go."""
+        account has others (`ConnectionRefused`); the last can go. Only the
+        row as it was read goes (`ConnectionChanged` when another write came
+        since, as one that made it the default)."""
         self._assert_scope(connection)
         self.several_rules.refuse_delete(connection)
-        self.writes.delete(connection)
+        self.writes.delete(connection, if_unchanged=True)
 
     # ── helpers ────────────────────────────────────────────────────────
 
@@ -245,16 +267,36 @@ class ConnectionService(ConnectionReads):
     def _refuse_taken(self, kind: ConnectionKind) -> None:
         """An account has one connection of a kind it doesn't keep several
         of (a kind never changes, so only a create asks)."""
-        if Connection.objects.filter(account_id=self.account_id, kind=kind.value).exists():
-            raise self._taken(kind)
+        if self.rows(kind).exists():
+            raise self._already_connected(kind)
 
-    def _taken(self, kind: ConnectionKind) -> ConnectionRefused:
-        """The refusal of a row the unique keys turned down: another of the
-        kind, or of a kind kept several of, another of the name saved meanwhile."""
-        if keeps_several(kind):
-            return self.several_rules.taken_meanwhile(kind)
-        label = kind_label(kind)
-        return ConnectionRefused(f"{label} is already connected: edit that connection instead", _KIND)
+    @staticmethod
+    def _already_connected(kind: ConnectionKind) -> ConnectionRefused:
+        return ConnectionRefused(f"{kind_label(kind)} is already connected: edit that connection instead", _KIND)
+
+    def _taken_meanwhile(self, connection: Connection) -> ConnectionRefused | ConnectionDefaultTaken:
+        """Which unique key a write the database refused ran into, read
+        again now that the other write is in: the kind (one kept one of), a
+        name (as the name check refuses it), else the one default."""
+        kind = ConnectionKind(connection.kind)
+        if not keeps_several(kind):
+            return self._already_connected(kind)
+        except_id = str(connection.id) if connection.id else None
+        return self.several_rules.name_taken(kind, connection.name, except_id=except_id) or ConnectionDefaultTaken()
+
+    def _clearing_default(self, kind: ConnectionKind, *, except_id: str | None) -> Callable[[], None]:
+        """The row write that clears the account's default of `kind` (but
+        `except_id`), for a write that makes another the default to run in
+        its own row transaction. A row it clears reads as changed to an edit
+        that read it before (`updated_at`)."""
+
+        def clear() -> None:
+            rows = self.rows(kind).filter(is_default=True)
+            if except_id is not None:
+                rows = rows.exclude(id=except_id)
+            rows.update(is_default=False, updated_at=timezone.now())
+
+        return clear
 
     @staticmethod
     def _refuse_unchecked(resolved: ConnectionSettingsBase) -> None:

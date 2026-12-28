@@ -1485,7 +1485,7 @@
       "type": "object"
     },
     "ConnectionInput": {
-      "description": "The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`): its kind and that kind's settings, checked against\nits model. An account has one connection of most kinds, and several of a\nkind that keeps several (an LLM's, `CONNECTION_KINDS`), each with a\n`name`; `is_default` makes it the one steps use when they name none (the\nfirst of the kind is the default without it). On an edit a secret sent\nback masked keeps the saved one, and `name` or `is_default` left out\n(null) keeps it. Read-only fields an edit seed carries (`id`,\n`created_at`) are ignored.",
+      "description": "The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`): its kind and that kind's settings, checked against\nits model. An account has one connection of most kinds, and several of a\nkind that keeps several (an LLM's, `CONNECTION_KINDS`), each with a\n`name`; `is_default` makes it the one steps use when they name none (the\nfirst of the kind is always the default). On an edit a secret sent\nback masked keeps the saved one, and `name` or `is_default` left out\n(null) keeps it. Read-only fields an edit seed carries (`id`,\n`created_at`) are ignored.",
       "properties": {
         "is_default": {
           "anyOf": [

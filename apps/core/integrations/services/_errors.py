@@ -19,6 +19,7 @@ ADDRESS_BLOCKED = "this server can't call {label}'s saved address now: {reason}"
 KEY_NOT_ACCEPTED = "{label} didn't accept the saved API key: it may have been revoked, or not be allowed to {doing}"
 _RECONNECT = ConnectionProblem.RECONNECT
 # The same under the box on an edit, with what to enter there.
+DEFAULT_TAKEN = "Another connection was made the default meanwhile. Reload and try again."
 RECONNECT_KEY = "The saved API key can't be used anymore. Enter it again."
 RECONNECT_ROW = "The saved connection isn't valid anymore. Enter its address and API key again."
 
@@ -49,6 +50,14 @@ class ConnectionChanged(RuntimeError):
 
     def __init__(self, connection_id: str) -> None:
         super().__init__(f"connection {connection_id} changed while this edit was made: reload it and try again")
+
+
+class ConnectionDefaultTaken(RuntimeError):
+    """Another connection of the kind was made the default after this write
+    read the account's (the view's 409): refused, never two defaults."""
+
+    def __init__(self) -> None:
+        super().__init__(DEFAULT_TAKEN)
 
 
 class ConnectionNeeded(Exception):

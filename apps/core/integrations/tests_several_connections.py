@@ -59,6 +59,14 @@ class SeveralLLMConnectionTests(TestCase):
         self.assertTrue(third["is_default"])
         self.assertEqual(self._defaults(), ["box"])
 
+    def test_the_first_is_the_default_even_sent_as_not(self) -> None:
+        first = self._create({**_llm(), "is_default": False})
+        # FAILS (an account with an LLM connection and no default) if an
+        # explicit false is taken as asked on the first.
+        self.assertTrue(first["is_default"])
+        self.assertFalse(self._create({**_llm(url=LAPTOP, name="laptop"), "is_default": False})["is_default"])
+        self.assertEqual(self._defaults(), ["ollama"])
+
     def test_a_name_is_needed_and_not_taken_twice(self) -> None:
         self._create(_llm())
         nameless = self._create({**_llm(url=LAPTOP), "name": "  "}, status=400)

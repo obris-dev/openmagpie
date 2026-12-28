@@ -238,7 +238,7 @@ class ConnectionInput(BaseModel):
     its model. An account has one connection of most kinds, and several of a
     kind that keeps several (an LLM's, `CONNECTION_KINDS`), each with a
     `name`; `is_default` makes it the one steps use when they name none (the
-    first of the kind is the default without it). On an edit a secret sent
+    first of the kind is always the default). On an edit a secret sent
     back masked keeps the saved one, and `name` or `is_default` left out
     (null) keeps it. Read-only fields an edit seed carries (`id`,
     `created_at`) are ignored."""
