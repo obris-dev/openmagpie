@@ -1822,7 +1822,7 @@
       "type": "string"
     },
     "EngineListResponse": {
-      "description": "`GET /v1/engines` envelope. One entry per LLM connection of the\naccount, the default first, none when it has none;\n`default_connection_id` is the one a step runs on (null when the account\nhas none), and `default_kind` the engine that connection runs on.",
+      "description": "`GET /v1/engines` envelope. One entry, the account's default LLM\nconnection, none when it has none;\n`default_connection_id` is the one a step runs on (null when the account\nhas none), and `default_kind` the engine that connection runs on.",
       "properties": {
         "default_connection_id": {
           "anyOf": [

@@ -25,7 +25,7 @@ from django.utils import timezone
 from pydantic import ValidationError
 
 from common.delivery_policy import delivery_url_refusal
-from openmagpie_schema.connection_kinds import UnknownApiError, keeps_several, kind_label, settings_class
+from openmagpie_schema.connection_kinds import UnknownApiError, keeps_several, kind_label, kind_limit, settings_class
 from openmagpie_schema.connections import (
     ConnectionCheckResponse,
     ConnectionInput,
@@ -42,6 +42,7 @@ from ...models import Connection
 from ...operations.check import ConnectionCheckOperation
 from ...outbound import policy_of
 from .._errors import (
+    AT_LIMIT,
     RECONNECT_KEY,
     RECONNECT_ROW,
     ConnectionChanged,
@@ -133,7 +134,9 @@ class ConnectionService(ConnectionReads):
         the operator's settings, taken as they are (a server that's down
         while this one starts mustn't lose them)."""
         if keeps_several(settings.KIND) and not name:
-            name = connection_name_for(str(getattr(settings, settings.ADDRESS_FIELD)))
+            name = self.several_rules.free_name(
+                settings.KIND, connection_name_for(str(getattr(settings, settings.ADDRESS_FIELD)))
+            )
         connection = self._new_row(
             user_id=user_id, kind=settings.KIND, name=name or "", resolved=settings, is_default=None
         )
@@ -189,8 +192,8 @@ class ConnectionService(ConnectionReads):
 
     def delete(self, connection: Connection) -> None:
         """Disconnect: the row goes, then its secret, once the delete
-        commits. The default of a kind kept several of is refused while the
-        account has others (`ConnectionRefused`); the last can go. Only the
+        commits. The default is refused while the account has others of its
+        kind (`ConnectionDeleteRefused`); the last can go. Only the
         row as it was read goes (`ConnectionChanged` when another write came
         since, as one that made it the default)."""
         self._assert_scope(connection)
@@ -201,10 +204,12 @@ class ConnectionService(ConnectionReads):
 
     def _build(self, *, user_id: str, data: ConnectionInput) -> tuple[Connection, ConnectionSettingsBase]:
         resolved = self.resolve(data, None)
-        name = self.several_rules.name_for(data.kind, data.name, prior=None)
+        address = str(getattr(resolved, resolved.ADDRESS_FIELD))
+        name = self.several_rules.name_for(data.kind, data.name, prior=None, address=address)
         self.several_rules.refuse_default(data.kind, data.is_default)
         if not keeps_several(data.kind):
             self._refuse_taken(data.kind)
+        self._refuse_at_limit(data.kind)
         self._refuse_unchecked(resolved)
         connection = self._new_row(
             user_id=user_id, kind=data.kind, name=name, resolved=resolved, is_default=data.is_default
@@ -234,7 +239,10 @@ class ConnectionService(ConnectionReads):
         self, connection: Connection, data: ConnectionInput
     ) -> tuple[Connection, ConnectionSettingsBase, ConnectionSettingsBase | None]:
         resolved, prior = self._resolve(data, connection)
-        name = self.several_rules.name_for(ConnectionKind(connection.kind), data.name, prior=connection)
+        address = str(getattr(resolved, resolved.ADDRESS_FIELD))
+        name = self.several_rules.name_for(
+            ConnectionKind(connection.kind), data.name, prior=connection, address=address
+        )
         self.several_rules.refuse_edit(connection, data.is_default)
         if resolved != prior:
             self._refuse_unchecked(resolved)
@@ -269,6 +277,13 @@ class ConnectionService(ConnectionReads):
         of (a kind never changes, so only a create asks)."""
         if self.rows(kind).exists():
             raise self._already_connected(kind)
+
+    def _refuse_at_limit(self, kind: ConnectionKind) -> None:
+        """A create past the most of `kind` an account keeps (checked before
+        the service is called; two creates at once can pass it together)."""
+        limit = kind_limit(kind)
+        if limit is not None and self.rows(kind).count() >= limit:
+            raise ConnectionRefused(AT_LIMIT.format(limit=limit, label=kind_label(kind)), _KIND)
 
     @staticmethod
     def _already_connected(kind: ConnectionKind) -> ConnectionRefused:

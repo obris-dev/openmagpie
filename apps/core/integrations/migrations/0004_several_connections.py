@@ -5,7 +5,9 @@ account's default, named for its address's host (as the hand-off names one,
 `connection_name_for`), so its steps keep running on it.
 
 Self-contained: the naming below is the app's as of this migration
-(`openmagpie_schema.connections.connection_name_for`), frozen here."""
+(`openmagpie_schema.connections.connection_name_for`), frozen here. Undone
+only while every account keeps one connection of each kind (what came
+before allows no more)."""
 
 from urllib.parse import urlsplit
 
@@ -26,6 +28,24 @@ def name_and_default_each_llm_connection(apps, schema_editor):
         connection.name = name_for(str(connection.settings.get("base_url", "")))
         connection.is_default = True
         connection.save(update_fields=["name", "is_default"])
+
+
+def refuse_undo_with_several(apps, schema_editor):
+    """Before this, an account kept one connection of a kind: undoing it
+    with more would fail on the unique key, so it's refused saying which."""
+    Connection = apps.get_model("integrations", "Connection")
+    several = (
+        Connection.objects.values("account_id", "kind")
+        .annotate(count=models.Count("id"))
+        .filter(count__gt=1)
+        .order_by("account_id", "kind")
+        .first()
+    )
+    if several is not None:
+        raise RuntimeError(
+            f"Account {several['account_id']} has {several['count']} {several['kind']} connections. "
+            "Delete all but one of each kind before undoing this migration."
+        )
 
 
 class Migration(migrations.Migration):
@@ -49,7 +69,7 @@ class Migration(migrations.Migration):
             name='name',
             field=models.CharField(blank=True, default='', max_length=255, verbose_name='name'),
         ),
-        migrations.RunPython(name_and_default_each_llm_connection, migrations.RunPython.noop),
+        migrations.RunPython(name_and_default_each_llm_connection, refuse_undo_with_several),
         migrations.AddConstraint(
             model_name='connection',
             constraint=models.UniqueConstraint(fields=('account_id', 'kind', 'name'), name='uniq_connection_account_kind_name'),

@@ -22,15 +22,22 @@ from openmagpie_schema.connections import (
 
 from .api import CallsOutThrottled, ConnectionNotFound, ConnectionScopedAPIView, ConnectionSvcMixin
 from .serializers import connection_mutation, connection_wire
-from .services import ConnectionChanged, ConnectionDefaultTaken, ConnectionGone, ConnectionRefused
+from .services import (
+    ConnectionChanged,
+    ConnectionDefaultTaken,
+    ConnectionDeleteRefused,
+    ConnectionGone,
+    ConnectionRefused,
+)
 
 
 def _refused(exc: ConnectionRefused) -> Response:
     return Response({exc.field: [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
 
 
-def _conflict(exc: ConnectionChanged | ConnectionDefaultTaken) -> Response:
-    """Another write came between this one's read and its write: a 409."""
+def _conflict(exc: ConnectionChanged | ConnectionDefaultTaken | ConnectionDeleteRefused) -> Response:
+    """A write refused as things are now (another came between this one's
+    read and its write, or the default can't go yet): a 409 saying so."""
     return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
 
 
@@ -89,9 +96,9 @@ class ConnectionListCreateView(_CallsOutThrottled, ConnectionSvcMixin, AccountSc
 
 
 class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
-    """GET / PUT / DELETE /v1/connections/<id>; a delete disconnects. The
-    default of a kind kept several of is refused (400) while others are
-    left; a PUT or DELETE another write came before is a 409."""
+    """GET / PUT / DELETE /v1/connections/<id>; a delete disconnects. A
+    delete of the default while others of its kind are left, and a PUT or
+    DELETE another write came before, are 409s."""
 
     def get(self, request, connection_id: str):
         return Response(connection_wire(self.connection).model_dump(mode="json"))
@@ -119,10 +126,8 @@ class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
             self.connection_svc.delete(self.connection)
         except ConnectionGone:
             raise ConnectionNotFound(connection_id) from None
-        except ConnectionChanged as exc:
+        except (ConnectionChanged, ConnectionDeleteRefused) as exc:
             return _conflict(exc)
-        except ConnectionRefused as exc:
-            return _refused(exc)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

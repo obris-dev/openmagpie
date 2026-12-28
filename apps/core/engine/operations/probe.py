@@ -1,11 +1,8 @@
-"""How an account's LLM connections are doing: a call to each one's server,
+"""How an account's default LLM connection is doing: a call to its server,
 or why it can't be used, said the same way (`EngineStatus`). The one probe
-`/v1/engines` (every connection) and `manage.py engine_status` (the
-default) use."""
+`/v1/engines` and `manage.py engine_status` use."""
 
 from __future__ import annotations
-
-from concurrent.futures import ThreadPoolExecutor
 
 from engine.engines import Engine
 from integrations.models import Connection
@@ -15,15 +12,11 @@ from openmagpie_schema.engine import EngineStatus
 
 from .. import registry
 
-# The most of an account's LLM connections one probe calls (each a short
-# models read, made at once).
-MAX_PROBED = 20
-
 
 class LLMProbeOperation:
-    """The account's LLM connections, probed, the default first. Never
-    raises: an unreachable server or a connection that can't be used (its
-    key unreadable, its address blocked) is `available=False` with the reason."""
+    """The account's default LLM connection, probed. Never raises: an
+    unreachable server or a connection that can't be used (its key
+    unreadable, its address blocked) is `available=False` with the reason."""
 
     def __init__(self, *, account_id: str) -> None:
         self.svc = ConnectionService(account_id=account_id)
@@ -31,15 +24,6 @@ class LLMProbeOperation:
     @property
     def default(self) -> Connection | None:
         return self.svc.default_of(ConnectionKind.LLM)
-
-    def statuses(self) -> list[EngineStatus]:
-        """Each connection's status (at most `MAX_PROBED`), the default first.
-        The secrets are opened here (the database's work); the servers are
-        called at once."""
-        connections = self.svc.several(ConnectionKind.LLM, MAX_PROBED)
-        engines = [self._engine(connection) for connection in connections]
-        with ThreadPoolExecutor(max_workers=max(1, len(connections))) as pool:
-            return list(pool.map(_status, connections, engines))
 
     def default_status(self) -> EngineStatus | None:
         """The default connection's status, or None when the account has none."""

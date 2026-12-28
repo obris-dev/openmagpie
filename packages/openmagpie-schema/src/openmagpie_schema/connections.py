@@ -13,7 +13,9 @@ A kind is what the connection is for (`openbower`, `llm`). A kind that can
 speak several APIs keeps the one it speaks in its settings (`api`): an LLM
 connection's `openai_compat` is any server speaking OpenAI's API (OpenAI,
 Ollama, vLLM, LM Studio), and another API (Anthropic's) is another settings
-model of the same kind. An account keeps one connection of each kind.
+model of the same kind. How many of a kind an account keeps is the kind's
+`cardinality` (`connection_kinds.CONNECTION_KINDS`): one OpenBower, with no
+name; several LLMs, each named, one the default.
 """
 
 from datetime import datetime
@@ -227,8 +229,8 @@ FALLBACK_CONNECTION_NAME = "LLM"
 
 
 def connection_name_for(address: str) -> str:
-    """The name a connection gets from its address (the hand-off's, the
-    CLI's when none is given): its host."""
+    """The name a connection gets from its address when it's given none
+    (the hand-off, a create with no name): its host."""
     return urlsplit(address).hostname or FALLBACK_CONNECTION_NAME
 
 

@@ -7,8 +7,8 @@ import { FormField, Select } from "@magpie/ui";
 import { ReadFailed } from "../../../_components/read-failed";
 import { MODELS_UNREAD, modelOptions, type EngineRead } from "../../_lib/step-forms/model-options";
 
-/** A step's Model: "Server default" (naming the default engine's model once
- * the server says it), then each reachable engine's models, read when the
+/** A step's Model: "Server default" (naming the default connection's model
+ * once the server says it), then that connection's models, read when the
  * drawer opens; a saved choice the server doesn't list stays as itself
  * (`modelOptions`); a failed read says so under it, with Retry. `value` is
  * an `engineValue`. */
@@ -36,8 +36,8 @@ export function ModelField({
         res.status === RESULT.OK
           ? {
               status: "ok",
-              // A step runs on the account's default LLM connection: its models only.
-              engines: (res.data.items ?? []).filter((engine) => engine.connection_id === res.data.default_connection_id),
+              engines: res.data.items ?? [],
+              defaultConnectionId: res.data.default_connection_id ?? null,
               defaultKind: res.data.default_kind ?? "",
             }
           : { status: "error" },

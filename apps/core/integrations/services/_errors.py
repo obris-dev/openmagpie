@@ -19,6 +19,13 @@ ADDRESS_BLOCKED = "this server can't call {label}'s saved address now: {reason}"
 KEY_NOT_ACCEPTED = "{label} didn't accept the saved API key: it may have been revoked, or not be allowed to {doing}"
 _RECONNECT = ConnectionProblem.RECONNECT
 # The same under the box on an edit, with what to enter there.
+AT_LIMIT = "You have {limit} {label} connections, the most an account can keep. Delete one first."
+NAME_NEEDED = "Enter a name."
+NAME_TAKEN = 'Another {label} connection is named "{name}". Pick another name.'
+NO_NAME = "{label} connections don't take a name. Leave it out."
+NO_DEFAULT = "{label} connections don't have a default. Leave it out."
+KEEP_A_DEFAULT = "This connection stays the default. To change that, make another connection the default."
+DELETE_DEFAULT = "The default connection can't be deleted while you have others. Make another one the default first."
 DEFAULT_TAKEN = "Another connection was made the default meanwhile. Reload and try again."
 RECONNECT_KEY = "The saved API key can't be used anymore. Enter it again."
 RECONNECT_ROW = "The saved connection isn't valid anymore. Enter its address and API key again."
@@ -50,6 +57,12 @@ class ConnectionChanged(RuntimeError):
 
     def __init__(self, connection_id: str) -> None:
         super().__init__(f"connection {connection_id} changed while this edit was made: reload it and try again")
+
+
+class ConnectionDeleteRefused(RuntimeError):
+    """A delete the account's rules refuse as things are (the default, while
+    others of its kind are left): the view's 409, its words saying what to
+    do first."""
 
 
 class ConnectionDefaultTaken(RuntimeError):

@@ -19,7 +19,7 @@ REASONING_FIELD = "reasoning_effort"
 
 
 class Command(BaseCommand):
-    help = "Report one account's LLM connection's reachability + models; exit 1 if it doesn't answer."
+    help = "Report one account's default LLM connection's reachability + models; exit 1 if it doesn't answer."
 
     def add_arguments(self, parser: CommandParser) -> None:
         who = parser.add_mutually_exclusive_group()

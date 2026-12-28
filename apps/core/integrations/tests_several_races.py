@@ -90,4 +90,4 @@ class SeveralRacesTests(TestCase):
         with self.assertRaises(ConnectionRefused) as caught:
             self.svc._insert(self._row("ollama", is_default=False), LAPTOP, asked=False)
         self.assertEqual(caught.exception.field, "name")
-        self.assertIn("already an LLM connection named ollama", str(caught.exception))
+        self.assertIn('Another LLM connection is named "ollama"', str(caught.exception))

@@ -1,8 +1,8 @@
 """Engine API wire shapes.
 
 Shared, zero-Django source of truth for `/v1/engines` responses. The
-account's LLM connection reports its `EngineStatus` (the connection, its
-kind + default model + reachability + the upstream's loaded models)
+account's default LLM connection reports its `EngineStatus` (the connection,
+its kind + default model + reachability + the upstream's loaded models)
 so a caller can pre-flight engine availability before a config save and
 surface "the LLM is unreachable at <url>" instead of discovering it at
 the first judge cycle.
@@ -44,8 +44,8 @@ class EngineStatus(BaseModel):
 
 
 class EngineListResponse(BaseModel):
-    """`GET /v1/engines` envelope. One entry per LLM connection of the
-    account, the default first, none when it has none;
+    """`GET /v1/engines` envelope. One entry, the account's default LLM
+    connection, none when it has none;
     `default_connection_id` is the one a step runs on (null when the account
     has none), and `default_kind` the engine that connection runs on."""
 

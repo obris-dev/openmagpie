@@ -15,20 +15,25 @@ from collections.abc import Callable
 from django.db import models
 
 from openmagpie_schema.connection_kinds import keeps_a_default, keeps_several, kind_label
-from openmagpie_schema.connections import ConnectionKind
+from openmagpie_schema.connections import CONNECTION_NAME_MAX, ConnectionKind, connection_name_for
 
 from ...models import Connection
-from .._errors import ConnectionRefused
+from .._errors import (
+    DELETE_DEFAULT,
+    KEEP_A_DEFAULT,
+    NAME_NEEDED,
+    NAME_TAKEN,
+    NO_DEFAULT,
+    NO_NAME,
+    ConnectionDeleteRefused,
+    ConnectionRefused,
+)
 
 NAME_FIELD = "name"
 DEFAULT_FIELD = "is_default"
 
-NAME_NEEDED = "Name it, so steps can tell it from the account's other {label} connections."
-NAME_TAKEN = "There's already an {label} connection named {name}. Pick another name."
-NO_NAME = "{label} connections have no name."
-NO_DEFAULT = "{label} connections have no default."
-KEEP_A_DEFAULT = "To change the default, make another connection the default."
-DELETE_DEFAULT = "This is the default connection. Make another connection the default first, then delete this one."
+# How many numbered names a default name tries before the save refuses it.
+_FREE_NAME_TRIES = 20
 
 
 class SeveralConnectionRules:
@@ -38,22 +43,31 @@ class SeveralConnectionRules:
     def __init__(self, rows: Callable[[ConnectionKind], models.QuerySet[Connection]]) -> None:
         self._rows = rows
 
-    def name_for(self, kind: ConnectionKind, name: str | None, *, prior: Connection | None) -> str:
+    def name_for(self, kind: ConnectionKind, name: str | None, *, prior: Connection | None, address: str) -> str:
         """The name a write leaves: one a kind kept several of needs, and no
-        other of the account's of that kind has (None on an edit keeps it);
-        none for another kind."""
+        other of the account's of that kind has; none for another kind. Left
+        out (None), an edit keeps its name and a create is named for its
+        `address`'s host (`free_name`)."""
         label = kind_label(kind)
         if not keeps_several(kind):
             if name:
                 raise ConnectionRefused(NO_NAME.format(label=label), NAME_FIELD)
             return ""
-        if name is None and prior is not None:
-            return prior.name
+        if name is None:
+            return prior.name if prior is not None else self.free_name(kind, connection_name_for(address))
         if not name:
             raise ConnectionRefused(NAME_NEEDED.format(label=label), NAME_FIELD)
         if refused := self.name_taken(kind, name, except_id=None if prior is None else str(prior.id)):
             raise refused
         return name
+
+    def free_name(self, kind: ConnectionKind, name: str) -> str:
+        """`name`, or the first numbered one none of the account's of `kind`
+        has (`localhost 2`), so a name given by default doesn't collide. All
+        taken: `name`, which the save then refuses."""
+        taken = set(self._rows(kind).filter(name__startswith=name).values_list("name", flat=True))
+        candidates = [name, *(_numbered(name, number) for number in range(2, _FREE_NAME_TRIES + 2))]
+        return next((candidate for candidate in candidates if candidate not in taken), name)
 
     def name_taken(self, kind: ConnectionKind, name: str, *, except_id: str | None) -> ConnectionRefused | None:
         """The refusal when another of the account's connections of `kind`
@@ -90,4 +104,10 @@ class SeveralConnectionRules:
         """The default, while the account has others of its kind."""
         kind = ConnectionKind(connection.kind)
         if connection.is_default and self._rows(kind).exclude(id=connection.id).exists():
-            raise ConnectionRefused(DELETE_DEFAULT, DEFAULT_FIELD)
+            raise ConnectionDeleteRefused(DELETE_DEFAULT)
+
+
+def _numbered(name: str, number: int) -> str:
+    """`name` with ` <number>` after it, cut to fit the name's limit."""
+    suffix = f" {number}"
+    return name[: CONNECTION_NAME_MAX - len(suffix)].rstrip() + suffix

@@ -1,7 +1,7 @@
 """`/v1/connections`: an account's OpenBower connection is checked with
 OpenBower before it's saved, its key sealed at rest and masked on every
 read, a masked key kept on an edit only at the same server (scheme, host,
-port), one connection of each kind per account, and a check that saves
+port), one OpenBower connection per account, and a check that saves
 nothing."""
 
 import json

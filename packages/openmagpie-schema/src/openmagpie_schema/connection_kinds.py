@@ -33,12 +33,14 @@ class ConnectionCardinality(StrEnum):
 class ConnectionKindSpec:
     """A kind's name in messages and its settings: one model (`settings`), or
     one per API it can speak (`apis`, picked by the settings' `api`); and how
-    many an account keeps (`cardinality`)."""
+    many an account keeps (`cardinality`), at most `limit` when it keeps
+    several (None: no limit)."""
 
     label: str
     settings: type[ConnectionSettingsBase] | None = None
     apis: Mapping[str, type[ConnectionSettingsBase]] = field(default_factory=dict)
     cardinality: ConnectionCardinality = ConnectionCardinality.ONE
+    limit: int | None = None
 
     def classes(self) -> tuple[type[ConnectionSettingsBase], ...]:  # every model the kind's settings can be
         return (self.settings,) if self.settings is not None else tuple(self.apis.values())
@@ -50,6 +52,7 @@ CONNECTION_KINDS: dict[ConnectionKind, ConnectionKindSpec] = {
         "LLM",
         apis={LLMApi.OPENAI_COMPAT.value: OpenAICompatSettings},
         cardinality=ConnectionCardinality.SEVERAL_WITH_DEFAULT,
+        limit=20,
     ),
 }
 
@@ -67,6 +70,11 @@ def kind_label(kind: ConnectionKind) -> str:
 def keeps_several(kind: ConnectionKind) -> bool:
     """Whether an account keeps several connections of `kind`, each named."""
     return CONNECTION_KINDS[kind].cardinality != ConnectionCardinality.ONE
+
+
+def kind_limit(kind: ConnectionKind) -> int | None:
+    """The most connections of `kind` an account keeps, or None for no limit."""
+    return CONNECTION_KINDS[kind].limit
 
 
 def keeps_a_default(kind: ConnectionKind) -> bool:

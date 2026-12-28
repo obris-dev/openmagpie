@@ -15,7 +15,7 @@ from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
 from integrations.models import Connection
 from integrations.services import ConnectionService
-from integrations.services._connection._several import DELETE_DEFAULT, KEEP_A_DEFAULT
+from integrations.services._errors import DELETE_DEFAULT, KEEP_A_DEFAULT
 from integrations.tests_connections import with_check
 from integrations.tests_llm_connections import OK, _llm
 from openmagpie_schema.connection_kinds import CONNECTION_KINDS, ConnectionCardinality, keeps_a_default, keeps_several
@@ -71,17 +71,17 @@ class SeveralLLMConnectionTests(TestCase):
     def test_a_name_is_needed_and_not_taken_twice(self) -> None:
         self._create(_llm())
         nameless = self._create({**_llm(url=LAPTOP), "name": "  "}, status=400)
-        self.assertIn("Name it", nameless["name"][0])
+        self.assertIn("Enter a name.", nameless["name"][0])
         taken = self._create(_llm(url=LAPTOP), status=400)
-        self.assertIn("already an LLM connection named ollama", taken["name"][0])
+        self.assertIn('Another LLM connection is named "ollama"', taken["name"][0])
 
     def test_the_default_cant_be_unset_or_deleted_while_others_are_left_and_the_last_can_go(self) -> None:
         first = self._create(_llm())
         second = self._create(_llm(url=LAPTOP, name="laptop"))
         unset = self._send("put", f"/v1/connections/{first['id']}", {**_llm(), "is_default": False}, 400)
         self.assertEqual(unset["is_default"], [KEEP_A_DEFAULT])
-        refused = self._send("delete", f"/v1/connections/{first['id']}", None, 400)
-        self.assertEqual(refused["is_default"], [DELETE_DEFAULT])
+        refused = self._send("delete", f"/v1/connections/{first['id']}", None, 409)
+        self.assertEqual(refused, {"detail": DELETE_DEFAULT})
         self._send("delete", f"/v1/connections/{second['id']}", None, 204)
         self._send("delete", f"/v1/connections/{first['id']}", None, 204)
         self.assertFalse(Connection.objects.filter(account_id=self.account_id).exists())
@@ -102,14 +102,33 @@ class SeveralLLMConnectionTests(TestCase):
         )
         self.assertEqual(getattr(svc.usable_llm().settings, "base_url", None), LAPTOP)
 
-    def test_engines_lists_every_one_the_default_first(self) -> None:
+    def test_engines_calls_only_the_default(self) -> None:
         self._create(_llm())
         second = self._create({**_llm(url=LAPTOP, name="laptop"), "is_default": True})
         up = EngineStatus(kind="openai_compat", available=True, default_model="m1")
-        with mock.patch("engine.engines.OpenAICompatEngine.status", return_value=up):
+        with mock.patch("engine.engines.OpenAICompatEngine.status", return_value=up) as called:
             body = self.client.get("/v1/engines").json()
-        self.assertEqual([i["name"] for i in body["items"]], ["laptop", "ollama"])
+        # FAILS (two calls, two entries) if every connection's server is called.
+        self.assertEqual(called.call_count, 1)
+        self.assertEqual([i["name"] for i in body["items"]], ["laptop"])
         self.assertEqual(body["default_connection_id"], second["id"])
+
+    def test_a_create_past_the_kinds_limit_is_refused(self) -> None:
+        capped = dataclasses.replace(CONNECTION_KINDS[ConnectionKind.LLM], limit=2)
+        with mock.patch.dict(CONNECTION_KINDS, {ConnectionKind.LLM: capped}):
+            self._create(_llm())
+            self._create(_llm(url=LAPTOP, name="laptop"))
+            refused = self._create(_llm(url="http://box.test:8080/v1", name="box"), status=400)
+        self.assertEqual(
+            refused["kind"], ["You have 2 LLM connections, the most an account can keep. Delete one first."]
+        )
+
+    def test_one_sent_with_no_name_is_named_for_its_host(self) -> None:
+        unnamed = {k: v for k, v in _llm().items() if k != "name"}
+        first = self._create(unnamed)
+        second = self._create(unnamed)
+        # FAILS (a 400 asking for a name) if a create with no name isn't named for its host.
+        self.assertEqual([first["name"], second["name"]], ["ollama.test", "ollama.test 2"])
 
     def test_a_kind_kept_several_without_a_default_names_each_and_has_none(self) -> None:
         no_default = dataclasses.replace(
@@ -117,7 +136,7 @@ class SeveralLLMConnectionTests(TestCase):
         )
         with mock.patch.dict(CONNECTION_KINDS, {ConnectionKind.LLM: no_default}):
             first = self._create(_llm())
-            self.assertIn("Name it", self._create({**_llm(url=LAPTOP), "name": ""}, status=400)["name"][0])
+            self.assertIn("Enter a name.", self._create({**_llm(url=LAPTOP), "name": ""}, status=400)["name"][0])
             refused = self._create({**_llm(url=LAPTOP, name="laptop"), "is_default": True}, status=400)
             self._send("delete", f"/v1/connections/{first['id']}", None, 204)
         # FAILS if the first is made the default (or one can be) for a kind that keeps none.

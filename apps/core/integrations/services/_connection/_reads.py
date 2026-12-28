@@ -105,15 +105,6 @@ class ConnectionReads:
             raise ValueError(f"{kind} connections have no default: use find_by_kind")
         return self.rows(kind).filter(is_default=True).first()
 
-    def several(self, kind: ConnectionKind, limit: int) -> builtins.list[Connection]:
-        """The account's connections of `kind` (one it keeps several of), the
-        default first, then by name."""
-        return builtins.list(self.default_first(self.rows(kind))[:limit])
-
-    @staticmethod
-    def default_first(rows: models.QuerySet[Connection]) -> models.QuerySet[Connection]:
-        return rows.order_by("-is_default", "name", "id")
-
     @staticmethod
     def redacted_settings(connection: Connection) -> dict[str, object]:
         """What every read shows: the clear settings and each secret that's
