@@ -15,7 +15,7 @@ from django.db import models
 from pydantic import ValidationError
 
 from common.safe_http import outbound_block_reason
-from openmagpie_schema.connection_kinds import UnknownApiError, keeps_several, settings_class
+from openmagpie_schema.connection_kinds import UnknownApiError, keeps_a_default, keeps_several, settings_class
 from openmagpie_schema.connections import ConnectionKind, ConnectionSettingsBase
 from openmagpie_schema.masking import REDACTED
 from vault.box import SecretsUnreadable
@@ -100,8 +100,8 @@ class ConnectionReads:
         return self.rows(kind).first()
 
     def default_of(self, kind: ConnectionKind) -> Connection | None:
-        """The account's default connection of `kind` (one it keeps several of), or None."""
-        if not keeps_several(kind):
+        """The account's default connection of `kind` (one that keeps a default), or None."""
+        if not keeps_a_default(kind):
             raise ValueError(f"{kind} connections have no default: use find_by_kind")
         return self.rows(kind).filter(is_default=True).first()
 

@@ -4,6 +4,7 @@ taken twice, making another the default moves it, the default can't be
 unset or deleted while others are left (the last can go), a kind kept one of
 takes no name or default, and `/v1/engines` lists them all, the default first."""
 
+import dataclasses
 from typing import Any
 from unittest import mock
 
@@ -17,7 +18,7 @@ from integrations.services import ConnectionService
 from integrations.services._connection._several import DELETE_DEFAULT, KEEP_A_DEFAULT
 from integrations.tests_connections import with_check
 from integrations.tests_llm_connections import OK, _llm
-from openmagpie_schema.connection_kinds import keeps_several
+from openmagpie_schema.connection_kinds import CONNECTION_KINDS, ConnectionCardinality, keeps_a_default, keeps_several
 from openmagpie_schema.connections import ConnectionKind
 from openmagpie_schema.engine import EngineStatus
 
@@ -110,5 +111,28 @@ class SeveralLLMConnectionTests(TestCase):
         self.assertEqual([i["name"] for i in body["items"]], ["laptop", "ollama"])
         self.assertEqual(body["default_connection_id"], second["id"])
 
+    def test_a_kind_kept_several_without_a_default_names_each_and_has_none(self) -> None:
+        no_default = dataclasses.replace(
+            CONNECTION_KINDS[ConnectionKind.LLM], cardinality=ConnectionCardinality.SEVERAL
+        )
+        with mock.patch.dict(CONNECTION_KINDS, {ConnectionKind.LLM: no_default}):
+            first = self._create(_llm())
+            self.assertIn("Name it", self._create({**_llm(url=LAPTOP), "name": ""}, status=400)["name"][0])
+            refused = self._create({**_llm(url=LAPTOP, name="laptop"), "is_default": True}, status=400)
+            self._send("delete", f"/v1/connections/{first['id']}", None, 204)
+        # FAILS if the first is made the default (or one can be) for a kind that keeps none.
+        self.assertFalse(first["is_default"])
+        self.assertIn("is_default", refused)
+
     def test_the_kind_table_says_which_kinds_keep_several(self) -> None:
-        self.assertEqual({k for k in ConnectionKind if keeps_several(k)}, {ConnectionKind.LLM})
+        cardinality = {kind: spec.cardinality for kind, spec in CONNECTION_KINDS.items()}
+        self.assertEqual(
+            cardinality,
+            {
+                ConnectionKind.OPENBOWER: ConnectionCardinality.ONE,
+                ConnectionKind.LLM: ConnectionCardinality.SEVERAL_WITH_DEFAULT,
+            },
+        )
+        meaning = {c: (keeps_several(k), keeps_a_default(k)) for k, c in cardinality.items()}
+        self.assertEqual(meaning[ConnectionCardinality.ONE], (False, False))
+        self.assertEqual(meaning[ConnectionCardinality.SEVERAL_WITH_DEFAULT], (True, True))

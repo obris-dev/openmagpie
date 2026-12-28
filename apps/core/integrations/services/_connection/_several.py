@@ -1,9 +1,10 @@
-"""The rules a kind an account keeps several of (`keeps_several`, an LLM's)
-is written by, beside the one-of-each rule every other kind keeps: each is
-named, no two alike; one is the default, the first the account adds or the
-one it last made the default (which clears the other in the same write); the
-default can't be unset, only replaced, nor deleted while others are left.
-Another kind takes no name and is never a default. Read-only:
+"""The rules a kind an account keeps several of (`keeps_several`) is written
+by, beside the one-of-each rule a kind kept one of follows: each is named,
+no two alike. Of a kind that keeps a default (`keeps_a_default`, an LLM's),
+one is the default, the first the account adds or the one it last made the
+default; the default can't be unset, only replaced, nor deleted while
+others are left. A kind kept one of takes no name, and only a kind that
+keeps a default has one. Read-only:
 `ConnectionService` applies them and writes the rows (`rows(kind)`, the
 account's of a kind)."""
 
@@ -13,7 +14,7 @@ from collections.abc import Callable
 
 from django.db import models
 
-from openmagpie_schema.connection_kinds import keeps_several, kind_label
+from openmagpie_schema.connection_kinds import keeps_a_default, keeps_several, kind_label
 from openmagpie_schema.connections import ConnectionKind
 
 from ...models import Connection
@@ -65,17 +66,18 @@ class SeveralConnectionRules:
         return None
 
     def default_for(self, kind: ConnectionKind, is_default: bool | None) -> bool:
-        """Whether a new connection is the default: of a kind kept several
-        of, always when the account has none yet (whatever was asked, so an
-        account with some always has one), else as asked."""
+        """Whether a new connection is the default: of a kind that keeps a
+        default, always when the account has none yet (whatever was asked,
+        so an account with some always has one), else as asked; never for
+        another kind."""
         self.refuse_default(kind, is_default)
-        if keeps_several(kind):
+        if keeps_a_default(kind):
             return bool(is_default) or not self._rows(kind).filter(is_default=True).exists()
         return bool(is_default)
 
     @staticmethod
     def refuse_default(kind: ConnectionKind, is_default: bool | None) -> None:
-        if is_default and not keeps_several(kind):
+        if is_default and not keeps_a_default(kind):
             raise ConnectionRefused(NO_DEFAULT.format(label=kind_label(kind)), DEFAULT_FIELD)
 
     def refuse_edit(self, connection: Connection, is_default: bool | None) -> None:
