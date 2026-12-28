@@ -14,6 +14,7 @@ from typing import NamedTuple
 from django.db import models
 from pydantic import ValidationError
 
+from common.resource_rows import ResourceRowsMixin
 from common.safe_http import outbound_block_reason
 from openmagpie_schema.connections import LLM_KINDS, ConnectionKind, ConnectionSettingsBase, settings_class
 from openmagpie_schema.masking import REDACTED
@@ -38,8 +39,12 @@ class UsableConnection(NamedTuple):
     settings: ConnectionSettingsBase
 
 
-class ConnectionReads:
-    """Connections of one account, read."""
+class ConnectionReads(ResourceRowsMixin[Connection]):
+    """Connections of one account, read. Its rows by id, and the locks a
+    step pointing at one takes, are `ResourceRowsMixin`'s, over its LLM
+    connections only (what a step can point at)."""
+
+    model = Connection
 
     class Global:
         """Across accounts: what the vault's sweep asks."""
@@ -66,7 +71,8 @@ class ConnectionReads:
         self.account_id = account_id
 
     def _rows(self) -> models.QuerySet[Connection]:
-        """The account's LLM connections."""
+        """The rows a step can point at (`ResourceRowsMixin`): the account's
+        LLM connections."""
         return Connection.objects.filter(account_id=self.account_id, kind__in=LLM_KIND_VALUES)
 
     @cached_property
@@ -136,9 +142,7 @@ class ConnectionReads:
         None, with its secrets, as `usable` (`ConnectionNeeded` saying why
         not; `no_llm` when there's none to use)."""
         rows = self._rows()
-        connection = (
-            rows.filter(is_default=True).first() if connection_id is None else rows.filter(id=connection_id).first()
-        )
+        connection = rows.filter(is_default=True).first() if connection_id is None else self.find_by_id(connection_id)
         if connection is None:
             raise ConnectionNeeded.no_llm()
         return self.usable_of(connection)

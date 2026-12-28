@@ -1,7 +1,8 @@
 """`/v1/connections` for LLM connections (`openai_compat`): an account keeps
 several, each named; its first is the default, and making another the
 default clears it; the default can't be unset, or deleted while others are
-left; and a key left empty reads back empty, one that's set masked."""
+left; a key left empty reads back empty, one that's set masked; and a
+connection a step runs on can't be deleted (its Used by names the watch)."""
 
 from typing import Any
 
@@ -92,6 +93,21 @@ class LLMConnectionTests(TestCase):
         self.assertEqual((local["settings"]["api_key"], hosted["settings"]["api_key"]), ("", "***"))
         llm = ConnectionService(account_id=self.account_id).usable_llm(hosted["id"]).settings
         self.assertEqual(getattr(llm, "api_key", None), "sk-test")
+
+    def test_one_a_step_runs_on_isnt_deleted_and_its_used_by_names_the_watch(self) -> None:
+        self._create(_llm("Home"))
+        away = self._create(_llm("Away"))
+        step = {"kind": "semantic_filter", "config": {"instructions": "x", "connection_id": away["id"]}}
+        made = self.client.post(
+            "/v1/watches", {"name": "Hiring watch", "feed_ids": [], "actions": [step]}, format="json"
+        )
+        self.assertEqual(made.status_code, 201, made.content)
+        refused = self.client.delete(f"/v1/connections/{away['id']}")
+        self.assertEqual(refused.status_code, 409, refused.content)
+        self.assertEqual(refused.json()["error"], "connection_in_use")
+        self.assertIn("Point the steps that use it at another connection or the default", refused.json()["detail"])
+        used = self.client.get(f"/v1/connections/{away['id']}/used-by").json()
+        self.assertEqual([use["watch_name"] for use in used["watches"]], ["Hiring watch"])
 
     def test_a_kind_kept_one_of_takes_no_name_or_default(self) -> None:
         body = {"kind": "openbower", "settings": {"server_url": "https://openbower.example.com", "api_key": "k"}}

@@ -73,14 +73,15 @@ class EngineActionMixin(ExternalFetchMixin):
         except UnhydrateablePayload as exc:
             logger.exception("%s: unhydrateable item for action=%s: %s", self.kind, action.id, exc)
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ITEM_UNREADABLE)
-        # The account's default LLM connection (resolved here, not stored). None to run on, or one that can't be used, is a
+        # The step's LLM connection, else the account's default (resolved here,
+        # not stored). None to run on, or one that can't be used, is a
         # PERMANENT defect until the account fixes it -> ERRORED, saying why;
         # the engine call's OWN errors (down, bad JSON) still propagate -> FAILED.
         if config.engine.kind and config.engine.kind not in engine_registry.kinds():
             logger.warning("%s: unknown engine kind=%r for action=%s", self.kind, config.engine.kind, action.id)
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ENGINE_UNAVAILABLE)
         try:
-            engine = engine_registry.engine_for(action.account_id)
+            engine = engine_registry.engine_for(action.account_id, config.connection_id)
         except ConnectionNeeded as exc:
             logger.warning("%s: no usable LLM connection for action=%s: %s", self.kind, action.id, exc)
             return ActionResult(state=WatchActionRunState.ERRORED, error=str(exc))

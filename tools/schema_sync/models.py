@@ -25,6 +25,7 @@ from openmagpie_schema.connections import (
     ConnectionCheckInput,
     ConnectionCheckResponse,
     ConnectionInput,
+    ConnectionInUseResponse,
     ConnectionListResponse,
     ConnectionMutationResponse,
     ConnectionNeededResponse,
@@ -176,6 +177,7 @@ CONTRACT_MODELS = [
     ConnectionCheckInput,
     ConnectionCheckResponse,
     ConnectionNeededResponse,
+    ConnectionInUseResponse,
     OpenBowerSettings,
     OpenAICompatSettings,
     # Saved OpenBower signals (Settings | OpenBower, `magpie openbower

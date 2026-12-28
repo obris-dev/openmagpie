@@ -18,12 +18,13 @@ of them its default.
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar, Literal, Self
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
 
 from .masking import REDACTED, SecretNotKeptError
+from .resources import ResourceUsedByResponse
 from .text import StoredStr
 from .urls import check_delivery_url, url_origin
 
@@ -325,4 +326,14 @@ class ConnectionNeededResponse(BaseModel):
     kind: ConnectionKind | str = Field(union_mode="left_to_right")
     connection_id: str | None = None
     fields: list[str] = Field(default_factory=list)
+    detail: str
+
+
+class ConnectionInUseResponse(ResourceUsedByResponse):
+    """`DELETE /v1/connections/{id}` refused (409) while steps run on the
+    LLM connection: the newest few watches they're in (`next_cursor` reads
+    the rest from `GET /v1/connections/{id}/used-by`); point their steps at
+    another connection, or the default, first."""
+
+    error: Literal["connection_in_use"] = "connection_in_use"
     detail: str

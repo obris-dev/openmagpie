@@ -1484,6 +1484,50 @@
       "title": "ConnectionCheckResponse",
       "type": "object"
     },
+    "ConnectionInUseResponse": {
+      "description": "`DELETE /v1/connections/{id}` refused (409) while steps run on the\nLLM connection: the newest few watches they're in (`next_cursor` reads\nthe rest from `GET /v1/connections/{id}/used-by`); point their steps at\nanother connection, or the default, first.",
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "error": {
+          "const": "connection_in_use",
+          "default": "connection_in_use",
+          "title": "Error",
+          "type": "string"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "watch_count": {
+          "default": 0,
+          "title": "Watch Count",
+          "type": "integer"
+        },
+        "watches": {
+          "items": {
+            "$ref": "#/$defs/ResourceUse"
+          },
+          "title": "Watches",
+          "type": "array"
+        }
+      },
+      "required": [
+        "detail"
+      ],
+      "title": "ConnectionInUseResponse",
+      "type": "object"
+    },
     "ConnectionInput": {
       "description": "The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`): its kind and that kind's settings, checked against\nits model. An account has one connection of most kinds, and several of\nan LLM kind (`LLM_KINDS`), each with a `name`; `is_default` makes it the\none steps use when they name none (the first of a kind is the default\nwithout it). On an edit a secret sent back masked keeps the saved one,\nand `name` or `is_default` left out (null) keeps it. Read-only fields an\nedit seed carries (`id`, `created_at`) are ignored.",
       "properties": {
@@ -2044,6 +2088,19 @@
     "ExtractConfig": {
       "description": "Config for a WatchAction with kind == 'extract'.\n\nHydration only: the engine reads each item (optionally with its fetched\nlinked-article text) and returns a value for every declared `field`,\npersisted under `result.extracted`. No threshold, no gate ; the run\nalways SUCCEEDS so the chain advances. Domain-agnostic ; the field set\nand `instructions` are entirely operator-supplied.",
       "properties": {
+        "connection_id": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Connection Id"
+        },
         "engine": {
           "$ref": "#/$defs/EngineSpec"
         },
@@ -5273,6 +5330,19 @@
     "SemanticFilterConfig": {
       "description": "Config for a WatchAction with kind == 'semantic_filter'.\n\nThe LLM relevance gate: scores each item against `instructions` with\n`engine`, and the run GATES the chain when the score is below\n`threshold` (a pass=false). It is the v2 home for what the old\nListener carried as instructions + engine + hit_threshold ; it owns\nno feed (the Watch subscribes to feeds) and no delivery (that's the\ndelivery actions).",
       "properties": {
+        "connection_id": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Connection Id"
+        },
         "engine": {
           "$ref": "#/$defs/EngineSpec"
         },
@@ -8599,6 +8669,9 @@
     },
     {
       "$ref": "#/$defs/ConnectionNeededResponse"
+    },
+    {
+      "$ref": "#/$defs/ConnectionInUseResponse"
     },
     {
       "$ref": "#/$defs/OpenBowerSettings"

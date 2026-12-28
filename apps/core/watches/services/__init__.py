@@ -2,7 +2,7 @@ from .backfills import WatchActionBackfillService
 from .deliveries import WatchActionDeliveryService
 from .digest import WatchDigestWindowService
 from .runs import WatchActionRunService
-from .watches import WatchActionService, WatchService, resource_noun, resource_service
+from .watches import WatchActionService, WatchService, resource_repoint, resource_service
 
 __all__ = [
     "WatchActionBackfillService",
@@ -11,6 +11,6 @@ __all__ = [
     "WatchActionService",
     "WatchDigestWindowService",
     "WatchService",
-    "resource_noun",
+    "resource_repoint",
     "resource_service",
 ]

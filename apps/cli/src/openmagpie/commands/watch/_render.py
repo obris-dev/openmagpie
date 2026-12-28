@@ -30,8 +30,8 @@ _WATCH_COLUMNS = [
 
 
 def resource_label(action: WatchActionWire) -> str | None:
-    """The resource a step sends to (a saved webhook or a saved OpenBower
-    signal), as a line names it: "Hiring alerts (wh1)", or, when the server
+    """The resource a step uses (a saved webhook, a saved OpenBower signal,
+    or the LLM connection it runs on), as a line names it: "Hiring alerts (wh1)", or, when the server
     names none (it's been deleted), "a saved webhook that's gone (wh1)". Its
     own config holds only the id. None when it sends to its own URL, isn't a
     delivery step, or its config can't be read (a plugin kind's dict, or a
@@ -47,6 +47,8 @@ def resource_label(action: WatchActionWire) -> str | None:
             noun = "a saved webhook"
         case ActionResourceKind.OPENBOWER_SIGNAL:
             noun = "a saved OpenBower signal"
+        case ActionResourceKind.LLM_CONNECTION:
+            noun = "an LLM connection"
         case _:
             assert_never(resource.kind)
     return named_resource(action.resource_name, resource.id, noun)

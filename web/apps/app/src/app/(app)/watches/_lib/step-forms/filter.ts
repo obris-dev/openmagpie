@@ -1,6 +1,6 @@
 import type { SemanticFilterConfig } from "@magpie/schema";
 
-import { engineOf, readLinkedChanged, savedModel, savedReadLinked } from "./engine";
+import { engineOf, readLinkedChanged, savedConnection, savedModel, savedReadLinked } from "./engine";
 import type { StepConfig, StepForm } from "./view";
 
 /** A filter's settings as the contract defines them (every one given). */
@@ -54,6 +54,7 @@ export const FILTER_FORM: StepForm<FilterValues, FilterConfig> = {
     [FILTER_FIELD.THRESHOLD]: threshold(values.threshold) ?? DEFAULT_THRESHOLD,
     [FILTER_FIELD.READ_LINKED]: values.readLinked,
     [FILTER_FIELD.ENGINE]: engineOf(values.model),
+    connection_id: savedConnection(prior),
   }),
   changed: (values) => readLinkedChanged(values.readLinked),
   check: (values) => ({

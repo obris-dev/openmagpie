@@ -6,8 +6,10 @@ address's write-time policy (`delivery_url_refusal`), and then the service
 itself (`ConnectionCheckOperation`) whenever the key or the address is new.
 
 An account keeps one connection of most kinds and several of an LLM kind,
-named, one the default (`LLMConnectionRules`). A step runs on the
-account's default.
+named, one the default (`LLMConnectionRules`). A step points at an LLM
+connection (`ActionResourceKind.LLM_CONNECTION`), so `watches`
+reads and locks those rows by id (`ResourceRowsMixin`, over the LLM kinds
+only) and refuses a delete while a step does.
 
 The row and its secret are written as `vault.SecretOwnerWrites` writes any
 owner's (the vault its own store; an edit writes only what changed, and is
@@ -162,7 +164,10 @@ class ConnectionService(ConnectionReads):
     def delete(self, connection: Connection) -> None:
         """Disconnect: the row goes, then its secret, once the delete
         commits. The default LLM connection is refused while the account has
-        others (`ConnectionRefused`); the last can go."""
+        others (`ConnectionRefused`); the last can go. A step can point at an
+        LLM connection, so its delete goes through
+        `watches.operations.resource_steps.ResourceDeleteOperation`, which
+        locks it and refuses while one does (as a saved webhook's)."""
         self._assert_scope(connection)
         self.llm_rules.refuse_delete(connection)
         self.writes.delete(connection)

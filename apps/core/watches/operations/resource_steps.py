@@ -1,9 +1,9 @@
 """The watches whose steps point at a resource (a saved webhook, a saved
-OpenBower signal: `ActionResource`), its Used by, and deleting one that no
+OpenBower signal, an LLM connection: `ActionResource`), its Used by, and deleting one that no
 step does.
 
 Lives with the steps (it reads them); the app that owns the resource (the
-saved webhooks app, the OpenBower integration) calls it from its views, as
+saved webhooks app, the integrations) calls it from its views, as
 it does the test send, so its models and services never import `watches`. A
 step records the resource it points at (`WatchAction.resource_kind` and
 `resource_id`, a char pointer: no cascade), so a delete is refused here
@@ -24,7 +24,7 @@ from openmagpie_schema.resources import ResourceUse, ResourceUsedByResponse
 from openmagpie_schema.watch import WatchListResponse
 from openmagpie_schema.watch_actions import ActionResource
 from watches.serializers.watch import watch_list_page
-from watches.services import WatchService, resource_noun, resource_service
+from watches.services import WatchService, resource_repoint, resource_service
 
 # How many of the watches using a resource Used by's first page names (the
 # newest), and how many a refused delete does: enough for a CLI line. The
@@ -38,19 +38,16 @@ MAX_WATCHES_PAGE = 100
 class ResourceInUseError(Exception):
     """Steps point at the resource; nothing was deleted. Carries how many
     watches, the newest few (`NAMED_IN_REFUSAL`) with their step counts, and
-    the cursor to read the rest. `noun` is what a person calls its kind."""
+    the cursor to read the rest. `repoint` says what to do first."""
 
-    def __init__(self, used: ResourceUsedByResponse, *, noun: str) -> None:
+    def __init__(self, used: ResourceUsedByResponse, *, repoint: str) -> None:
         watches = max(used.watch_count, len(used.watches), 1)
         names = "; ".join(_named(use) for use in used.watches)
         if watches > len(used.watches):
             names = f"{names} and {watches - len(used.watches)} more"
         watches_noun = "watch" if watches == 1 else "watches"
         # The steps are what point at it, not the watches they're in.
-        super().__init__(
-            f"Used in {watches} {watches_noun} ({names}). Point the steps that send to it at another {noun} "
-            "or a URL of their own first."
-        )
+        super().__init__(f"Used in {watches} {watches_noun} ({names}). {repoint}")
         self.used = used
 
 
@@ -110,5 +107,5 @@ class ResourceDeleteOperation:
                 return  # a delete that got here first already did it
             used = ResourceUsedBy(self.account_id, self.resource).page(NAMED_IN_REFUSAL)
             if used.watch_count:
-                raise ResourceInUseError(used, noun=resource_noun(self.resource.kind))
+                raise ResourceInUseError(used, repoint=resource_repoint(self.resource.kind))
             service.delete(locked)

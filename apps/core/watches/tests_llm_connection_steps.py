@@ -1,6 +1,10 @@
-"""A filter or extract step runs on the account's LLM connection: the
-default, its engine built from that connection; with none, the run is
-ERRORED, saying so."""
+"""A filter or extract step on an LLM connection: pinned to one of the
+account's (another account's, or one that isn't there, refused at save), or
+on the default when it names none; a save from a client that can't see the
+pin refused rather than the step moved; and a run on no connection ERRORED,
+saying so."""
+
+from typing import Any
 
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -30,6 +34,37 @@ def _account(email: str) -> tuple[APIClient, str, str]:
 def _connection(account_id: str, user_id: str, name: str) -> str:
     llm = OpenAICompatSettings(base_url=f"http://{name.lower()}.test/v1", default_model="m")
     return str(ConnectionService(account_id=account_id).seed(user_id=user_id, name=name, settings=llm).id)
+
+
+class LLMConnectionStepTests(TestCase):
+    def setUp(self) -> None:
+        self.client, self.account_id, self.user_id = _account("steps@example.com")
+        self.home = _connection(self.account_id, self.user_id, "Home")
+
+    def _watch(self, config: dict[str, Any]) -> Any:
+        step = {"kind": "semantic_filter", "config": {"instructions": "x", **config}}
+        return self.client.post("/v1/watches", {"name": "W", "feed_ids": [], "actions": [step]}, format="json")
+
+    def test_a_step_pins_one_of_the_accounts_connections(self) -> None:
+        made = self._watch({"connection_id": self.home})
+        self.assertEqual(made.status_code, 201, made.content)
+        action = WatchAction.objects.get(id=made.json()["actions"][0]["id"])
+        self.assertEqual((action.resource_kind, action.resource_id), ("llm_connection", self.home))
+
+    def test_another_accounts_connection_is_refused(self) -> None:
+        _, other_account, other_user = _account("other@example.com")
+        theirs = _connection(other_account, other_user, "Theirs")
+        refused = self._watch({"connection_id": theirs})
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("no LLM connection", str(refused.json()))
+
+    def test_a_save_that_leaves_out_its_pin_is_refused(self) -> None:
+        made = self._watch({"connection_id": self.home}).json()
+        action_id = made["actions"][0]["id"]
+        url = f"/v1/actions/{action_id}"
+        resp = self.client.put(url, {"kind": "semantic_filter", "config": {"instructions": "y"}}, format="json")
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertIn("connection_id", str(resp.json()))
 
 
 class LLMConnectionRunTests(TestCase):

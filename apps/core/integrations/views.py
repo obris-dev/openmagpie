@@ -1,6 +1,6 @@
 """`/v1/connections`: an account's connections (list, create, read, edit,
-delete), and a check. An LLM connection's delete is refused while it's the
-default and others are left. A body is checked as the shared models say
+delete), a check, and what uses an LLM connection (its Used by; its delete
+refused while a step runs on it, and the default's while others are left). A body is checked as the shared models say
 (`ConnectionInput`, `ConnectionCheckInput`, then its kind's settings); a
 refusal names its field. Every create, edit and check is throttled per user
 (`connection_check`: one may call the service); reads aren't."""
@@ -15,10 +15,21 @@ from accounts.api import AccountScopedAPIView
 from common.api_params import parse_after, parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
 from openmagpie_schema.connections import (
+    LLM_KINDS,
     ConnectionCheckInput,
     ConnectionInput,
+    ConnectionInUseResponse,
     ConnectionKind,
     ConnectionListResponse,
+)
+from openmagpie_schema.watch_actions import ActionResource
+from openmagpie_schema.watch_enums import ActionResourceKind
+from watches.operations.resource_steps import (
+    MAX_WATCHES_PAGE,
+    NAMED_WATCHES,
+    ResourceDeleteOperation,
+    ResourceInUseError,
+    ResourceUsedBy,
 )
 
 from .api import CallsOutThrottled, ConnectionNotFound, ConnectionScopedAPIView, ConnectionSvcMixin
@@ -84,7 +95,8 @@ class ConnectionListCreateView(_CallsOutThrottled, ConnectionSvcMixin, AccountSc
 
 class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
     """GET / PUT / DELETE /v1/connections/<id>; a delete disconnects. An LLM
-    connection's is refused (400) while it's the default and others are left."""
+    connection's is refused (409) while a step runs on it, and (400) while
+    it's the default and others are left."""
 
     def get(self, request, connection_id: str):
         return Response(connection_wire(self.connection).model_dump(mode="json"))
@@ -109,10 +121,37 @@ class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
 
     def delete(self, request, connection_id: str):
         try:
-            self.connection_svc.delete(self.connection)
+            if ConnectionKind(self.connection.kind) in LLM_KINDS:
+                ResourceDeleteOperation(request.account_id, _llm_resource(self.connection.id)).run()
+            else:
+                self.connection_svc.delete(self.connection)
+        except ResourceInUseError as exc:
+            refusal = ConnectionInUseResponse(detail=str(exc), **exc.used.model_dump())
+            return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         except ConnectionRefused as exc:
             return _refused(exc)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ConnectionUsedByView(ConnectionScopedAPIView):
+    """GET /v1/connections/<id>/used-by: the watches with a step that runs
+    on the LLM connection, newest first, each with how many of its steps do,
+    a page at a time (`?after=<next_cursor>`, `?limit=`, at most
+    `MAX_WATCHES_PAGE`): the Edit drawer's Used by and the in-use delete. A
+    step on the default without naming it isn't counted (it moves with the
+    default)."""
+
+    def get(self, request, connection_id: str):
+        limit = parse_limit(request, default=NAMED_WATCHES, maximum=MAX_WATCHES_PAGE)
+        used = ResourceUsedBy(request.account_id, _llm_resource(self.connection.id)).page(
+            limit, after=parse_after(request)
+        )
+        return Response(used.model_dump(mode="json"))
+
+
+def _llm_resource(connection_id: object) -> ActionResource:
+    """The LLM connection as a step points at it, for what uses it."""
+    return ActionResource(ActionResourceKind.LLM_CONNECTION, str(connection_id))
 
 
 class ConnectionCheckView(_CallsOutThrottled, ConnectionSvcMixin, AccountScopedAPIView):

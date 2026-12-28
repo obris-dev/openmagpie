@@ -33,7 +33,7 @@ _KEPT_ENGINES = 64
 _override: Engine | None = None
 
 
-def engine_for(account_id: str, connection_id: str | None = None) -> Engine:
+def engine_for(account_id: str, connection_id: str | None) -> Engine:
     """The engine for the account's LLM connection `connection_id`, or its
     default one when None. Raises `integrations.services.ConnectionNeeded`
     when there's none to use (none at all, its key unreadable, its address

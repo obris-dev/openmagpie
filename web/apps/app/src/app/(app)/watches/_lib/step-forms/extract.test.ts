@@ -81,6 +81,7 @@ describe("the extract's form", () => {
       instructions: "The subject is the person hired.",
       fetch_external_content: false,
       engine: { kind: "", model: "gpt-x" },
+      connection_id: "c1",
       set_by_the_cli: 3,
     };
     const opened = EXTRACT_FORM.fromConfig(saved);

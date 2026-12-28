@@ -37,6 +37,7 @@ describe("the filter's form", () => {
       threshold: 0.75,
       fetch_external_content: false,
       engine: { kind: "openai", model: "gpt-5.4-mini" },
+      connection_id: "c1",
       set_by_the_cli: 3,
     };
     const values = FILTER_FORM.fromConfig(saved);
@@ -66,6 +67,7 @@ describe("the filter's form", () => {
       threshold: 0.8,
       fetch_external_content: true,
       engine: { kind: "", model: "" },
+      connection_id: null,
     });
     expect(engineOf(engineValue("ollama", "llama3:8b"))).toEqual({ kind: "ollama", model: "llama3:8b" });
   });
