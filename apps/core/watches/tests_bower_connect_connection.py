@@ -90,7 +90,9 @@ class BowerConnectConnectionTests(_WatchWithSources):
         for query in ("", "?dry_run=true"):
             with (
                 self.subTest(query=query),
-                mock.patch("integrations.services._connection.outbound_block_reason", return_value="a private address"),
+                mock.patch(
+                    "integrations.services._connection._reads.outbound_block_reason", return_value="a private address"
+                ),
                 mock.patch("integrations.openbower.services.client._post") as post,
             ):
                 resp = self.client.post(f"/v1/watches/{self.watch_id}/connect-bower{query}", NEW, format="json")

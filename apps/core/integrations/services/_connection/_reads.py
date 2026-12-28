@@ -1,0 +1,135 @@
+"""An account's connections as read: by id or kind, a row's settings
+masked for every read, and, the one place a row's secrets are opened
+(through the vault), a connection ready to call its service with
+(`usable`). `ConnectionService` adds the writes."""
+
+from __future__ import annotations
+
+import builtins
+import json
+from collections.abc import Sequence
+from functools import cached_property
+from typing import NamedTuple
+
+from pydantic import ValidationError
+
+from common.safe_http import outbound_block_reason
+from openmagpie_schema.connections import ConnectionKind, ConnectionSettingsBase, settings_class
+from openmagpie_schema.masking import REDACTED
+from vault.box import SecretsUnreadable
+from vault.models import Secret
+from vault.owners import SecretOwnerKind
+from vault.services import SecretService
+
+from ...models import Connection
+from .._errors import ConnectionNeeded
+
+# What holds a connection's secret, as the vault records it.
+SECRET_OWNER_KIND = SecretOwnerKind.CONNECTION
+
+
+class UsableConnection(NamedTuple):
+    """The account's connection of a kind, with its secrets opened: what a
+    call to its service needs."""
+
+    connection_id: str
+    settings: ConnectionSettingsBase
+
+
+class ConnectionReads:
+    """Connections of one account, read."""
+
+    class Global:
+        """Across accounts: what the vault's sweep asks."""
+
+        @staticmethod
+        def secret_id_by_connection_id(connection_ids: Sequence[str]) -> dict[str, str]:
+            """A map of each of these connections' ids to the id of the
+            secret it points at now; a connection that's gone is missing from
+            it. The vault's sweep asks a batch at a time (`vault.owners`)."""
+            rows = Connection.objects.filter(id__in=connection_ids).values_list("id", "secret_id")
+            return {str(connection_id): str(secret_id) for connection_id, secret_id in rows}
+
+    def __init__(self, *, account_id: str) -> None:
+        if not account_id:
+            raise ValueError("ConnectionService needs an account_id")
+        self.account_id = account_id
+
+    @cached_property
+    def vault(self) -> SecretService:
+        return SecretService(account_id=self.account_id)
+
+    def list(self, *, after: str | None, limit: int, kind: ConnectionKind | None = None) -> builtins.list[Connection]:
+        """Newest first, `limit` rows after the cursor id `after`."""
+        rows = Connection.objects.filter(account_id=self.account_id)
+        if kind is not None:
+            rows = rows.filter(kind=kind.value)
+        if after:
+            rows = rows.filter(id__lt=after)
+        return list(rows.order_by("-id")[:limit])
+
+    def get(self, connection_id: str) -> Connection:
+        """The account's connection `connection_id`; raises `Connection.DoesNotExist`."""
+        return Connection.objects.get(id=connection_id, account_id=self.account_id)
+
+    def find_by_kind(self, kind: ConnectionKind) -> Connection | None:
+        """The account's connection of `kind` (there's one at most), or None."""
+        return Connection.objects.filter(account_id=self.account_id, kind=kind.value).first()
+
+    @staticmethod
+    def redacted_settings(connection: Connection) -> dict[str, object]:
+        """What every read shows: the clear settings and each secret as
+        `***`, the vault never opened."""
+        secret_fields = settings_class(ConnectionKind(connection.kind)).SECRET_FIELDS
+        return {**connection.settings, **dict.fromkeys(secret_fields, REDACTED)}
+
+    def settings_of(self, connection: Connection) -> ConnectionSettingsBase:
+        """The saved settings with their secrets, for the moment one is used
+        (a check, a call to the service): the one place a row's secrets are
+        opened, so it holds the row to this account first. Raises
+        `SecretsUnreadable` when the key that sealed them is gone, and
+        pydantic's `ValidationError` for a row today's checks refuse."""
+        self._assert_scope(connection)
+        cls = settings_class(ConnectionKind(connection.kind))
+        return cls.model_validate({**connection.settings, **self._open_secrets(connection)})
+
+    def usable(self, kind: ConnectionKind) -> UsableConnection:
+        """The account's `kind` connection with its secrets, ready to call
+        the service with; or `ConnectionNeeded` saying why not: there's
+        none, its secrets can't be read (the key changed), the row fails
+        today's checks, or this server's policy now refuses its address
+        (scheme and an IP literal only: no DNS lookup, so a resolver's
+        hiccup isn't read as a refusal; where a name resolves is checked at
+        connect time)."""
+        cls = settings_class(kind)
+        connection = self.find_by_kind(kind)
+        if connection is None:
+            raise ConnectionNeeded.missing(kind)
+        connection_id = str(connection.id)
+        try:
+            settings = self.settings_of(connection)
+        except SecretsUnreadable as exc:
+            raise ConnectionNeeded.key_unreadable(kind, connection_id) from exc
+        except ValidationError as exc:
+            raise ConnectionNeeded.row_stale(kind, connection_id) from exc
+        if blocked := outbound_block_reason(str(getattr(settings, cls.ADDRESS_FIELD)), resolve_dns=False):
+            raise ConnectionNeeded.address_blocked(kind, connection_id, blocked)
+        return UsableConnection(connection_id, settings)
+
+    def _open_secrets(self, connection: Connection) -> dict[str, str]:
+        """The connection's secrets (one JSON object of the kind's secret
+        fields, in the vault). Raises `SecretsUnreadable` when the key doesn't
+        open them, they're gone, or they open to anything but an object."""
+        try:
+            opened = json.loads(
+                self.vault.open(connection.secret_id, owner_kind=SECRET_OWNER_KIND, owner_id=str(connection.id))
+            )
+        except Secret.DoesNotExist as exc:
+            raise SecretsUnreadable() from exc
+        if not isinstance(opened, dict):
+            raise SecretsUnreadable()
+        return {str(name): str(value) for name, value in opened.items()}
+
+    def _assert_scope(self, connection: Connection) -> None:
+        if connection.account_id != self.account_id:
+            raise ValueError(f"connection {connection.id} is not in account {self.account_id}")
