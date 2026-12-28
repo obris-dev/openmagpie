@@ -87,7 +87,7 @@ as its API does (`/v1/openbower/signals`): `magpie openbower signal template |
 create | import | list | get | edit | refresh | delete` (`create` from a YAML
 file or `$EDITOR`, as `feed`, `watch` and `webhook` do). An operation beyond the noun's CRUD
 is its own verb, as its route is (`import`: `/v1/openbower/signals/import`). The service's connection stays `magpie
-connection` (one per service, any kind).
+connection` (any kind: one OpenBower, several LLMs).
 
 Every noun now follows this shape; new commands MUST too. The one exception is
 tool-level meta-verbs that act on the CLI ITSELF, not a server resource: `magpie

@@ -46,8 +46,11 @@ same change.
   connection's `api`, `CONNECTION_KINDS` in the schema), so rules over the
   kind (one default LLM) hold for every variant. Glue that only names its
   kind stays per kind (`_signal_resource`, each app's Used by view). Nothing else is built for a kind that doesn't exist
-  yet: one connection per kind per account, with no name, until a kind needs
-  several.
+  yet. How many of a kind an account keeps, and whether one is
+  its default, is one value in its entry (`cardinality` in
+  `CONNECTION_KINDS`: one, several, or several with a default), and the
+  database's rules name no kind (unique by account, kind and name; one
+  default per account and kind), so another kind needs no new rule.
 - **All kinds in one table, each entry handed whole.** Everything known about a
   kind is one entry in one table, and code takes the kind's entry (or its key,
   to look the entry up) rather than its fields passed one by one, so a new kind

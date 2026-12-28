@@ -31,8 +31,8 @@ def known_kind(connection: AnyConnection) -> ConnectionKind | None:
 
 
 def label(connection: AnyConnection) -> str:
-    """How a connection is called: its kind's label ("OpenBower"), or a newer
-    kind's plain name; an account has one of each kind."""
+    """How a connection's kind is called: its label ("OpenBower"), or a
+    newer kind's plain name."""
     kind = known_kind(connection)
     return kind_label(kind) if kind is not None else str(connection.kind)
 

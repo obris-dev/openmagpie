@@ -1460,10 +1460,35 @@
       "type": "object"
     },
     "ConnectionInput": {
-      "description": "The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`): its kind and that kind's settings, checked against\nits model. An account has one connection of each kind. On an edit a\nsecret sent back masked keeps the saved one. Read-only fields an edit seed\ncarries (`id`, `created_at`) are ignored.",
+      "description": "The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`). How many of a kind an account keeps is its\n`cardinality` (`CONNECTION_KINDS`): one OpenBower, with no name; several\nLLMs, each with a `name` (its host when a create gives none), and\n`is_default` making it the one steps use when they name none (the first\nof the kind always is). On an edit a secret sent back masked keeps the\nsaved one, and `name` or `is_default` left out (null) keeps it. A name\nis stripped before its length is checked.",
       "properties": {
+        "is_default": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Default"
+        },
         "kind": {
           "$ref": "#/$defs/ConnectionKind"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
         },
         "settings": {
           "additionalProperties": true,
@@ -1544,6 +1569,11 @@
           "default": null,
           "title": "Id"
         },
+        "is_default": {
+          "default": false,
+          "title": "Is Default",
+          "type": "boolean"
+        },
         "kind": {
           "anyOf": [
             {
@@ -1554,6 +1584,11 @@
             }
           ],
           "title": "Kind"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
         },
         "settings": {
           "additionalProperties": true,
@@ -1672,6 +1707,11 @@
           "title": "Id",
           "type": "string"
         },
+        "is_default": {
+          "default": false,
+          "title": "Is Default",
+          "type": "boolean"
+        },
         "kind": {
           "anyOf": [
             {
@@ -1682,6 +1722,11 @@
             }
           ],
           "title": "Kind"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
         },
         "settings": {
           "additionalProperties": true,
@@ -1752,7 +1797,7 @@
       "type": "string"
     },
     "EngineListResponse": {
-      "description": "`GET /v1/engines` envelope. One entry for the account's LLM\nconnection, none when it has none; `default_connection_id` is the one a\nstep runs on (null when the account has none), and `default_kind` the\nengine that connection runs on.",
+      "description": "`GET /v1/engines` envelope. One entry, the account's default LLM\nconnection, none when it has none;\n`default_connection_id` is the one a step runs on (null when the account\nhas none), and `default_kind` the engine that connection runs on.",
       "properties": {
         "default_connection_id": {
           "anyOf": [
@@ -1801,7 +1846,7 @@
       "type": "object"
     },
     "EngineStatus": {
-      "description": "The reachability of the account's LLM connection.\n\n`kind` is the engine it runs on (the API it speaks, `openai_compat`).\n`default_model` is the connection's default model, the one a step\nuses when its `engine.model` is empty; empty when the connection can't\nbe used.\n\n`available_models` is the upstream's loaded set when reachable;\nwhen unreachable it's an empty list (the server didn't see anything\nand shouldn't pretend it did).",
+      "description": "The reachability of one of the account's LLM connections.\n\n`kind` is the engine it runs on (the API it speaks, `openai_compat`).\n`default_model` is the connection's default model, the one a step\nuses when its `engine.model` is empty.\n\n`available_models` is the upstream's loaded set when reachable;\nwhen unreachable it's an empty list (the server didn't see anything\nand shouldn't pretend it did).",
       "properties": {
         "available": {
           "title": "Available",
@@ -1846,6 +1891,11 @@
         },
         "kind": {
           "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
           "type": "string"
         },
         "unreachable_reason": {

@@ -1,4 +1,4 @@
-"""`manage.py engine_status` - one account's LLM connection: whether it
+"""`manage.py engine_status` - one account's default LLM connection: whether it
 answers and the models it serves, using the REAL engine (from inside the
 container, so it reaches the LLM by the same network path a judgment does).
 The account is `--account` or `--email`'s, or the only one with an LLM
@@ -19,7 +19,7 @@ REASONING_FIELD = "reasoning_effort"
 
 
 class Command(BaseCommand):
-    help = "Report one account's LLM connection's reachability + models; exit 1 if it doesn't answer."
+    help = "Report one account's default LLM connection's reachability + models; exit 1 if it doesn't answer."
 
     def add_arguments(self, parser: CommandParser) -> None:
         who = parser.add_mutually_exclusive_group()
@@ -29,9 +29,10 @@ class Command(BaseCommand):
     def handle(self, *args: Any, **options: Any) -> None:
         account_id = _account_id(account=options.get("account"), email=options.get("email"))
         probe = LLMProbeOperation(account_id=account_id)
-        status = probe.status()
-        if status is None or probe.connection is None:
+        default = probe.default
+        if default is None:
             raise CommandError(f"Account {account_id} has no LLM connection.")
+        status = probe.status_of(default)
         if not status.available:
             fix = f" {status.how_to_fix}" if status.how_to_fix else ""
             # CommandError (not SystemExit): still exits 1 for tick.sh's gate,
@@ -40,9 +41,11 @@ class Command(BaseCommand):
         models = ", ".join(status.available_models) or "(none reported)"
         # The reasoning effort rides with the default model's requests, so a
         # run refused over it can be traced from here.
-        effort = probe.connection.settings.get(REASONING_FIELD)
+        effort = default.settings.get(REASONING_FIELD)
         sent = f"; reasoning effort {effort!r}" if effort else ""
-        self.stdout.write(f"LLM reachable; default model {status.default_model!r}{sent}; available: {models}")
+        self.stdout.write(
+            f"{default.name}: LLM reachable; default model {status.default_model!r}{sent}; available: {models}"
+        )
 
 
 def _account_id(*, account: str | None, email: str | None) -> str:

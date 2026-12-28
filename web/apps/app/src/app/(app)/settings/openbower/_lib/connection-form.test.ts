@@ -16,6 +16,8 @@ import {
 const SAVED = {
   id: "c1",
   kind: "openbower",
+  name: "",
+  is_default: false,
   settings: { server_url: "https://openbower.example.com:8443", api_key: "***" },
   user_id: "u1",
   created_at: null,

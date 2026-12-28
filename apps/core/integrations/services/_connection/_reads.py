@@ -1,5 +1,5 @@
-"""An account's connections as read: by id or kind, a row's settings
-masked for every read, and, the one place a row's secrets are opened
+"""An account's connections as read: by id or kind (of a kind it keeps
+several of, its default), a row's settings masked for every read, and, the one place a row's secrets are opened
 (through the vault), a connection ready to call its service with
 (`usable`). `ConnectionService` adds the writes."""
 
@@ -11,10 +11,11 @@ from collections.abc import Sequence
 from functools import cached_property
 from typing import NamedTuple
 
+from django.db import models
 from pydantic import ValidationError
 
 from common.safe_http import outbound_block_reason
-from openmagpie_schema.connection_kinds import UnknownApiError, settings_class
+from openmagpie_schema.connection_kinds import UnknownApiError, keeps_a_default, keeps_several, settings_class
 from openmagpie_schema.connections import ConnectionKind, ConnectionSettingsBase
 from openmagpie_schema.masking import REDACTED
 from vault.box import SecretsUnreadable
@@ -47,15 +48,28 @@ class ConnectionReads:
         @staticmethod
         def llm_accounts(limit: int) -> builtins.list[str]:
             """The ids of accounts (at most `limit`) with an LLM connection,
-            oldest connection first: what a server-wide probe of the LLMs in
+            each once, oldest first: what a server-wide look at the LLMs in
             use asks."""
-            rows = Connection.objects.filter(kind=ConnectionKind.LLM.value).order_by("id")
+            rows = ConnectionReads.Global.one_per_account(ConnectionKind.LLM).order_by("id")
             return [str(account_id) for account_id in rows.values_list("account_id", flat=True)[:limit]]
 
         @staticmethod
         def account_count(kind: ConnectionKind) -> int:
             """How many accounts have a connection of `kind` (telemetry gauge)."""
-            return Connection.objects.filter(kind=kind.value).values("account_id").distinct().count()
+            return ConnectionReads.Global.one_per_account(kind).count()
+
+        @staticmethod
+        def one_per_account(kind: ConnectionKind) -> models.QuerySet[Connection]:
+            """One connection of `kind` per account that has any: its only
+            one, or its default (the one-default key holds one per account).
+            A kind kept several of without a default has no one row per
+            account, so it's refused."""
+            rows = Connection.objects.filter(kind=kind.value)
+            if keeps_a_default(kind):
+                return rows.filter(is_default=True)
+            if keeps_several(kind):
+                raise ValueError(f"{kind} connections have no one per account to count by")
+            return rows
 
         @staticmethod
         def secret_id_by_connection_id(connection_ids: Sequence[str]) -> dict[str, str]:
@@ -87,9 +101,22 @@ class ConnectionReads:
         """The account's connection `connection_id`; raises `Connection.DoesNotExist`."""
         return Connection.objects.get(id=connection_id, account_id=self.account_id)
 
+    def rows(self, kind: ConnectionKind) -> models.QuerySet[Connection]:
+        """The account's connections of `kind`."""
+        return Connection.objects.filter(account_id=self.account_id, kind=kind.value)
+
     def find_by_kind(self, kind: ConnectionKind) -> Connection | None:
-        """The account's connection of `kind` (there's one at most), or None."""
-        return Connection.objects.filter(account_id=self.account_id, kind=kind.value).first()
+        """The account's connection of `kind`, one it keeps one of, or None.
+        Raises for a kind it keeps several of: ask for one by id or the default."""
+        if keeps_several(kind):
+            raise ValueError(f"an account keeps several {kind} connections: ask for one by id or the default")
+        return self.rows(kind).first()
+
+    def default_of(self, kind: ConnectionKind) -> Connection | None:
+        """The account's default connection of `kind` (one that keeps a default), or None."""
+        if not keeps_a_default(kind):
+            raise ValueError(f"{kind} connections have no default: use find_by_kind")
+        return self.rows(kind).filter(is_default=True).first()
 
     @staticmethod
     def redacted_settings(connection: Connection) -> dict[str, object]:
@@ -126,13 +153,14 @@ class ConnectionReads:
         return self.usable_of(connection)
 
     def has_llm(self) -> bool:
-        """Whether the account has an LLM connection (usable or not)."""
-        return self.find_by_kind(ConnectionKind.LLM) is not None
+        """Whether the account has an LLM connection to run on (usable or
+        not): its default, the one runs use."""
+        return self.default_of(ConnectionKind.LLM) is not None
 
     def usable_llm(self) -> UsableConnection:
-        """The account's LLM connection with its secrets, as `usable`
+        """The account's default LLM connection with its secrets, as `usable`
         (`ConnectionNeeded.no_llm` when it has none)."""
-        connection = self.find_by_kind(ConnectionKind.LLM)
+        connection = self.default_of(ConnectionKind.LLM)
         if connection is None:
             raise ConnectionNeeded.no_llm()
         return self.usable_of(connection)

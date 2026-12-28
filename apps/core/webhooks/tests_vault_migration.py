@@ -11,10 +11,9 @@ import json
 
 import ulid
 from cryptography.fernet import Fernet
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 from django.test import SimpleTestCase, TransactionTestCase, override_settings
 
+from common.migration_testing import migrate_to, migrate_to_latest
 from vault.box import SecretBox
 from webhooks.services import shown_of, typed_target
 
@@ -39,28 +38,19 @@ REFUSED = {
 }
 
 
-def _migrate(targets):
-    """The schema moved to `targets`; the models as of there."""
-    executor = MigrationExecutor(connection)
-    executor.migrate(targets)
-    executor.loader.build_graph()
-    return executor.loader.project_state(targets).apps
-
-
 @override_settings(SECRETS_ENCRYPTION_KEY=KEY)
 class TargetIntoVaultTests(TransactionTestCase):
     def tearDown(self) -> None:
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
+        migrate_to_latest()
 
     def test_a_target_moves_into_the_vault_and_back(self) -> None:
-        old = _migrate(BEFORE)
+        old = migrate_to(BEFORE)
         webhook_id, refused_id = str(ulid.ulid()), str(ulid.ulid())
         old_webhook = old.get_model("webhooks", "Webhook")
         old_webhook.objects.create(id=webhook_id, user_id="u", account_id="01ACCT", name="Hiring", target=TARGET)
         old_webhook.objects.create(id=refused_id, user_id="u", account_id="01ACCT", name="Old", target=REFUSED)
 
-        new = _migrate(AFTER)
+        new = migrate_to(AFTER)
         webhook = new.get_model("webhooks", "Webhook").objects.get(id=webhook_id)
         secret = new.get_model("vault", "Secret").objects.get(id=webhook.secret_id)
         self.assertEqual((secret.account_id, secret.owner_kind, secret.owner_id), ("01ACCT", "webhook", webhook_id))
@@ -84,22 +74,22 @@ class TargetIntoVaultTests(TransactionTestCase):
         refused_secret = new.get_model("vault", "Secret").objects.get(id=refused.secret_id)
         self.assertEqual(json.loads(SecretBox(KEY).open(refused_secret.sealed)), REFUSED)
 
-        undone = _migrate(BEFORE)
+        undone = migrate_to(BEFORE)
         self.assertEqual(undone.get_model("webhooks", "Webhook").objects.get(id=webhook_id).target, TARGET)
         self.assertEqual(undone.get_model("webhooks", "Webhook").objects.get(id=refused_id).target, REFUSED)
         self.assertFalse(undone.get_model("vault", "Secret").objects.exists())
 
     def test_undoing_it_with_a_secret_missing_stops_naming_the_webhook(self) -> None:
-        old = _migrate(BEFORE)
+        old = migrate_to(BEFORE)
         webhook_id = str(ulid.ulid())
         old.get_model("webhooks", "Webhook").objects.create(
             id=webhook_id, user_id="u", account_id="01ACCT", name="Hiring", target=TARGET
         )
-        new = _migrate(AFTER)
+        new = migrate_to(AFTER)
         new.get_model("vault", "Secret").objects.all().delete()
         # FAILS (the webhook's target silently undone to {}) if a missing secret isn't refused.
         with self.assertRaisesRegex(RuntimeError, webhook_id):
-            _migrate(BEFORE)
+            migrate_to(BEFORE)
 
 
 class FrozenMaskingTests(SimpleTestCase):

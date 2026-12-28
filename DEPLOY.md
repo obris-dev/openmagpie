@@ -71,7 +71,7 @@ Running the install is `magpie-admin` (on your PATH once installed, or `sh magpi
 | `OPENMAGPIE_ADDRESS` | `:80` | `:80` serves plain HTTP at any address; a domain serves HTTPS (below) |
 | `OPENMAGPIE_HTTP_PORT`, `OPENMAGPIE_HTTPS_PORT` | `80`, `443` | the host ports |
 | `DJANGO_SECRET_KEY`, `SECRETS_ENCRYPTION_KEY`, `POSTGRES_PASSWORD` | written by install | secrets; the encryption key opens saved secrets (connections' keys, saved webhooks) and changes only as below; the database keeps the Postgres password it was made with, so leave that one as it is |
-| `ENGINE_BASE_URL`, `ENGINE_MODEL`, `ENGINE_API_KEY` | Ollama on this machine | the LLM the first account starts with, read once: any OpenAI-compatible `/v1` endpoint; one on this machine is `host.docker.internal`. On an upgrade, every account there gets it. After that an account's LLM is its LLM connection, and changing these changes no account |
+| `ENGINE_BASE_URL`, `ENGINE_MODEL`, `ENGINE_API_KEY` | Ollama on this machine | the LLM the first account starts with, read once: any OpenAI-compatible `/v1` endpoint; one on this machine is `host.docker.internal`. On an upgrade, every account there gets it. After that an account's LLMs are its LLM connections (that one is its default, named for its host), and changing these changes no account |
 | `ENGINE_REASONING_EFFORT` | unset | the reasoning that first connection starts with: how much a thinking model (Qwen3.5, DeepSeek-R1) reasons before it answers; `none` turns its thinking off. Read once, like the three above |
 | `ACCOUNTS_SIGNUP` | `open` | `first`: only the server's first account, then sign-up closes |
 | `ALLOWED_HOSTS` | any | serve only these names (its internal ones, `core` and `localhost`, are always kept) |

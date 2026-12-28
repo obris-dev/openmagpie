@@ -22,11 +22,23 @@ from openmagpie_schema.connections import (
 
 from .api import CallsOutThrottled, ConnectionNotFound, ConnectionScopedAPIView, ConnectionSvcMixin
 from .serializers import connection_mutation, connection_wire
-from .services import ConnectionChanged, ConnectionGone, ConnectionRefused
+from .services import (
+    ConnectionChanged,
+    ConnectionDefaultTaken,
+    ConnectionDeleteRefused,
+    ConnectionGone,
+    ConnectionRefused,
+)
 
 
 def _refused(exc: ConnectionRefused) -> Response:
     return Response({exc.field: [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def _conflict(exc: ConnectionChanged | ConnectionDefaultTaken | ConnectionDeleteRefused) -> Response:
+    """A write refused as things are now (another came between this one's
+    read and its write, or the default can't go yet): a 409 saying so."""
+    return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
 
 
 def _invalid(exc: PydanticValidationError) -> Response:
@@ -73,6 +85,8 @@ class ConnectionListCreateView(_CallsOutThrottled, ConnectionSvcMixin, AccountSc
                 connection = self.connection_svc.build(user_id=str(request.user.id), data=data)
             else:
                 connection = self.connection_svc.create(user_id=str(request.user.id), data=data)
+        except ConnectionDefaultTaken as exc:
+            return _conflict(exc)
         except ConnectionRefused as exc:
             return _refused(exc)
         except PydanticValidationError as exc:
@@ -82,7 +96,9 @@ class ConnectionListCreateView(_CallsOutThrottled, ConnectionSvcMixin, AccountSc
 
 
 class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
-    """GET / PUT / DELETE /v1/connections/<id>; a delete disconnects."""
+    """GET / PUT / DELETE /v1/connections/<id>; a delete disconnects. A
+    delete of the default while others of its kind are left, and a PUT or
+    DELETE another write came before, are 409s."""
 
     def get(self, request, connection_id: str):
         return Response(connection_wire(self.connection).model_dump(mode="json"))
@@ -97,8 +113,8 @@ class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
             connection = self.connection_svc.update(self.connection, data, dry_run=dry_run)
         except ConnectionGone:
             raise ConnectionNotFound(connection_id) from None
-        except ConnectionChanged as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        except (ConnectionChanged, ConnectionDefaultTaken) as exc:
+            return _conflict(exc)
         except ConnectionRefused as exc:
             return _refused(exc)
         except PydanticValidationError as exc:
@@ -106,7 +122,12 @@ class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
         return Response(connection_mutation(connection, dry_run=dry_run).model_dump(mode="json"))
 
     def delete(self, request, connection_id: str):
-        self.connection_svc.delete(self.connection)
+        try:
+            self.connection_svc.delete(self.connection)
+        except ConnectionGone:
+            raise ConnectionNotFound(connection_id) from None
+        except (ConnectionChanged, ConnectionDeleteRefused) as exc:
+            return _conflict(exc)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

@@ -29,10 +29,12 @@ class LLMSeedTests(TestCase):
     def test_the_first_account_gets_it_and_no_later_one(self) -> None:
         first = _signup("first@example.com")
         later = _signup("later@example.com")
-        connection = ConnectionService(account_id=first).find_by_kind(ConnectionKind.LLM)
+        connection = ConnectionService(account_id=first).default_of(ConnectionKind.LLM)
         assert connection is not None
         self.assertEqual(connection.settings["default_model"], "qwen3.5:9b")
-        self.assertIsNone(ConnectionService(account_id=later).find_by_kind(ConnectionKind.LLM))
+        # Named for its host, and the account's default.
+        self.assertEqual((connection.name, connection.is_default), ("ollama.test:11434", True))
+        self.assertFalse(ConnectionService(account_id=later).rows(ConnectionKind.LLM).exists())
 
     @override_settings(ENGINE_BASE_URL="http://ollama.test:11434/v1", ENGINE_MODEL="")
     def test_no_model_hands_nothing_off(self) -> None:

@@ -4,16 +4,22 @@ import type { EngineStatus } from "@magpie/schema";
 import { engineValue } from "./engine";
 import { modelOptions, type EngineRead } from "./model-options";
 
-const engine = (kind: string, models: string[], defaultModel = ""): EngineStatus => ({
+const engine = (kind: string, models: string[], defaultModel = "", connectionId: string | null = null): EngineStatus => ({
   kind,
-  connection_id: null,
+  connection_id: connectionId,
+  name: "",
   available: true,
   available_models: models,
   default_model: defaultModel,
   how_to_fix: null,
   unreachable_reason: null,
 });
-const one: EngineRead = { status: "ok", defaultKind: "openai_compat", engines: [engine("openai_compat", ["gpt-4o-mini", "gpt-4.1"], "gpt-4.1")] };
+const one: EngineRead = {
+  status: "ok",
+  defaultConnectionId: null,
+  defaultKind: "openai_compat",
+  engines: [engine("openai_compat", ["gpt-4o-mini", "gpt-4.1"], "gpt-4.1")],
+};
 
 describe("the Model menu", () => {
   it("names the server's default model, and lists the default engine's models engine-less", () => {
@@ -33,15 +39,26 @@ describe("the Model menu", () => {
     }
   });
 
-  it("with several engines, an engine-less step means the default engine's model", () => {
+  it("lists only the default connection's models, the one a step runs on", () => {
     const two: EngineRead = {
       status: "ok",
+      defaultConnectionId: "conn-laptop",
       defaultKind: "openai_compat",
-      engines: [engine("openai_compat", ["llama3"]), engine("ollama", ["llama3"])],
+      // Not first, so only the connection picks it.
+      engines: [
+        engine("openai_compat", ["gpt-4.1"], "gpt-4.1", "conn-openai"),
+        engine("openai_compat", ["qwen3:8b"], "qwen3:8b", "conn-laptop"),
+      ],
     };
-    const { options, selected } = modelOptions(two, engineValue("", "llama3"));
-    expect(options.find((option) => option.value === selected)?.label).toBe("llama3 (openai_compat)");
-    expect(options.map((option) => option.value)).toContain(engineValue("ollama", "llama3"));
+    expect(modelOptions(two, "").options).toEqual([
+      { value: "", label: "Server default (qwen3:8b)" },
+      { value: engineValue("", "qwen3:8b"), label: "qwen3:8b" },
+    ]);
+  });
+
+  it("lists no models when the default connection can't be reached", () => {
+    const down: EngineRead = { ...one, engines: [{ ...engine("openai_compat", [], "gpt-4.1"), available: false }] };
+    expect(modelOptions(down, "").options).toEqual([{ value: "", label: "Server default (gpt-4.1)" }]);
   });
 
   it("says a saved model is gone only once the list has loaded", () => {

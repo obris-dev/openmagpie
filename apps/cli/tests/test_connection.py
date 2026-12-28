@@ -139,7 +139,8 @@ class ConnectionCrudTests(unittest.TestCase):
         read.assert_called_once_with("OPENBOWER_API_KEY", "OpenBower API key")
         self.assertEqual([c.kwargs["dry_run"] for c in api.create.call_args_list], [True, False])
         body = api.create.call_args.args[0]
-        self.assertEqual(body, {"kind": "openbower", "settings": {"server_url": SERVER, "api_key": "obw_key"}})
+        expected = {"server_url": SERVER, "api_key": "obw_key"}
+        self.assertEqual(body, {"kind": "openbower", "settings": expected, "name": None, "is_default": None})
 
     def test_create_dry_run_stops_after_the_checked_preview(self) -> None:
         api = self._api()

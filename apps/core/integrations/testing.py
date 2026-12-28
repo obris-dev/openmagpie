@@ -1,19 +1,50 @@
 """Test helpers: a connection, or a saved OpenBower signal, written as stored
-(its secrets in the vault), bypassing the service's checks and OpenBower."""
+(its secrets in the vault), bypassing the service's checks and OpenBower;
+the connection check faked; and the bodies the connection tests send."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
+from unittest import mock
 
 import ulid
 
+from openmagpie_schema.connections import ConnectionCheckResponse
 from vault.services import SecretService
 
 from .models import Connection, OpenBowerSignal
 from .openbower.services.signals import SECRET_OWNER_KIND as SIGNAL_OWNER_KIND
 from .openbower.services.signals import origin_of, signal_secret
 from .services import SECRET_OWNER_KIND
+
+OPENBOWER_SERVER = "https://openbower.example.com"
+OPENBOWER_KEY = "obw_live_secret"
+CHECK_OK = ConnectionCheckResponse(ok=True)
+# An LLM's check, listing the models it serves.
+LLM_CHECK_OK = ConnectionCheckResponse(ok=True, models=["m1", "m2"])
+
+
+def openbower_body(server: str = OPENBOWER_SERVER, key: str = OPENBOWER_KEY, **extra: Any) -> dict[str, Any]:
+    """An OpenBower connection's create or edit body."""
+    return {"kind": "openbower", "settings": {"server_url": server, "api_key": key}, **extra}
+
+
+def llm_body(url: str = "http://ollama.test:11434/v1", key: str = "", name: str = "ollama") -> dict[str, Any]:
+    """An LLM connection's create or edit body."""
+    return {
+        "kind": "llm",
+        "name": name,
+        "settings": {"api": "openai_compat", "base_url": url, "api_key": key, "default_model": "m1"},
+    }
+
+
+def with_check(answer: ConnectionCheckResponse):
+    """The connection check's operation faked: `check.call_args.args[0]` is
+    the settings it was built with; `check.assert_not_called()`, no check ran."""
+    operation = mock.MagicMock()
+    operation.return_value.run.return_value = answer
+    return mock.patch("integrations.services._connection._service.ConnectionCheckOperation", operation)
 
 
 def stored_connection(

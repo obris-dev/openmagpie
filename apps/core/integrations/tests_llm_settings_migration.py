@@ -7,10 +7,9 @@ and their secrets go."""
 import importlib
 
 import ulid
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 from django.test import SimpleTestCase, TransactionTestCase, override_settings
 
+from common.migration_testing import migrate_to, migrate_to_latest
 from integrations.operations.seed import LLMConnectionSeedOperation
 from integrations.services import ConnectionService
 from openmagpie_schema.connections import OpenAICompatSettings, ReasoningEffort
@@ -27,22 +26,9 @@ LLM = {
 }
 
 
-def _executor() -> MigrationExecutor:
-    return MigrationExecutor(connection)
-
-
-def _migrate(targets):
-    """The schema moved to `targets`; the models as of there."""
-    executor = _executor()
-    executor.migrate(targets)
-    executor.loader.build_graph()
-    return executor.loader.project_state(targets).apps
-
-
 class LLMSettingsMigrationTests(TransactionTestCase):
     def tearDown(self) -> None:
-        executor = _executor()
-        executor.migrate(executor.loader.graph.leaf_nodes())
+        migrate_to_latest()
 
     def _accounts(self, apps) -> tuple[str, str]:
         """An account with an owner, and a service account with one."""
@@ -58,11 +44,11 @@ class LLMSettingsMigrationTests(TransactionTestCase):
 
     @override_settings(**LLM)
     def test_each_account_gets_one_the_app_can_open_and_undone_they_go(self) -> None:
-        person, _service = self._accounts(_migrate(BEFORE))
-        new = _migrate(AFTER)
+        person, _service = self._accounts(migrate_to(BEFORE))
+        new = migrate_to(AFTER)
         rows = new.get_model("integrations", "Connection").objects.filter(kind="llm")
         self.assertEqual(list(rows.values_list("account_id", flat=True)), [person])
-        _executor().migrate(_executor().loader.graph.leaf_nodes())
+        migrate_to_latest()
         opened = ConnectionService(account_id=person).usable_llm().settings
         expected = OpenAICompatSettings(
             base_url="https://llm.example.com/v1",
@@ -71,20 +57,20 @@ class LLMSettingsMigrationTests(TransactionTestCase):
             reasoning_effort=ReasoningEffort.LOW,
         )
         self.assertEqual(opened, expected)
-        undone = _migrate(BEFORE)
+        undone = migrate_to(BEFORE)
         self.assertFalse(undone.get_model("integrations", "Connection").objects.exists())
         self.assertFalse(undone.get_model("vault", "Secret").objects.exists())
 
     @override_settings(**{**LLM, "ENGINE_MODEL": ""})
     def test_an_address_without_a_model_stops_the_upgrade_saying_so(self) -> None:
-        self._accounts(_migrate(BEFORE))
+        self._accounts(migrate_to(BEFORE))
         with self.assertRaises(_MIGRATION.NoModel) as caught:
-            _migrate(AFTER)
+            migrate_to(AFTER)
         self.assertIn("Set ENGINE_MODEL", str(caught.exception))
 
     @override_settings(**{**LLM, "ENGINE_MODEL": ""})
     def test_a_new_install_without_a_model_migrates(self) -> None:
-        new = _migrate(AFTER)
+        new = migrate_to(AFTER)
         self.assertFalse(new.get_model("integrations", "Connection").objects.exists())
 
 
