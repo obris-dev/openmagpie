@@ -12,8 +12,9 @@ Used for fetches of UNTRUSTED URLs (the relevance engine's lazy external-link
 article fetch). The block here is unconditional (a submitter's link is never
 trusted), unlike the operator-gated `validate_request_url` used for RSS feeds.
 
-`outbound_block_reason` is the WEBHOOK_* policy check every call to an
-operator-given address asks first: deliveries (`watches.actions._http_delivery`)
+`outbound_block_reason` is the policy check (`common.outbound_policy`, the
+WEBHOOK_* one unless a caller names another) every call to a user's address
+asks first: deliveries (`watches.actions._http_delivery`)
 and every call to OpenBower's API (`integrations.openbower.services.client`).
 `guarded_request` is how that client then calls: the pinned transport when private
 addresses are blocked, never following a redirect. (Deliveries call through
@@ -32,10 +33,10 @@ import time
 from typing import Any
 
 import httpx
-from django.conf import settings
 from httpcore import ConnectError, ConnectionPool, NetworkStream
 from httpcore._backends.sync import SyncBackend
 
+from common.outbound_policy import OutboundPolicy
 from common.ssrf import destination_block_reason, ip_is_blocked
 
 # The 4xx statuses that say the other end can't answer now (request timeout,
@@ -116,19 +117,20 @@ def pinned_transport(**kwargs: Any) -> httpx.HTTPTransport:
     return transport
 
 
-def outbound_block_reason(url: str, *, resolve_dns: bool = True) -> str | None:
-    """Why the WEBHOOK_* policy refuses a call to `url`, or None when it may
-    go: its host resolved (`resolve_dns`), or only its scheme and an IP
-    literal (no lookup, so a resolver's hiccup isn't read as a refusal)."""
+def outbound_block_reason(url: str, *, policy: OutboundPolicy, resolve_dns: bool = True) -> str | None:
+    """Why `policy` (the WEBHOOK_* one unless said) refuses a call to `url`,
+    or None when it may go: its host resolved (`resolve_dns`), or only its
+    scheme and an IP literal (no lookup, so a resolver's hiccup isn't read as
+    a refusal)."""
     return destination_block_reason(
         url,
-        require_https=settings.WEBHOOK_REQUIRE_HTTPS,
-        block_private_ips=settings.WEBHOOK_BLOCK_PRIVATE_IPS,
+        require_https=policy.require_https,
+        block_private_ips=policy.block_private_ips,
         resolve_dns=resolve_dns,
     )
 
 
-def guarded_request(method: str, url: str, *, timeout: float, **kwargs: Any) -> httpx.Response:
+def guarded_request(method: str, url: str, *, timeout: float, policy: OutboundPolicy, **kwargs: Any) -> httpx.Response:
     """One call to an address `outbound_block_reason` let through: pinned to
     the address checked when private addresses are blocked (nothing to pin
     when they're allowed, a local service), redirects never followed, and
@@ -137,7 +139,7 @@ def guarded_request(method: str, url: str, *, timeout: float, **kwargs: Any) -> 
     service that drips or floods can't hold a worker). Raises `SsrfBlocked`
     when the host resolves to a blocked address at connect time,
     `ResponseOutOfBounds` past a bound, and httpx's errors as they come."""
-    transport = pinned_transport() if settings.WEBHOOK_BLOCK_PRIVATE_IPS else None
+    transport = pinned_transport() if policy.block_private_ips else None
     deadline = time.monotonic() + 2 * timeout
     with (
         httpx.Client(transport=transport, timeout=timeout, follow_redirects=False) as client,

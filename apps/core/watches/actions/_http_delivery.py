@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 
+from common.outbound_policy import WEBHOOK_POLICY
 from common.safe_http import RETRY_LATER_4XX, outbound_block_reason
 from openmagpie_schema.watch_enums import WatchActionRunState
 from watches import run_messages
@@ -109,7 +110,7 @@ def deliver(delivery: HttpDelivery, result_for: ResultFor) -> OutboundActionResu
     # the write-time policy only caught IP literals ; a hostname resolving to
     # an internal address is caught here. A blocked destination is permanent
     # -> ERRORED.
-    reason = outbound_block_reason(delivery.url)
+    reason = outbound_block_reason(delivery.url, policy=WEBHOOK_POLICY)
     if reason:
         logger.warning("%s: blocked destination for action=%s: %s", delivery.log_label, delivery.action_id, reason)
         return OutboundActionResult(

@@ -9,9 +9,9 @@ the thousands per-poll events would produce). A no-op when opted out (OFF /
 DO_NOT_TRACK / no key); the capture path never raises into the cron.
 
 All cross-tenant reads go through each owning service's `Global` aggregate (no
-direct `Model.objects` here). There is no `engine_kind` -- the relevance engine is
-any OpenAI-compatible `/v1` endpoint with no server-known backend kind, so we
-report only `engine_reachable`.
+direct `Model.objects` here). The LLM is each account's own connection, so the
+heartbeat counts the accounts that have one (`accounts_with_llm`) and never calls
+an LLM; whether judging works shows in `runs_by_state`.
 """
 
 import platform
@@ -22,6 +22,8 @@ from django.utils import timezone
 
 from accounts.services import AccountService
 from feeds.services import FeedService, SourceService
+from integrations.services import ConnectionService
+from openmagpie_schema.connections import ConnectionKind
 from openmagpie_schema.watch_enums import WatchActionRunState
 from watches.services import (
     WatchActionDeliveryService,
@@ -66,9 +68,9 @@ class Command(BaseCommand):
                 # environment
                 "os": platform.system(),
                 "arch": platform.machine(),
-                "engine_reachable": self._engine_reachable(),
                 # config gauges (current totals). accounts: solo self-host vs multi-account.
                 "accounts": AccountService.Global.count(),
+                "accounts_with_llm": ConnectionService.Global.account_count(ConnectionKind.LLM),
                 "feeds": FeedService.Global.count(),
                 "watches": WatchService.Global.count(),
                 "sources_by_kind": SourceService.Global.count_by_kind(),
@@ -80,14 +82,3 @@ class Command(BaseCommand):
             }
             events.heartbeat(props)
             client.flush()  # short-lived command: flush before the batch thread is torn down
-
-    @staticmethod
-    def _engine_reachable() -> bool:
-        # engine.status() probes the configured LLM and never raises; guard the
-        # import/iteration anyway so a heartbeat can't break on an engine quirk.
-        try:
-            from engine import registry
-
-            return any(registry.get(kind).status().available for kind in registry.kinds())
-        except Exception:
-            return False

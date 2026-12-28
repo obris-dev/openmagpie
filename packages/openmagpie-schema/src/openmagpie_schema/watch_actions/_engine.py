@@ -19,11 +19,11 @@ from .base import WatchActionConfigBase
 class EngineSpec(BaseModel):
     """Which engine + model an LLM-backed action uses.
 
-    `kind == ""` means "use the server default" ; the server fills it
-    from settings and rejects an unregistered kind (policy ; the pure
-    package can't know the registry). `model`, when non-empty, is the
-    per-call model override the engine runs with (else the engine's
-    server-side default).
+    A step runs on the account's LLM connection, on the API that connection
+    speaks. `kind` doesn't pick it: a saved step keeps it as it was, and a
+    save refuses one this server has no engine for (policy; the pure package
+    can't know the registry). `model`, when non-empty, is the model the step
+    runs with (else the connection's default model).
     """
 
     kind: str = ""
@@ -36,8 +36,7 @@ class EngineActionConfigBase(WatchActionConfigBase):
     actions share one prepare path (load config -> hydrate item -> resolve engine
     -> fetch external content) instead of duplicating it per kind."""
 
-    # default = EngineSpec(kind=""); the server fills the real default kind from
-    # settings + validates it (policy; the pure package can't know the registry).
+    # default = EngineSpec(): the account's LLM connection and its default model.
     engine: EngineSpec = Field(default_factory=EngineSpec)
     # Fetch the item's linked article and fold its readable text into the LLM call, so
     # the item is judged on the article's substance, not just its title/teaser. The

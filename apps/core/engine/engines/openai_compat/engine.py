@@ -16,7 +16,7 @@ promise, not a contract):
      `temperature`, and `models.list()` - never the long tail (logprobs,
      tool_choice, n, ...) that backends commonly leave unimplemented. The one
      exception is opt-in: `reasoning_effort`, sent only when the operator sets
-     ENGINE_REASONING_EFFORT.
+     the connection's reasoning effort.
   2. We don't assume the fuzzy parts work - the JSON schema is ALSO in the system
      prompt, and `JudgmentJSON.model_validate_json` validates the reply whether or
      not the backend honored `response_format`. A backend that silently ignores it
@@ -30,14 +30,16 @@ import json
 import time
 from typing import Any, NamedTuple, cast
 
-from openai import OpenAI, OpenAIError
+from openai import DefaultHttpxClient, OpenAI, OpenAIError
 
+from common.safe_http import pinned_transport
+from openmagpie_schema.connections import LLMApi
 from openmagpie_schema.engine import EngineStatus
 from openmagpie_schema.watch_actions import ExtractField
 from sources.payloads import SourcePayload
 
 from ..base import EngineRequestRejected, ExtractionResult, JudgmentJSON, JudgmentResult
-from .errors import raise_for_completion_error
+from .errors import blocked_words, raise_for_completion_error
 from .prompts import (
     CONTENT_TRUNCATE,
     EXTRACT_INSTRUCTIONS_TEMPLATE,
@@ -73,10 +75,9 @@ class _Completion(NamedTuple):
 
 
 class OpenAICompatEngine:
-    """Calls an OpenAI-compatible endpoint via the `openai` client with structured
-    JSON output; the one engine that reaches any such backend."""
+    """Calls any OpenAI-compatible endpoint via the `openai` client, with structured JSON output."""
 
-    kind = "openai_compat"
+    kind = LLMApi.OPENAI_COMPAT.value
 
     def __init__(
         self,
@@ -86,6 +87,7 @@ class OpenAICompatEngine:
         api_key: str = "",
         max_retries: int = 0,
         reasoning_effort: str = "",
+        block_private_ips: bool = False,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         # `default_model` is the fallback when a caller's config leaves
@@ -94,23 +96,28 @@ class OpenAICompatEngine:
         # would read ambiguously.
         self.default_model = default_model
         self.api_key = api_key
-        # ENGINE_REASONING_EFFORT: ENGINE_MODEL's, sent only with requests to that
-        # model (a step's own `engine.model` never gets it), and never when empty.
+        # The connection's reasoning effort: its default model's, sent only with
+        # requests to that model (a step's own `engine.model` never gets it), and
+        # never when empty.
         self.reasoning_effort = reasoning_effort
-        # Built once here, not lazily: the engine is constructed at registry init on the
-        # startup thread before any drain worker exists, so eager construction is race-free
-        # where a lazy check-then-set would let N worker threads each build a client (N-1
-        # orphaned). The client opens no sockets until first use. max_retries
+        # Built once here, with the engine (the registry keeps one engine per connection's
+        # settings). The client opens no sockets until first use. max_retries
         # (ENGINE_MAX_RETRIES) is the SDK's own exponential backoff for transient failures
         # and 429s, so a rate-limit burst makes a worker wait rather than fast-fail and let
         # the drain instantly claim the next (also-doomed) run, burning attempts queue-wide.
         # A blank api_key becomes a placeholder because the SDK requires a non-empty one;
         # local servers ignore it.
+        # With private addresses blocked (`LLM_BLOCK_PRIVATE_IPS`), every connection
+        # the SDK opens resolves the host once, refuses a blocked address and connects
+        # to the one it checked (`common.safe_http.pinned_transport`), redirects too,
+        # so a name that resolves privately, or flips to private after the check,
+        # can't be reached. TLS still verifies the real hostname.
         self._openai = OpenAI(
             base_url=self.base_url,
             api_key=self.api_key or "noauth",
             max_retries=max_retries,
             timeout=_CHAT_TIMEOUT,
+            http_client=DefaultHttpxClient(transport=pinned_transport()) if block_private_ips else None,
         )
 
     def _apply_json_schema(self, params: dict[str, Any], *, name: str, schema: dict[str, Any]) -> None:
@@ -127,14 +134,11 @@ class OpenAICompatEngine:
 
     def _resolve_model(self, model: str | None) -> str:
         """The per-call model, or the instance default. No model anywhere
-        (ENGINE_MODEL unset + no per-action pin) is a permanent config defect ->
+        (no default model on the connection + no per-action pin) is a permanent config defect ->
         EngineRequestRejected (ERRORED), not a model="" request the backend 4xx's on."""
         resolved_model = model or self.default_model
         if not resolved_model:
-            raise EngineRequestRejected(
-                "no model configured: set ENGINE_MODEL (or the action's engine.model). "
-                "List your LLM's models with: python -m engine.scripts.probe <ENGINE_BASE_URL>"
-            )
+            raise EngineRequestRejected("no model to run: the step names none and its connection has no default model")
         return resolved_model
 
     def _complete(self, params: dict[str, Any]) -> _Completion:
@@ -164,7 +168,7 @@ class OpenAICompatEngine:
 
     def _base_params(self, *, model: str, system_prompt: str, user_prompt: str) -> dict[str, Any]:
         """The typed base chat request (model, greedy temperature, system+user
-        messages, and the reasoning effort when `model` is ENGINE_MODEL), dumped
+        messages, and the reasoning effort when `model` is the default model), dumped
         to the kwargs dict the client splats. Callers layer the structured-output
         schema on via `_apply_json_schema`."""
         return ChatRequest(
@@ -326,14 +330,16 @@ class OpenAICompatEngine:
         try:
             loaded = self.available_models()
         except OpenAIError as exc:
+            blocked = blocked_words(exc, base_url=self.base_url)
             return EngineStatus(
                 kind=self.kind,
                 default_model=self.default_model,
                 available=False,
-                unreachable_reason=f"the LLM at {self.base_url} is unreachable or returned an unexpected response ({type(exc).__name__}: {exc})",
+                unreachable_reason=blocked
+                or f"the LLM at {self.base_url} is unreachable or returned an unexpected response ({type(exc).__name__}: {exc})",
                 how_to_fix=(
-                    f"Confirm an OpenAI-compatible LLM is serving at {self.base_url} (its `/v1` base URL). "
-                    f"Fix `ENGINE_BASE_URL` (and `ENGINE_API_KEY` if it needs auth) in the server's env and restart."
+                    f"Confirm an OpenAI-compatible LLM is serving at {self.base_url} (its `/v1` base URL), "
+                    f"and check the connection's address and API key."
                 ),
             )
         return EngineStatus(

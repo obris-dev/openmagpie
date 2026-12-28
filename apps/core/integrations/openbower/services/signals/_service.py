@@ -22,6 +22,7 @@ from functools import cached_property
 from django.db import DatabaseError
 
 from common.delivery_policy import delivery_url_block_reason
+from common.outbound_policy import WEBHOOK_POLICY
 from openmagpie_schema.masking import REDACTED, looks_redacted_url, redact_url
 from openmagpie_schema.openbower import (
     OPENBOWER_SIGNAL_NAME_MAX,
@@ -304,7 +305,7 @@ class OpenBowerSignalService(OpenBowerAPIMixin, SignalResourceMixin):
         outbound policy takes."""
         if looks_redacted_url(url):
             raise SignalRefused(URL_MASKED, WEBHOOK_URL_FIELD)
-        if reason := delivery_url_block_reason(url):
+        if reason := delivery_url_block_reason(url, policy=WEBHOOK_POLICY):
             raise SignalRefused(f"This server can't send to that address: {reason}.", WEBHOOK_URL_FIELD)
         return url
 

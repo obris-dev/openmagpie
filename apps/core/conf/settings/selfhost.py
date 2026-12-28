@@ -36,6 +36,8 @@ Who can reach the install is the operator's call; these close it down:
 - WEBHOOK_BLOCK_PRIVATE_IPS / SOURCE_BLOCK_PRIVATE_IPS=true, and
   WEBHOOK_REQUIRE_HTTPS=true: keep webhooks and sources off private and
   plain-HTTP addresses (off by default, so they can reach your own network).
+- LLM_BLOCK_PRIVATE_IPS=true: keep accounts' LLM connections off private
+  addresses (off by default, so a local LLM works whatever the above say).
 - Left at base.py's defaults: no short-link domain and no outbound email
   (both are the hosted site's).
 """

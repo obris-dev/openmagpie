@@ -71,11 +71,12 @@ Running the install is `magpie-admin` (on your PATH once installed, or `sh magpi
 | `OPENMAGPIE_ADDRESS` | `:80` | `:80` serves plain HTTP at any address; a domain serves HTTPS (below) |
 | `OPENMAGPIE_HTTP_PORT`, `OPENMAGPIE_HTTPS_PORT` | `80`, `443` | the host ports |
 | `DJANGO_SECRET_KEY`, `SECRETS_ENCRYPTION_KEY`, `POSTGRES_PASSWORD` | written by install | secrets; the encryption key opens saved secrets (connections' keys, saved webhooks) and changes only as below; the database keeps the Postgres password it was made with, so leave that one as it is |
-| `ENGINE_BASE_URL`, `ENGINE_MODEL`, `ENGINE_API_KEY` | Ollama on this machine | the LLM that judges posts: any OpenAI-compatible `/v1` endpoint; one on this machine is `host.docker.internal` |
-| `ENGINE_REASONING_EFFORT` | unset | how much `ENGINE_MODEL`, a thinking model (Qwen3.5, DeepSeek-R1), reasons before it answers, sent as `reasoning_effort` with its requests only (a step with its own model never gets it); `none` turns its thinking off, so it answers without reasoning first. A model that doesn't take the value refuses every judgment: unset it before switching to one |
+| `ENGINE_BASE_URL`, `ENGINE_MODEL`, `ENGINE_API_KEY` | Ollama on this machine | the LLM the first account starts with, read once: any OpenAI-compatible `/v1` endpoint; one on this machine is `host.docker.internal`. On an upgrade, every account there gets it. After that an account's LLM is its LLM connection, and changing these changes no account |
+| `ENGINE_REASONING_EFFORT` | unset | the reasoning that first connection starts with: how much a thinking model (Qwen3.5, DeepSeek-R1) reasons before it answers; `none` turns its thinking off. Read once, like the three above |
 | `ACCOUNTS_SIGNUP` | `open` | `first`: only the server's first account, then sign-up closes |
 | `ALLOWED_HOSTS` | any | serve only these names (its internal ones, `core` and `localhost`, are always kept) |
 | `WEBHOOK_BLOCK_PRIVATE_IPS`, `SOURCE_BLOCK_PRIVATE_IPS`, `WEBHOOK_REQUIRE_HTTPS` | `false` | keep webhooks and sources off private and plain-HTTP addresses |
+| `LLM_BLOCK_PRIVATE_IPS` | `false` | keep accounts' LLM connections off private addresses; apart from the above, so a local LLM keeps working when webhooks are kept off your network |
 | `PRODUCT_HUNT_TOKEN` | unset | your Product Hunt developer token; Product Hunt sources need it |
 | `DO_NOT_TRACK` | unset | `1` turns off the anonymous usage telemetry |
 

@@ -26,6 +26,12 @@ class AccountGlobal:
         return Account.objects.count()
 
     @staticmethod
+    def others_exist(account_id: str) -> bool:
+        """Whether this server has an account besides `account_id` (a service
+        account doesn't count)."""
+        return Account.objects.exclude(id=account_id).filter(is_service_account=False).exists()
+
+    @staticmethod
     def primary_account_id_for(*, user_id: str) -> str | None:
         """Return the user's primary account_id (or any active one as
         fallback). System-level because we don't have an account context

@@ -6,8 +6,14 @@ unchecked."""
 
 from __future__ import annotations
 
+from integrations.openai_compat.operations.check import OpenAICompatCheckOperation
 from integrations.openbower.operations.check import OpenBowerCheckOperation
-from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionSettingsBase, OpenBowerSettings
+from openmagpie_schema.connections import (
+    ConnectionCheckResponse,
+    ConnectionSettingsBase,
+    OpenAICompatSettings,
+    OpenBowerSettings,
+)
 
 
 class ConnectionCheckOperation:
@@ -17,4 +23,6 @@ class ConnectionCheckOperation:
     def run(self) -> ConnectionCheckResponse:
         if isinstance(self.settings, OpenBowerSettings):
             return OpenBowerCheckOperation(self.settings).run()
+        if isinstance(self.settings, OpenAICompatSettings):
+            return OpenAICompatCheckOperation(self.settings).run()
         raise ValueError(f"no check for connection kind {self.settings.KIND}")

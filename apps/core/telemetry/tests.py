@@ -256,12 +256,8 @@ class HeartbeatThrottleTests(TestCase):
         get_client.return_value.capture.assert_not_called()
         self.assertIsNone(TelemetrySettings.current().last_heartbeat_at)
 
-    @mock.patch(
-        "telemetry.management.commands.emit_telemetry_heartbeat.Command._engine_reachable",
-        return_value=False,
-    )
     @mock.patch("telemetry.client.get_client")
-    def test_emits_once_then_throttles_within_window(self, get_client, _engine):
+    def test_emits_once_then_throttles_within_window(self, get_client):
         fake = get_client.return_value
         # opt-OUT: the default UNSET mode emits, no explicit opt-in needed
 

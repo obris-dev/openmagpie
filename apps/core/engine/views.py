@@ -1,38 +1,37 @@
 """HTTP entry points for /v1/engines.
 
-`EngineListView` reports each registered engine's reachability so a
-client can pre-flight the LLM before creating a semantic-filter action
-and getting silent 500-per-judge-cycle once polling starts.
-
-Auth-gated but NOT account-scoped — engine identity is system-level,
-not per-tenant. The endpoint never returns secrets (URLs aren't
-considered secret here; they're either localhost in dev or whatever
-the operator set in ENGINE_BASE_URL).
+`EngineListView` reports the account's LLM connection's reachability, so a
+client can pre-flight the LLM before creating a filter step, and list the
+models a step can pick from. Account-scoped: the connection is the
+account's own. Never returns secrets (an address isn't
+one).
 """
 
 from __future__ import annotations
 
-from rest_framework import permissions
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
+from accounts.api import AccountScopedAPIView
 from openmagpie_schema.engine import EngineListResponse
 
-from . import registry
+from .operations.probe import LLMProbeOperation, engine_kind
 
 
-class EngineListView(APIView):
-    """GET /v1/engines — registered engines + reachability snapshot.
-
-    Calls `engine.status()` once per registered kind. `status()` never
-    raises, so an unreachable upstream renders as
-    `available=False, unreachable_reason=...` — the endpoint always
-    returns 200 (this is a "what is the state of the world" probe, not
-    an action that can fail)."""
-
-    permission_classes = [permissions.IsAuthenticated]
+class EngineListView(AccountScopedAPIView):
+    """GET /v1/engines: the account's LLM connection, with its reachability
+    and models; none when it has none.
+    `status()` never raises, so an unreachable server renders as
+    `available=False, unreachable_reason=...`, and a connection that can't
+    be used (its key unreadable, its address blocked) says why the same way:
+    the endpoint always returns 200 (a "what is the state of the world"
+    probe, not an action that can fail)."""
 
     def get(self, request):
-        items = [registry.get(kind).status() for kind in registry.kinds()]
-        # The same constant `registry.get("")` resolves an empty kind to.
-        return Response(EngineListResponse(items=items, default_kind=registry.DEFAULT_KIND).model_dump(mode="json"))
+        probe = LLMProbeOperation(account_id=request.account_id)
+        status, connection = probe.status(), probe.connection
+        if status is None or connection is None:
+            return Response(EngineListResponse().model_dump(mode="json"))
+        body = EngineListResponse(
+            items=[status], default_kind=engine_kind(connection), default_connection_id=str(connection.id)
+        )
+        return Response(body.model_dump(mode="json"))

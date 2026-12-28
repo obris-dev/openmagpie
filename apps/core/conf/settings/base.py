@@ -538,45 +538,28 @@ if JOB_LOCK_LEASE_SECONDS < 3 or JOB_LOCK_MAX_HOLD_SECONDS < JOB_LOCK_LEASE_SECO
         f"(got {JOB_LOCK_LEASE_SECONDS} and {JOB_LOCK_MAX_HOLD_SECONDS})."
     )
 if "JOB_LOCK_TIMEOUT_SECONDS" in os.environ:
-    # Named explicitly, like the OLLAMA_URL rename below: an operator who set
-    # the old knob gets the fix, not a silent fall-through to the defaults.
+    # Named explicitly: an operator who set the old knob gets the fix, not a
+    # silent fall-through to the defaults.
     raise ImproperlyConfigured(
         "JOB_LOCK_TIMEOUT_SECONDS is no longer read. The job lock is a renewed lease: set "
         "JOB_LOCK_LEASE_SECONDS (the liveness window, default 300) and/or "
         "JOB_LOCK_MAX_HOLD_SECONDS (the per-pass ceiling, default 86400) instead, and unset the old variable."
     )
 
-# Relevance engine (the LLM that scores semantic-filter relevance). The engine
-# talks to any backend via the OpenAI `/v1` API, so all it needs is an endpoint
-# and (maybe) a key - no per-backend "kind" config. ENGINE_BASE_URL is the
-# OpenAI-compatible `/v1` base URL (Ollama, vLLM, OpenAI, llama.cpp, LM Studio,
-# ...) - required, fail fast at startup if unset (it has a sensible default in
-# .env.example). ENGINE_API_KEY is sent as a Bearer token (hosted providers need
-# it; local servers ignore it).
-try:
-    ENGINE_BASE_URL = os.environ["ENGINE_BASE_URL"]
-except KeyError as exc:
-    # Named explicitly (not a raw KeyError) so an upgrade from the pre-rename
-    # config gets the fix, not a cryptic traceback: ENGINE_BASE_URL/ENGINE_MODEL
-    # replaced OLLAMA_URL/OLLAMA_DEFAULT_MODEL.
-    raise ImproperlyConfigured(
-        "ENGINE_BASE_URL is not set. The relevance engine is now any OpenAI-compatible "
-        "/v1 endpoint, and ENGINE_BASE_URL (+ optional ENGINE_MODEL) replaces the old "
-        "OLLAMA_URL / OLLAMA_DEFAULT_MODEL. Set it in apps/core/.env, e.g. "
-        "ENGINE_BASE_URL=http://host.docker.internal:11434/v1"
-    ) from exc
+# The LLM a new server's accounts start with. Each account keeps its own LLM
+# connections (Settings | LLM connections, `/v1/connections`); these four are
+# handed once to the accounts there: an upgrade's existing accounts (migration
+# integrations 0003), or a new install's first account
+# (`integrations.operations.seed.LLMConnectionSeedOperation`), and only then. Changing
+# them later changes no account's connection. ENGINE_BASE_URL is the
+# OpenAI-compatible `/v1` base URL (Ollama, vLLM, OpenAI, llama.cpp, LM
+# Studio, ...), ENGINE_API_KEY its key (empty for a local server),
+# ENGINE_MODEL the model steps use when they name none, and
+# ENGINE_REASONING_EFFORT how hard a thinking model reasons (`none` turns it
+# off; empty sends nothing). No address or no model hands nothing off.
+ENGINE_BASE_URL = os.environ.get("ENGINE_BASE_URL", "")
 ENGINE_API_KEY = os.environ.get("ENGINE_API_KEY", "")
-# ENGINE_MODEL is the model to judge with (the fallback when an action leaves
-# `engine.model` empty). NOT required - a generic model default would be wrong
-# (models are backend-specific), so it's left unset and the stack still boots; an
-# `engine.W001` system-check warning flags it and a judge with no model raises a
-# clear EngineRequestRejected. List a backend's models with:
-#   uv run --package openmagpie-core python -m engine.scripts.probe <ENGINE_BASE_URL> [key]
 ENGINE_MODEL = os.environ.get("ENGINE_MODEL", "")
-# ENGINE_REASONING_EFFORT: how much ENGINE_MODEL, a thinking model, reasons before
-# it answers (`none` turns its thinking off, so it answers without reasoning first).
-# Sent as `reasoning_effort` with ENGINE_MODEL's requests only, never a step's own
-# model; empty sends nothing. engine.W002 warns on a value no known backend takes.
 ENGINE_REASONING_EFFORT = os.environ.get("ENGINE_REASONING_EFFORT", "").strip().lower()
 # ENGINE_MAX_RETRIES: how many times the OpenAI client itself retries a transient
 # failure (429 / 5xx / timeout) with exponential backoff + jitter, honoring
@@ -608,6 +591,14 @@ WEBHOOK_TIMEOUT_SECONDS = int(os.environ.get("WEBHOOK_TIMEOUT_SECONDS", "30"))
 # single-tenant self-host where the operator might legitimately watch
 # an internal feed; flip on for multi-tenant / public deployments.
 SOURCE_BLOCK_PRIVATE_IPS = env_bool("SOURCE_BLOCK_PRIVATE_IPS", "false")
+
+# LLM-connection SSRF gate (`common.outbound_policy.LLM_POLICY`): refuse an
+# account's LLM connection whose address is, or resolves to, a private
+# address. Its own flag, apart from WEBHOOK_BLOCK_PRIVATE_IPS, so keeping
+# webhooks off the network doesn't refuse a self-hosted server's local LLM
+# (Ollama on this machine or the LAN). Never requires https. Default off for
+# self-host; on for multi-tenant / public deployments.
+LLM_BLOCK_PRIVATE_IPS = env_bool("LLM_BLOCK_PRIVATE_IPS", "false")
 
 # Anti-bot challenge-bypass sidecar (shared connector primitive).
 # Bot-management products flag Python TLS fingerprints and serve a JS-

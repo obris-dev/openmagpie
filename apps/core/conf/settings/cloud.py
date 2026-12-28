@@ -120,6 +120,7 @@ SECURE_HSTS_PRELOAD = env_bool("SECURE_HSTS_PRELOAD", "false")
 WEBHOOK_REQUIRE_HTTPS = env_bool("WEBHOOK_REQUIRE_HTTPS", "true")
 WEBHOOK_BLOCK_PRIVATE_IPS = env_bool("WEBHOOK_BLOCK_PRIVATE_IPS", "true")
 SOURCE_BLOCK_PRIVATE_IPS = env_bool("SOURCE_BLOCK_PRIVATE_IPS", "true")
+LLM_BLOCK_PRIVATE_IPS = env_bool("LLM_BLOCK_PRIVATE_IPS", "true")
 
 # The origin is reachable only through the Cloudflare tunnel here, so the edge
 # overwrites any client-supplied CF-Connecting-IP / CF-IPCountry: trust them for

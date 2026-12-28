@@ -67,8 +67,8 @@ scheduler, e.g. `first_match`).
 **Daily heartbeat (`instance_heartbeat`, one event per install per day):** current
 gauges + a 24h rollup, so a busy install sends one event/day, not thousands.
 
-- environment: `os`, `arch`, `engine_reachable`
-- gauges: `accounts`, `feeds`, `watches`, `sources_by_kind`, `actions_by_kind`
+- environment: `os`, `arch`
+- gauges: `accounts`, `accounts_with_llm` (accounts with an LLM connection), `feeds`, `watches`, `sources_by_kind`, `actions_by_kind`
 - 24h rollup: `runs_by_state`, `matches`, `deliveries`
 
 A sample heartbeat payload:
@@ -79,8 +79,8 @@ A sample heartbeat payload:
   "distinct_id": "f1e2d3c4-....-randomUUID",
   "properties": {
     "version": "0.3.0", "deployment": "self_hosted",
-    "os": "Linux", "arch": "x86_64", "engine_reachable": true,
-    "accounts": 1, "feeds": 2, "watches": 1,
+    "os": "Linux", "arch": "x86_64",
+    "accounts": 1, "accounts_with_llm": 1, "feeds": 2, "watches": 1,
     "sources_by_kind": {"reddit_subreddit": 2, "hn_comment": 1},
     "actions_by_kind": {"semantic_filter": 1, "log": 1},
     "runs_by_state": {"succeeded": 4, "gated": 37}, "matches": 4, "deliveries": 0

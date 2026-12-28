@@ -9,14 +9,18 @@ from io import StringIO
 from unittest import mock
 
 import httpx
-from django.core.management import call_command
-from django.test import SimpleTestCase
+from django.core.management import CommandError, call_command
+from django.test import SimpleTestCase, TestCase
 from openai import BadRequestError
 
+from accounts.services import AccountService
+from auth_api.operations.signup import SignupOperation
 from engine import checks
 from engine.engines import EngineRequestRejected, OpenAICompatEngine
 from engine.tests import PAYLOAD, _client, _patch_client
 from engine.tests import _engine as _shared_engine
+from integrations.services import ConnectionService
+from openmagpie_schema.connections import OpenAICompatSettings, ReasoningEffort
 from openmagpie_schema.watch_actions import ExtractField
 
 JUDGED = json.dumps({"score": 0.9, "reason": "asks for one"})
@@ -86,7 +90,7 @@ class ReasoningEffortRefusedTests(SimpleTestCase):
             message="Unsupported value",
             body={"message": "Unsupported value", "param": "reasoning_effort"},
         )
-        self.assertIn("ENGINE_REASONING_EFFORT", text)
+        self.assertIn("the connection's reasoning", text)
         self.assertIn("'none'", text)
 
     def test_any_other_refusal_says_it_was_sent_after_its_own_message(self) -> None:
@@ -99,7 +103,7 @@ class ReasoningEffortRefusedTests(SimpleTestCase):
             with self.subTest(message=message):
                 text = self._refused(reasoning_effort="high", message=message)
                 self.assertIn("json_schema", text)
-                self.assertIn("ENGINE_REASONING_EFFORT='high' was sent", text)
+                self.assertIn("Reasoning 'high' was sent", text)
 
     def test_a_temperature_refusal_keeps_its_message_and_says_it_was_sent(self) -> None:
         text = self._refused(
@@ -108,11 +112,11 @@ class ReasoningEffortRefusedTests(SimpleTestCase):
             body={"message": "Unsupported value", "param": "temperature"},
         )
         self.assertIn("default temperature", text)
-        self.assertIn("ENGINE_REASONING_EFFORT='none' was sent", text)
+        self.assertIn("Reasoning 'none' was sent", text)
 
     def test_a_400_without_it_set_is_not_blamed_on_it(self) -> None:
         text = self._refused(reasoning_effort="", message="echo: reasoning_effort was mentioned")
-        self.assertNotIn("ENGINE_REASONING_EFFORT", text)
+        self.assertNotIn("was sent", text)
 
 
 class ReasoningEffortCheckTests(SimpleTestCase):
@@ -130,18 +134,37 @@ class ReasoningEffortCheckTests(SimpleTestCase):
                 self.assertEqual(checks.engine_reasoning_effort_known(), [])
 
 
-class EngineStatusTests(SimpleTestCase):
-    """engine_status names the reasoning effort only when it's set."""
+class EngineStatusTests(TestCase):
+    """engine_status reports one account's LLM connection, naming its
+    reasoning effort only when it's set, and exits 1 when there's none."""
 
-    def _status(self, effort: str) -> str:
+    def _status(self, effort: ReasoningEffort | None) -> str:
+        user = SignupOperation(email="status@example.com", password="Str0ng-Passw0rd!").run()
+        account_id = AccountService.Global.primary_account_id_for(user_id=str(user.id))
+        assert account_id is not None
+        llm = OpenAICompatSettings(base_url="http://llm.test/v1", default_model="m", reasoning_effort=effort)
+        ConnectionService(account_id=account_id).seed(user_id=str(user.id), settings=llm)
         out = StringIO()
-        with self.settings(ENGINE_REASONING_EFFORT=effort), _patch_client(_client(models=("m",))):
-            with mock.patch("engine.registry.get", return_value=_shared_engine()):
-                call_command("engine_status", stdout=out)
+        with _patch_client(_client(models=("m",))):
+            call_command("engine_status", stdout=out)
         return out.getvalue()
 
     def test_names_it_when_set(self) -> None:
-        self.assertIn("reasoning effort 'none'", self._status("none"))
+        self.assertIn("reasoning effort 'none'", self._status(ReasoningEffort.NONE))
 
     def test_leaves_it_out_when_unset(self) -> None:
-        self.assertNotIn("reasoning effort", self._status(""))
+        self.assertNotIn("reasoning effort", self._status(None))
+
+    def test_no_connection_exits_1(self) -> None:
+        with self.assertRaises(CommandError):
+            call_command("engine_status", stdout=StringIO())
+
+    def test_an_email_names_its_account_and_one_without_a_connection_exits_1(self) -> None:
+        self._status(None)
+        SignupOperation(email="other@example.com", password="Str0ng-Passw0rd!").run()
+        with _patch_client(_client(models=("m",))):
+            call_command("engine_status", "--email", "Status@Example.com", stdout=StringIO())
+            with self.assertRaisesMessage(CommandError, "has no LLM connection"):
+                call_command("engine_status", "--email", "other@example.com", stdout=StringIO())
+            with self.assertRaisesMessage(CommandError, "No account has an owner with the email"):
+                call_command("engine_status", "--email", "nobody@example.com", stdout=StringIO())

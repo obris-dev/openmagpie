@@ -68,7 +68,7 @@ One command on the machine that will run it: a Linux server, or Docker Desktop o
 curl -fsSL https://openmagpie.ai | sh
 ```
 
-It makes an `openmagpie-server` folder in your home directory, writes its settings (with secrets of its own), asks where your LLM is, pulls the published images for the newest release and starts them. Then open the address it prints, `http://<this machine's address>`, from any browser that can reach the machine, and create your account. The first visitor to a fresh install lands on sign-up.
+It makes an `openmagpie-server` folder in your home directory, writes its settings (with secrets of its own), asks where your LLM is (your account starts with it as its LLM connection), pulls the published images for the newest release and starts them. Then open the address it prints, `http://<this machine's address>`, from any browser that can reach the machine, and create your account. The first visitor to a fresh install lands on sign-up.
 
 Prefer not to pipe a script into `sh`? Read it first, then run it:
 

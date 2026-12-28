@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 import typer
 from pydantic import ValidationError
 
+from openmagpie_schema.connection_kinds import UnknownApiError, kind_label
 from openmagpie_schema.connections import ConnectionInput, ConnectionKind, ConnectionSettingsBase
 from openmagpie_schema.masking import REDACTED
 from openmagpie_schema.urls import url_origin
@@ -46,11 +47,12 @@ from ._apps import connection_app
 from ._kinds import (
     SECRET_ENV_VARS,
     label,
+    refuse,
     say_newer_kinds,
     settings_class_or_refuse,
     settings_class_or_refuse_kind,
 )
-from ._render import _CONNECTION_COLUMNS, _print_connection
+from ._render import _CONNECTION_COLUMNS, _print_connection, connection_record
 
 
 @connection_app.command("create")
@@ -66,7 +68,10 @@ def create(
     The key comes from piped stdin, its env var (OpenBower:
     $OPENBOWER_API_KEY), or a hidden prompt, never an argument."""
     _refuse_piped_unconfirmed("create", yes=yes, dry_run=dry_run)
-    cls = settings_class_or_refuse_kind(kind)
+    try:
+        cls = settings_class_or_refuse_kind(kind)
+    except UnknownApiError:
+        refuse(f"magpie can't create {kind_label(kind)} connections yet.")
     secret_field = cls.SECRET_FIELDS[0]
     # The address checked, and the one connection of the kind looked for,
     # before the key is asked for (a masked key passes).
@@ -128,6 +133,8 @@ def edit(
     cls = settings_class_or_refuse(current, "edit")
     settings: dict[str, Any] = dict(current.settings)
     saved_address = str(settings.get(cls.ADDRESS_FIELD, ""))
+    # A key left empty (an LLM that takes none) reads back empty, not masked: nothing to carry.
+    has_key = settings.get(cls.SECRET_FIELDS[0]) == REDACTED
     new_key: str | None = None
     if ask:
         # Each answer checked as it's given: the address before the key is asked for.
@@ -136,7 +143,7 @@ def edit(
                 cls.ADDRESS_FIELD
             ]
         )
-        if url_origin(url) == url_origin(saved_address):
+        if url_origin(url) == url_origin(saved_address) or not has_key:
             new_key = _read_secret(f"{cls.LABEL} API key (Enter keeps the saved one)") or None
         else:
             # Another server: its key, required (a saved key is never sent elsewhere).
@@ -150,7 +157,7 @@ def edit(
         # The new address checked first (the saved key masked), so a bad one
         # is said as such, not as a key to add.
         url = str(_body(cls, {**settings, cls.ADDRESS_FIELD: url})["settings"][cls.ADDRESS_FIELD])
-        if not key and new_key is None and url_origin(url) != url_origin(saved_address):
+        if has_key and not key and new_key is None and url_origin(url) != url_origin(saved_address):
             # The saved key isn't sent to another server: refused here, before any call.
             _abort(f"A key isn't kept for another server. Add {SECRET_FLAG} to enter it for {url}.")
         settings[cls.ADDRESS_FIELD] = url
@@ -204,7 +211,7 @@ def list_(
 
     def record_of(connection: ConnectionWire, _response: object) -> dict[str, Any]:
         shown.append(connection)
-        return connection.model_dump(mode="json")
+        return connection_record(connection)
 
     _emit_columns_paginated(
         fetch=lambda cursor, lim: app_ctx().api.connection.list(after=cursor, limit=lim, kind=kind),

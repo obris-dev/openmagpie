@@ -28,6 +28,8 @@ from django.conf import settings
 from pydantic import BaseModel, Field, ValidationError
 
 from common.safe_http import RETRY_LATER_4XX, SsrfBlocked, guarded_request, outbound_block_reason
+from integrations.outbound import policy_of
+from openmagpie_schema.connections import ConnectionKind
 from openmagpie_schema.openbower import (
     OPENBOWER_COLUMN_TEXT_MAX,
     OPENBOWER_EXTERNAL_ID_MAX,
@@ -60,6 +62,8 @@ CUSTOM_SIGNAL_TYPE = "custom"
 # The most of OpenBower's own refusal relayed to a caller.
 RELAYED_DETAIL_MAX_LENGTH = 300
 # A signal's webhook URL path: /v1/signals/<id>/ingest/<token>.
+# The outbound rules OpenBower's address follows.
+_POLICY = policy_of(ConnectionKind.OPENBOWER)
 _WEBHOOK_PATH = re.compile(r"/v1/signals/(?P<external_id>[^/]+)/ingest/[^/]+/?$")
 
 
@@ -225,10 +229,12 @@ def _post(url: str, *, timeout: float | None = None, **kwargs: Any) -> httpx.Res
 def _send(method: str, url: str, *, timeout: float | None, **kwargs: Any) -> httpx.Response:
     """The one way a call goes out: the outbound policy first (no DNS
     lookup), then the guarded request."""
-    if reason := outbound_block_reason(url, resolve_dns=False):
+    if reason := outbound_block_reason(url, resolve_dns=False, policy=_POLICY):
         raise AddressBlocked(reason)
     try:
-        return guarded_request(method, url, timeout=timeout or settings.WEBHOOK_TIMEOUT_SECONDS, **kwargs)
+        return guarded_request(
+            method, url, timeout=timeout or settings.WEBHOOK_TIMEOUT_SECONDS, policy=_POLICY, **kwargs
+        )
     except SsrfBlocked as exc:
         raise AddressBlocked("it resolves to a blocked address") from exc
     except httpx.InvalidURL as exc:

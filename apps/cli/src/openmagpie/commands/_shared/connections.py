@@ -11,12 +11,8 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from openmagpie_schema.connections import (
-    ConnectionKind,
-    ConnectionNeededResponse,
-    ConnectionProblem,
-    settings_class,
-)
+from openmagpie_schema.connection_kinds import CONNECTION_KINDS
+from openmagpie_schema.connections import ConnectionKind, ConnectionNeededResponse, ConnectionProblem
 
 from .upgrade import UPGRADE_HINT
 
@@ -50,9 +46,12 @@ def connection_fix(body: Any) -> str | None:
         return None
     if not isinstance(refusal.kind, ConnectionKind) or not isinstance(refusal.error, ConnectionProblem):
         return UPGRADE_HINT
+    cls = CONNECTION_KINDS[refusal.kind].settings
     if refusal.error == ConnectionProblem.MISSING or refusal.connection_id is None:
-        return f"Connect it: `{create_command(refusal.kind)}`."
-    cls = settings_class(refusal.kind)
+        # A kind of several APIs (an LLM) can't be created with this magpie: the server's words stand.
+        return f"Connect it: `{create_command(refusal.kind)}`." if cls is not None else None
+    if cls is None:  # a kind of several APIs: the edit asks for what's needed
+        return f"Enter it again: `magpie connection edit {refusal.connection_id}`."
     # A new address always takes the key again (it's never sent somewhere
     # new), and a refusal naming none of the kind's settings asks for both.
     asks_address = cls.ADDRESS_FIELD in refusal.fields

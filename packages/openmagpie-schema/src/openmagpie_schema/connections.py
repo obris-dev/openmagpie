@@ -1,22 +1,30 @@
 """Pure wire schemas for an account's connections: what it keeps to work with
-another service on its own behalf (OpenBower now, an OpenAI-compatible
-endpoint later), set up once (the API, `magpie connection`).
+another service on its own behalf (an OpenBower server, an LLM that speaks
+OpenAI's API), set up once (the API, `magpie connection`, Settings).
 
 Each kind is a settings model (`ConnectionSettingsBase`) naming its secret
 fields. Core seals those at rest; every read masks them (`***`); an edit that
 sends one back masked keeps the saved one (`restored`), unless the address
 now points to another server (scheme, host or port), since a key is only sent
-where it was issued.
+where it was issued. A secret left empty (an LLM that takes no key) is no
+secret: it's kept in the clear and reads back empty.
+
+A kind is what the connection is for (`openbower`, `llm`). A kind that can
+speak several APIs keeps the one it speaks in its settings (`api`): an LLM
+connection's `openai_compat` is any server speaking OpenAI's API (OpenAI,
+Ollama, vLLM, LM Studio), and another API (Anthropic's) is another settings
+model of the same kind. An account keeps one connection of each kind.
 """
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar, Literal, Self
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
 
 from .masking import REDACTED, SecretNotKeptError
+from .text import StoredStr
 from .urls import check_delivery_url, url_origin
 
 # How an OpenBower address is shown in a refusal (example.com: never a real host).
@@ -25,12 +33,38 @@ OPENBOWER_EXAMPLE_ADDRESS = "https://openbower.example.com"
 CONNECTION_SECRET_MAX = 4096
 # The longest address a connection keeps (stored and shown in the clear).
 CONNECTION_ADDRESS_MAX = 2048
+# The longest model name a connection keeps.
+CONNECTION_MODEL_MAX = 255
 
 
 class ConnectionKind(StrEnum):
     """The services an account can connect."""
 
     OPENBOWER = "openbower"
+    LLM = "llm"
+
+
+# The setting naming the API a connection speaks, for a kind that speaks several.
+API_FIELD = "api"
+
+
+class LLMApi(StrEnum):
+    """The API an LLM connection speaks (its settings' `api`)."""
+
+    OPENAI_COMPAT = "openai_compat"
+
+
+class ReasoningEffort(StrEnum):
+    """How hard a reasoning model thinks before it answers, as OpenAI's API
+    and Ollama's take it (`reasoning_effort`). Not sent when unset."""
+
+    NONE = "none"
+    MINIMAL = "minimal"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    XHIGH = "xhigh"
+    MAX = "max"
 
 
 class ConnectionSettingsBase(BaseModel):
@@ -49,11 +83,12 @@ class ConnectionSettingsBase(BaseModel):
     model_config = {"extra": "forbid", "hide_input_in_errors": True}
 
     def secrets(self) -> dict[str, str]:
-        return {name: str(getattr(self, name)) for name in self.SECRET_FIELDS}
+        """The secrets that are set; one left empty isn't a secret (`public`)."""
+        return {name: str(value) for name in self.SECRET_FIELDS if (value := getattr(self, name))}
 
     def public(self) -> dict[str, Any]:
-        """Everything but the secrets: what's stored in the clear."""
-        return self.model_dump(mode="json", exclude=set(self.SECRET_FIELDS))
+        """Everything but the secrets that are set: what's stored in the clear."""
+        return self.model_dump(mode="json", exclude=set(self.secrets()))
 
     def masked_secrets(self) -> list[str]:
         return [name for name in self.SECRET_FIELDS if getattr(self, name) == REDACTED]
@@ -115,25 +150,75 @@ class OpenBowerSettings(ConnectionSettingsBase):
         v = v.strip()
         if not v:
             raise ValueError("the API key is empty")
-        if any(char.isspace() for char in v):
-            raise ValueError("the API key can't hold a space; check it was copied whole")
-        # It's sent in a header, which takes plain printable ASCII: an
-        # invisible character from copying (a zero-width space) would
-        # otherwise fail every call.
-        if not (v.isascii() and v.isprintable()):
-            raise ValueError(
-                "the API key has a character an API key doesn't (often an invisible one from copying); copy it again"
-            )
+        return _check_key_text(v)
+
+
+def _check_key_text(v: str) -> str:
+    """An API key as it's pasted: no space inside, nothing but printable
+    ASCII (it's sent in a header, and an invisible character from copying,
+    a zero-width space, would fail every call)."""
+    if any(char.isspace() for char in v):
+        raise ValueError("the API key can't hold a space; check it was copied whole")
+    if not (v.isascii() and v.isprintable()):
+        raise ValueError(
+            "the API key has a character an API key doesn't (often an invisible one from copying); copy it again"
+        )
+    return v
+
+
+class OpenAICompatSettings(ConnectionSettingsBase):
+    """A server that speaks OpenAI's API (`/v1/models`, `/v1/chat/completions`):
+    OpenAI, Ollama, vLLM, LM Studio. Its address, a key when it takes one,
+    the model a step uses when it names none, and how hard a reasoning model
+    thinks (not sent when unset)."""
+
+    KIND: ClassVar[ConnectionKind] = ConnectionKind.LLM
+    LABEL: ClassVar[str] = "OpenAI-compatible LLM"
+    SECRET_FIELDS: ClassVar[tuple[str, ...]] = ("api_key",)
+    ADDRESS_FIELD: ClassVar[str] = "base_url"
+    # The model a step uses when it names none.
+    MODEL_FIELD: ClassVar[str] = "default_model"
+    FIELD_WORDS: ClassVar[dict[str, str]] = {
+        "base_url": "address",
+        "api_key": "API key",
+        "default_model": "default model",
+        "reasoning_effort": "reasoning",
+        "api": "API",
+    }
+
+    api: Literal[LLMApi.OPENAI_COMPAT] = LLMApi.OPENAI_COMPAT
+    base_url: str = Field(max_length=CONNECTION_ADDRESS_MAX)
+    api_key: str = Field(default="", max_length=CONNECTION_SECRET_MAX, repr=False)
+    default_model: StoredStr = Field(min_length=1, max_length=CONNECTION_MODEL_MAX)
+    reasoning_effort: ReasoningEffort | None = None
+
+    @field_validator("base_url")
+    @classmethod
+    def _check_base_url(cls, v: str) -> str:
+        """Where its API is (`/models` is added to the end): no sign-in in it
+        (the key is the credential, and the address is shown in the clear),
+        and nothing after `#` or `?`."""
+        url = check_delivery_url(v.strip(), what="the address")
+        parts = urlsplit(url)
+        if parts.username is not None or parts.password is not None:
+            raise ValueError("leave the username and password out of the address; put a key in API key")
+        if "#" in url or "?" in url:
+            raise ValueError("use just the API's address, without # or ?")
+        return url.rstrip("/")
+
+    @field_validator("api_key")
+    @classmethod
+    def _check_api_key(cls, v: str) -> str:
+        v = v.strip()
+        return _check_key_text(v) if v else v
+
+    @field_validator("default_model")
+    @classmethod
+    def _check_default_model(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("pick the model steps use when they name none")
         return v
-
-
-CONNECTION_SETTINGS: dict[ConnectionKind, type[ConnectionSettingsBase]] = {
-    ConnectionKind.OPENBOWER: OpenBowerSettings,
-}
-
-
-def settings_class(kind: ConnectionKind) -> type[ConnectionSettingsBase]:
-    return CONNECTION_SETTINGS[kind]
 
 
 class ConnectionInput(BaseModel):
@@ -145,7 +230,6 @@ class ConnectionInput(BaseModel):
 
     kind: ConnectionKind
     settings: dict[str, Any] = Field(default_factory=dict)
-
     model_config = {"extra": "ignore", "hide_input_in_errors": True}
 
 
@@ -191,12 +275,14 @@ class ConnectionMutationResponse(ConnectionWire):
 
 class ConnectionCheckResponse(BaseModel):
     """What the service said: `ok`, else `error` in a few words (which field
-    it's about in `field`), and how long the call took."""
+    it's about in `field`), and how long the call took. `models` are the
+    ones an LLM serves, for picking its default (empty for other kinds)."""
 
     ok: bool
     error: str | None = None
     field: str | None = None
     duration_ms: int = 0
+    models: list[str] = Field(default_factory=list)
 
 
 class ConnectionProblem(StrEnum):

@@ -6,10 +6,10 @@ from common.models import KIND_MAX_LENGTH, BaseModel
 
 class Connection(BaseModel):
     """What an account keeps to work with another service on its own behalf
-    (an OpenBower server and API key): its kind (one per account), its
-    settings in the clear (`settings`, the server's address) and its secrets in
-    the vault (`secret_id`, a `vault.Secret` holding a JSON object of its
-    secret fields). Set up once through the API (`magpie connection`); read
+    (an OpenBower server and API key, an LLM it runs steps on): its kind (one
+    per account), its settings in the clear (`settings`, the server's
+    address) and its secrets in the vault (`secret_id`, a `vault.Secret`
+    holding a JSON object of its secret fields). Set up once through the API (`magpie connection`); read
     and written only through `ConnectionService`, which masks the secrets on
     every read and opens them only when one is about to be used."""
 
@@ -24,7 +24,11 @@ class Connection(BaseModel):
         # connection of each kind per account (every read is "the account's
         # OpenBower connection"); a kind that allows several adds a name to
         # this key when it lands.
-        indexes = [models.Index(fields=["account_id", "id"], name="connection_acct_id_idx")]
+        indexes = [
+            models.Index(fields=["account_id", "id"], name="connection_acct_id_idx"),
+            # The accounts with a connection of a kind, oldest first (`llm_accounts`).
+            models.Index(fields=["kind", "id"], name="connection_kind_id_idx"),
+        ]
         constraints = [
             models.UniqueConstraint(fields=["account_id", "kind"], name="uniq_connection_account_kind"),
         ]

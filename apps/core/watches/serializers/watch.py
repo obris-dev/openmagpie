@@ -102,6 +102,9 @@ class WatchCreateSerializer(serializers.Serializer):
             if not action_id and typed.has_masked_secret():
                 errors[str(i)] = policy_error_body(PolicyError(masked_secret_refusal(kind)))
                 continue
+            if words := action_svc.llm_refusal(kind):
+                errors[str(i)] = policy_error_body(PolicyError(words))
+                continue
             resources[i] = action_svc.resource_of(typed)
             steps.append(ChainStep(id=action_id or None, kind=kind, config=typed))
             validated_actions.append(

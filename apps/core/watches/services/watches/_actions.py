@@ -238,6 +238,7 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
         config = merge_config(action.kind, action.config.model_dump(mode="json"), None)
         row = WatchAction(account_id=self.account_id, path_id=path_id, kind=action.kind)
         resource = self.apply_config(row, config)
+        self.assert_llm([row])
         if dry_run:
             self.assert_resources([resource])
             # The would-be row, built here (no lock/save) so the preview shares
@@ -287,6 +288,7 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
         path_id = str(action.path_id)
         if dry_run:  # validated + merged in memory; persist nothing, touch no window, take no lock
             self.apply_config(action, check_step_edit(self.list_for_path(path_id), action, spec))
+            self.assert_llm([action])
             self.assert_resources([action.resource])
             return action
         with path_chain_lock(path_id) as acquired:
@@ -294,6 +296,7 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
                 raise ConcurrentChainError()
             merged = check_step_edit(self.list_for_path(path_id), action, spec)
             self.apply_config(action, merged)
+            self.assert_llm([action])
             is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
             with transaction.atomic():
                 self.lock_resources([action.resource])

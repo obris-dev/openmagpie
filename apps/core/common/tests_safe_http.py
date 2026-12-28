@@ -13,6 +13,7 @@ import httpx
 from django.test import SimpleTestCase, override_settings
 from httpcore._backends.sync import SyncBackend
 
+from common.outbound_policy import WEBHOOK_POLICY
 from common.safe_http import (
     GUARDED_MAX_BYTES,
     ResponseOutOfBounds,
@@ -68,7 +69,7 @@ class GuardedRequestTests(SimpleTestCase):
 
     def _call(self, transport: httpx.MockTransport) -> httpx.Response:
         with mock.patch(f"{_MOD}.pinned_transport", return_value=transport):
-            return guarded_request("GET", "https://openbower.example.com/v1/sheets", timeout=5)
+            return guarded_request("GET", "https://openbower.example.com/v1/sheets", timeout=5, policy=WEBHOOK_POLICY)
 
     def test_a_small_answer_reads_as_sent_decoded(self) -> None:
         response = self._call(_answer([gzip.compress(b'{"items": []}')], **{"content-encoding": "gzip"}))

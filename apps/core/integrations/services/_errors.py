@@ -7,12 +7,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from openmagpie_schema.connections import ConnectionKind, ConnectionProblem, settings_class
+from openmagpie_schema.connection_kinds import CONNECTION_KINDS, kind_label
+from openmagpie_schema.connections import API_FIELD, ConnectionKind, ConnectionProblem, ConnectionSettingsBase
 
 # Why a saved connection can't be used as it is (the 409's words).
 KEY_UNUSABLE = "the saved {label} API key can't be used anymore"
 ROW_INVALID = "the saved {label} connection isn't valid anymore"
 NOT_CONNECTED = "{label} isn't connected to this account"
+NO_LLM = "this account has no LLM connection to run it on"
 ADDRESS_BLOCKED = "this server can't call {label}'s saved address now: {reason}"
 KEY_NOT_ACCEPTED = "{label} didn't accept the saved API key: it may have been revoked, or not be allowed to {doing}"
 _RECONNECT = ConnectionProblem.RECONNECT
@@ -65,39 +67,59 @@ class ConnectionNeeded(Exception):
         problem: ConnectionProblem,
         connection_id: str | None = None,
         fields: Sequence[str] = (),
+        settings: type[ConnectionSettingsBase] | None = None,
     ) -> None:
-        cls = settings_class(kind)
+        cls = settings or CONNECTION_KINDS[kind].settings
         super().__init__(sentence(words))
         self.kind = kind
         self.problem = problem
         self.connection_id = connection_id
-        self.fields = tuple(fields) or (cls.ADDRESS_FIELD, *cls.SECRET_FIELDS)
+        self.fields = tuple(fields) or ((cls.ADDRESS_FIELD, *cls.SECRET_FIELDS) if cls is not None else ())
 
     @classmethod
     def missing(cls, kind: ConnectionKind) -> ConnectionNeeded:
-        label = settings_class(kind).LABEL
-        return cls(kind, NOT_CONNECTED.format(label=label), problem=ConnectionProblem.MISSING)
+        return cls(kind, NOT_CONNECTED.format(label=kind_label(kind)), problem=ConnectionProblem.MISSING)
 
     @classmethod
-    def key_unreadable(cls, kind: ConnectionKind, connection_id: str) -> ConnectionNeeded:
-        settings = settings_class(kind)
-        words = KEY_UNUSABLE.format(label=settings.LABEL)
-        return cls(kind, words, problem=_RECONNECT, connection_id=connection_id, fields=settings.SECRET_FIELDS)
+    def no_llm(cls) -> ConnectionNeeded:
+        """An LLM step's connection isn't there: the account has no LLM
+        connection."""
+        return cls(ConnectionKind.LLM, NO_LLM, problem=ConnectionProblem.MISSING)
+
+    # A saved connection that can't be used, with its settings' model
+    # (`settings`) when the row names one this server knows.
 
     @classmethod
-    def row_stale(cls, kind: ConnectionKind, connection_id: str) -> ConnectionNeeded:
-        words = ROW_INVALID.format(label=settings_class(kind).LABEL)
-        return cls(kind, words, problem=_RECONNECT, connection_id=connection_id)
+    def key_unreadable(
+        cls, kind: ConnectionKind, connection_id: str, settings: type[ConnectionSettingsBase] | None = None
+    ) -> ConnectionNeeded:
+        words = KEY_UNUSABLE.format(label=kind_label(kind))
+        secrets = settings.SECRET_FIELDS if settings is not None else ()
+        return cls(kind, words, problem=_RECONNECT, connection_id=connection_id, fields=secrets, settings=settings)
 
     @classmethod
-    def address_blocked(cls, kind: ConnectionKind, connection_id: str, reason: str) -> ConnectionNeeded:
-        words = ADDRESS_BLOCKED.format(label=settings_class(kind).LABEL, reason=reason)
-        return cls(kind, words, problem=_RECONNECT, connection_id=connection_id)
+    def row_stale(
+        cls, kind: ConnectionKind, connection_id: str, settings: type[ConnectionSettingsBase] | None = None
+    ) -> ConnectionNeeded:
+        # Any of its settings can be what today's checks refuse: all of them (but the API it speaks).
+        words = ROW_INVALID.format(label=kind_label(kind))
+        fields = tuple(name for name in settings.model_fields if name != API_FIELD) if settings is not None else ()
+        return cls(kind, words, problem=_RECONNECT, connection_id=connection_id, fields=fields, settings=settings)
+
+    @classmethod
+    def address_blocked(
+        cls, kind: ConnectionKind, connection_id: str, reason: str, settings: type[ConnectionSettingsBase] | None = None
+    ) -> ConnectionNeeded:
+        words = ADDRESS_BLOCKED.format(label=kind_label(kind), reason=reason)
+        return cls(kind, words, problem=_RECONNECT, connection_id=connection_id, settings=settings)
 
     @classmethod
     def key_not_accepted(cls, kind: ConnectionKind, connection_id: str, *, doing: str) -> ConnectionNeeded:
         """The service refused the saved key (revoked, or not allowed what
-        the caller was `doing`, "create signals"): only known by calling it."""
-        settings = settings_class(kind)
-        words = KEY_NOT_ACCEPTED.format(label=settings.LABEL, doing=doing)
+        the caller was `doing`, "create signals"): only known by calling it.
+        Only a kind of one settings model calls its service this way."""
+        settings = CONNECTION_KINDS[kind].settings
+        if settings is None:
+            raise ValueError(f"key_not_accepted needs a kind of one settings model, not {kind!r}")
+        words = KEY_NOT_ACCEPTED.format(label=kind_label(kind), doing=doing)
         return cls(kind, words, problem=_RECONNECT, connection_id=connection_id, fields=settings.SECRET_FIELDS)

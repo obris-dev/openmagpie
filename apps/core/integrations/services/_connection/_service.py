@@ -19,12 +19,12 @@ from functools import cached_property
 from pydantic import ValidationError
 
 from common.delivery_policy import delivery_url_refusal
+from openmagpie_schema.connection_kinds import UnknownApiError, kind_label, settings_class
 from openmagpie_schema.connections import (
     ConnectionCheckResponse,
     ConnectionInput,
     ConnectionKind,
     ConnectionSettingsBase,
-    settings_class,
 )
 from openmagpie_schema.masking import SecretNotKeptError
 from openmagpie_schema.urls import url_origin
@@ -33,6 +33,7 @@ from vault.services import SecretOwner, SecretOwnerWrites
 
 from ...models import Connection
 from ...operations.check import ConnectionCheckOperation
+from ...outbound import policy_of
 from .._errors import RECONNECT_KEY, RECONNECT_ROW, ConnectionChanged, ConnectionGone, ConnectionRefused
 from ._reads import SECRET_OWNER_KIND, ConnectionReads
 
@@ -72,7 +73,10 @@ class ConnectionService(ConnectionReads):
             self._assert_scope(prior)
         if prior is not None and data.kind.value != prior.kind:
             raise ConnectionRefused(f"a connection's kind can't change: delete it and create a {data.kind} one", _KIND)
-        cls = settings_class(data.kind)
+        try:
+            cls = settings_class(data.kind, data.settings)
+        except UnknownApiError as exc:
+            raise ConnectionRefused(str(exc), exc.field) from exc
         submitted = cls.model_validate(data.settings)
         saved, unusable = self._saved(prior)
         if unusable is not None and (masked := submitted.masked_secrets()):
@@ -81,7 +85,7 @@ class ConnectionService(ConnectionReads):
             resolved = submitted.restored(saved)
         except SecretNotKeptError as exc:
             raise ConnectionRefused(str(exc), exc.field) from exc
-        if refusal := delivery_url_refusal(str(getattr(resolved, cls.ADDRESS_FIELD))):
+        if refusal := delivery_url_refusal(str(getattr(resolved, cls.ADDRESS_FIELD)), policy=policy_of(cls.KIND)):
             raise ConnectionRefused(refusal, cls.ADDRESS_FIELD)
         return resolved, saved
 
@@ -103,6 +107,17 @@ class ConnectionService(ConnectionReads):
         self.writes.create(connection, self._secrets_json(resolved))
         return connection
 
+    def seed(self, *, user_id: str, settings: ConnectionSettingsBase) -> Connection:
+        """A connection the server hands an account from its own settings
+        (`LLMConnectionSeedOperation`), as `create` but not checked with the service:
+        the operator's settings, taken as they are (a server that's down
+        while this one starts mustn't lose them)."""
+        connection = Connection(
+            user_id=user_id, account_id=self.account_id, kind=settings.KIND.value, settings=settings.public()
+        )
+        self.writes.create(connection, self._secrets_json(settings))
+        return connection
+
     def update(self, connection: Connection, data: ConnectionInput, *, dry_run: bool) -> Connection:
         """Writes only what changed (`SecretOwnerWrites.update`): the key
         alone, in place; the settings alone; or both, as a new secret. A
@@ -114,7 +129,7 @@ class ConnectionService(ConnectionReads):
         connection, resolved, prior = self._build_update(connection, data)
         if dry_run:
             return connection
-        address = settings_class(ConnectionKind(connection.kind)).ADDRESS_FIELD
+        address = settings_class(ConnectionKind(connection.kind), connection.settings).ADDRESS_FIELD
         moved = url_origin(str(connection.settings.get(address, ""))) != url_origin(str(stored.get(address, "")))
         secrets_changed = prior is None or moved or resolved.secrets() != prior.secrets()
         self.writes.update(
@@ -179,7 +194,7 @@ class ConnectionService(ConnectionReads):
 
     @staticmethod
     def _taken(kind: ConnectionKind) -> ConnectionRefused:
-        label = settings_class(kind).LABEL
+        label = kind_label(kind)
         return ConnectionRefused(f"{label} is already connected: edit that connection instead", _KIND)
 
     @staticmethod

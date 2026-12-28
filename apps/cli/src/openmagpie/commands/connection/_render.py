@@ -3,19 +3,35 @@ field-table (as `webhook`'s). Secrets come masked from the server."""
 
 from __future__ import annotations
 
-from openmagpie_schema.connections import OpenBowerSettings
+from contextlib import suppress
+from typing import Any
+
+from openmagpie_schema.connection_kinds import UnknownApiError, settings_class
+from openmagpie_schema.connections import ConnectionKind
 
 from ... import console
 from ...api.connection import ConnectionMutationResponse, ConnectionWire
 from .._shared import col
 
-# Default `connection list` columns: what it is and where it connects (its
-# kind's address setting; one kind today, so the column reads OpenBower's).
+# Default `connection list` columns: what it is and where it connects
+# (`address`, from `connection_record`).
 _CONNECTION_COLUMNS = [
     col("ID:id"),
     col("KIND:kind"),
-    col(f"URL:settings.{OpenBowerSettings.ADDRESS_FIELD}"),
+    col("URL:address"),
 ]
+
+
+def connection_record(connection: ConnectionWire) -> dict[str, Any]:
+    """A connection as a `list` row: its fields, plus `address`, its kind's
+    address setting (empty for a kind or an API this version doesn't know)."""
+    record = connection.model_dump(mode="json")
+    address = ""
+    if isinstance(connection.kind, ConnectionKind):
+        with suppress(UnknownApiError):
+            address = connection.settings.get(settings_class(connection.kind, connection.settings).ADDRESS_FIELD, "")
+    record["address"] = address
+    return record
 
 
 def _print_connection(connection: ConnectionWire | ConnectionMutationResponse, title: str) -> None:
