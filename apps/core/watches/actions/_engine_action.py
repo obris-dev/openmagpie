@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from engine import registry as engine_registry
 from engine.engines import Engine
+from integrations.services import ConnectionNeeded
 from openmagpie_schema.watch_actions import EngineActionConfigBase, ExternalContentStatus
 from openmagpie_schema.watch_enums import WatchActionRunState
 from sources.payload_registry import UnhydrateablePayload, hydrate_data
@@ -72,14 +73,17 @@ class EngineActionMixin(ExternalFetchMixin):
         except UnhydrateablePayload as exc:
             logger.exception("%s: unhydrateable item for action=%s: %s", self.kind, action.id, exc)
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ITEM_UNREADABLE)
-        # Empty engine.kind = the server default (resolved here, not stored). An
-        # unregistered kind is a PERMANENT config/deploy defect -> ERRORED; the
-        # engine call's OWN errors (down, bad JSON) still propagate -> FAILED.
-        try:
-            engine = engine_registry.get(config.engine.kind)
-        except KeyError:
+        # The account's LLM connection (resolved here, not stored). None to run on, or one that can't be used, is a
+        # PERMANENT defect until the account fixes it -> ERRORED, saying why;
+        # the engine call's OWN errors (down, bad JSON) still propagate -> FAILED.
+        if config.engine.kind and config.engine.kind not in engine_registry.kinds():
             logger.warning("%s: unknown engine kind=%r for action=%s", self.kind, config.engine.kind, action.id)
             return ActionResult(state=WatchActionRunState.ERRORED, error=run_messages.ENGINE_UNAVAILABLE)
+        try:
+            engine = engine_registry.engine_for(action.account_id)
+        except ConnectionNeeded as exc:
+            logger.warning("%s: no usable LLM connection for action=%s: %s", self.kind, action.id, exc)
+            return ActionResult(state=WatchActionRunState.ERRORED, error=str(exc))
         # Opt-in: fetch the item's external link and fold its text into the call
         # (best-effort). No-op when off or the item has no external link.
         external_content, enrichment_status = resolve_external_content(

@@ -39,8 +39,8 @@ same change.
   (`ResourceUsedBy` and `ResourceDeleteOperation` in
   `watches/operations/resource_steps.py`, over the schema's `ActionResource`,
   shared by saved webhooks and saved signals). Stored and wire shapes name
-  their kind from the first (`Connection.kind`, a `ConnectionKind` of one
-  member), so a second kind is additive and an older client can read around
+  their kind from the first (`Connection.kind`, a `ConnectionKind`), so a
+  second kind is additive and an older client can read around
   it. Glue that only names its kind stays per kind (`_signal_resource`, each
   app's Used by view). Nothing else is built for a kind that doesn't exist
   yet: one connection per kind per account, with no name, until a kind needs

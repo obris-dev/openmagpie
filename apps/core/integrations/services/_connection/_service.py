@@ -103,6 +103,17 @@ class ConnectionService(ConnectionReads):
         self.writes.create(connection, self._secrets_json(resolved))
         return connection
 
+    def seed(self, *, user_id: str, settings: ConnectionSettingsBase) -> Connection:
+        """A connection the server hands an account from its own settings
+        (`LLMConnectionSeed`), as `create` but not checked with the service:
+        the operator's settings, taken as they are (a server that's down
+        while this one starts mustn't lose them)."""
+        connection = Connection(
+            user_id=user_id, account_id=self.account_id, kind=settings.KIND.value, settings=settings.public()
+        )
+        self.writes.create(connection, self._secrets_json(settings))
+        return connection
+
     def update(self, connection: Connection, data: ConnectionInput, *, dry_run: bool) -> Connection:
         """Writes only what changed (`SecretOwnerWrites.update`): the key
         alone, in place; the settings alone; or both, as a new secret. A

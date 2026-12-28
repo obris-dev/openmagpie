@@ -12,6 +12,10 @@ Stubbing `posthog.Posthog` for the whole run means `get_client()` builds a harml
 mock instead of a real SDK client, so `capture()` reaches a no-op rather than the
 network. Telemetry's own tests still `mock.patch` `get_client` / `posthog.Posthog`
 locally to assert emit behavior; those local patches stack over this baseline.
+
+It also clears the server's LLM settings (`ENGINE_*`), so no test's first
+account is handed them as a connection (`LLMConnectionSeed`) because the box
+running the suite set them: a test that wants the hand-off sets them itself.
 """
 
 import os
@@ -36,5 +40,6 @@ class NoTelemetryTestRunner(DiscoverRunner):
             mock.patch("posthog.Posthog"),
             mock.patch.dict(os.environ, {"DO_NOT_TRACK": ""}),
             override_settings(POSTHOG_API_KEY="phc_test"),
+            override_settings(ENGINE_BASE_URL="", ENGINE_API_KEY="", ENGINE_MODEL="", ENGINE_REASONING_EFFORT=""),
         ):
             return super().run_tests(*args, **kwargs)

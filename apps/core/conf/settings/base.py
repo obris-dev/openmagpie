@@ -546,37 +546,20 @@ if "JOB_LOCK_TIMEOUT_SECONDS" in os.environ:
         "JOB_LOCK_MAX_HOLD_SECONDS (the per-pass ceiling, default 86400) instead, and unset the old variable."
     )
 
-# Relevance engine (the LLM that scores semantic-filter relevance). The engine
-# talks to any backend via the OpenAI `/v1` API, so all it needs is an endpoint
-# and (maybe) a key - no per-backend "kind" config. ENGINE_BASE_URL is the
-# OpenAI-compatible `/v1` base URL (Ollama, vLLM, OpenAI, llama.cpp, LM Studio,
-# ...) - required, fail fast at startup if unset (it has a sensible default in
-# .env.example). ENGINE_API_KEY is sent as a Bearer token (hosted providers need
-# it; local servers ignore it).
-try:
-    ENGINE_BASE_URL = os.environ["ENGINE_BASE_URL"]
-except KeyError as exc:
-    # Named explicitly (not a raw KeyError) so an upgrade from the pre-rename
-    # config gets the fix, not a cryptic traceback: ENGINE_BASE_URL/ENGINE_MODEL
-    # replaced OLLAMA_URL/OLLAMA_DEFAULT_MODEL.
-    raise ImproperlyConfigured(
-        "ENGINE_BASE_URL is not set. The relevance engine is now any OpenAI-compatible "
-        "/v1 endpoint, and ENGINE_BASE_URL (+ optional ENGINE_MODEL) replaces the old "
-        "OLLAMA_URL / OLLAMA_DEFAULT_MODEL. Set it in apps/core/.env, e.g. "
-        "ENGINE_BASE_URL=http://host.docker.internal:11434/v1"
-    ) from exc
+# The LLM a new server's accounts start with. Each account keeps its own LLM
+# connections (Settings | LLM connections, `/v1/connections`); these four are
+# handed once to the accounts there when they're first read (an upgrade's
+# existing accounts, or a new install's first account:
+# `integrations.operations.seed.LLMConnectionSeed`), and only then. Changing
+# them later changes no account's connection. ENGINE_BASE_URL is the
+# OpenAI-compatible `/v1` base URL (Ollama, vLLM, OpenAI, llama.cpp, LM
+# Studio, ...), ENGINE_API_KEY its key (empty for a local server),
+# ENGINE_MODEL the model steps use when they name none, and
+# ENGINE_REASONING_EFFORT how hard a thinking model reasons (`none` turns it
+# off; empty sends nothing). No address or no model hands nothing off.
+ENGINE_BASE_URL = os.environ.get("ENGINE_BASE_URL", "")
 ENGINE_API_KEY = os.environ.get("ENGINE_API_KEY", "")
-# ENGINE_MODEL is the model to judge with (the fallback when an action leaves
-# `engine.model` empty). NOT required - a generic model default would be wrong
-# (models are backend-specific), so it's left unset and the stack still boots; an
-# `engine.W001` system-check warning flags it and a judge with no model raises a
-# clear EngineRequestRejected. List a backend's models with:
-#   uv run --package openmagpie-core python -m engine.scripts.probe <ENGINE_BASE_URL> [key]
 ENGINE_MODEL = os.environ.get("ENGINE_MODEL", "")
-# ENGINE_REASONING_EFFORT: how much ENGINE_MODEL, a thinking model, reasons before
-# it answers (`none` turns its thinking off, so it answers without reasoning first).
-# Sent as `reasoning_effort` with ENGINE_MODEL's requests only, never a step's own
-# model; empty sends nothing. engine.W002 warns on a value no known backend takes.
 ENGINE_REASONING_EFFORT = os.environ.get("ENGINE_REASONING_EFFORT", "").strip().lower()
 # ENGINE_MAX_RETRIES: how many times the OpenAI client itself retries a transient
 # failure (429 / 5xx / timeout) with exponential backoff + jitter, honoring

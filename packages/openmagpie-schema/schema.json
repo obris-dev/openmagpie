@@ -1410,7 +1410,7 @@
       "type": "object"
     },
     "ConnectionCheckResponse": {
-      "description": "What the service said: `ok`, else `error` in a few words (which field\nit's about in `field`), and how long the call took.",
+      "description": "What the service said: `ok`, else `error` in a few words (which field\nit's about in `field`), and how long the call took. `models` are the\nones an LLM serves, for picking its default (empty for other kinds).",
       "properties": {
         "duration_ms": {
           "default": 0,
@@ -1440,6 +1440,13 @@
           ],
           "default": null,
           "title": "Field"
+        },
+        "models": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Models",
+          "type": "array"
         },
         "ok": {
           "title": "Ok",
@@ -1473,7 +1480,8 @@
     "ConnectionKind": {
       "description": "The services an account can connect.",
       "enum": [
-        "openbower"
+        "openbower",
+        "openai_compat"
       ],
       "title": "ConnectionKind",
       "type": "string"
@@ -1744,8 +1752,13 @@
       "type": "string"
     },
     "EngineListResponse": {
-      "description": "`GET /v1/engines` envelope. One entry per registered engine kind, and\n`default_kind`: the engine an action's empty `engine.kind` resolves to, so\na client can tell which engine a step that names none uses (there may be\nseveral engines later).",
+      "description": "`GET /v1/engines` envelope. One entry for the account's LLM\nconnection, none when it has none; `default_connection_id` is the one a\nstep runs on (empty when the account has none), and `default_kind` that\nconnection's kind.",
       "properties": {
+        "default_connection_id": {
+          "default": "",
+          "title": "Default Connection Id",
+          "type": "string"
+        },
         "default_kind": {
           "default": "",
           "title": "Default Kind",
@@ -1794,6 +1807,11 @@
           },
           "title": "Available Models",
           "type": "array"
+        },
+        "connection_id": {
+          "default": "",
+          "title": "Connection Id",
+          "type": "string"
         },
         "default_model": {
           "default": "",
@@ -4034,6 +4052,46 @@
       "title": "NewVideoPayload",
       "type": "object"
     },
+    "OpenAICompatSettings": {
+      "additionalProperties": false,
+      "description": "A server that speaks OpenAI's API (`/v1/models`, `/v1/chat/completions`):\nOpenAI, Ollama, vLLM, LM Studio. Its address, a key when it takes one,\nthe model a step uses when it names none, and how hard a reasoning model\nthinks (not sent when unset).",
+      "properties": {
+        "api_key": {
+          "default": "",
+          "maxLength": 4096,
+          "title": "Api Key",
+          "type": "string"
+        },
+        "base_url": {
+          "maxLength": 2048,
+          "title": "Base Url",
+          "type": "string"
+        },
+        "default_model": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Default Model",
+          "type": "string"
+        },
+        "reasoning_effort": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReasoningEffort"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "base_url",
+        "default_model"
+      ],
+      "title": "OpenAICompatSettings",
+      "type": "object"
+    },
     "OpenBowerSettings": {
       "additionalProperties": false,
       "description": "An OpenBower server and an API key made in it (Settings | API keys),\nused to create signals.",
@@ -4645,6 +4703,20 @@
       },
       "title": "ProductHuntLaunchesSourceSpec",
       "type": "object"
+    },
+    "ReasoningEffort": {
+      "description": "How hard a reasoning model thinks before it answers, as OpenAI's API\nand Ollama's take it (`reasoning_effort`). Not sent when unset.",
+      "enum": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "title": "ReasoningEffort",
+      "type": "string"
     },
     "RedditSubredditSourceSpec": {
       "description": "Identity of one subreddit source. Bound to RedditSubRedditConnector.",
@@ -8455,6 +8527,9 @@
     },
     {
       "$ref": "#/$defs/OpenBowerSettings"
+    },
+    {
+      "$ref": "#/$defs/OpenAICompatSettings"
     },
     {
       "$ref": "#/$defs/OpenBowerSignalWire"

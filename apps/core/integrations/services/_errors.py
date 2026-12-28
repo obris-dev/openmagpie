@@ -13,6 +13,7 @@ from openmagpie_schema.connections import ConnectionKind, ConnectionProblem, set
 KEY_UNUSABLE = "the saved {label} API key can't be used anymore"
 ROW_INVALID = "the saved {label} connection isn't valid anymore"
 NOT_CONNECTED = "{label} isn't connected to this account"
+NO_LLM = "this account has no LLM connection to run it on"
 ADDRESS_BLOCKED = "this server can't call {label}'s saved address now: {reason}"
 KEY_NOT_ACCEPTED = "{label} didn't accept the saved API key: it may have been revoked, or not be allowed to {doing}"
 _RECONNECT = ConnectionProblem.RECONNECT
@@ -77,6 +78,12 @@ class ConnectionNeeded(Exception):
     def missing(cls, kind: ConnectionKind) -> ConnectionNeeded:
         label = settings_class(kind).LABEL
         return cls(kind, NOT_CONNECTED.format(label=label), problem=ConnectionProblem.MISSING)
+
+    @classmethod
+    def no_llm(cls) -> ConnectionNeeded:
+        """An LLM step's connection isn't there: the account has none (no
+        default), or the one it was pinned to went."""
+        return cls(ConnectionKind.OPENAI_COMPAT, NO_LLM, problem=ConnectionProblem.MISSING)
 
     @classmethod
     def key_unreadable(cls, kind: ConnectionKind, connection_id: str) -> ConnectionNeeded:

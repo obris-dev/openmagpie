@@ -101,12 +101,9 @@ def _enforce_engine_registered(config: EngineActionConfigBase) -> None:
     an unknown engine."""
     kind = config.engine.kind
     if not kind:
-        # Defaulted at runtime ; the default itself is a deploy invariant
-        # (settings + engine.registry), not operator input, so not gated here.
+        # Defaulted at runtime (the connection's own kind), so not gated here.
         return
-    try:
-        engine_registry.get(kind)
-    except KeyError:
+    if kind not in engine_registry.kinds():
         raise PolicyError(
             f"unknown engine kind {kind!r}; registered: {engine_registry.kinds() or '(none)'} "
             f"(default is {engine_registry.DEFAULT_KIND!r}; leave engine.kind empty to use it)"

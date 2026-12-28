@@ -73,6 +73,19 @@ setup() {
     done
 }
 
+@test "seed_only is exactly the LLM settings env.example says the first account starts with" {
+    for n in ENGINE_BASE_URL ENGINE_API_KEY ENGINE_MODEL ENGINE_REASONING_EFFORT; do
+        seed_only "$n" || { echo "not seed-only: $n"; return 1; }
+    done
+    for n in ENGINE_MAX_RETRIES ENGINE_MODELS ACCOUNTS_SIGNUP OPENMAGPIE_ADDRESS; do
+        run seed_only "$n"
+        [ "$status" -ne 0 ] || { echo "seed-only: $n"; return 1; }
+    done
+    # env.example's ENGINE_ settings are the same four.
+    listed="$(grep -Eo '^#? *ENGINE_[A-Z_]+=' "$ROOT/selfhost/env.example" | tr -d '#= ' | sort -u | tr '\n' ' ')"
+    [ "$listed" = "ENGINE_API_KEY ENGINE_BASE_URL ENGINE_MODEL ENGINE_REASONING_EFFORT " ] || { echo "env.example: $listed"; return 1; }
+}
+
 @test "refuse_owned lets other settings through" {
     for n in ACCOUNTS_SIGNUP OPENMAGPIE_ADDRESS OPENMAGPIE_HTTPS_PORT ENGINE_BASE_URL; do
         run refuse_owned "$n"

@@ -229,7 +229,9 @@ def _body(cls: type[ConnectionSettingsBase], settings: dict[str, Any]) -> dict[s
         checked = cls.model_validate(settings)
     except ValidationError as exc:
         _abort_union_validation_error(exc, header=f"Can't save this {cls.LABEL} connection:")
-    return ConnectionInput(kind=cls.KIND, settings=checked.model_dump(mode="json")).model_dump(mode="json")
+    return ConnectionInput(kind=cls.KIND, settings=checked.model_dump(mode="json")).model_dump(
+        mode="json", exclude_none=True
+    )
 
 
 def _run_mutation(ac: AppContext, body: dict[str, Any], *, connection_id: str | None, dry_run: bool, yes: bool) -> None:

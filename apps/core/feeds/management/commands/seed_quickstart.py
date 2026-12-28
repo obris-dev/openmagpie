@@ -28,6 +28,7 @@ from accounts.services import AccountService, UserProfileService, UserService
 from feeds.constants import QUICKSTART_PASSWORD
 from feeds.quickstart_login import quickstart_email
 from feeds.services import FeedService
+from integrations.operations.seed import LLMConnectionSeed
 from openmagpie_schema.feed import CuratedFeedConfig, SourceInput
 from openmagpie_schema.watch_enums import WatchActionKind
 from watches.services import WatchService
@@ -236,6 +237,8 @@ class Command(BaseCommand):
             account = AccountService.Global.create(name="Local workspace")
             account_id = str(account.id)
             UserProfileService.Global.bind_owner(user_id=user_id, account_id=account_id)
+            # The server's LLM settings as its LLM connection (once).
+            LLMConnectionSeed().seed_new_account(account_id=account_id, user_id=user_id)
         # Read the real name: a pre-existing account may not be "Local workspace".
         account_name = AccountService.Global.get(account_id).name
         return user_id, account_id, account_name, email, password

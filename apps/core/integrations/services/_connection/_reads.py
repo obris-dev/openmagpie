@@ -43,6 +43,14 @@ class ConnectionReads:
         """Across accounts: what the vault's sweep asks."""
 
         @staticmethod
+        def llm_accounts(limit: int) -> builtins.list[str]:
+            """The ids of accounts (at most `limit`) with an LLM connection,
+            oldest connection first: what a server-wide probe of the LLMs in
+            use asks."""
+            rows = Connection.objects.filter(kind=ConnectionKind.OPENAI_COMPAT.value).order_by("id")
+            return [str(account_id) for account_id in rows.values_list("account_id", flat=True)[:limit]]
+
+        @staticmethod
         def secret_id_by_connection_id(connection_ids: Sequence[str]) -> dict[str, str]:
             """A map of each of these connections' ids to the id of the
             secret it points at now; a connection that's gone is missing from
@@ -78,10 +86,11 @@ class ConnectionReads:
 
     @staticmethod
     def redacted_settings(connection: Connection) -> dict[str, object]:
-        """What every read shows: the clear settings and each secret as
-        `***`, the vault never opened."""
+        """What every read shows: the clear settings and each secret that's
+        set as `***` (one left empty is in the clear), the vault never opened."""
         secret_fields = settings_class(ConnectionKind(connection.kind)).SECRET_FIELDS
-        return {**connection.settings, **dict.fromkeys(secret_fields, REDACTED)}
+        masked = [name for name in secret_fields if name not in connection.settings]
+        return {**connection.settings, **dict.fromkeys(masked, REDACTED)}
 
     def settings_of(self, connection: Connection) -> ConnectionSettingsBase:
         """The saved settings with their secrets, for the moment one is used
@@ -101,10 +110,23 @@ class ConnectionReads:
         (scheme and an IP literal only: no DNS lookup, so a resolver's
         hiccup isn't read as a refusal; where a name resolves is checked at
         connect time)."""
-        cls = settings_class(kind)
         connection = self.find_by_kind(kind)
         if connection is None:
             raise ConnectionNeeded.missing(kind)
+        return self.usable_of(connection)
+
+    def usable_llm(self) -> UsableConnection:
+        """The account's LLM connection with its secrets, as `usable`
+        (`ConnectionNeeded.no_llm` when it has none)."""
+        connection = self.find_by_kind(ConnectionKind.OPENAI_COMPAT)
+        if connection is None:
+            raise ConnectionNeeded.no_llm()
+        return self.usable_of(connection)
+
+    def usable_of(self, connection: Connection) -> UsableConnection:
+        """`connection` (one this service read) with its secrets, as `usable`."""
+        kind = ConnectionKind(connection.kind)
+        cls = settings_class(kind)
         connection_id = str(connection.id)
         try:
             settings = self.settings_of(connection)

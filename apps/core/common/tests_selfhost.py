@@ -115,7 +115,7 @@ class PrepareDatabaseTests(TestCase):
         fail = False
         with mock.patch("common.management.commands.prepare_database.call_command", side_effect=step):
             call_command("prepare_database", stdout=StringIO())
-            self.assertEqual(ran, ["migrate", "createcachetable", "bootstrap_oauth_app"])
+            self.assertEqual(ran, ["migrate", "createcachetable", "bootstrap_oauth_app", "seed_llm_connections"])
             ran.clear()
             fail = True
             with self.assertRaises(CommandError):

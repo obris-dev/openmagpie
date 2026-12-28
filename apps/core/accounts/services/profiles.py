@@ -43,6 +43,23 @@ class UserProfileGlobal:
         return UserProfile.objects.filter(user_id=user_id, status=PROFILE_STATUS_ACTIVE).order_by("id").first()
 
     @staticmethod
+    def first_owner_by_account() -> dict[str, str]:
+        """Every account that isn't a service account, by id, with the id of
+        its first active owner (an account without one is left out). Unpaged:
+        a one-time pass over a server's accounts (`LLMConnectionSeed`)."""
+        from accounts.models.account import Account
+
+        service_accounts = Account.objects.filter(is_service_account=True).values_list("id", flat=True)
+        rows = (
+            UserProfile.objects.filter(status=PROFILE_STATUS_ACTIVE, role=PROFILE_ROLE_OWNER)
+            .exclude(account_id__in=service_accounts)
+            .order_by("-id")
+            .values_list("account_id", "user_id")
+        )
+        # Newest first, so each account's first owner is the last written.
+        return {str(account_id): str(user_id) for account_id, user_id in rows}
+
+    @staticmethod
     def is_active_owner(*, user_id: str, account_id: str) -> bool:
         """Whether the user is an ACTIVE owner of the GIVEN account -- a pure
         per-account ownership predicate (status + role, NOT the is_primary flag, so
