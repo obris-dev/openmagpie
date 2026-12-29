@@ -123,9 +123,10 @@ class ConnectionService(ConnectionReads):
 
     def check(self, data: ConnectionSettingsInput, prior: Connection | None) -> ConnectionCheckResponse:
         """What the service says of `data`'s settings, saving nothing (read
-        as its kind's check reads them: an LLM's with no default model yet)."""
+        as its kind's check reads them: an LLM's with no default model yet),
+        with where it answers when that isn't the address given."""
         resolved, _saved = self._resolve(data, prior, for_check=True)
-        return ConnectionCheckOperation(resolved).run()
+        return ConnectionCheckOperation(resolved, nearby=True).run()
 
     def build(self, *, user_id: str, data: ConnectionInput) -> Connection:
         """A new connection from `data`, checked with the service, unsaved

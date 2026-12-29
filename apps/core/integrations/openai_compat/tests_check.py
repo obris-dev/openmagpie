@@ -186,3 +186,54 @@ class UnreachableWordsTests(SimpleTestCase):
             unreachable(other, other),
             f"Can't reach an LLM at {other}. Check the address is how this server reaches it.",
         )
+
+
+NEARBY = "integrations.openai_compat.operations.check.answers_at"
+
+
+class NearbyCheckTests(SimpleTestCase):
+    def _run(self, response: httpx.Response | Exception, *, nearby: bool = True, key: str = ""):
+        llm = OpenAICompatSettings(base_url="http://192.168.1.51/v1", api_key=key, default_model="m1")
+        effect: dict[str, Any] = (
+            {"side_effect": response} if isinstance(response, Exception) else {"return_value": response}
+        )
+        with (
+            mock.patch(REQUEST, **effect),
+            mock.patch(NEARBY, return_value="http://192.168.1.51:11434/v1") as tried,
+        ):
+            return OpenAICompatCheckOperation(llm, nearby=nearby).run(), tried
+
+    def test_an_address_another_could_fix_says_where_one_answers(self) -> None:
+        for name, response in {
+            "can't connect": httpx.ConnectError("refused"),
+            "no API there": httpx.Response(404),
+            "not the API": httpx.Response(200, text="<html></html>"),
+            "an https port asked over http": httpx.Response(400, text="plain HTTP request sent to HTTPS port"),
+        }.items():
+            with self.subTest(name):
+                result, tried = self._run(response)
+                # FAILS (the fix never offered) if this failure doesn't try nearby addresses.
+                self.assertEqual(result.answers_at, "http://192.168.1.51:11434/v1")
+                self.assertFalse(result.ok)
+                tried.assert_called_once()
+
+    def test_a_failure_the_address_doesnt_cause_tries_nothing(self) -> None:
+        for name, response in {
+            "a key refusal": httpx.Response(401),
+            "a server error": httpx.Response(503),
+            "too many requests": httpx.Response(429),
+            "a refusal in its own words": httpx.Response(400, json={"error": {"message": "bad model"}}),
+            "a bare refusal other than 400": httpx.Response(405),
+            "it works": _models("m1"),
+        }.items():
+            with self.subTest(name):
+                result, tried = self._run(response, key="k")
+                # FAILS (a right address second-guessed) if these try other addresses.
+                self.assertIsNone(result.answers_at)
+                tried.assert_not_called()
+
+    def test_without_nearby_nothing_is_tried(self) -> None:
+        result, tried = self._run(httpx.ConnectError("refused"), nearby=False)
+        # FAILS (Check now, a save, the background pass probing ports) if only the drawer's check doesn't gate it.
+        self.assertIsNone(result.answers_at)
+        tried.assert_not_called()

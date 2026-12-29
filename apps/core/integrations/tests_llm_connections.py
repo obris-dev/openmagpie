@@ -93,6 +93,19 @@ class LLMConnectionTests(TestCase):
             ConnectionService(account_id=mine).usable_of(row)
         opened.assert_not_called()
 
+    def test_only_check_connection_looks_for_where_it_answers(self) -> None:
+        found = LLM_CHECK_OK.model_copy(update={"ok": False, "answers_at": "http://ollama.test:11434/v1"})
+        with with_check(found) as check:
+            checked = self.client.post("/v1/connections/check", llm_body(), format="json").json()
+        # FAILS (the drawer never offers an address) if its check doesn't look nearby.
+        self.assertEqual(check.call_args.kwargs, {"nearby": True})
+        self.assertEqual(checked["answers_at"], "http://ollama.test:11434/v1")
+        self._create(llm_body())
+        with with_check(LLM_CHECK_OK) as check:
+            self.client.post("/v1/connections", llm_body(name="other"), format="json")
+        # FAILS (a save probing ports) if a save's check looks nearby too.
+        self.assertEqual(check.call_args.kwargs, {})
+
 
 class OutboundPolicyTableTests(SimpleTestCase):
     def test_every_kind_has_a_policy(self) -> None:

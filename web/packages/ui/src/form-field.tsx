@@ -18,6 +18,8 @@ export interface FormFieldProps {
   /** Actions on the label's line, at its right (links to where the choice
    * is managed); they wrap under the label when the row is narrow. */
   actions?: ReactNode;
+  /** What a check found about the box, under its message (a `FieldCallout`). */
+  callout?: ReactNode;
   children: ReactNode;
   className?: string;
 }
@@ -36,6 +38,7 @@ export function FormField({
   optional = false,
   error,
   actions,
+  callout,
   children,
   className,
 }: FormFieldProps) {
@@ -66,6 +69,7 @@ export function FormField({
           {hint}
         </p>
       ) : null}
+      {callout}
     </div>
   );
 }

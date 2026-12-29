@@ -249,3 +249,26 @@ export function llmStatusOf(status: ConnectionStatusResponse | undefined): LlmSt
   if (status.problem) return { label: LLM_STATUS.PROBLEM, tone: STATUS_TONE.WARNING, reason: status.problem };
   return { label: LLM_STATUS.REACHABLE, tone: STATUS_TONE.POSITIVE, reason: null };
 }
+
+/** A piece of a found address, `changed` where it differs from the typed one. */
+export type AddressPart = { text: string; changed: boolean };
+
+/** The address a check found (`answers_at`), split into its scheme, host,
+ * port and path, each marked where it differs from `typed`. */
+export function foundAddressParts(typed: string, found: string): AddressPart[] {
+  const piecesOf = (address: string) => {
+    try {
+      const url = new URL(address);
+      const path = url.pathname.replace(/\/+$/, "");
+      return [`${url.protocol}//`, url.hostname, url.port ? `:${url.port}` : "", path];
+    } catch {
+      return null;
+    }
+  };
+  const was = piecesOf(typed.trim());
+  const now = piecesOf(found);
+  if (!now) return [{ text: found, changed: false }];
+  return now
+    .map((text, at) => ({ text, changed: was !== null && was[at] !== text }))
+    .filter((part) => part.text !== "");
+}

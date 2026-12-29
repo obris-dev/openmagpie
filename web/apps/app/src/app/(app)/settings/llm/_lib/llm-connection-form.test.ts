@@ -10,6 +10,7 @@ import {
   editedLlmFields,
   llmAddressHint,
   emptyLlmForm,
+  foundAddressParts,
   hasSavedKey,
   llmFormOf,
   llmHost,
@@ -143,6 +144,26 @@ describe("the LLM connection form", () => {
 
   it("shows the host it reaches", () => {
     expect(llmHost(SAVED)).toBe("ollama.example.com:11434");
+  });
+});
+
+describe("an address a check found", () => {
+  const changed = (typed: string, found: string) =>
+    foundAddressParts(typed, found)
+      .filter((part) => part.changed)
+      .map((part) => part.text);
+
+  it("marks only what differs from what was typed", () => {
+    // FAILS (the fix hidden in a whole address) if unchanged parts are marked, or the change isn't.
+    expect(changed("http://192.168.1.51/v1", "http://192.168.1.51:11434/v1")).toEqual([":11434"]);
+    expect(changed("https://localhost:11434/v1", "http://localhost:11434/v1")).toEqual(["http://"]);
+    expect(changed("http://localhost:11434/api", "http://localhost:11434/v1")).toEqual(["/v1"]);
+    expect(changed("http://localhost:11434", "http://localhost:11434/v1")).toEqual(["/v1"]);
+  });
+
+  it("reads back as the found address", () => {
+    const found = "http://[::1]:8000/v1";
+    expect(foundAddressParts("http://[::1]/v1", found).map((part) => part.text).join("")).toBe(found);
   });
 });
 
