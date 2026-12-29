@@ -45,10 +45,9 @@ export function FilterFields({ values, onChange, errors, idPrefix, autoFocus }: 
       </FormField>
       <ModelField
         id={id(FILTER_FIELD.ENGINE)}
-        value={values.model}
-        connectionId={values.connectionId}
+        choice={{ connectionId: values.connectionId, model: values.model }}
         error={errors[FILTER_FIELD.ENGINE]}
-        onChange={(model) => onChange({ ...values, model })}
+        onChange={(choice) => onChange({ ...values, ...choice })}
       />
       <AdvancedSettings
         changed={FILTER_FORM.changed(values)}

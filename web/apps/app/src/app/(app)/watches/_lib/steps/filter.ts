@@ -19,7 +19,7 @@ export const FILTER_VIEW = sealed({
     { label: "Looks for", value: c.instructions },
     { label: "Passes at", value: c.threshold.toFixed(2) },
     { label: "Reads linked articles", value: yesNo(c.fetch_external_content) },
-    { label: "Model", value: c.engine?.model || "Server default" },
+    { label: "Model", value: c.engine?.model || "Default" },
   ],
   result: SemanticFilterResultSchema,
   // Its score, then why: "0.91 | Asks for a lighter alternative".

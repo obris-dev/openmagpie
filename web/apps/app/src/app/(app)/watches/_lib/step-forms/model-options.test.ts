@@ -1,153 +1,169 @@
 import { describe, expect, it } from "vitest";
 import type { EngineStatus } from "@magpie/schema";
 
-import { engineValue } from "./engine";
-import { llmServes, modelOptions, type EngineRead } from "./model-options";
+import { choiceOf, choiceValue } from "./engine";
+import {
+  MODEL_GROUP_STATUS,
+  llmServes,
+  modelOptions,
+  pickedProblem,
+  type EngineRead,
+  type ModelChoice,
+} from "./model-options";
 
-const engine = (kind: string, models: string[], defaultModel = "", connectionId: string | null = null): EngineStatus => ({
-  kind,
+const engine = (connectionId: string, name: string, models: string[], defaultModel = ""): EngineStatus => ({
+  kind: "openai_compat",
   connection_id: connectionId,
-  name: "",
+  name,
   available: true,
   available_models: models,
   default_model: defaultModel,
   unreachable_reason: null,
   problem: null,
   field: null,
-  checked_at: null,
+  checked_at: "2026-12-28T12:00:00Z",
   checking: false,
 });
-const one: EngineRead = {
-  status: "ok",
-  defaultConnectionId: null,
-  defaultKind: "openai_compat",
-  engines: [engine("openai_compat", ["gpt-4o-mini", "gpt-4.1"], "gpt-4.1")],
-};
+const home = engine("c-home", "Home Ollama", ["qwen3.5:9b", "llama3.2:3b"], "qwen3.5:9b");
+const openai = engine("c-openai", "OpenAI", ["gpt-5.4-mini"], "gpt-5.4-mini");
+// The default isn't first, so only the default's id puts it first.
+const two: EngineRead = { status: "ok", defaultConnectionId: "c-home", engines: [openai, home] };
+const DEFAULT: ModelChoice = { connectionId: null, model: "" };
+const inGroup = (read: EngineRead, saved: ModelChoice, id: string) =>
+  modelOptions(read, saved).options.filter((option) => option.value && choiceOf(option.value).connectionId === id);
+const down = { ...openai, available: false, unreachable_reason: "Can't reach an LLM at https://api.example.com/v1." };
+const unchecked = { ...openai, available: false, available_models: [], checked_at: null };
 
 describe("the Model menu", () => {
-  it("names the server's default model, and lists the default engine's models engine-less", () => {
-    const { options } = modelOptions(one, "", null);
-    expect(options).toEqual([
-      { value: "", label: "Server default (gpt-4.1)" },
-      { value: engineValue("", "gpt-4o-mini"), label: "gpt-4o-mini" },
-      { value: engineValue("", "gpt-4.1"), label: "gpt-4.1" },
+  it("offers Default, then each connection's models under its name, the default first", () => {
+    const { options, selected, shown } = modelOptions(two, DEFAULT);
+    expect([selected, shown]).toEqual(["", "Default (qwen3.5:9b)"]);
+    expect(options.map((option) => [option.group ?? null, option.label])).toEqual([
+      [null, "Default (qwen3.5:9b)"],
+      ["Home Ollama", "qwen3.5:9b"],
+      ["Home Ollama", "llama3.2:3b"],
+      ["OpenAI", "gpt-5.4-mini"],
+    ]);
+    expect(options[0]?.aside).toBe("Home Ollama");
+  });
+
+  it("saves a picked model with its connection, and Default with neither", () => {
+    // FAILS if a pick loses the connection it was listed under.
+    expect(choiceOf(choiceValue("c-openai", "gpt-5.4-mini"))).toEqual({ connectionId: "c-openai", model: "gpt-5.4-mini" });
+    expect(choiceOf("")).toEqual(DEFAULT);
+    expect(choiceValue(null, "")).toBe("");
+  });
+
+  it("names a pick with its connection on the button, and lists it once", () => {
+    const { options, selected, shown } = modelOptions(two, { connectionId: "c-openai", model: "gpt-5.4-mini" });
+    expect(shown).toBe("gpt-5.4-mini (OpenAI)");
+    expect(options.filter((option) => option.value === selected)).toHaveLength(1);
+  });
+
+  it("searches as every grouped picker does", () => {
+    const labels = (query: string) => modelOptions(two, DEFAULT, query).options.map((option) => option.label);
+    // A model's words keep only the models that match. FAILS (Default first,
+    // what Enter picks) if Default stays when it doesn't match.
+    expect(labels("3.2")).toEqual(["llama3.2:3b"]);
+    // A connection's name keeps its whole group; Default stays while its
+    // words or its connection's match.
+    expect(labels("home")).toEqual(["Default (qwen3.5:9b)", "qwen3.5:9b", "llama3.2:3b"]);
+    expect(labels("default")).toEqual(["Default (qwen3.5:9b)"]);
+    expect(labels("nothing like it")).toEqual([]);
+  });
+
+  it("offers a connection's default model alone when it listed none", () => {
+    const quiet = { ...openai, available_models: [] };
+    expect(inGroup({ ...two, engines: [home, quiet] }, DEFAULT, "c-openai")).toMatchObject([
+      { value: choiceValue("c-openai", ""), label: "Its default model (gpt-5.4-mini)", group: "OpenAI" },
     ]);
   });
 
-  it("matches a step that names no engine, or names the default one, by its model", () => {
-    for (const saved of [engineValue("", "gpt-4o-mini"), engineValue("openai_compat", "gpt-4o-mini")]) {
-      const { options, selected } = modelOptions(one, saved, null);
-      expect(selected, saved).toBe(engineValue("", "gpt-4o-mini"));
-      expect(options.some((option) => option.label.includes("not available")), saved).toBe(false);
-    }
+  it("marks a connection it can't reach, and turns its models off", () => {
+    const group = inGroup({ ...two, engines: [home, down] }, DEFAULT, "c-openai");
+    expect(group[0]).toMatchObject({ status: MODEL_GROUP_STATUS.UNREACHABLE, warning: true });
+    // FAILS if a step can be moved onto an LLM it can't reach.
+    expect(group.length > 0 && group.every((option) => option.disabled)).toBe(true);
   });
 
-  it("shows a saved model as itself while the default's LLM waits on its first check", () => {
-    const read = (only: EngineStatus): EngineRead => ({ ...one, engines: [only] });
-    const unchecked = { ...engine("openai_compat", ["m1"]), available: false, available_models: [], checked_at: null };
-    for (const waiting of [unchecked, { ...unchecked, checking: true }]) {
-      const { options } = modelOptions(read(waiting), engineValue("", "phi4"), null);
-      // FAILS ("(not available now)") if an LLM not checked yet reads as one that's down.
-      expect(options.at(-1)).toEqual({ value: engineValue("", "phi4"), label: "phi4" });
-    }
-    const reason = "Can't reach an LLM at http://ollama.example.com:11434/v1.";
-    const down = { ...unchecked, checked_at: "2026-12-28T12:00:00Z", unreachable_reason: reason };
-    const downs = {
-      "known down": down,
-      "known down, checked again now": { ...down, checking: true },
-      // An older server: no checked_at, but a reason.
-      "down on an older server": { ...unchecked, unreachable_reason: reason },
-    };
-    for (const [label, known] of Object.entries(downs)) {
-      const { options } = modelOptions(read(known), engineValue("", "phi4"), null);
-      // FAILS (plain "phi4") if a down LLM with a reason reads as not checked yet.
-      expect(options.at(-1)?.label, label).toBe("phi4 (not available now)");
-    }
-  });
-
-  it("lists only the default connection's models, the one a step runs on", () => {
-    const two: EngineRead = {
-      status: "ok",
-      defaultConnectionId: "conn-laptop",
-      defaultKind: "openai_compat",
-      // Not first, so only the connection picks it.
-      engines: [
-        engine("openai_compat", ["gpt-4.1"], "gpt-4.1", "conn-openai"),
-        engine("openai_compat", ["qwen3:8b"], "qwen3:8b", "conn-laptop"),
-      ],
-    };
-    expect(modelOptions(two, "", null).options).toEqual([
-      { value: "", label: "Server default (qwen3:8b)" },
-      { value: engineValue("", "qwen3:8b"), label: "qwen3:8b" },
+  it("keeps a connection that answered with a problem pickable", () => {
+    // Reachable, but its settings need a fix: its models still list.
+    const problem = { ...openai, problem: "The key was refused.", field: "api_key" };
+    expect(inGroup({ ...two, engines: [home, problem] }, DEFAULT, "c-openai")).toMatchObject([
+      { value: choiceValue("c-openai", "gpt-5.4-mini"), disabled: false },
     ]);
   });
 
-  it("reads the connection a pinned step names, not the default", () => {
-    const two: EngineRead = {
-      status: "ok",
-      defaultConnectionId: "conn-laptop",
-      defaultKind: "openai_compat",
-      engines: [
-        engine("openai_compat", ["qwen3:8b"], "qwen3:8b", "conn-laptop"),
-        engine("openai_compat", ["gpt-4.1", "big"], "gpt-4.1", "conn-lab"),
-      ],
-    };
-    // FAILS if the menu lists the default's models for a step on another connection.
-    expect(modelOptions(two, engineValue("", "big"), "conn-lab")).toEqual({
-      options: [
-        { value: "", label: "Server default (gpt-4.1)" },
-        { value: engineValue("", "gpt-4.1"), label: "gpt-4.1" },
-        { value: engineValue("", "big"), label: "big" },
-      ],
-      selected: engineValue("", "big"),
-    });
+  it("says a connection hasn't been checked yet, and doesn't call its saved model gone", () => {
+    const [saved] = inGroup({ ...two, engines: [home, unchecked] }, { connectionId: "c-openai", model: "phi4" }, "c-openai");
+    expect(saved?.status).toBe(MODEL_GROUP_STATUS.NOT_CHECKED);
+    // FAILS ("(not available now)") if an LLM not checked yet reads as one that's down.
+    expect(saved?.label).toBe("phi4");
   });
 
-  it("lists no models when the default connection can't be reached", () => {
-    const down: EngineRead = { ...one, engines: [{ ...engine("openai_compat", [], "gpt-4.1"), available: false }] };
-    expect(modelOptions(down, "", null).options).toEqual([{ value: "", label: "Server default (gpt-4.1)" }]);
+  it("keeps a saved model the last check didn't list, marked", () => {
+    const { options, shown } = modelOptions(two, { connectionId: "c-home", model: "retired" });
+    expect(options.find((option) => option.value === choiceValue("c-home", "retired"))?.label).toBe("retired (not available now)");
+    expect(shown).toBe("retired (not available now) (Home Ollama)");
   });
 
-  it("says a saved model is gone only once the list has loaded", () => {
-    const gone = engineValue("", "retired-model");
-    expect(modelOptions(one, gone, null).options.at(-1)?.label).toBe("retired-model (not available now)");
-    expect(modelOptions({ status: "loading" }, gone, null).options.at(-1)?.label).toBe("retired-model");
-    const failed = modelOptions({ status: "error" }, gone, null);
-    expect(failed.options.at(-1)?.label).toBe("retired-model");
+  it("keeps a step saved with a model and no connection as it is, after Default", () => {
+    const { options, selected } = modelOptions(two, { connectionId: null, model: "llama3.2:3b" });
+    // FAILS if an older step reads as Default or as a pick on a connection, so a save would change it.
+    expect(selected).toBe(choiceValue(null, "llama3.2:3b"));
+    expect(options[1]).toMatchObject({ value: selected, label: "llama3.2:3b (Default connection)" });
+    expect(options[1]?.group).toBeUndefined();
+    expect(modelOptions(two, { connectionId: null, model: "gone" }).options[1]?.label).toBe(
+      "gone (Default connection) (not available now)",
+    );
+  });
+
+  it("shows a saved choice as itself while the list loads, failed, or doesn't hold its connection", () => {
+    const pinned = { connectionId: "c-lab", model: "big" };
+    for (const read of [{ status: "loading" } as const, { status: "error" } as const, two]) {
+      const { options, selected, shown } = modelOptions(read, pinned);
+      expect(options.find((option) => option.value === selected)?.label, read.status).toBe("big");
+      expect(shown).toBe("big");
+    }
   });
 
   it("matches a name without a tag to its :latest, as the server does", () => {
-    const ollama: EngineRead = { ...one, engines: [engine("openai_compat", ["llama3:latest"], "llama3:latest")] };
+    const ollama = { ...home, available_models: ["llama3:latest"] };
+    const [saved] = inGroup({ ...two, engines: [ollama] }, { connectionId: "c-home", model: "llama3" }, "c-home");
     // FAILS ("(not available now)") if a saved `llama3` doesn't match a listed `llama3:latest`.
-    expect(modelOptions(ollama, engineValue("", "llama3"), null).options.at(-1)?.label).toBe("llama3");
+    expect(saved?.label).toBe("llama3");
     expect(llmServes(["llama3:latest"], "llama3:8b")).toBe(false);
     expect(llmServes(["llama3"], "llama3:latest")).toBe(false);
   });
 
   it("can't say a model is gone from a list cut short", () => {
-    const many = Array.from({ length: 500 }, (_, i) => `m${i}`);
-    const full: EngineRead = { ...one, engines: [engine("openai_compat", many, "m0")] };
+    const full = { ...home, available_models: Array.from({ length: 500 }, (_, i) => `m${i}`) };
+    const [saved] = inGroup({ ...two, engines: [full] }, { connectionId: "c-home", model: "other" }, "c-home");
     // FAILS ("(not available now)") if a list at the cap reads as complete.
-    expect(modelOptions(full, engineValue("", "other"), null).options.at(-1)?.label).toBe("other");
+    expect(saved?.label).toBe("other");
   });
 
-  it("shows a pinned step's model as itself when its connection isn't listed or not checked yet", () => {
-    const unchecked = {
-      ...engine("openai_compat", [], "", "conn-lab"),
-      available: false,
-      checked_at: null,
-    };
-    const reads: Record<string, EngineRead> = {
-      "not listed": one,
-      "not checked yet": { ...one, engines: [...one.engines, unchecked] },
-    };
-    for (const [label, read] of Object.entries(reads)) {
-      const { options } = modelOptions(read, engineValue("", "big"), "conn-lab");
-      // FAILS ("(not available now)", or the default's models) if a pinned step falls back to the default.
-      expect(options, label).toEqual([
-        { value: "", label: "Server default" },
-        { value: engineValue("", "big"), label: "big" },
-      ]);
-    }
+  it("offers just Default when the account has no connections", () => {
+    expect(modelOptions({ status: "ok", defaultConnectionId: null, engines: [] }, DEFAULT).options).toEqual([
+      { value: "", label: "Default", aside: undefined, shown: "Default" },
+    ]);
+  });
+});
+
+describe("what's wrong with the pick, for Check again", () => {
+  it("names a connection not checked yet, one it can't reach, and a model it didn't list", () => {
+    expect(pickedProblem({ ...two, engines: [home, unchecked] }, { connectionId: "c-openai", model: "" })).toBe(
+      MODEL_GROUP_STATUS.NOT_CHECKED,
+    );
+    expect(pickedProblem({ ...two, engines: [home, down] }, { connectionId: "c-openai", model: "" })).toBe("Can't reach OpenAI");
+    // Default follows the default connection.
+    expect(pickedProblem(two, { connectionId: null, model: "gone" })).toBe("Home Ollama didn't list gone");
+  });
+
+  it("says nothing when the pick is fine or the list isn't read", () => {
+    // FAILS if Check again shows on every step.
+    expect(pickedProblem(two, DEFAULT)).toBeNull();
+    expect(pickedProblem(two, { connectionId: "c-openai", model: "gpt-5.4-mini" })).toBeNull();
+    expect(pickedProblem({ status: "loading" }, DEFAULT)).toBeNull();
   });
 });

@@ -1,14 +1,14 @@
 import type { SemanticFilterConfig } from "@magpie/schema";
 
-import { CONNECTION_FIELD, engineOf, readLinkedChanged, savedConnection, savedModel, savedReadLinked } from "./engine";
+import { engineConfig, readLinkedChanged, savedConnection, savedModel, savedReadLinked } from "./engine";
 import type { StepConfig, StepForm } from "./view";
 
 /** A filter's settings as the contract defines them (every one given). */
 export type FilterConfig = SemanticFilterConfig;
 
 /** A filter's form: what it looks for, the score a post passes at, whether it
- * reads the page a post links to, and the model (empty for the server's) on
- * the LLM connection it runs on (null: the default), which the form keeps. */
+ * reads the page a post links to, and the LLM connection it runs on (null:
+ * the default) with its model (empty: that connection's default model). */
 export type FilterValues = {
   instructions: string;
   threshold: string;
@@ -46,7 +46,7 @@ export const FILTER_FORM: StepForm<FilterValues, FilterConfig> = {
     threshold: FILTER_FIELD.THRESHOLD,
     readLinked: FILTER_FIELD.READ_LINKED,
     model: FILTER_FIELD.ENGINE,
-    connectionId: FILTER_FIELD.ENGINE, // carried, never edited here: a refusal of it sits with Model
+    connectionId: FILTER_FIELD.ENGINE, // picked with the model: a refusal of it sits with Model
   },
   empty: () => ({
     instructions: "",
@@ -68,8 +68,7 @@ export const FILTER_FORM: StepForm<FilterValues, FilterConfig> = {
     // Saved only once `check` passes, so the threshold reads.
     [FILTER_FIELD.THRESHOLD]: threshold(values.threshold) ?? DEFAULT_THRESHOLD,
     [FILTER_FIELD.READ_LINKED]: values.readLinked,
-    [FILTER_FIELD.ENGINE]: engineOf(values.model),
-    [CONNECTION_FIELD]: values.connectionId,
+    ...engineConfig(values),
   }),
   changed: (values) => readLinkedChanged(values.readLinked),
   check: (values) => ({

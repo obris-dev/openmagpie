@@ -19,7 +19,7 @@ export {
   type PendingMove,
 } from "./move";
 export { STEP_SAVE, stepSaveOf, type StepSave } from "./save-words";
-export { engineOf, engineValue } from "./engine";
+export { choiceOf, choiceValue } from "./engine";
 export { FILTER_FIELD, FILTER_FORM, type FilterValues } from "./filter";
 export {
   EXTRACT_FIELD,
@@ -215,7 +215,7 @@ export function isAddableRole(value: string | null): value is AddableRole {
  * (`config.<field>`), by field, and the first one no field shows (the
  * settings as a whole, a setting the form keeps but doesn't show, the step's
  * kind), for above the buttons, so a refusal is never silent. One nested in a
- * field folds to it (`config.engine.kind` under `engine`); one in a row of a
+ * field folds to it (`config.engine.model` under `engine`); one in a row of a
  * list keeps its row's path (`config.fields[1].name` under `fields[1].name`),
  * so it lands on that row; one in an entry of a map (`maps`: the server names
  * the entry by its key, `config.fields.who.[key]`) keeps its whole path, so

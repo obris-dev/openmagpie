@@ -114,10 +114,9 @@ export function ExtractFields({ values, onChange, errors, idPrefix, autoFocus }:
       </FormField>
       <ModelField
         id={id(EXTRACT_FIELD.ENGINE)}
-        value={values.model}
-        connectionId={values.connectionId}
+        choice={{ connectionId: values.connectionId, model: values.model }}
         error={errors[EXTRACT_FIELD.ENGINE]}
-        onChange={(model) => onChange({ ...values, model })}
+        onChange={(choice) => onChange({ ...values, ...choice })}
       />
       <AdvancedSettings changed={EXTRACT_FORM.changed(values)} open={Boolean(errors[EXTRACT_FIELD.READ_LINKED])}>
         <ReadLinkedField

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { WatchInputSchema } from "@magpie/schema";
 
-import { FILTER_FIELD, FILTER_FORM, PATH_MAX_ACTIONS, STEP_KINDS, editedFields, engineOf, engineValue, insertRank, removeNote, stepFieldErrors } from ".";
+import { FILTER_FIELD, FILTER_FORM, PATH_MAX_ACTIONS, STEP_KINDS, editedFields, insertRank, removeNote, stepFieldErrors } from ".";
 
 describe("the filter's form", () => {
   it("starts at the defaults and needs what it looks for", () => {
@@ -36,7 +36,7 @@ describe("the filter's form", () => {
       instructions: "A team hiring a data engineer",
       threshold: 0.75,
       fetch_external_content: false,
-      engine: { kind: "openai", model: "gpt-5.4-mini" },
+      engine: { kind: "", model: "gpt-5.4-mini" },
       connection_id: "c1",
       set_by_the_cli: 3,
     };
@@ -45,7 +45,7 @@ describe("the filter's form", () => {
       instructions: "A team hiring a data engineer",
       threshold: "0.75",
       readLinked: false,
-      model: engineValue("openai", "gpt-5.4-mini"),
+      model: "gpt-5.4-mini",
       connectionId: "c1",
     });
     expect(FILTER_FORM.toConfig(values, saved)).toEqual(saved);
@@ -57,11 +57,11 @@ describe("the filter's form", () => {
     expect(FILTER_FORM.changed(skipping)).toEqual(["Skips linked articles"]);
     expect(FILTER_FORM.toConfig(skipping).fetch_external_content).toBe(false);
     // The model is a main field, not under Advanced.
-    const pinned = { ...FILTER_FORM.empty(), model: engineValue("openai", "gpt-4.1-mini") };
+    const pinned = { ...FILTER_FORM.empty(), model: "gpt-4.1-mini", connectionId: "c1" };
     expect(FILTER_FORM.changed(pinned)).toEqual([]);
   });
 
-  it("writes the server's default model as an empty engine", () => {
+  it("writes Default as no connection and no model", () => {
     const values = { ...FILTER_FORM.empty(), instructions: "  hiring  " };
     expect(FILTER_FORM.toConfig(values)).toEqual({
       instructions: "hiring",
@@ -70,7 +70,13 @@ describe("the filter's form", () => {
       engine: { kind: "", model: "" },
       connection_id: null,
     });
-    expect(engineOf(engineValue("ollama", "llama3:8b"))).toEqual({ kind: "ollama", model: "llama3:8b" });
+    // A picked model saves its connection with it; an older step's kind isn't sent back.
+    const picked = { ...values, model: "llama3:8b", connectionId: "c-lab" };
+    const older = { engine: { kind: "openai_compat", model: "m" }, connection_id: null };
+    expect(FILTER_FORM.toConfig(picked, older)).toMatchObject({
+      engine: { kind: "", model: "llama3:8b" },
+      connection_id: "c-lab",
+    });
   });
 });
 
@@ -100,8 +106,8 @@ describe("a refused save", () => {
   });
 
   it("puts a nested setting's message under the field above it", () => {
-    expect(stepFieldErrors({ "config.engine.kind": "unknown engine" }, shown)).toEqual({
-      fields: { engine: "unknown engine" },
+    expect(stepFieldErrors({ "config.engine.model": "pick its connection" }, shown)).toEqual({
+      fields: { engine: "pick its connection" },
       other: null,
     });
   });
@@ -128,7 +134,7 @@ describe("an edit clears the server's message under its field", () => {
   it("names the field each changed value shows under", () => {
     const before = FILTER_FORM.empty();
     expect(editedFields(FILTER_FORM, before, before)).toEqual([]);
-    expect(editedFields(FILTER_FORM, before, { ...before, threshold: "0.9", model: engineValue("openai", "m") })).toEqual([
+    expect(editedFields(FILTER_FORM, before, { ...before, threshold: "0.9", model: "m" })).toEqual([
       FILTER_FIELD.THRESHOLD,
       FILTER_FIELD.ENGINE,
     ]);

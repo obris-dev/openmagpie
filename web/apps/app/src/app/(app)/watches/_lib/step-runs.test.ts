@@ -60,7 +60,7 @@ describe("bindStep settings", () => {
       { label: "Looks for", value: "Posts asking for help" },
       { label: "Passes at", value: "0.80" },
       { label: "Reads linked articles", value: "Yes" },
-      { label: "Model", value: "Server default" },
+      { label: "Model", value: "Default" },
     ]);
   });
 
@@ -74,7 +74,7 @@ describe("bindStep settings", () => {
         ],
       },
       { label: "Reads linked articles", value: "No" },
-      { label: "Model", value: "Server default" },
+      { label: "Model", value: "Default" },
     ]);
   });
 

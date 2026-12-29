@@ -128,9 +128,9 @@ class ResourcesMixin:
         return ConnectionService(account_id=self.account_id).reports.llm_model_lists()
 
     def model_refusal(self, config: WatchActionConfigBase, prior: Mapping[str, Any] | None) -> PolicyError | None:
-        """Why an LLM step's `engine.model` can't be saved: its connection
-        (the one it names, else the default) listed models at its last check
-        and this isn't one. The one exception to a report deciding nothing:
+        """Why an LLM step's `engine.model` can't be saved: it names no
+        connection, or its connection listed models at its last check and
+        this isn't one. The one exception to a report deciding nothing:
         it refuses only a new choice (a new step, or a changed connection or
         model; `prior` is the step's saved config) and only when its list
         can say (`LLMReport.says_serves`), so a step nobody changed always
@@ -140,6 +140,12 @@ class ResourcesMixin:
         if prior is not None and _choice_of(prior) == (config.connection_id, config.engine.model):
             return None
         model = config.engine.model
+        # A model belongs to an LLM: without one it would move with the default.
+        if config.connection_id is None:
+            return PolicyError(
+                "Pick the connection this model runs on, or leave the model empty for the default's",
+                STEP_MODEL_FIELD,
+            )
         if (refused := self._llm_model_lists.not_served(config.connection_id, model)) is None:
             return None
         words = (

@@ -27,8 +27,7 @@ config:
 # Options the LLM kinds share (semantic_filter, extract):
 #   connection_id: null   # null: the account's default LLM; or one of its LLM connections' ids
 #   engine:
-#     kind: ""     # empty: the API its LLM speaks (`openai_compat` is the one built in)
-#     model: ""    # empty: that LLM's default model; or a model it serves
+#     model: ""    # empty: that LLM's default model; or a model it serves (with its connection_id)
 #   `magpie llm list` lists each LLM connection's id and the models it serves.
 #   fetch_external_content: true   # also read the item's linked article (default true)
 #

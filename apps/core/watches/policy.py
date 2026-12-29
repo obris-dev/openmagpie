@@ -6,12 +6,11 @@ the write validation seam (serializer -> 400 ; service). Idempotent; pure
 predicates over the already-shape-valid config.
 
 Guards today:
-  - a semantic_filter's or extract's `engine.kind`, when pinned, must be a
-    registered engine (else the run 500s mid-poll instead of failing at create).
-    Its `connection_id`, when set, is one of the account's LLM connections
-    (the step's resource, checked and locked as a saved webhook's), and its
-    `engine.model` one that connection listed at its last check, when that
-    check can say (`ResourcesMixin.model_refusal`).
+  - a semantic_filter's or extract's `connection_id`, when set, is one of
+    the account's LLM connections (the step's resource, checked and locked as
+    a saved webhook's), and a changed `engine.model` names its connection and
+    is one that connection listed at its last check, when that check can say
+    (`ResourcesMixin.model_refusal`). Its `engine.kind` is never read.
   - an action's kind is fixed once it exists (`kind_change_refusal` /
     `enforce_kind_unchanged`, a rule over the stored row, not the config): the
     views refuse a change up front (409 `kind_immutable`, like a feed's kind),
@@ -30,12 +29,10 @@ from django.conf import settings
 
 from common.delivery_policy import delivery_url_refusal
 from common.outbound_policy import WEBHOOK_POLICY
-from engine import registry as engine_registry
 from openmagpie_schema.watch_actions import (
     BowerConfig,
     DeliveryCadenceFields,
     DeliveryConfigBase,
-    EngineActionConfigBase,
     WatchActionConfigBase,
     WebhookConfig,
 )
@@ -63,8 +60,6 @@ def enforce_action_policy(config: WatchActionConfigBase) -> WatchActionConfigBas
     """Apply every server policy guard on the action config; return it or
     raise `PolicyError`. Idempotent. Dispatches per kind ; kinds with no
     settings-coupled policy pass straight through."""
-    if isinstance(config, EngineActionConfigBase):  # the LLM-backed kinds (filter, extract, + any future)
-        _enforce_engine_registered(config)
     if isinstance(config, DeliveryConfigBase):
         enforce_digest_interval(config)
     if isinstance(config, WebhookConfig) and (target := config.own_target()) is not None:
@@ -93,26 +88,6 @@ def _enforce_url_safety(url: str) -> None:
     webhooks); DNS is re-checked at send time."""
     if refusal := delivery_url_refusal(url, policy=WEBHOOK_POLICY):
         raise PolicyError(refusal)
-
-
-def _enforce_engine_registered(config: EngineActionConfigBase) -> None:
-    """A pinned `engine.kind` must be registered in this deployment (every
-    engine-backed kind carries an `engine` via EngineActionConfigBase).
-
-    Empty kind means "use the server default" (resolved at run time by the
-    registry), so only a non-empty pin is checked here. Rejecting
-    at the write boundary means the operator sees a clean 400 naming the
-    bad kind + the available set, instead of every judge cycle 500ing on
-    an unknown engine."""
-    kind = config.engine.kind
-    if not kind:
-        # Defaulted at runtime (the connection's own kind), so not gated here.
-        return
-    if kind not in engine_registry.kinds():
-        raise PolicyError(
-            f"unknown engine kind {kind!r}; registered: {engine_registry.kinds() or '(none)'} "
-            f"(default is {engine_registry.DEFAULT_KIND!r}; leave engine.kind empty to use it)"
-        ) from None
 
 
 def kind_change_refusal(action_id: str, current_kind: str, requested_kind: str) -> str | None:
