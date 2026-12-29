@@ -59,7 +59,8 @@ class WatchActionWireFields(BaseModel):
     resource_name: str | None = Field(
         default=None,
         description="A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved "
-        "OpenBower signal, its `signal_id`): that resource's name, null when it's gone. Read only.",
+        "OpenBower signal, its `signal_id`; an LLM connection, its `connection_id`): that resource's name, "
+        "null when it's gone. Read only.",
     )
     _config_unreadable: bool = PrivateAttr(default=False)
 

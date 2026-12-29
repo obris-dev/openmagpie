@@ -1,6 +1,7 @@
 """A delete refused because watches still use what it deletes (a feed they
 read, 409 `feed_in_use`; a saved webhook or signal their steps send to,
-`webhook_in_use` / `openbower_signal_in_use`): the server's words name the
+`webhook_in_use` / `openbower_signal_in_use`; an LLM connection their steps
+run on, `llm_connection_in_use`): the server's words name the
 newest few watches; the CLI points at the command that lists them all."""
 
 from __future__ import annotations

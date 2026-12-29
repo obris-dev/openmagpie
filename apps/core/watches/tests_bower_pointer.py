@@ -29,7 +29,7 @@ from watches.actions.protocol import ActionContext, ActionItem
 from watches.models import Watch, WatchAction
 from watches.registry import check_config_class
 from watches.services import WatchActionService
-from watches.services.watches._resources import _KIND_SPECS
+from watches.services.watches._resource_kinds import _KIND_SPECS
 from webhooks.testing import stored_webhook
 
 SAVED_URL = "https://bower.example.com/v1/signals/01SIG/ingest/T0K3N"

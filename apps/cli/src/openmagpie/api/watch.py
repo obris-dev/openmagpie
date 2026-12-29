@@ -78,13 +78,15 @@ class WatchApi:
         feed_id: str | None = None,
         webhook_id: str | None = None,
         signal_id: str | None = None,
+        connection_id: str | None = None,
     ) -> WatchListResponse:
         """One page of watches (cursor-paginated, newest-first by ULID pk).
         `after` = id of the last watch from the previous page; omit on the
         first call. `next_cursor` is None when there are no more rows.
         `feed_id` narrows it to the watches that read that feed, and
         `webhook_id` / `signal_id` to the ones with a step that sends to
-        that saved webhook / signal (each its own route, same shape)."""
+        that saved webhook / signal, `connection_id` to the ones with a step
+        that runs on that LLM connection (each its own route, same shape)."""
         params: dict[str, Any] = {}
         if after:
             params["after"] = after
@@ -99,6 +101,8 @@ class WatchApi:
             route = routes.webhooks.watches(webhook_id)
         elif signal_id is not None:
             route = routes.openbower_signals.watches(signal_id)
+        elif connection_id is not None:
+            route = routes.connections.watches(connection_id)
         raw = self._http.get(route, params=params or None)
         return WatchListResponse.model_validate(raw)
 

@@ -15,6 +15,7 @@ add-first-action race a row lock would miss. The loser of the race gets
 
 import builtins
 from collections.abc import Iterable
+from typing import Any
 
 from django.db import transaction
 from django.db.models import Count, QuerySet
@@ -22,7 +23,7 @@ from django.utils import timezone
 
 from common.locks import path_chain_lock
 from openmagpie_schema.watch import PATH_MAX_ACTIONS, WatchActionInput
-from openmagpie_schema.watch_actions import DeliveryConfigBase
+from openmagpie_schema.watch_actions import DeliveryConfigBase, WatchActionConfigBase
 from watches.models import WatchAction, WatchActionDigestWindow, WatchPath
 from watches.policy import PolicyError, enforce_kind_unchanged
 from watches.registry import known_kinds, load_config, merge_config
@@ -119,16 +120,15 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
         deleted. Ranks are renumbered densely by submitted order, so a
         reorder just rewrites `rank` ; nothing is destroyed.
 
-        Identity-by-id makes a reorder safe: no position-pairing can mis-restore a
-        secret. The only masked-secret refusal left is a masked secret on a new action. A step's kind
-        is fixed once it exists (`enforce_kind_unchanged`), so its history is of one kind.
+        A reorder can't mis-restore a secret (none is paired by position); a
+        step's kind is fixed once it exists (`enforce_kind_unchanged`).
 
         Takes `path_chain_lock` (like `add`/`remove`) so concurrent chain
         mutators on the path serialize, then one transaction; the snapshot of
         existing rows is read INSIDE both. Raises `ConcurrentChainError` on
         contention, or `PolicyError` (-> 400) on an unknown id, a changed
-        kind, an unrestorable masked secret, or a resource gone
-        (`StepInputError`, under its step)."""
+        kind, an unrestorable masked secret, or a resource gone or a new
+        model its connection doesn't list (`StepInputError`, under its step)."""
         with path_chain_lock(path_id) as acquired:
             if not acquired:
                 raise ConcurrentChainError()
@@ -156,6 +156,7 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
         kept_ids: set[str] = set()
         windows_to_clear: builtins.list[str] = []  # edited away from digest
         temp_rank = len(existing) + 1  # park new rows past any existing rank
+        choices: builtins.list[tuple[WatchActionConfigBase, dict[str, Any] | None]] = []  # for the model check
         for spec in actions:
             sid = (spec.id or "").strip()
             prior_row = resolve_prior(sid, existing, kept_ids)
@@ -169,6 +170,7 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
                 load_config(prior_row) if prior_row else None,
             )
             steps.append(ChainStep(id=str(prior_row.id) if prior_row else None, kind=spec.kind, config=merged))
+            choices.append((merged, prior_row.config if prior_row else None))  # read before apply_config replaces it
             is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
             if prior_row is not None:
                 kept_ids.add(str(prior_row.id))
@@ -186,6 +188,7 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
                 temp_rank += 1
                 created.append(row)
                 ordered.append(row)
+        self.assert_chain_models(choices)
         if (found := problem(steps)) is not None:
             raise found
         removed_ids = [sid for sid in existing if sid not in kept_ids]
@@ -239,6 +242,7 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
         row = WatchAction(account_id=self.account_id, path_id=path_id, kind=action.kind)
         resource = self.apply_config(row, config)
         self.assert_llm([row])
+        self.assert_model_served(config, None)
         if dry_run:
             self.assert_resources([resource])
             # The would-be row, built here (no lock/save) so the preview shares
@@ -249,7 +253,7 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
             if not acquired:
                 raise ConcurrentChainError()
             with transaction.atomic():
-                self.lock_resources([resource])
+                self.lock_step_resources([row])
                 chain = self.list_for_path(path_id)
                 insert_at = check_new_step(chain, action.kind, config, rank)
                 # Save the new row at a temporary rank past the end so it
@@ -274,12 +278,10 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
 
         It takes the chain lock (raising `ConcurrentChainError`), as add, remove
         and move do: its input-map check (`check_edit`) judges the chain's
-        order, so a move can't slip between the check and the write. The row write +
-        window cleanup share one transaction so an edit AWAY from digest can't
-        half-apply (config instant but window lingering = stranded runs, since
-        claim_due excludes a run while its action has a window). An edit INTO digest
-        just leaves any existing window alone; the trigger or the advance opens one
-        when the next item arrives.
+        order, so a move can't slip between the check and the write. The row
+        write + window cleanup share one transaction, so an edit AWAY from
+        digest can't strand runs behind a lingering window (claim_due skips a
+        run while its action has one); an edit INTO digest leaves any alone.
 
         When `dry_run`, apply the validated + merged config in memory and return the
         row WITHOUT saving or clearing windows - nothing is persisted."""
@@ -287,7 +289,9 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
             raise ValueError(f"action account_id mismatch: {action.account_id!r} not in scope {self.account_id!r}")
         path_id = str(action.path_id)
         if dry_run:  # validated + merged in memory; persist nothing, touch no window, take no lock
-            self.apply_config(action, check_step_edit(self.list_for_path(path_id), action, spec))
+            edited = check_step_edit(self.list_for_path(path_id), action, spec)
+            self.assert_model_served(edited, action.config)  # against the saved choice, before it's replaced
+            self.apply_config(action, edited)
             self.assert_llm([action])
             self.assert_resources([action.resource])
             return action
@@ -295,11 +299,12 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
             if not acquired:
                 raise ConcurrentChainError()
             merged = check_step_edit(self.list_for_path(path_id), action, spec)
+            self.assert_model_served(merged, action.config)
             self.apply_config(action, merged)
             self.assert_llm([action])
             is_digest = isinstance(merged, DeliveryConfigBase) and merged.is_digest()
             with transaction.atomic():
-                self.lock_resources([action.resource])
+                self.lock_step_resources([action])
                 action.save(update_fields=["config", *WatchAction.RESOURCE_FIELDS, "updated_at"])
                 if not is_digest:
                     self._clear_digest_windows([str(action.id)])

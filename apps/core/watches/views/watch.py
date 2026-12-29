@@ -78,6 +78,10 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
         actions: list[WatchActionInput] = d["actions"]
 
         if wants_dry_run(request):
+            try:
+                self.watch_svc.action_svc.preview_chain_models(None, actions)
+            except StepInputError as exc:
+                return chain_step_input_refused(exc)
             preview = self.watch_svc.build(name=d["name"], is_active=d["is_active"])
             body = watch_mutation(
                 preview,
@@ -169,6 +173,7 @@ class WatchDetailView(WatchScopedAPIView):
         edit = {"name": d["name"], "is_active": d["is_active"], "feed_ids": d["feed_ids"], "actions": d["actions"]}
         try:
             if wants_dry_run(request):
+                self.watch_svc.action_svc.preview_chain_models(self.watch.initial_path_id, d["actions"])
                 body = watch_mutation(
                     self.watch,
                     feed_ids=d["feed_ids"],

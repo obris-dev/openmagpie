@@ -7,9 +7,9 @@ AND write paths) now live in `_config` under a truer name; this module is displa
 
 from __future__ import annotations
 
-from typing import assert_never
+from typing import NamedTuple
 
-from openmagpie_schema.watch_actions import WatchActionConfigBase
+from openmagpie_schema.watch_actions import ActionResource, EngineActionConfigBase, WatchActionConfigBase
 from openmagpie_schema.watch_enums import ActionResourceKind
 
 from ... import console
@@ -29,27 +29,57 @@ _WATCH_COLUMNS = [
 ]
 
 
+class _ResourceWords(NamedTuple):
+    """How a step's resource of one kind is said: its noun when it's gone,
+    and what it is to the step on a detail line."""
+
+    noun: str
+    role: str
+
+
+# Every resource kind's words (held to `ActionResourceKind` by a test).
+RESOURCE_WORDS: dict[ActionResourceKind, _ResourceWords] = {
+    ActionResourceKind.WEBHOOK: _ResourceWords("a saved webhook", "sends to"),
+    ActionResourceKind.OPENBOWER_SIGNAL: _ResourceWords("a saved OpenBower signal", "sends to"),
+    ActionResourceKind.LLM_CONNECTION: _ResourceWords("an LLM connection", "runs on"),
+}
+
+
 def resource_label(action: WatchActionWire) -> str | None:
-    """The resource a step sends to (a saved webhook or a saved OpenBower
-    signal), as a line names it: "Hiring alerts (wh1)", or, when the server
-    names none (it's been deleted), "a saved webhook that's gone (wh1)". Its
-    own config holds only the id. None when it sends to its own URL, isn't a
-    delivery step, or its config can't be read (a plugin kind's dict, or a
-    newer server's shape)."""
+    """The resource a step points at (a saved webhook or a saved OpenBower
+    signal it sends to, the LLM connection it runs on), as a line names it:
+    "Hiring alerts (wh1)", or, when the server names none (it's been
+    deleted), "a saved webhook that's gone (wh1)". Its own config holds only
+    the id. None when it points at none (sends to its own URL, runs on the
+    default LLM, a kind that never does) or its config can't be read (a
+    plugin kind's dict, or a newer server's shape)."""
+    resource = _resource(action)
+    return None if resource is None else _label(action, resource)
+
+
+def _label(action: WatchActionWire, resource: ActionResource) -> str:
+    return named_resource(action.resource_name, resource.id, RESOURCE_WORDS[resource.kind].noun)
+
+
+def resource_field(action: WatchActionWire) -> tuple[str, str] | None:
+    """A step's resource as a detail line: what it is to the step ("sends
+    to", "runs on") and `resource_label`, or "runs on" the default LLM for
+    an LLM step that names none; None when it points at none."""
+    config = action.config
+    if (resource := _resource(action)) is not None:
+        return RESOURCE_WORDS[resource.kind].role, _label(action, resource)
+    if isinstance(config, EngineActionConfigBase):
+        return RESOURCE_WORDS[ActionResourceKind.LLM_CONNECTION].role, "the default LLM"
+    return None
+
+
+def _resource(action: WatchActionWire) -> ActionResource | None:
+    """What a step's typed config points at, or None (it points at none, or
+    its config isn't typed: a plugin kind's dict, or a newer server's)."""
     config = action.config
     if not isinstance(config, WatchActionConfigBase):
         return None  # a plugin kind's dict, or a config this version can't read: nothing typed to name
-    resource = config.resource()
-    if resource is None:
-        return None  # sends to its own URL, or a kind that points at nothing
-    match resource.kind:
-        case ActionResourceKind.WEBHOOK:
-            noun = "a saved webhook"
-        case ActionResourceKind.OPENBOWER_SIGNAL:
-            noun = "a saved OpenBower signal"
-        case _:
-            assert_never(resource.kind)
-    return named_resource(action.resource_name, resource.id, noun)
+    return config.resource()
 
 
 def named_resource(name: str | None, resource_id: str, noun: str) -> str:

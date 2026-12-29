@@ -251,6 +251,12 @@ class connections:
         # collection's: settings sent, nothing kept).
         return f"{_CONNECTIONS}/{connection_id}/check"
 
+    @staticmethod
+    def watches(connection_id: str) -> str:
+        # The watches with a step that runs on the LLM connection: the watch
+        # list's shape, so `watch list --connection` reads it (as `webhooks.watches`).
+        return f"{_CONNECTIONS}/{connection_id}/watches"
+
 
 class openbower_signals:
     """`/v1/openbower/signals/*` routes the CLI consumes."""

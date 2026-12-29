@@ -17,14 +17,23 @@ Mirrors `feeds.operations.delete` (`FeedDeleteOperation`, `FeedWatches`)."""
 from __future__ import annotations
 
 from functools import cached_property
+from typing import Any
 
 from django.db import transaction
 
+from openmagpie_schema.resource_refusals import in_use_response
 from openmagpie_schema.resources import ResourceUse, ResourceUsedByResponse
 from openmagpie_schema.watch import WatchListResponse
 from openmagpie_schema.watch_actions import ActionResource
+from openmagpie_schema.watch_enums import ActionResourceKind
 from watches.serializers.watch import watch_list_page
-from watches.services import WatchService, resource_noun, resource_service
+from watches.services import (
+    WatchService,
+    resource_default_step_kinds,
+    resource_in_use_fix,
+    resource_last_blockers,
+    resource_service,
+)
 
 # How many of the watches using a resource Used by's first page names (the
 # newest), and how many a refused delete does: enough for a CLI line. The
@@ -38,20 +47,22 @@ MAX_WATCHES_PAGE = 100
 class ResourceInUseError(Exception):
     """Steps point at the resource; nothing was deleted. Carries how many
     watches, the newest few (`NAMED_IN_REFUSAL`) with their step counts, and
-    the cursor to read the rest. `noun` is what a person calls its kind."""
+    the cursor to read the rest. `fix` says what to do first; `refusal()`
+    is the 409 the resource's kind answers (`in_use_response`)."""
 
-    def __init__(self, used: ResourceUsedByResponse, *, noun: str) -> None:
+    def __init__(self, used: ResourceUsedByResponse, *, kind: ActionResourceKind, fix: str) -> None:
         watches = max(used.watch_count, len(used.watches), 1)
         names = "; ".join(_named(use) for use in used.watches)
         if watches > len(used.watches):
             names = f"{names} and {watches - len(used.watches)} more"
         watches_noun = "watch" if watches == 1 else "watches"
         # The steps are what point at it, not the watches they're in.
-        super().__init__(
-            f"Used in {watches} {watches_noun} ({names}). Point the steps that send to it at another {noun} "
-            "or a URL of their own first."
-        )
+        super().__init__(f"Used in {watches} {watches_noun} ({names}). {fix}")
         self.used = used
+        self.kind = kind
+
+    def refusal(self) -> ResourceUsedByResponse:
+        return in_use_response(self.kind, self.used, str(self))
 
 
 def _named(use: ResourceUse) -> str:
@@ -65,16 +76,37 @@ class ResourceUsedBy:
     step that points at the resource, and a page of them (newest first), each
     with how many of its steps do, as the wire names them."""
 
-    def __init__(self, account_id: str, resource: ActionResource) -> None:
+    def __init__(
+        self,
+        account_id: str,
+        resource: ActionResource,
+        *,
+        row: Any = None,
+        default_step_kinds: frozenset[str] | None = None,
+    ) -> None:
+        """`row`: the resource's row when the caller holds it (read once);
+        `default_step_kinds`: which steps on the default count (None: the
+        row's, `resource_default_step_kinds`)."""
         self.account_id = account_id
         self.resource = resource
+        self._row = row
+        self._default_step_kinds = default_step_kinds
 
     @cached_property
     def watch_svc(self) -> WatchService:
         return WatchService(account_id=self.account_id)
 
+    @cached_property
+    def default_step_kinds(self) -> frozenset[str]:
+        """The step kinds that run on it as the default, naming nothing (`resource_default_step_kinds`)."""
+        if self._default_step_kinds is not None:
+            return self._default_step_kinds
+        return resource_default_step_kinds(self.resource, self.account_id, self._row)
+
     def page(self, limit: int = NAMED_WATCHES, *, after: str | None = None) -> ResourceUsedByResponse:
-        page = self.watch_svc.resource_used_by(self.resource, after=after, limit=limit)
+        page = self.watch_svc.resource_used_by(
+            self.resource, after=after, limit=limit, default_step_kinds=self.default_step_kinds
+        )
         watches = [
             ResourceUse(watch_id=str(row.watch.id), watch_name=row.watch.name, step_count=row.step_count)
             for row in page.rows
@@ -86,7 +118,9 @@ class ResourceUsedBy:
         list's page shape (as `FeedWatches.page`), for the CLI's
         `watch list --webhook` / `--signal`."""
         return watch_list_page(
-            self.watch_svc.resource_watches(self.resource, after=after, limit=limit + 1),
+            self.watch_svc.resource_watches(
+                self.resource, after=after, limit=limit + 1, default_step_kinds=self.default_step_kinds
+            ),
             limit=limit,
             feed_ids_by_watch=self.watch_svc.feed_ids_by_watch,
         )
@@ -94,9 +128,13 @@ class ResourceUsedBy:
 
 class ResourceDeleteOperation:
     """`ResourceDeleteOperation(account_id, resource).run()`: refuse with
-    `ResourceInUseError` while a step points at it, else delete it through
-    its kind's service. One already deleted (a second request racing the
-    first) is a no-op."""
+    `ResourceInUseError` while a step names it, or, for the account's last
+    one of a kind steps use as the default, while steps run on it as the
+    default (`resource_last_blockers`); else delete it through its kind's
+    service, whose own rules still apply (the default with others left is
+    refused there: making another the default moves its steps). Judged on
+    the row under its lock. One already deleted (a second request racing
+    the first) is a no-op."""
 
     def __init__(self, account_id: str, resource: ActionResource) -> None:
         self.account_id = account_id
@@ -108,7 +146,12 @@ class ResourceDeleteOperation:
             locked = service.lock_for_delete(self.resource.id)
             if locked is None:
                 return  # a delete that got here first already did it
-            used = ResourceUsedBy(self.account_id, self.resource).page(NAMED_IN_REFUSAL)
-            if used.watch_count:
-                raise ResourceInUseError(used, noun=resource_noun(self.resource.kind))
+            named = ResourceUsedBy(self.account_id, self.resource, default_step_kinds=frozenset())
+            if (used := named.page(NAMED_IN_REFUSAL)).watch_count:
+                raise ResourceInUseError(used, kind=self.resource.kind, fix=resource_in_use_fix(self.resource.kind))
+            if blockers := resource_last_blockers(self.resource, self.account_id, locked):
+                kinds, fix = blockers
+                on_default = ResourceUsedBy(self.account_id, self.resource, default_step_kinds=kinds)
+                if (used := on_default.page(NAMED_IN_REFUSAL)).watch_count:
+                    raise ResourceInUseError(used, kind=self.resource.kind, fix=fix)
             service.delete(locked)

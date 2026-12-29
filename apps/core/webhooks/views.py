@@ -16,7 +16,6 @@ from openmagpie_schema.watch_actions import ActionResource
 from openmagpie_schema.watch_enums import ActionResourceKind
 from openmagpie_schema.webhooks import (
     WebhookInput,
-    WebhookInUseResponse,
     WebhookListResponse,
     WebhookTestInput,
 )
@@ -102,8 +101,7 @@ class WebhookDetailView(WebhookScopedAPIView):
         try:
             ResourceDeleteOperation(request.account_id, _webhook_resource(self.webhook.id)).run()
         except ResourceInUseError as exc:
-            refusal = WebhookInUseResponse(detail=str(exc), **exc.used.model_dump())
-            return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
+            return Response(exc.refusal().model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

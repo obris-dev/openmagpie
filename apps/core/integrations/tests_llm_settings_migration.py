@@ -49,7 +49,7 @@ class LLMSettingsMigrationTests(TransactionTestCase):
         rows = new.get_model("integrations", "Connection").objects.filter(kind="llm")
         self.assertEqual(list(rows.values_list("account_id", flat=True)), [person])
         migrate_to_latest()
-        opened = ConnectionService(account_id=person).usable_llm().settings
+        opened = ConnectionService(account_id=person).usable_llm(None).settings
         expected = OpenAICompatSettings(
             base_url="https://llm.example.com/v1",
             api_key="sk-test",

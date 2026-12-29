@@ -20,6 +20,16 @@ export function savedModel(config: StepConfig): string {
   return engineValue(engine.kind ?? "", engine.model ?? "");
 }
 
+/** Where a step's LLM connection sits in its config. */
+export const CONNECTION_FIELD = "connection_id";
+
+/** The LLM connection a saved step runs on, kept through a save and read by
+ * its Model picker (the form doesn't pick one yet); null is the account's
+ * default. */
+export function savedConnection(config: StepConfig): string | null {
+  return typeof config.connection_id === "string" ? config.connection_id : null;
+}
+
 /** Whether a saved step reads linked articles: on unless turned off. */
 export function savedReadLinked(config: StepConfig): boolean {
   return config.fetch_external_content !== false;

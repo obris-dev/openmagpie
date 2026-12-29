@@ -116,7 +116,6 @@ def action_auth(
         change=ACTION_CHANGE["EDIT"],
         dry_run=dry_run,
         yes=yes,
-        check_preview=None if kind is AuthChoice.NONE else _server_keeps_auth,
     )
     if updated is None:
         return
@@ -124,14 +123,3 @@ def action_auth(
         _print_action_detail(updated, title=f"Cleared the auth on action {updated.id}:")
     else:
         _print_action_detail(updated, title=f"Set {kind.value} auth on action {updated.id}:")
-
-
-def _server_keeps_auth(preview: WatchActionWire) -> None:
-    """Refuse before anything is applied when the server's preview has no
-    auth: a server older than auth drops it as a key it doesn't know, and
-    the header this removes would go with it, so the step would send with
-    no credential at all."""
-    if getattr(preview.config, "auth", None) is None:
-        _abort(
-            "This server doesn't support webhook auth yet. Nothing was changed. Update the server, then run this again."
-        )

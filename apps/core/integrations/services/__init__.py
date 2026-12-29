@@ -1,4 +1,13 @@
-from ._connection import SECRET_OWNER_KIND, ConnectionReports, ConnectionService, ReportRead, UsableConnection
+from ._connection import (
+    SECRET_OWNER_KIND,
+    ConnectionReports,
+    ConnectionService,
+    LLMConnectionResources,
+    LLMModelLists,
+    ModelNotServed,
+    ReportRead,
+    UsableConnection,
+)
 from ._errors import (
     ConnectionChanged,
     ConnectionDefaultTaken,
@@ -18,6 +27,9 @@ __all__ = [
     "ConnectionRefused",
     "ConnectionReports",
     "ConnectionService",
+    "LLMConnectionResources",
+    "LLMModelLists",
+    "ModelNotServed",
     "ReportRead",
     "UsableConnection",
 ]

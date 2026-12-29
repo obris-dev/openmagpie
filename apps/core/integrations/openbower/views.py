@@ -22,7 +22,6 @@ from openmagpie_schema.openbower import (
     OpenBowerSignalCreate,
     OpenBowerSignalEdit,
     OpenBowerSignalImport,
-    OpenBowerSignalInUseResponse,
     OpenBowerSignalListResponse,
 )
 from openmagpie_schema.watch_actions import ActionResource
@@ -133,8 +132,7 @@ class SignalDetailView(_CallsOutThrottled, SignalScopedAPIView):
         try:
             ResourceDeleteOperation(request.account_id, _signal_resource(self.signal.id)).run()
         except ResourceInUseError as exc:
-            refusal = OpenBowerSignalInUseResponse(detail=str(exc), **exc.used.model_dump())
-            return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
+            return Response(exc.refusal().model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

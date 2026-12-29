@@ -18,6 +18,7 @@ from .connections import (
     OpenAICompatSettings,
     OpenBowerSettings,
 )
+from .watch_enums import ActionResourceKind
 
 
 class ConnectionCardinality(StrEnum):
@@ -38,7 +39,9 @@ class ConnectionKindSpec:
     many an account keeps (`cardinality`), at most `limit` when it keeps
     several (None: no limit); and what the server keeps of what each one's
     service last reported (`report`: its class; None, nothing kept), checked
-    in the background for a client to show without calling it."""
+    in the background for a client to show without calling it; and the
+    resource kind a step names one as (`step_resource`; None: no step uses
+    the kind)."""
 
     label: str
     settings: type[ConnectionSettingsBase] | None = None
@@ -46,6 +49,7 @@ class ConnectionKindSpec:
     cardinality: ConnectionCardinality = ConnectionCardinality.ONE
     limit: int | None = None
     report: type[ConnectionReport] | None = None
+    step_resource: ActionResourceKind | None = None
 
     def classes(self) -> tuple[type[ConnectionSettingsBase], ...]:  # every model the kind's settings can be
         return (self.settings,) if self.settings is not None else tuple(self.apis.values())
@@ -59,6 +63,7 @@ CONNECTION_KINDS: dict[ConnectionKind, ConnectionKindSpec] = {
         cardinality=ConnectionCardinality.SEVERAL_WITH_DEFAULT,
         limit=20,
         report=LLMReport,
+        step_resource=ActionResourceKind.LLM_CONNECTION,
     ),
 }
 
@@ -98,6 +103,11 @@ def report_class(kind: ConnectionKind) -> type[ConnectionReport]:
 def kind_limit(kind: ConnectionKind) -> int | None:
     """The most connections of `kind` an account keeps, or None for no limit."""
     return CONNECTION_KINDS[kind].limit
+
+
+def step_resource_kind(kind: ConnectionKind) -> ActionResourceKind | None:
+    """The resource kind a step names a `kind` connection as, or None when no step uses the kind."""
+    return CONNECTION_KINDS[kind].step_resource
 
 
 def keeps_a_default(kind: ConnectionKind) -> bool:

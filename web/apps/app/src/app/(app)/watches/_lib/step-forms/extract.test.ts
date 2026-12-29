@@ -81,6 +81,7 @@ describe("the extract's form", () => {
       instructions: "The subject is the person hired.",
       fetch_external_content: false,
       engine: { kind: "", model: "gpt-x" },
+      connection_id: "c1",
       set_by_the_cli: 3,
     };
     const opened = EXTRACT_FORM.fromConfig(saved);
@@ -93,6 +94,8 @@ describe("the extract's form", () => {
     const config = EXTRACT_FORM.toConfig(values([["Company name", "  The company hiring "]], { instructions: " x " }));
     expect(config.fields).toEqual([{ name: "company_name", description: "The company hiring" }]);
     expect(config.instructions).toBe("x");
+    // A new step runs on the account's default LLM.
+    expect(config.connection_id).toBeNull();
     expect(ExtractConfigSchema.safeParse(config).success).toBe(true);
   });
 

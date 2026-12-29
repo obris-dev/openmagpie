@@ -9,18 +9,23 @@ Import these via the package `__init__`, not this module.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
+from typing import ClassVar
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from .base import WatchActionConfigBase
+from openmagpie_schema.text import StoredStr
+from openmagpie_schema.watch_enums import ActionResourceKind
+
+from .base import RESOURCE_ID_MAX, ActionResource, WatchActionConfigBase
 
 
 class EngineSpec(BaseModel):
     """Which engine + model an LLM-backed action uses.
 
-    A step runs on the account's LLM connection, on the API that connection
-    speaks. `kind` doesn't pick it: a saved step keeps it as it was, and a
+    A step runs on its LLM connection (`connection_id`, else the account's
+    default), on the API that connection speaks. `kind` doesn't pick it: a saved step keeps it as it was, and a
     save refuses one this server has no engine for (policy; the pure package
     can't know the registry). `model`, when non-empty, is the model the step
     runs with (else the connection's default model).
@@ -32,11 +37,23 @@ class EngineSpec(BaseModel):
 
 class EngineActionConfigBase(WatchActionConfigBase):
     """Shared config for the LLM-backed kinds (semantic_filter, extract): the
-    engine + model selection and the opt-in linked-article fetch. Lets those
-    actions share one prepare path (load config -> hydrate item -> resolve engine
-    -> fetch external content) instead of duplicating it per kind."""
+    LLM connection it runs on, the model and the opt-in linked-article fetch.
+    Lets those actions share one prepare path (load config -> hydrate item ->
+    resolve engine -> fetch external content) instead of duplicating it per
+    kind."""
 
-    # default = EngineSpec(): the account's LLM connection and its default model.
+    # A client older than `connection_id` would drop it and move the step to
+    # the default: its save is refused instead (`client_outdated`).
+    KEPT_WHEN_SAVED: ClassVar[Mapping[str, str]] = {
+        "connection_id": "`connection_id: null` to run on the account's default LLM"
+    }
+
+    connection_id: StoredStr | None = Field(
+        default=None,
+        description="The account's LLM connection the step runs on (`magpie llm list`); "
+        "null for the account's default one, whichever that is when it runs.",
+    )
+    # default = EngineSpec(): the connection's default model.
     engine: EngineSpec = Field(default_factory=EngineSpec)
     # Fetch the item's linked article and fold its readable text into the LLM call, so
     # the item is judged on the article's substance, not just its title/teaser. The
@@ -45,13 +62,33 @@ class EngineActionConfigBase(WatchActionConfigBase):
     # No-ops for a kind with no article to fetch (Reddit, Ask HN, HN comments).
     fetch_external_content: bool = True
 
+    @field_validator("connection_id", mode="after")
+    @classmethod
+    def _connection_id(cls, connection_id: str | None) -> str | None:
+        if connection_id is not None and not 0 < len(connection_id) <= RESOURCE_ID_MAX:
+            raise ValueError(
+                "`connection_id` isn't an LLM connection's id: pick one of the account's, or null for the default"
+            )
+        return connection_id
+
+    def resource(self) -> ActionResource | None:
+        """The LLM connection it names, if it names one. A step on the default
+        points at none: it moves with the default."""
+        return (
+            None
+            if self.connection_id is None
+            else ActionResource(ActionResourceKind.LLM_CONNECTION, self.connection_id)
+        )
+
     def engine_label(self) -> str:
         """The engine + model rendered for a config `summary()`: `engine(default)`
         for the empty 'use server default' kind, else `kind | model` (or
-        `engine(kind)` when no model override). One place for the "default"
+        `engine(kind)` when no model override), then ` on <connection_id>`
+        for a step that names its connection. One place for the "default"
         placeholder, shared by every engine-backed kind's summary."""
         kind = self.engine.kind or "default"
-        return f"{kind} | {self.engine.model}" if self.engine.model else f"engine({kind})"
+        label = f"{kind} | {self.engine.model}" if self.engine.model else f"engine({kind})"
+        return label if self.connection_id is None else f"{label} on {self.connection_id}"
 
 
 # The result field both engine-backed kinds carry for linked-article enrichment

@@ -56,13 +56,13 @@ class LLMConnectionTests(TestCase):
             resp = self.client.put(f"/v1/connections/{local['id']}", body, format="json")
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual(resp.json()["settings"]["api_key"], "***")
-        llm = ConnectionService(account_id=self.account_id).usable_llm().settings
+        llm = ConnectionService(account_id=self.account_id).usable_llm(None).settings
         self.assertEqual(getattr(llm, "api_key", None), "sk-test")
 
     def test_a_local_llm_works_with_webhooks_kept_off_the_network(self) -> None:
         with override_settings(**WEBHOOKS_LOCKED, LLM_BLOCK_PRIVATE_IPS=False):
             self._create(llm_body(url=LOCAL))
-            usable = ConnectionService(account_id=self.account_id).usable_llm()
+            usable = ConnectionService(account_id=self.account_id).usable_llm(None)
         self.assertEqual(getattr(usable.settings, "base_url", None), LOCAL)
 
     def test_llm_block_private_ips_refuses_it_on_save_and_on_use(self) -> None:
@@ -71,7 +71,7 @@ class LLMConnectionTests(TestCase):
             self.assertIn("base_url", refused)
         self._create(llm_body(url=LOCAL))
         with override_settings(LLM_BLOCK_PRIVATE_IPS=True), self.assertRaises(ConnectionNeeded) as caught:
-            ConnectionService(account_id=self.account_id).usable_llm()
+            ConnectionService(account_id=self.account_id).usable_llm(None)
         self.assertEqual(caught.exception.problem, ConnectionProblem.RECONNECT)
         self.assertIn("blocked address (192.168.1.5)", str(caught.exception))
 
@@ -79,7 +79,7 @@ class LLMConnectionTests(TestCase):
         created = self._create(llm_body())
         Connection.objects.filter(id=created["id"]).update(settings={**created["settings"], "default_model": ""})
         with self.assertRaises(ConnectionNeeded) as caught:
-            ConnectionService(account_id=self.account_id).usable_llm()
+            ConnectionService(account_id=self.account_id).usable_llm(None)
         self.assertEqual(caught.exception.problem, ConnectionProblem.RECONNECT)
         self.assertEqual(caught.exception.fields, ("base_url", "api_key", "default_model", "reasoning_effort"))
 

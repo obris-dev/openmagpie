@@ -6,7 +6,7 @@ import { FILTER_FIELD, FILTER_FORM, PATH_MAX_ACTIONS, STEP_KINDS, editedFields, 
 describe("the filter's form", () => {
   it("starts at the defaults and needs what it looks for", () => {
     const empty = FILTER_FORM.empty();
-    expect(empty).toEqual({ instructions: "", threshold: "0.80", readLinked: true, model: "" });
+    expect(empty).toEqual({ instructions: "", threshold: "0.80", readLinked: true, model: "", connectionId: null });
     expect(FILTER_FORM.check(empty)).toEqual({ required: ["instructions"], problems: {} });
   });
 
@@ -37,6 +37,7 @@ describe("the filter's form", () => {
       threshold: 0.75,
       fetch_external_content: false,
       engine: { kind: "openai", model: "gpt-5.4-mini" },
+      connection_id: "c1",
       set_by_the_cli: 3,
     };
     const values = FILTER_FORM.fromConfig(saved);
@@ -45,6 +46,7 @@ describe("the filter's form", () => {
       threshold: "0.75",
       readLinked: false,
       model: engineValue("openai", "gpt-5.4-mini"),
+      connectionId: "c1",
     });
     expect(FILTER_FORM.toConfig(values, saved)).toEqual(saved);
   });
@@ -66,6 +68,7 @@ describe("the filter's form", () => {
       threshold: 0.8,
       fetch_external_content: true,
       engine: { kind: "", model: "" },
+      connection_id: null,
     });
     expect(engineOf(engineValue("ollama", "llama3:8b"))).toEqual({ kind: "ollama", model: "llama3:8b" });
   });

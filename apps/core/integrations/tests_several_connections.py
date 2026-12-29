@@ -9,7 +9,9 @@ import dataclasses
 from typing import Any
 from unittest import mock
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from accounts.services import AccountService
@@ -59,6 +61,25 @@ class SeveralLLMConnectionTests(TestCase):
         self.assertTrue(third["is_default"])
         self.assertEqual(self._defaults(), ["box"])
 
+    def test_moving_the_default_locks_both_rows_in_id_order_first(self) -> None:
+        self._create(llm_body())
+        laptop = self._create(llm_body(url=LAPTOP, name="laptop"))["id"]
+        with CaptureQueriesContext(connection) as queries:
+            self._send(
+                "put", f"/v1/connections/{laptop}", {**llm_body(url=LAPTOP), "name": None, "is_default": True}, 200
+            )
+        sql = [q["sql"] for q in queries.captured_queries]
+        locks = [i for i, q in enumerate(sql) if q.endswith("ORDER BY 1 ASC FOR NO KEY UPDATE") and laptop in q]
+        clears = [
+            i
+            for i, q in enumerate(sql)
+            if q.startswith('UPDATE "integrations_connection"') and '"is_default" = false' in q
+        ]
+        # FAILS (no lock, or after the clear) if the old default is cleared before both rows are locked
+        # in the order a step save locks them, which can deadlock with that save.
+        self.assertTrue(locks and clears and locks[0] < clears[0], sql)
+        self.assertIn('"is_default" OR', sql[locks[0]])  # the old default (home) as well as the new
+
     def test_the_first_is_the_default_even_sent_as_not(self) -> None:
         first = self._create({**llm_body(), "is_default": False})
         # FAILS (an account with an LLM connection and no default) if an
@@ -96,11 +117,11 @@ class SeveralLLMConnectionTests(TestCase):
         self._create(llm_body())
         second = self._create(llm_body(url=LAPTOP, name="laptop"))
         svc = ConnectionService(account_id=self.account_id)
-        self.assertEqual(getattr(svc.usable_llm().settings, "base_url", None), "http://ollama.test:11434/v1")
+        self.assertEqual(getattr(svc.usable_llm(None).settings, "base_url", None), "http://ollama.test:11434/v1")
         self._send(
             "put", f"/v1/connections/{second['id']}", {**llm_body(url=LAPTOP, name="laptop"), "is_default": True}, 200
         )
-        self.assertEqual(getattr(svc.usable_llm().settings, "base_url", None), LAPTOP)
+        self.assertEqual(getattr(svc.usable_llm(None).settings, "base_url", None), LAPTOP)
 
     def test_engines_lists_them_all_the_default_first_as_their_saves_checked_them(self) -> None:
         self._create(llm_body())

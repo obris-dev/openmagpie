@@ -175,10 +175,15 @@ class ConnectionReads:
         not): its default, the one runs use."""
         return self.default_of(ConnectionKind.LLM) is not None
 
-    def usable_llm(self) -> UsableConnection:
-        """The account's default LLM connection with its secrets, as `usable`
-        (`ConnectionNeeded.no_llm` when it has none)."""
-        connection = self.default_of(ConnectionKind.LLM)
+    def usable_llm(self, connection_id: str | None) -> UsableConnection:
+        """The account's LLM connection `connection_id` (its default when
+        None) with its secrets, as `usable` (`ConnectionNeeded.no_llm` when
+        there's no such one: none at all, or the one named is gone)."""
+        connection = (
+            self.default_of(ConnectionKind.LLM)
+            if connection_id is None
+            else self.rows(ConnectionKind.LLM).filter(id=connection_id).first()
+        )
         if connection is None:
             raise ConnectionNeeded.no_llm()
         return self.usable_of(connection)

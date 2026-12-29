@@ -35,7 +35,11 @@ same change.
   (`integrations/services/_connection/_report.py`). What orders the work
   that keeps it (`report_due_at`) is its own column, never read as the
   record. An edit made meanwhile always keeps its own, and a lost write
-  costs one more look, never a wrong decision: the record decides nothing.
+  costs one more look, never a wrong decision: the record decides nothing,
+  with one exception. A step save refuses a new model choice that its
+  connection's last complete list doesn't hold, since that run would fail
+  anyway (`ResourcesMixin.model_refusal`). A choice nobody changed always
+  saves, and a list that can't say refuses nothing.
 - **Separate stores are written as separate databases.** No transaction
   spans them and the happy path never leans on cleaning up after itself: write
   the store that can be left over harmlessly first (a secret before the row
@@ -52,7 +56,7 @@ same change.
   arrives, and from then on every kind uses it rather than a copy
   (`ResourceUsedBy` and `ResourceDeleteOperation` in
   `watches/operations/resource_steps.py`, over the schema's `ActionResource`,
-  shared by saved webhooks and saved signals). Stored and wire shapes name
+  shared by saved webhooks, saved signals and LLM connections). Stored and wire shapes name
   their kind from the first (`Connection.kind`, a `ConnectionKind`), so a
   second kind is additive and an older client can read around
   it. A kind is what the thing is for, not how it's reached: one thing
@@ -68,7 +72,7 @@ same change.
 - **All kinds in one table, each entry handed whole.** Everything known about a
   kind is one entry in one table, and code takes the kind's entry (or its key,
   to look the entry up) rather than its fields passed one by one, so a new kind
-  is one entry: `_KIND_SPECS` (`watches/services/watches/_resources.py`), the
+  is one entry: `_KIND_SPECS` (`watches/services/watches/_resource_kinds.py`), the
   step form registry `STEP_EDITORS`
   (`web/apps/app/src/app/(app)/watches/_components/step-forms/index.tsx`), the
   web's resource kinds (`web/apps/app/src/app/_lib/resource-kinds.ts`). Each
@@ -81,7 +85,7 @@ same change.
   states raises on one it doesn't handle, through the shared preflight check
   where there is one (`SourceService._assert_curated` in
   `feeds/services/sources.py`, `_spec` in
-  `watches/services/watches/_resources.py`), never a quiet `if ...: return` or
+  `watches/services/watches/_resource_kinds.py`), never a quiet `if ...: return` or
   a catch-all `else` that does nothing. A read of something a newer version
   wrote degrades instead (below).
 - **Different things are different models.** Each kind of thing an account
@@ -99,7 +103,7 @@ same change.
   `integrations/openbower/views.py` call `ResourceDeleteOperation`). When a
   consumer treats several owners' records alike, it states what it needs as a
   `Protocol` they meet (`ResourceService[Row]` in
-  `watches/services/watches/_resources.py`); a call into one owner uses that
+  `watches/services/watches/_resource_kinds.py`); a call into one owner uses that
   owner's own API and types (`SignalPush` and its `PushTarget`). A guard over
   what uses a record lives with the consumer
   (`watches/operations/resource_steps.py`). Feeds' guard and Watches tab
@@ -111,7 +115,9 @@ same change.
 - **Trust the receiving service with what it decides.** A save doesn't refuse
   what the service the data goes to judges of its own data: whether a value
   fits its column (a wrong mapping shows as a failed run with that service's
-  reason) or a column its signal no longer has (OpenBower skips it). Our own checks always stay ours:
+  reason) or a column its signal no longer has (OpenBower skips it), with the
+  one exception of an LLM step's new model choice (above, "One truth per
+  fact"). Our own checks always stay ours:
   where we connect (the outbound policy), account scope, our own rows.
 - **Our rules live on our server.** The server enforces each of its rules, and
   a fix to one lands there, never in one client only. A client checks early

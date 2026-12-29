@@ -24,6 +24,7 @@ from openmagpie.commands.watch._actions import (
     _run_action_mutation,
 )
 from openmagpie.commands.watch._crud import _action_edit_seed, _action_recreate_note
+from openmagpie.commands.watch._render import RESOURCE_WORDS
 from openmagpie_schema.watch import (
     WatchActionInput,
     WatchActionMutationResponse,
@@ -31,6 +32,7 @@ from openmagpie_schema.watch import (
     build_watch_action_input,
     build_watch_action_wire,
 )
+from openmagpie_schema.watch_enums import ActionResourceKind
 
 
 def _wire(action_id: str) -> WatchActionWire:
@@ -299,6 +301,21 @@ class ActionNamesItsResourceTests(unittest.TestCase):
         self.assertIn(("sends to", "Hiring alerts (wh1)"), self._get("webhook", webhook, "Hiring alerts"))
         self.assertIn(("sends to", "Hiring leads (sg1)"), self._get("bower", signal, "Hiring leads"))
         self.assertIn(("sends to", "a saved OpenBower signal that's gone (sg1)"), self._get("bower", signal, None))
+
+    def test_an_llm_step_says_the_connection_it_runs_on(self) -> None:
+        pinned = {"instructions": "x", "connection_id": "conn1"}
+        # FAILS if an LLM step reads as sending to its connection.
+        self.assertIn(("runs on", "Home Ollama (conn1)"), self._get("semantic_filter", pinned, "Home Ollama"))
+        self.assertIn(
+            ("runs on", "an LLM connection that's gone (conn1)"),
+            self._get("extract", {**pinned, "fields": [{"name": "who", "description": "d"}]}, None),
+        )
+        on_default = self._get("semantic_filter", {"instructions": "x"}, None)
+        # FAILS if a step naming no connection doesn't say it runs on the default.
+        self.assertIn(("runs on", "the default LLM"), on_default)
+
+    def test_every_resource_kind_has_its_words(self) -> None:
+        self.assertEqual(set(RESOURCE_WORDS), set(ActionResourceKind))
 
     def test_an_edit_preview_names_it_too(self) -> None:
         # Every view of a step goes through one printer: add / edit / config

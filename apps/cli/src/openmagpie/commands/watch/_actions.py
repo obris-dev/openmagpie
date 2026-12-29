@@ -53,7 +53,7 @@ from .._shared import (
 from ._apps import WATCH_ACTION_TEMPLATE_YAML, action_app
 from ._config import _config_json, _edit_seed_config
 from ._newer_steps import editable_step, say_newer_step, say_newer_steps, step_json, step_record
-from ._render import resource_label
+from ._render import resource_field
 
 # The change `_run_action_mutation` runs, by name (only an add's preview has no id).
 ACTION_CHANGE = {"ADD": "add", "EDIT": "edit", "MOVE": "move"}
@@ -113,8 +113,8 @@ def _print_action_detail(a: WatchActionWire, *, title: str | None = None) -> Non
     ]
     # A resource is named on every view of a step (get, and each edit's
     # preview): its config holds only the id.
-    if (sends_to := resource_label(a)) is not None:
-        fields.append(("sends to", sends_to))
+    if (resource := resource_field(a)) is not None:
+        fields.append(resource)
     _print_detail(title or f"action {a.id}", fields)
     console.log("\nconfig:")  # the server-redacted config blob, in full
     # `config` is a typed per-kind model (built-in) or a plain dict (plugin kind);
@@ -296,7 +296,6 @@ def _run_action_mutation(
     change: str,
     dry_run: bool,
     yes: bool,
-    check_preview: Callable[[WatchActionWire], None] | None = None,
 ) -> WatchActionWire | None:
     """Shared dry-run preview -> confirm -> apply for `watch action add`,
     `edit` (and `config` / `auth`, which edit) and `move`, mirroring
@@ -307,9 +306,7 @@ def _run_action_mutation(
     None on `--dry-run` (nothing applied). The interactive `[y/N]` confirm still
     gates a real apply; `--yes` skips it (required when piped). The response
     NESTS the action node under `.action` (dry-run add leaves `action.id` empty
-    since nothing persisted). `check_preview` sees the preview before the
-    dry-run stop and the confirm, and refuses (raising) what the server's
-    answer shows it can't keep."""
+    since nothing persisted)."""
     if change not in ACTION_CHANGE.values():
         raise ValueError(f"_run_action_mutation: unknown change {change!r}")
     noun, is_new = change, change == ACTION_CHANGE["ADD"]
@@ -324,8 +321,6 @@ def _run_action_mutation(
     label = preview.action.id
     title = f"Would {noun} action {label}:" if label else f"Would {noun} this action:"
     _print_action_detail(preview.action, title=title)
-    if check_preview is not None:
-        check_preview(preview.action)
     if dry_run:
         console.warn("Dry run only. Nothing was changed.")
         return None

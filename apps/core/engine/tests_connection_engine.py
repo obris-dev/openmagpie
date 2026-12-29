@@ -51,7 +51,7 @@ class ConnectionEngineTests(TestCase):
         return report
 
     def _judge(self, outcome: JudgmentResult | BaseException) -> None:
-        engine = registry.engine_for(self.account_id)
+        engine = registry.engine_for(self.account_id, None)
         assert isinstance(engine, ConnectionEngine)
         judge = (
             mock.Mock(side_effect=outcome) if isinstance(outcome, BaseException) else mock.Mock(return_value=outcome)
@@ -60,7 +60,7 @@ class ConnectionEngineTests(TestCase):
             engine.judge(mock.Mock(), instructions="anything")
 
     def test_the_registry_binds_the_engine_to_the_default_connection(self) -> None:
-        engine = registry.engine_for(self.account_id)
+        engine = registry.engine_for(self.account_id, None)
         assert isinstance(engine, ConnectionEngine)
         self.assertEqual(engine.connection_id, str(self.connection.id))
 
@@ -104,7 +104,7 @@ class ConnectionEngineTests(TestCase):
 
     def test_one_that_agrees_with_whats_kept_writes_nothing(self) -> None:
         self._checked()
-        engine = registry.engine_for(self.account_id)
+        engine = registry.engine_for(self.account_id, None)
         assert isinstance(engine, ConnectionEngine)
         with mock.patch.object(engine.engine, "judge", return_value=JUDGED), self.assertNumQueries(1):
             engine.judge(mock.Mock(), instructions="anything")

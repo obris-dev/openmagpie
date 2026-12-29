@@ -36,7 +36,6 @@ class ActionAuthTests(unittest.TestCase):
         *,
         read: str = "tok",
         current: WatchActionWire | None = None,
-        older_server: bool = False,
         tty: bool = True,
         **options: Any,
     ) -> mock.Mock:
@@ -45,9 +44,7 @@ class ActionAuthTests(unittest.TestCase):
         api.get_action.return_value = current
 
         def edit(action_id: str, kind: str, config: dict, *, dry_run: bool) -> WatchActionMutationResponse:
-            # The server answers with what it kept: an older one drops `auth`.
-            kept = {key: value for key, value in config.items() if not (older_server and key == "auth")}
-            action = build_watch_action_wire(id=action_id, kind=kind, rank=1, config=kept)
+            action = build_watch_action_wire(id=action_id, kind=kind, rank=1, config=config)
             return WatchActionMutationResponse(dry_run=dry_run, action=action)
 
         api.edit_action.side_effect = edit
@@ -156,12 +153,6 @@ class ActionAuthTests(unittest.TestCase):
             "`magpie watch action edit act1`.",
         )
         self.api.edit_action.assert_not_called()
-
-    def test_an_older_server_that_drops_auth_is_refused_before_anything_is_applied(self) -> None:
-        with self.assertRaises(typer.Exit):
-            self._run(AuthChoice.BEARER, older_server=True)
-        self.assertIn("doesn't support webhook auth yet", self.console.error.call_args.args[0])
-        self.assertEqual([call.kwargs["dry_run"] for call in self.api.edit_action.call_args_list], [True])
 
     def test_an_auth_that_wont_validate_is_refused_before_any_header_is_removed(self) -> None:
         self._refused(AuthChoice.API_KEY, header="")

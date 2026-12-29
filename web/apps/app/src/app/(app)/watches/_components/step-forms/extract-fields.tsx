@@ -115,6 +115,7 @@ export function ExtractFields({ values, onChange, errors, idPrefix, autoFocus }:
       <ModelField
         id={id(EXTRACT_FIELD.ENGINE)}
         value={values.model}
+        connectionId={values.connectionId}
         error={errors[EXTRACT_FIELD.ENGINE]}
         onChange={(model) => onChange({ ...values, model })}
       />

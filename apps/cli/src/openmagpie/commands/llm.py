@@ -101,7 +101,8 @@ def list_(
     """List the models a step can run on: each LLM connection's, the default first.
 
     As last checked (CHECKED): `magpie connection check <connection_id>`
-    asks one now. A step runs on its connection's default model (DEFAULT
+    asks one now. A step runs on the connection its `connection_id` names
+    (null: the default) and on that connection's default model (DEFAULT
     MODEL) unless its `engine.model` names another."""
     listed = app_ctx().api.engine.list()
     _emit_columns_items(

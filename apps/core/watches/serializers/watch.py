@@ -80,7 +80,8 @@ class WatchCreateSerializer(serializers.Serializer):
         kinds = known_kinds()  # read once; the registry is fixed for the request
         action_svc = WatchActionService(account_id=self.context["account_id"])
         resources: dict[int, ActionResource | None] = {}  # what each step points at
-        for i, raw in enumerate(attrs.get("actions") or []):
+        raws = attrs.get("actions") or []
+        for i, raw in enumerate(raws):
             kind = raw.get("kind") if isinstance(raw, dict) else None
             config = raw.get("config") if isinstance(raw, dict) else None
             if kind not in kinds:
