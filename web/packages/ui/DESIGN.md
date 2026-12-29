@@ -918,7 +918,19 @@ chart reads in the reader's own time zone.
   showing what a row holds on its button ("title" over "The post"), picks
   a row's value from many (an OpenBower column's From); `Combobox` where typing is the
   field itself,
-  `Textarea` for pastes. Errors sit under the field they belong to (the form
+  `Textarea` for pastes. A pick from many choices grouped by what they
+  belong to (a step's Model: "Default (<model>)" first, the default
+  connection's name beside it, then each LLM connection's models under its
+  name, the default first) is the same grouped search menu, the pick on its
+  button with its group ("gpt-5.4-mini (OpenAI)") and its menu as wide as
+  the field (a search menu is never under 22rem, nor over 40rem); a heading may say one
+  word at its right ("Can't reach" in the warning color, its choices off;
+  "Not checked yet"). A field whose choices are managed elsewhere carries
+  its links on its label's line, at the right, `|` between them ("Edit in
+  Settings | Add a connection"), wrapping under the label when narrow; a
+  fix for the pick sits under the field only while it applies ("Can't
+  reach Local Llama | Check again").
+  Errors sit under the field they belong to (the form
   checks what it can; the server's refusal is mapped back by `fieldErrors`);
   only an error that belongs to no field goes above the buttons.
 - **Ask for the job; put defaults under Advanced.** A form shows the fields its

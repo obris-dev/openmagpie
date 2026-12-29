@@ -157,12 +157,12 @@ describe("a refused extract", () => {
         {
           "config.fields[1].name": "must match the pattern",
           "config.fields": "names must be unique",
-          "config.engine.kind": "unknown engine",
+          "config.engine.model": "pick its connection",
         },
         shown,
       ),
     ).toEqual({
-      fields: { "fields[1].name": "must match the pattern", fields: "names must be unique", engine: "unknown engine" },
+      fields: { "fields[1].name": "must match the pattern", fields: "names must be unique", engine: "pick its connection" },
       other: null,
     });
   });

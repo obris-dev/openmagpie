@@ -33,7 +33,8 @@ class EngineListResponse(BaseModel):
     """`GET /v1/engines` envelope. Each of the account's LLM connections
     (`items`), the default first, none when it has none;
     `default_connection_id` is the one a step runs on (null when the account
-    has none), and `default_kind` the engine that connection runs on."""
+    has none). `default_kind` is deprecated: the engine that connection runs
+    on, which no client needs (a step's engine is its connection's)."""
 
     items: list[EngineStatus] = []
     default_kind: str = ""

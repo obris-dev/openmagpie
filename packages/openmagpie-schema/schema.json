@@ -1897,7 +1897,7 @@
       "type": "string"
     },
     "EngineListResponse": {
-      "description": "`GET /v1/engines` envelope. Each of the account's LLM connections\n(`items`), the default first, none when it has none;\n`default_connection_id` is the one a step runs on (null when the account\nhas none), and `default_kind` the engine that connection runs on.",
+      "description": "`GET /v1/engines` envelope. Each of the account's LLM connections\n(`items`), the default first, none when it has none;\n`default_connection_id` is the one a step runs on (null when the account\nhas none). `default_kind` is deprecated: the engine that connection runs\non, which no client needs (a step's engine is its connection's).",
       "properties": {
         "default_connection_id": {
           "anyOf": [
@@ -1929,7 +1929,7 @@
       "type": "object"
     },
     "EngineSpec": {
-      "description": "Which engine + model an LLM-backed action uses.\n\nA step runs on its LLM connection (`connection_id`, else the account's\ndefault), on the API that connection speaks. `kind` doesn't pick it: a saved step keeps it as it was, and a\nsave refuses one this server has no engine for (policy; the pure package\ncan't know the registry). `model`, when non-empty, is the model the step\nruns with (else the connection's default model).",
+      "description": "Which engine + model an LLM-backed action uses.\n\nA step runs on its LLM connection (`connection_id`, else the account's\ndefault), on the API that connection speaks. `model`, when non-empty, is\nthe model the step runs with (else the connection's default model); a\nchanged model names its connection. `kind` is unused: kept as sent, for\nan older client, and never read.",
       "properties": {
         "kind": {
           "default": "",

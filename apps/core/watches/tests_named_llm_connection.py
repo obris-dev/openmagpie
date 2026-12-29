@@ -138,11 +138,20 @@ class StepModelTests(_Steps):
                 # FAILS (201) if the step's model isn't checked against what its connection listed.
                 self.assertIn(f"lab.test {self.REFUSED}", str(refused.json()["actions"]["0"]))
 
-    def test_the_default_connections_list_is_read_for_a_step_on_the_default(self) -> None:
+    def test_a_new_model_names_its_connection_and_an_older_step_without_one_still_saves(self) -> None:
         _listed(self.home, ["m"])
-        refused = self._watch(_filter(engine={"model": "gpt-9"}))
+        refused = self._watch(_filter(engine={"model": "m"}))
+        # FAILS (201) if a model can be picked without the connection it runs on.
         self.assertEqual(refused.status_code, 400, refused.content)
-        self.assertIn(self.REFUSED, str(refused.json()))
+        self.assertIn("Pick the connection this model runs on", str(refused.json()))
+        # Default (no model) follows the default; so does an older step saved with a model only.
+        self.assertEqual(self._watch(_filter()).status_code, 201)
+        step = self._watch(_filter(connection_id=self.home, engine={"model": "m"})).json()["actions"][0]
+        action = WatchAction.objects.get(id=step["id"])
+        action.config = {**action.config, "connection_id": None}
+        action.save(update_fields=["config"])
+        older = {"kind": "semantic_filter", "config": {**step["config"], "connection_id": None, "instructions": "y"}}
+        self.assertEqual(self.client.put(f"/v1/actions/{step['id']}", older, format="json").status_code, 200)
 
     def test_adding_and_editing_a_step_are_checked_too(self) -> None:
         _listed(self.lab, ["big"])
@@ -173,7 +182,7 @@ class StepModelTests(_Steps):
         self.assertEqual(self.client.put(f"/v1/actions/{step['id']}", edit, format="json").status_code, 200)
         whole = {"name": "Renamed", "feed_ids": [], "actions": [{"id": step["id"], **edit}]}
         self.assertEqual(self.client.put(f"/v1/watches/{made['id']}", whole, format="json").status_code, 200)
-        moved = {**edit, "config": {**edit["config"], "engine": {"kind": "", "model": "gpt-9"}}}
+        moved = {**edit, "config": {**edit["config"], "engine": {"model": "gpt-9"}}}
         whole["actions"] = [{"id": step["id"], **moved}]
         refused = self.client.put(f"/v1/watches/{made['id']}", whole, format="json")
         self.assertEqual(refused.status_code, 400, refused.content)
@@ -201,14 +210,14 @@ class StepModelTests(_Steps):
     def test_the_refusal_names_a_connection_that_does_serve_it(self) -> None:
         _listed(self.home, ["m"])
         _listed(self.lab, ["big"])
-        refused = self._watch(_filter(engine={"model": "big"}))
+        refused = self._watch(_filter(connection_id=self.home, engine={"model": "big"}))
         self.assertEqual(refused.status_code, 400, refused.content)
         self.assertIn("(lab.test serves it)", str(refused.json()))
 
     def test_keeping_the_model_but_moving_its_connection_is_checked(self) -> None:
         _listed(self.home, ["big"])
         _listed(self.lab, ["small"])
-        step = self._watch(_filter(engine={"model": "big"})).json()["actions"][0]
+        step = self._watch(_filter(connection_id=self.home, engine={"model": "big"})).json()["actions"][0]
         moved = {"kind": "semantic_filter", "config": {**step["config"], "connection_id": self.lab}}
         refused = self.client.put(f"/v1/actions/{step['id']}", moved, format="json")
         # FAILS (200) if the unchanged-choice check looks at the model alone.

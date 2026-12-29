@@ -56,8 +56,8 @@ class SemanticFilterConfig(EngineActionConfigBase):
         return self.model_dump(mode="json")
 
     def summary(self) -> WatchActionConfigSummary:
-        # engine_label() renders the "use server default" placeholder, so the preview
-        # reads "engine(default) >= 0.80", not a bare ">= 0.80".
+        # engine_label() renders the placeholder, so the preview reads
+        # "default model >= 0.80", not a bare ">= 0.80".
         return WatchActionConfigSummary(detail=f"{self.engine_label()} >= {self.threshold:.2f}")
 
     def merge_preserving(self, prior: WatchActionConfigBase) -> SemanticFilterConfig:

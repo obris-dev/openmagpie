@@ -11,7 +11,7 @@ export type StepConfig = Record<string, unknown>;
 export type StepForm<D, C = StepConfig> = {
   /** The settings its fields show an error under; a refusal of any other is
    * said above the buttons. A nested one maps to the field above it
-   * (`engine.kind` to `engine`), one in a list's row keeps its row's path
+   * (`engine.model` to `engine`), one in a list's row keeps its row's path
    * (`fields[1].name`), so it lands on that row. */
   fields: readonly string[];
   /** The field each value shows under, so editing a value clears the

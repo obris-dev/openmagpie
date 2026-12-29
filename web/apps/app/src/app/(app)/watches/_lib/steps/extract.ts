@@ -49,7 +49,7 @@ export const EXTRACT_VIEW = sealed({
     { label: "Fields", list: c.fields.map((field) => ({ name: field.name, detail: field.description })) },
     ...(c.instructions.trim() ? [{ label: "Instructions", value: c.instructions.trim() }] : []),
     { label: "Reads linked articles", value: yesNo(c.fetch_external_content) },
-    { label: "Model", value: c.engine?.model || "Server default" },
+    { label: "Model", value: c.engine?.model || "Default" },
   ],
   result: ExtractResultSchema,
   // What it found for each field it looked for (`fieldValues`).

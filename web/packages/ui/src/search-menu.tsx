@@ -14,7 +14,12 @@ import { matchRuns } from "./search-groups";
 /** A menu choice; `group` is the heading it's listed under, shown once above
  * the first choice of each group ("The post", "Step 1: Extract"), so give a
  * grouped menu its choices group by group (`searchGroups` narrows them). */
-export type SearchMenuChoice<T> = ComboboxChoice<T> & { group?: string; groupContent?: ReactNode };
+export type SearchMenuChoice<T> = ComboboxChoice<T> & {
+  group?: string;
+  groupContent?: ReactNode;
+  /** Shown but not pickable (a model on an LLM that can't be reached). */
+  disabled?: boolean;
+};
 
 /** `text` with the words of `query` that it holds in bold, for showing what a
  * search matched. */
@@ -142,7 +147,12 @@ export function SearchMenu<T>({
           </>
         )}
       </PopoverButton>
-      <PopoverPanel anchor="bottom start" className="w-[min(22rem,calc(100vw-2rem))] p-2">
+      {/* As wide as its button (a picker drawn as a field), never under
+          22rem (a "+ Add" button's menu), at most 40rem and the screen. */}
+      <PopoverPanel
+        anchor="bottom start"
+        className="w-[min(max(22rem,var(--button-width)),40rem,calc(100vw-2rem))] p-2"
+      >
         {({ close }) => (
           <>
           <Opened onOpenChange={onOpenChange} />
@@ -177,7 +187,8 @@ export function SearchMenu<T>({
                     <ComboboxOption
                       key={choice.key}
                       value={{ kind: PICKED.ONE, value: choice.value }}
-                      className="cursor-pointer px-3 py-2 text-foreground select-none data-focus:bg-wash"
+                      disabled={choice.disabled}
+                      className="cursor-pointer px-3 py-2 text-foreground select-none data-disabled:cursor-default data-disabled:opacity-40 data-focus:bg-wash"
                     >
                       {choice.content}
                     </ComboboxOption>

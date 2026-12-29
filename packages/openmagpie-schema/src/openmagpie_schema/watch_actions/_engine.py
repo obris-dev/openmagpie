@@ -25,10 +25,10 @@ class EngineSpec(BaseModel):
     """Which engine + model an LLM-backed action uses.
 
     A step runs on its LLM connection (`connection_id`, else the account's
-    default), on the API that connection speaks. `kind` doesn't pick it: a saved step keeps it as it was, and a
-    save refuses one this server has no engine for (policy; the pure package
-    can't know the registry). `model`, when non-empty, is the model the step
-    runs with (else the connection's default model).
+    default), on the API that connection speaks. `model`, when non-empty, is
+    the model the step runs with (else the connection's default model); a
+    changed model names its connection. `kind` is unused: kept as sent, for
+    an older client, and never read.
     """
 
     kind: str = ""
@@ -81,13 +81,11 @@ class EngineActionConfigBase(WatchActionConfigBase):
         )
 
     def engine_label(self) -> str:
-        """The engine + model rendered for a config `summary()`: `engine(default)`
-        for the empty 'use server default' kind, else `kind | model` (or
-        `engine(kind)` when no model override), then ` on <connection_id>`
-        for a step that names its connection. One place for the "default"
-        placeholder, shared by every engine-backed kind's summary."""
-        kind = self.engine.kind or "default"
-        label = f"{kind} | {self.engine.model}" if self.engine.model else f"engine({kind})"
+        """The model rendered for a config `summary()`: its `model`, or
+        `default model` when it names none, then ` on <connection_id>` for a
+        step that names its connection. One place for the placeholder, shared
+        by every engine-backed kind's summary."""
+        label = self.engine.model or "default model"
         return label if self.connection_id is None else f"{label} on {self.connection_id}"
 
 

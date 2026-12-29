@@ -39,7 +39,9 @@ same change.
   with one exception. A step save refuses a new model choice that its
   connection's last complete list doesn't hold, since that run would fail
   anyway (`ResourcesMixin.model_refusal`). A choice nobody changed always
-  saves, and a list that can't say refuses nothing.
+  saves, and a list that can't say refuses nothing. A model belongs to its
+  LLM: a changed model names its connection, and only "no model" follows
+  the default.
 - **Separate stores are written as separate databases.** No transaction
   spans them and the happy path never leans on cleaning up after itself: write
   the store that can be left over harmlessly first (a secret before the row

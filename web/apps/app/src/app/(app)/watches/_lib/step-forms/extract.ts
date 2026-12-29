@@ -1,6 +1,6 @@
 import type { ExtractConfig } from "@magpie/schema";
 
-import { CONNECTION_FIELD, engineOf, readLinkedChanged, savedConnection, savedModel, savedReadLinked } from "./engine";
+import { engineConfig, readLinkedChanged, savedConnection, savedModel, savedReadLinked } from "./engine";
 import { newCheck } from "@/app/_lib/form-check";
 import { nextRowKey } from "@/app/_lib/row-key";
 import { checkNames, rowKey } from "./keys";
@@ -40,7 +40,8 @@ export const EXTRACT_INSTRUCTIONS_MAX = 2048;
 export type FieldRow = { key: string; name: string; description: string; saved: string | null };
 
 /** An extract's form: its fields, the instructions for all of them, whether it
- * reads the page a post links to, and the model (empty for the server's). */
+ * reads the page a post links to, and the LLM connection it runs on (null:
+ * the default) with its model (empty: that connection's default model). */
 export type ExtractValues = {
   fields: FieldRow[];
   instructions: string;
@@ -77,7 +78,7 @@ export const EXTRACT_FORM: StepForm<ExtractValues, ExtractConfig> = {
     instructions: EXTRACT_FIELD.INSTRUCTIONS,
     readLinked: EXTRACT_FIELD.READ_LINKED,
     model: EXTRACT_FIELD.ENGINE,
-    connectionId: EXTRACT_FIELD.ENGINE, // carried, never edited here: a refusal of it sits with Model
+    connectionId: EXTRACT_FIELD.ENGINE, // picked with the model: a refusal of it sits with Model
   },
   empty: () => ({ fields: [fieldRow()], instructions: "", readLinked: true, model: "", connectionId: null }),
   fromConfig: (config) => ({
@@ -95,8 +96,7 @@ export const EXTRACT_FORM: StepForm<ExtractValues, ExtractConfig> = {
     })),
     [EXTRACT_FIELD.INSTRUCTIONS]: values.instructions.trim(),
     [EXTRACT_FIELD.READ_LINKED]: values.readLinked,
-    [EXTRACT_FIELD.ENGINE]: engineOf(values.model),
-    [CONNECTION_FIELD]: values.connectionId,
+    ...engineConfig(values),
   }),
   changed: (values) => readLinkedChanged(values.readLinked),
   check: (values) => {

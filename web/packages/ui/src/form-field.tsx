@@ -15,6 +15,9 @@ export interface FormFieldProps {
    * empty), nor are ones with a default (they always have a value). */
   optional?: boolean;
   error?: string;
+  /** Actions on the label's line, at its right (links to where the choice
+   * is managed); they wrap under the label when the row is narrow. */
+  actions?: ReactNode;
   children: ReactNode;
   className?: string;
 }
@@ -32,21 +35,20 @@ export function FormField({
   keepHint = false,
   optional = false,
   error,
+  actions,
   children,
   className,
 }: FormFieldProps) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <label htmlFor={htmlFor} className="block text-sm font-medium text-foreground">
-        {label}
-        {/* A real space, so it's read "Instructions Optional", not as one word. */}
-        {optional && (
-          <>
-            {" "}
-            <span className="ml-0.5 font-normal text-muted">Optional</span>
-          </>
-        )}
-      </label>
+      {actions ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <FieldLabel htmlFor={htmlFor} label={label} optional={optional} />
+          <div className="text-xs">{actions}</div>
+        </div>
+      ) : (
+        <FieldLabel htmlFor={htmlFor} label={label} optional={optional} />
+      )}
       {children}
       {error && keepHint && hint ? (
         <div id={fieldMessageId(htmlFor)} className="space-y-1">
@@ -65,5 +67,20 @@ export function FormField({
         </p>
       ) : null}
     </div>
+  );
+}
+
+function FieldLabel({ htmlFor, label, optional }: { htmlFor: string; label: string; optional: boolean }) {
+  return (
+    <label htmlFor={htmlFor} className="block text-sm font-medium text-foreground">
+      {label}
+      {/* A real space, so it's read "Instructions Optional", not as one word. */}
+      {optional && (
+        <>
+          {" "}
+          <span className="ml-0.5 font-normal text-muted">Optional</span>
+        </>
+      )}
+    </label>
   );
 }
