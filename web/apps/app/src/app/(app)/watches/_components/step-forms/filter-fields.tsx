@@ -46,6 +46,7 @@ export function FilterFields({ values, onChange, errors, idPrefix, autoFocus }: 
       <ModelField
         id={id(FILTER_FIELD.ENGINE)}
         value={values.model}
+        connectionId={values.connectionId}
         error={errors[FILTER_FIELD.ENGINE]}
         onChange={(model) => onChange({ ...values, model })}
       />

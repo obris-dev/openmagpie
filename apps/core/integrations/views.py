@@ -1,5 +1,7 @@
 """`/v1/connections`: an account's connections (list, create, read, edit,
-delete), a check, and Check now (`<id>/check`). A body is checked as the
+delete), a check, Check now (`<id>/check`), and what runs on an LLM
+connection (`<id>/used-by`, `<id>/watches`; its delete refused while a step
+names it). A body is checked as the
 shared models say (`ConnectionInput`, `ConnectionCheckInput`, then its
 kind's settings); a refusal names its field. Every create, edit, check and
 Check now is throttled per user (`connection_check`: one may call the
@@ -14,6 +16,7 @@ from rest_framework.response import Response
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_after, parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
+from openmagpie_schema.connection_kinds import step_resource_kind
 from openmagpie_schema.connection_refusals import ConnectionDefaultDeleteRefusedResponse
 from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import (
@@ -22,8 +25,17 @@ from openmagpie_schema.connections import (
     ConnectionKind,
     ConnectionListResponse,
 )
+from openmagpie_schema.watch_actions import ActionResource
+from watches.operations.resource_steps import (
+    MAX_WATCHES_PAGE,
+    NAMED_WATCHES,
+    ResourceDeleteOperation,
+    ResourceInUseError,
+    ResourceUsedBy,
+)
 
 from .api import CallsOutThrottled, ConnectionNotFound, ConnectionScopedAPIView, ConnectionSvcMixin, connection_needed
+from .models import Connection
 from .serializers import connection_mutation, connection_wire
 from .services import (
     ConnectionChanged,
@@ -100,8 +112,9 @@ class ConnectionListCreateView(_CallsOutThrottled, ConnectionSvcMixin, AccountSc
 
 class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
     """GET / PUT / DELETE /v1/connections/<id>; a delete disconnects. A
-    delete of the default while others of its kind are left, and a PUT or
-    DELETE another write came before, are 409s."""
+    delete of an LLM connection a step names, of the default while others of
+    its kind are left, and a PUT or DELETE another write came before, are
+    409s."""
 
     def get(self, request, connection_id: str):
         return Response(connection_wire(self.connection).model_dump(mode="json"))
@@ -126,7 +139,13 @@ class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
 
     def delete(self, request, connection_id: str):
         try:
-            self.connection_svc.delete(self.connection)
+            if (resource := _step_resource(self.connection)) is not None:
+                # A step can use it: refused while one does, as a saved webhook's.
+                ResourceDeleteOperation(request.account_id, resource).run()
+            else:
+                self.connection_svc.delete(self.connection)
+        except ResourceInUseError as exc:
+            return Response(exc.refusal().model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         except ConnectionGone:
             raise ConnectionNotFound(connection_id) from None
         except ConnectionChanged as exc:
@@ -136,6 +155,53 @@ class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
             refusal = ConnectionDefaultDeleteRefusedResponse(detail=str(exc))
             return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _step_resource(connection: Connection) -> ActionResource | None:
+    """The connection as a step names it, or None for a kind no step uses
+    (its `CONNECTION_KINDS` entry's `step_resource`)."""
+    resource_kind = step_resource_kind(ConnectionKind(connection.kind))
+    return None if resource_kind is None else ActionResource(resource_kind, str(connection.id))
+
+
+class _StepResourceMixin:
+    """For a view about what uses one connection: its resource, a 404 for
+    a kind no step uses (as for one that isn't the account's)."""
+
+    connection: Connection
+
+    def _resource(self) -> ActionResource:
+        if (resource := _step_resource(self.connection)) is None:
+            raise ConnectionNotFound(str(self.connection.id))
+        return resource
+
+
+class ConnectionUsedByView(_StepResourceMixin, ConnectionScopedAPIView):
+    """GET /v1/connections/<id>/used-by: the watches with a step that names
+    the LLM connection, newest first, each with how many of its steps do, a
+    page at a time (`?after=<next_cursor>`, `?limit=`, at most
+    `MAX_WATCHES_PAGE`): the Edit drawer's Used by and the in-use delete.
+    The default's counts the steps that name no connection, which run on
+    it. 404 for a connection no step can use."""
+
+    def get(self, request, connection_id: str):
+        limit = parse_limit(request, default=NAMED_WATCHES, maximum=MAX_WATCHES_PAGE)
+        used_by = ResourceUsedBy(request.account_id, self._resource(), row=self.connection)
+        used = used_by.page(limit, after=parse_after(request))
+        return Response(used.model_dump(mode="json"))
+
+
+class ConnectionWatchesView(_StepResourceMixin, ConnectionScopedAPIView):
+    """GET /v1/connections/<id>/watches: the watches with a step that names
+    the LLM connection (or runs on it as the default, as Used by), newest first, a page at
+    a time (`?after=`, `?limit=`), as the watch list answers them, for
+    `magpie watch list --connection`. 404 for a connection no step can use."""
+
+    def get(self, request, connection_id: str):
+        page = ResourceUsedBy(request.account_id, self._resource(), row=self.connection).watches(
+            after=parse_after(request), limit=parse_limit(request)
+        )
+        return Response(page.model_dump(mode="json"))
 
 
 class ConnectionCheckView(_CallsOutThrottled, ConnectionSvcMixin, AccountScopedAPIView):

@@ -9,6 +9,7 @@ default (a row it can't read is read as not reported yet)."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Self
 
 from pydantic import AwareDatetime, BaseModel, Field
@@ -17,6 +18,12 @@ from .connections import ConnectionCheckResponse
 
 # The most model names an LLM's report keeps (its check's list).
 LLM_REPORT_MODELS_MAX = 500
+
+
+def llm_serves(models: Sequence[str], model: str) -> bool:
+    """Whether `model` is one of `models`, an LLM's list; a name without a
+    tag is its `:latest` (Ollama lists `llama3:latest` and runs `llama3` as it)."""
+    return model in models or (":" not in model and f"{model}:latest" in models)
 
 
 class ConnectionReport(BaseModel):
@@ -79,6 +86,15 @@ class LLMReport(ConnectionReport):
 
     def listed(self) -> list[str]:
         return self.models
+
+    def says_serves(self, model: str) -> bool | None:
+        """Whether it serves `model`, as its last check listed: None when
+        that list can't say what it doesn't serve (it listed none, or as
+        many as a report keeps, so it may be cut short) or for no model
+        (`""`: the connection's default, which it serves)."""
+        if not model or not self.models or len(self.models) >= LLM_REPORT_MODELS_MAX:
+            return None
+        return llm_serves(self.models, model)
 
     @classmethod
     def of_check(cls, result: ConnectionCheckResponse, *, at: AwareDatetime) -> Self:

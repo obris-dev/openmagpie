@@ -68,7 +68,7 @@ class LLMConnectionRunTests(TestCase):
 
     def test_a_step_runs_on_the_accounts_connection(self) -> None:
         _connection(self.account_id, self.user_id)
-        bound = engine_registry.engine_for(self.account_id)
+        bound = engine_registry.engine_for(self.account_id, None)
         assert isinstance(bound, ConnectionEngine)
         engine = bound.engine
         assert isinstance(engine, OpenAICompatEngine)

@@ -1,6 +1,6 @@
 import type { ExtractConfig } from "@magpie/schema";
 
-import { engineOf, readLinkedChanged, savedModel, savedReadLinked } from "./engine";
+import { CONNECTION_FIELD, engineOf, readLinkedChanged, savedConnection, savedModel, savedReadLinked } from "./engine";
 import { newCheck } from "@/app/_lib/form-check";
 import { nextRowKey } from "@/app/_lib/row-key";
 import { checkNames, rowKey } from "./keys";
@@ -41,7 +41,13 @@ export type FieldRow = { key: string; name: string; description: string; saved: 
 
 /** An extract's form: its fields, the instructions for all of them, whether it
  * reads the page a post links to, and the model (empty for the server's). */
-export type ExtractValues = { fields: FieldRow[]; instructions: string; readLinked: boolean; model: string };
+export type ExtractValues = {
+  fields: FieldRow[];
+  instructions: string;
+  readLinked: boolean;
+  model: string;
+  connectionId: string | null;
+};
 
 /** A row, empty unless given what's typed; `saved`, the key of the saved
  * field it opens. */
@@ -71,13 +77,15 @@ export const EXTRACT_FORM: StepForm<ExtractValues, ExtractConfig> = {
     instructions: EXTRACT_FIELD.INSTRUCTIONS,
     readLinked: EXTRACT_FIELD.READ_LINKED,
     model: EXTRACT_FIELD.ENGINE,
+    connectionId: EXTRACT_FIELD.ENGINE, // carried, never edited here: a refusal of it sits with Model
   },
-  empty: () => ({ fields: [fieldRow()], instructions: "", readLinked: true, model: "" }),
+  empty: () => ({ fields: [fieldRow()], instructions: "", readLinked: true, model: "", connectionId: null }),
   fromConfig: (config) => ({
     fields: savedFields(config),
     instructions: typeof config.instructions === "string" ? config.instructions : "",
     readLinked: savedReadLinked(config),
     model: savedModel(config),
+    connectionId: savedConnection(config),
   }),
   toConfig: (values, prior: StepConfig = {}) => ({
     ...prior,
@@ -88,6 +96,7 @@ export const EXTRACT_FORM: StepForm<ExtractValues, ExtractConfig> = {
     [EXTRACT_FIELD.INSTRUCTIONS]: values.instructions.trim(),
     [EXTRACT_FIELD.READ_LINKED]: values.readLinked,
     [EXTRACT_FIELD.ENGINE]: engineOf(values.model),
+    [CONNECTION_FIELD]: values.connectionId,
   }),
   changed: (values) => readLinkedChanged(values.readLinked),
   check: (values) => {

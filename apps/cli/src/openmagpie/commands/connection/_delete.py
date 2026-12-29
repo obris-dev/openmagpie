@@ -1,7 +1,9 @@
-"""`magpie connection delete`: disconnect, the saved key deleted. The
-default of a kind an account keeps several of is refused while others are
-left (409 `default_delete_refused`): the server's words, then the edit that
-makes another one the default."""
+"""`magpie connection delete`: disconnect, the saved key deleted. An LLM
+connection a step runs on is refused (409 `llm_connection_in_use`): the
+server's words, then the list of the watches using it. The default of a kind
+an account keeps several of is refused while others are left (409
+`default_delete_refused`): the server's words, then the edit that makes
+another one the default."""
 
 from __future__ import annotations
 
@@ -11,19 +13,21 @@ from contextlib import contextmanager
 
 import typer
 
-from openmagpie_schema.connection_refusals import ConnectionDefaultDeleteRefusedResponse
+from openmagpie_schema.connection_refusals import ConnectionDefaultDeleteRefusedResponse, LLMConnectionInUseResponse
 
 from ... import console
 from ...api.connection import ConnectionWire
 from ...context import AppContext, app_ctx
 from ...http.errors import ApiError
-from .._shared import _handle_api_errors, _is_coded_refusal
+from .._shared import _handle_api_errors, _is_coded_refusal, _refused_while_in_use
 from .._shared.connections import DEFAULT_FLAG
 from ._apps import connection_app
 from ._kinds import known_kind, label
 
 # The code of the refusal a default's delete gets while others are left.
 _DEFAULT_DELETE_REFUSED = ConnectionDefaultDeleteRefusedResponse.model_fields["error"].default
+# The code of the refusal an LLM connection's delete gets while a step runs on it.
+_LLM_CONNECTION_IN_USE = LLMConnectionInUseResponse.model_fields["error"].default
 
 
 @connection_app.command("delete")
@@ -45,7 +49,10 @@ def delete(
         if not typer.confirm("Disconnect?"):
             console.warn("Aborted.")
             raise typer.Exit(code=1)
-    with _refused_as_the_default(ac, connection):
+    in_use = _refused_while_in_use(
+        code=_LLM_CONNECTION_IN_USE, list_command=f"magpie watch list --connection {connection_id}"
+    )
+    with in_use, _refused_as_the_default(ac, connection):
         ac.api.connection.delete(connection_id)
     console.success(f"Disconnected {label(connection)} ({connection.id})")
 

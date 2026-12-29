@@ -298,6 +298,15 @@ class LLMDeleteTests(_Api):
         # FAILS ("make another one the default") if any 409 on the default gets the hint.
         console.hint.assert_not_called()
 
+    def test_one_a_step_runs_on_says_how_to_list_the_watches(self) -> None:
+        used = {"error": "llm_connection_in_use", "detail": "Used in 1 watch (Hiring).", "watch_count": 1}
+        self.api.delete.side_effect = ApiError(409, used)
+        with mock.patch("openmagpie.commands._shared.in_use.console") as console, self.assertRaises(typer.Exit):
+            _delete.delete.__wrapped__("c3", yes=True)
+        self.assertEqual(console.error.call_args.args[0], used["detail"])
+        # FAILS (the bare 409 error) if the in-use refusal isn't read for an LLM connection.
+        console.hint.assert_called_once_with("List them: magpie watch list --connection c3")
+
 
 if __name__ == "__main__":
     unittest.main()

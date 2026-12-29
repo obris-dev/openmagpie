@@ -15,7 +15,7 @@ from pydantic import BaseModel, ValidationError
 
 from common.safe_http import GUARDED_MAX_BYTES, ResponseOutOfBounds, SsrfBlocked, guarded_request, outbound_block_reason
 from integrations.outbound import policy_of
-from openmagpie_schema.connection_reports import LLM_REPORT_MODELS_MAX
+from openmagpie_schema.connection_reports import LLM_REPORT_MODELS_MAX, llm_serves
 from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionKind, OpenAICompatSettings
 
 from ..words import (
@@ -111,7 +111,7 @@ class OpenAICompatCheckOperation:
                 served = sorted({model.id for model in _ModelList.model_validate_json(response.content).data})
             except ValidationError:
                 return _refused(NOT_THE_API.format(server=server), ADDRESS, answered=True)
-            if served and not _serves(served, self.llm.default_model):
+            if served and not llm_serves(served, self.llm.default_model):
                 error = MODEL_NOT_SERVED.format(server=server, model=self.llm.default_model)
                 return ConnectionCheckResponse(
                     ok=False, answered=True, error=error, field=MODEL, models=served[:MODELS_MAX]
@@ -129,12 +129,6 @@ class OpenAICompatCheckOperation:
         # isn't the LLM answering.
         answered = not httpx.codes.is_server_error(status)
         return _refused(OTHER.format(server=server, status=status), ADDRESS, answered=answered)
-
-
-def _serves(models: list[str], model: str) -> bool:
-    """Whether `model` is one of `models`; a name without a tag is its
-    `:latest` (Ollama lists `llama3:latest` and runs `llama3` as it)."""
-    return model in models or (":" not in model and f"{model}:latest" in models)
 
 
 def _refused(error: str, field: str, *, answered: bool = False) -> ConnectionCheckResponse:

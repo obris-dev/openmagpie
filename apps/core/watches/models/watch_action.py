@@ -40,7 +40,8 @@ class WatchAction(BaseModel):
     config = models.JSONField(_("config"), default=dict, help_text=_("Kind-specific config blob, validated per kind"))
     rank = models.PositiveIntegerField(_("rank"), help_text=_("Dense 0-based position within the path"))
     # The resource the step points at (its config's `resource()`: a
-    # saved webhook or a saved OpenBower signal), copied here on every save
+    # saved webhook or a saved OpenBower signal it sends to, the LLM
+    # connection it runs on; "" for none), copied here on every save
     # (`WatchActionService`, `ResourcesMixin`) so the steps using one
     # are one indexed lookup: its Used by, its delete refused while any do.
     # Both "" when it points at none (as the other optional char pointers,
@@ -71,6 +72,13 @@ class WatchAction(BaseModel):
 
     # The columns `resource` is stored in (a save's update_fields).
     RESOURCE_FIELDS = ("resource_kind", "resource_id")
+    # What both hold for a step that points at nothing.
+    NO_RESOURCE = ""
+
+    @classmethod
+    def names_no_resource(cls) -> models.Q:
+        """The steps that point at nothing (a step on the default LLM, its own URL, a kind with none)."""
+        return models.Q(resource_kind=cls.NO_RESOURCE)
 
     @property
     def resource(self) -> ActionResource | None:
@@ -85,7 +93,9 @@ class WatchAction(BaseModel):
 
     @resource.setter
     def resource(self, resource: ActionResource | None) -> None:
-        self.resource_kind, self.resource_id = (resource.kind.value, resource.id) if resource else ("", "")
+        self.resource_kind, self.resource_id = (
+            (resource.kind.value, resource.id) if resource else (self.NO_RESOURCE, self.NO_RESOURCE)
+        )
 
     @property
     def known_resource(self) -> ActionResource | None:

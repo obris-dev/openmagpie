@@ -10,7 +10,9 @@ of the one it replaces, so `300` stays a number where the config holds a
 number and text where it holds text. An entry of the step's input map
 (`fields.<key>` / `columns.<key>`) is another step's output when it reads as
 a JSON object (as `watch action fields` prints it), else an item field by
-name, whatever it held before. A step sends to its own URL or to a saved
+name, whatever it held before. `null` sets a setting back to its default
+(`connection_id null` runs the step on the default LLM, `engine.model null`
+on that LLM's default model); in a map of text it stays text. A step sends to its own URL or to a saved
 webhook or signal, never both: setting one side's key clears the other (the
 schema's `RESOURCE_FIELD` / `OWN_TARGET_FIELDS`), so a step moves between
 them one key at a time, its own URL always given as a secret.
@@ -25,7 +27,7 @@ from typing import Any, NoReturn
 
 import typer
 import yaml
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from openmagpie_schema.masking import looks_redacted_url
 from openmagpie_schema.watch import WatchActionWire, build_watch_action_input
@@ -47,7 +49,9 @@ def action_config(
     key: str | None = typer.Argument(
         None, help="A dotted path into the config: `url`, `digest_interval_seconds`, `fields.c_title`."
     ),
-    value: str | None = typer.Argument(None, help="The new value. Omit to pipe it or be asked for it."),
+    value: str | None = typer.Argument(
+        None, help="The new value, or null for the setting's default. Omit to pipe it or be asked for it."
+    ),
     secret: bool = typer.Option(
         False,
         "--secret",
@@ -60,7 +64,8 @@ def action_config(
 
     With no key, prints the config (secrets masked). With a key and a value,
     sets it, keeping the rest; omit the value to pipe it or be asked for it.
-    Give a secret, such as a webhook or bower URL, with --secret: it is then
+    null sets a setting back to its default (connection_id null: the default
+    LLM). Give a secret, such as a webhook or bower URL, with --secret: it is then
     piped or typed hidden, never taken as an argument. Setting a step's saved
     webhook or signal (webhook_id, signal_id) clears its own URL, and setting
     its own url clears the saved one: a step sends to one or the other."""
@@ -105,6 +110,8 @@ def action_config(
         parent[leaf] = text
     elif _is_input(current, key):
         parent[leaf] = _input_typed(text)
+    elif text == "null" and (cleared_to := _null_value(current, key)) is not _NOT_A_SETTING:
+        parent[leaf] = cleared_to
     else:
         parent[leaf] = _typed(key, text, existing, parent)
     kind = str(current.kind)
@@ -157,7 +164,41 @@ def _switch_target(config_class: type[WatchActionConfigBase] | None, config: dic
     return None
 
 
-def _default(config_class: type[WatchActionConfigBase], name: str) -> Any:
+_NOT_A_SETTING = object()
+
+
+def _null_value(action: WatchActionWire, key: str) -> Any:
+    """What `null` sets `key` to: its setting's default, read off the
+    config's model along the dotted path. `_NOT_A_SETTING` when `key` names
+    no setting (an entry of a map), where `null` is text. Refused for the
+    saved resource's id, whose other side is the step's own URL, and for a
+    setting with no default."""
+    config = action.config
+    if not isinstance(config, WatchActionConfigBase):
+        return _NOT_A_SETTING
+    model: type[BaseModel] | None = type(config)
+    *path, leaf = key.split(".")
+    for part in path:
+        model = _sub_model(model, part)
+    if model is None or leaf not in model.model_fields:
+        return _NOT_A_SETTING
+    if not path and key == type(config).RESOURCE_FIELD:
+        console.error(f"{key} can't be null: to stop sending to the saved one, set its own url (with --secret).")
+        raise typer.Exit(code=1)
+    if model.model_fields[leaf].is_required():
+        console.error(f"{key} has no default: give it a value.")
+        raise typer.Exit(code=1)
+    return _default(model, leaf)
+
+
+def _sub_model(model: type[BaseModel] | None, part: str) -> type[BaseModel] | None:
+    """The model of `model`'s field `part`, or None when it isn't one."""
+    field = None if model is None else model.model_fields.get(part)
+    annotation = None if field is None else field.annotation
+    return annotation if isinstance(annotation, type) and issubclass(annotation, BaseModel) else None
+
+
+def _default(config_class: type[BaseModel], name: str) -> Any:
     """A field's model default as JSON sends it (a fresh one, for a mutable
     default)."""
     default = config_class.model_fields[name].get_default(call_default_factory=True)

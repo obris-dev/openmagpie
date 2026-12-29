@@ -1,14 +1,21 @@
 import type { SemanticFilterConfig } from "@magpie/schema";
 
-import { engineOf, readLinkedChanged, savedModel, savedReadLinked } from "./engine";
+import { CONNECTION_FIELD, engineOf, readLinkedChanged, savedConnection, savedModel, savedReadLinked } from "./engine";
 import type { StepConfig, StepForm } from "./view";
 
 /** A filter's settings as the contract defines them (every one given). */
 export type FilterConfig = SemanticFilterConfig;
 
 /** A filter's form: what it looks for, the score a post passes at, whether it
- * reads the page a post links to, and the model (empty for the server's). */
-export type FilterValues = { instructions: string; threshold: string; readLinked: boolean; model: string };
+ * reads the page a post links to, and the model (empty for the server's) on
+ * the LLM connection it runs on (null: the default), which the form keeps. */
+export type FilterValues = {
+  instructions: string;
+  threshold: string;
+  readLinked: boolean;
+  model: string;
+  connectionId: string | null;
+};
 
 export const FILTER_FIELD = {
   INSTRUCTIONS: "instructions",
@@ -39,13 +46,21 @@ export const FILTER_FORM: StepForm<FilterValues, FilterConfig> = {
     threshold: FILTER_FIELD.THRESHOLD,
     readLinked: FILTER_FIELD.READ_LINKED,
     model: FILTER_FIELD.ENGINE,
+    connectionId: FILTER_FIELD.ENGINE, // carried, never edited here: a refusal of it sits with Model
   },
-  empty: () => ({ instructions: "", threshold: DEFAULT_THRESHOLD.toFixed(2), readLinked: true, model: "" }),
+  empty: () => ({
+    instructions: "",
+    threshold: DEFAULT_THRESHOLD.toFixed(2),
+    readLinked: true,
+    model: "",
+    connectionId: null,
+  }),
   fromConfig: (config) => ({
     instructions: typeof config.instructions === "string" ? config.instructions : "",
     threshold: thresholdText(typeof config.threshold === "number" ? config.threshold : DEFAULT_THRESHOLD),
     readLinked: savedReadLinked(config),
     model: savedModel(config),
+    connectionId: savedConnection(config),
   }),
   toConfig: (values, prior: StepConfig = {}) => ({
     ...prior,
@@ -54,6 +69,7 @@ export const FILTER_FORM: StepForm<FilterValues, FilterConfig> = {
     [FILTER_FIELD.THRESHOLD]: threshold(values.threshold) ?? DEFAULT_THRESHOLD,
     [FILTER_FIELD.READ_LINKED]: values.readLinked,
     [FILTER_FIELD.ENGINE]: engineOf(values.model),
+    [CONNECTION_FIELD]: values.connectionId,
   }),
   changed: (values) => readLinkedChanged(values.readLinked),
   check: (values) => ({

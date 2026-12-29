@@ -14,14 +14,18 @@ is only ever sent where it was entered for.
 
 An account keeps one connection of most kinds and several of a kind that
 keeps several (an LLM's), named, one the default (`CardinalityRules`).
-A step runs on the account's default."""
+A step runs on the LLM connection it names, else the default. An LLM
+connection's delete goes through `watches`' `ResourceDeleteOperation`
+(refused while a step uses it), which calls `delete` here."""
 
 from __future__ import annotations
 
+import builtins
 import json
 from collections.abc import Callable
 from functools import cached_property
 
+from django.db import models
 from django.utils import timezone
 from pydantic import ValidationError
 
@@ -278,9 +282,14 @@ class ConnectionService(ConnectionReads):
         """The row write that clears the account's default of `kind` (but
         `except_id`), for a write that makes another the default to run in
         its own row transaction. A row it clears reads as changed to an edit
-        that read it before (`updated_at`)."""
+        that read it before (`updated_at`). It first locks every row the
+        write changes (the old default and the new) in id order, as a step
+        save locks the connections it names (`ResourceRowsMixin.lock_existing`),
+        so the two take them in one order and can't deadlock."""
 
         def clear() -> None:
+            changed = self.rows(kind).filter(models.Q(is_default=True) | models.Q(id=except_id))
+            builtins.list(changed.select_for_update(no_key=True).order_by("id").values_list("id", flat=True))
             rows = self.rows(kind).filter(is_default=True)
             if except_id is not None:
                 rows = rows.exclude(id=except_id)

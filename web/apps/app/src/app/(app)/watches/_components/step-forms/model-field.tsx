@@ -7,19 +7,22 @@ import { FormField, Select } from "@magpie/ui";
 import { ReadFailed } from "../../../_components/read-failed";
 import { MODELS_UNREAD, modelOptions, type EngineRead } from "../../_lib/step-forms/model-options";
 
-/** A step's Model: "Server default" (naming the default connection's model
- * once the server says it), then that connection's models, read when the
+/** A step's Model: "Server default" (naming the model of the connection it
+ * runs on once the server says it), then that connection's models, read when the
  * drawer opens; a saved choice the server doesn't list stays as itself
  * (`modelOptions`); a failed read says so under it, with Retry. `value` is
  * an `engineValue`. */
 export function ModelField({
   id,
   value,
+  connectionId,
   error,
   onChange,
 }: {
   id: string;
   value: string;
+  /** The LLM connection the step runs on; null for the account's default. */
+  connectionId: string | null;
   error?: string;
   onChange: (value: string) => void;
 }) {
@@ -49,7 +52,7 @@ export function ModelField({
     };
   }, [attempt]);
 
-  const model = modelOptions(engines, value);
+  const model = modelOptions(engines, value, connectionId);
   return (
     <FormField label="Model" htmlFor={id} error={error}>
       <Select

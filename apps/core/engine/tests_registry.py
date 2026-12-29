@@ -55,7 +55,7 @@ class RegistryTests(SimpleTestCase):
     def test_register_overrides_every_connection(self) -> None:
         fake = _engine()
         registry.register(fake)
-        self.assertIs(registry.engine_for("any-account"), fake)
+        self.assertIs(registry.engine_for("any-account", None), fake)
 
 
 class EngineTableTests(SimpleTestCase):

@@ -87,12 +87,13 @@ BACKFILL_TIMED_OUT_EXHAUSTED = "The backfill repeatedly timed out and has exhaus
 
 # An LLM step's connection (`integrations.services.ConnectionNeeded`, by its problem).
 NO_LLM_CONNECTION = "This account has no LLM connection to run it on."
+LLM_CONNECTION_GONE = "The LLM connection this step runs on is gone: pick another for it, or run it on the default."
 LLM_CONNECTION_UNUSABLE = (
-    "The account's LLM connection can't be used as saved (its key, its settings or its address): "
+    "The LLM connection this step runs on can't be used as saved (its key, its settings or its address): "
     "check it and enter it again."
 )
 LLM_ADDRESS_BLOCKED = (
-    "The LLM connection's address is a private one, which this server doesn't call: "
+    "The address of the LLM connection this step runs on is a private one, which this server doesn't call: "
     "point the connection at an address it may call."
 )
 

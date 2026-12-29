@@ -109,6 +109,7 @@ class WatchListByWebhookTests(unittest.TestCase):
                 feed="FID",
                 webhook="WID",
                 signal=None,
+                connection=None,
                 after=None,
                 limit=None,
                 columns=None,
@@ -117,7 +118,7 @@ class WatchListByWebhookTests(unittest.TestCase):
                 jsonl=False,
                 output=None,
             )
-        console.error.assert_called_once_with("Give only one of --feed, --webhook or --signal.")
+        console.error.assert_called_once_with("Give only one of --feed, --webhook, --signal or --connection.")
 
     @mock.patch("openmagpie.commands.watch._list.app_ctx")
     @mock.patch("openmagpie.commands._shared.errors.console")
@@ -125,12 +126,35 @@ class WatchListByWebhookTests(unittest.TestCase):
         from openmagpie.commands.watch._list import list_
 
         cases = (
-            ({"feed": "", "webhook": None, "signal": None}, "--feed needs an id: leave it out to list every watch."),
-            ({"feed": None, "webhook": "", "signal": None}, "--webhook needs an id: leave it out to list every watch."),
-            ({"feed": None, "webhook": None, "signal": ""}, "--signal needs an id: leave it out to list every watch."),
+            (
+                {"feed": "", "webhook": None, "signal": None, "connection": None},
+                "--feed needs an id: leave it out to list every watch.",
+            ),
+            (
+                {"feed": None, "webhook": "", "signal": None, "connection": None},
+                "--webhook needs an id: leave it out to list every watch.",
+            ),
+            (
+                {"feed": None, "webhook": None, "signal": "", "connection": None},
+                "--signal needs an id: leave it out to list every watch.",
+            ),
+            (
+                {"feed": None, "webhook": None, "signal": None, "connection": ""},
+                "--connection needs an id: leave it out to list every watch.",
+            ),
+            (
+                {"feed": None, "webhook": "WID", "signal": None, "connection": "CID"},
+                "Give only one of --feed, --webhook, --signal or --connection.",
+            ),
             # Both given, one empty: still both.
-            ({"feed": "", "webhook": "WID", "signal": None}, "Give only one of --feed, --webhook or --signal."),
-            ({"feed": None, "webhook": "WID", "signal": "SID"}, "Give only one of --feed, --webhook or --signal."),
+            (
+                {"feed": "", "webhook": "WID", "signal": None, "connection": None},
+                "Give only one of --feed, --webhook, --signal or --connection.",
+            ),
+            (
+                {"feed": None, "webhook": "WID", "signal": "SID", "connection": None},
+                "Give only one of --feed, --webhook, --signal or --connection.",
+            ),
         )
         for scope, refusal in cases:
             with self.subTest(**scope), self.assertRaises(typer.Exit):
@@ -175,6 +199,29 @@ class WatchListBySignalTests(unittest.TestCase):
         with self.assertRaises(ApiError) as caught:
             _list_page(after=None, limit=None, scoped=(_SIGNAL, "NOPE"))
         self.assertEqual(caught.exception.body, {"detail": "Signal not found."})
+
+
+class WatchListByConnectionTests(unittest.TestCase):
+    def test_reads_the_connections_own_route(self) -> None:
+        from openmagpie.api.watch import WatchApi
+
+        http = mock.Mock()
+        http.get.return_value = {"items": [], "next_cursor": None}
+        WatchApi(http).list(connection_id="CID", limit=5)
+        http.get.assert_called_once_with(routes.connections.watches("CID"), params={"limit": 5})
+
+    @mock.patch("openmagpie.commands.watch._list.console")
+    @mock.patch("openmagpie.commands.watch._list.app_ctx")
+    def test_the_servers_404_stands(self, app_ctx, console) -> None:
+        from openmagpie.commands.watch._list import _CONNECTION, _list_page
+
+        api = app_ctx.return_value.api
+        api.watch.list.side_effect = ApiError(404, {"detail": "Not found."})
+        # FAILS (an "Upgrade the server" exit) if an OpenBower or missing id is blamed on the server.
+        with self.assertRaises(ApiError):
+            _list_page(after=None, limit=None, scoped=(_CONNECTION, "CID"))
+        api.connection.get.assert_not_called()
+        console.error.assert_not_called()
 
 
 class FeedWatchCountTests(unittest.TestCase):

@@ -34,7 +34,8 @@ class ActivityWatch(BaseModel):
 class ActivityStep(BaseModel):
     """A step as an Activity row names it: its kind (open: a plugin's kind is
     any string), its place in the chain (`rank`, from 0), and the name of the
-    saved resource it sends to (null when none, or gone). Its settings are
+    resource it points at: what it sends to, or the LLM connection it runs
+    on (null when none, or gone). Its settings are
     its own read (`/v1/actions/<id>`)."""
 
     id: str

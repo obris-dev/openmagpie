@@ -26,7 +26,8 @@ actions:
     config:
       instructions: posts about an interesting new open-source LLM release
       threshold: 0.7   # pass when relevance >= this (0.0 < threshold <= 1.0)
-      # engine: {kind: "", model: ""}   # optional; empty = server default
+      # connection_id: null             # optional; null = the account's default LLM (`magpie llm list`)
+      # engine: {kind: "", model: ""}   # optional; empty = that LLM's default model
 
   # Optional next step -- extract: pull structured fields out of each passing
   # item onto the run, to export later with `magpie activity export`. Hydration only; it
@@ -38,7 +39,8 @@ actions:
   #       - {name: event,   description: "what happened (hiring, funding, launch, ...)"}
   #     instructions: ""               # optional extra steering for the whole extraction
   #     fetch_external_content: true   # also read the item's linked article (default true)
-  #     # engine: {kind: "", model: ""}   # optional; empty = server default
+  #     # connection_id: null             # optional; null = the account's default LLM
+  #     # engine: {kind: "", model: ""}   # optional; empty = that LLM's default model
 
   # Optional delivery, bower: send each passing item as a row to an
   # OpenBower custom signal. Add it after creating the watch, so its columns

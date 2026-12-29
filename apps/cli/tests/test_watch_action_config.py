@@ -131,6 +131,45 @@ class ActionConfigTests(_ConfigCase):
         # FAILS if a text value that looks like a number becomes one.
         self.assertEqual(self._sent()["columns"]["f_title"], "123")
 
+    def test_null_clears_a_value_it_replaces(self) -> None:
+        pinned = build_watch_action_wire(
+            id="act1", kind="semantic_filter", rank=1, config={"instructions": "x", "connection_id": "conn1"}
+        )
+        self._run("connection_id", "null", current=pinned)
+        config = self.api.edit_action.call_args.args[2]
+        # FAILS (the text "null") if a step can't be put back on the default LLM.
+        self.assertIsNone(config["connection_id"])
+
+    def test_null_is_each_settings_own_default(self) -> None:
+        pinned = build_watch_action_wire(
+            id="act1",
+            kind="semantic_filter",
+            rank=1,
+            config={"instructions": "x", "engine": {"kind": "", "model": "big"}, "threshold": 0.5},
+        )
+        for key, default in (("engine.model", ""), ("threshold", 0.8)):
+            with self.subTest(key=key):
+                self._run(key, "null", current=pinned)
+                parent, leaf = self.api.edit_action.call_args.args[2], key
+                if "." in key:
+                    head, leaf = key.split(".")
+                    parent = parent[head]
+                # FAILS (None, which the model refuses) if null isn't the setting's default.
+                self.assertEqual(parent[leaf], default)
+
+    def test_null_is_text_in_a_map_and_refused_where_it_cant_be(self) -> None:
+        self._run("columns.f_who", "null")
+        self.assertEqual(self._sent()["columns"]["f_who"], "null")
+        saved = build_watch_action_wire(
+            id="act1", kind="bower", rank=1, config={"signal_id": "sig1", "columns": {"f_title": "title"}}
+        )
+        self._refused("signal_id", "null", current=saved)
+        self._refused(
+            "instructions",
+            "null",
+            current=build_watch_action_wire(id="act1", kind="semantic_filter", rank=1, config={"instructions": "x"}),
+        )
+
     def test_a_new_key_in_a_map_of_text_stays_text(self) -> None:
         self._run("columns.f_flag", "true")
         self.assertEqual(self._sent()["columns"], {"f_title": "title", "f_flag": "true"})

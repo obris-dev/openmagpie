@@ -76,7 +76,7 @@ magpie feed source seek <source_id> --to oldest
 
 ## LLMs
 
-The semantic filter and Extract steps run on the account's LLM connections: any server that speaks OpenAI's API (Ollama, vLLM, LM Studio, OpenAI). Each one has a name, its address as the server reaches it (for an LLM on the server's own machine, under Docker, `host.docker.internal`, not `localhost`), a default model (what a step that names none runs), and a key only when it takes one. The first is the default; a step that names no connection runs on the default.
+The semantic filter and Extract steps run on the account's LLM connections: any server that speaks OpenAI's API (Ollama, vLLM, LM Studio, OpenAI). Each one has a name, its address as the server reaches it (for an LLM on the server's own machine, under Docker, `host.docker.internal`, not `localhost`), a default model (what a step that names none runs), and a key only when it takes one. The first is the default; a step that names no connection runs on the default, whichever that is when it runs.
 
 ```bash
 magpie connection create --kind llm --url http://ollama.example.com:11434/v1 --model qwen3:8b --name local
@@ -86,10 +86,11 @@ magpie llm list                                 # the models a step can run on, 
 magpie connection check <connection_id>         # ask it now: does it answer, and what it serves
 magpie connection edit <connection_id> --default          # make it the default
 magpie connection edit <connection_id> --model <model>    # also --name, --reasoning, --no-reasoning, --url, --key
-magpie connection delete <connection_id>        # the default can go once another is the default
+magpie connection delete <connection_id>        # the default can go once another is the default (its steps move with it); one a step names can't, nor the last while steps run on it
+magpie watch list --connection <connection_id>  # the watches with a step that runs on it
 ```
 
-`--reasoning` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) sets how much a thinking model reasons before it answers; `edit --no-reasoning` stops sending it, for a model that takes none. `magpie llm list` is what the web's Model picker offers: one row per model, the default connection first and each connection's default model marked (listed even when the LLM doesn't serve it), with its state when last checked. It reads what each connection last reported (a default never checked is asked once, on the first read). A step runs on its connection's default model unless its `engine.model` names another (`magpie watch action config <action_id> engine.model <model>`). `check` asks the LLM now and keeps what it says, which `llm list` and the picker then show; it exits 1 when the LLM can't be reached or refuses its settings, with the edit that fixes it.
+`--reasoning` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) sets how much a thinking model reasons before it answers; `edit --no-reasoning` stops sending it, for a model that takes none. `magpie llm list` is what the web's Model picker offers: one row per model, the default connection first and each connection's default model marked (listed even when the LLM doesn't serve it), with its state when last checked. It reads what each connection last reported (a default never checked is asked once, on the first read). A step runs on the LLM its `connection_id` names (empty: the default) and that LLM's default model unless its `engine.model` names another: set both in `magpie watch action edit <action_id>`, with the ids and models `magpie llm list` shows (or one at a time, `magpie watch action config <action_id> connection_id <connection_id>`, or `null` for the default). When a step's connection or model changes, a model the connection didn't list at its last check is refused (a list it can't trust, none or cut short, refuses nothing). `check` asks the LLM now and keeps what it says, which `llm list` and the picker then show; it exits 1 when the LLM can't be reached or refuses its settings, with the edit that fixes it.
 
 ## Watches
 
@@ -98,7 +99,7 @@ A watch subscribes to feeds and runs an ordered chain of steps (actions) over ea
 ```bash
 magpie watch template > watch.yaml
 magpie watch create -f watch.yaml            # after editing it; or no -f: opens $EDITOR on the template
-magpie watch list                            # --feed / --webhook / --signal <its id>: only the ones that use it
+magpie watch list                            # --feed / --webhook / --signal / --connection <its id>: only the ones that use it
 magpie watch get <watch_id>
 magpie watch edit <watch_id>
 magpie watch delete <watch_id>

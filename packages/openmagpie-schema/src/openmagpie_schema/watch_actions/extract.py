@@ -86,7 +86,7 @@ class ExtractConfig(EngineActionConfigBase):
     # recent event when several are mentioned"), distinct from the per-field descriptions.
     # Bounded too, so the config-built prompt size has a hard ceiling.
     instructions: str = Field(default="", max_length=2048)
-    # engine + fetch_external_content are inherited from EngineActionConfigBase.
+    # engine, connection_id + fetch_external_content are inherited from EngineActionConfigBase.
 
     model_config = {"extra": "ignore"}
 

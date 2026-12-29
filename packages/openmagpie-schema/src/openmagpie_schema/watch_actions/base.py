@@ -24,7 +24,8 @@ RESOURCE_ID_MAX = ID_MAX
 
 class ActionResource(NamedTuple):
     """What a step points at that's saved apart from it (`ActionResourceKind`:
-    a saved webhook, a saved OpenBower signal), as the step points at it: its
+    a saved webhook, a saved OpenBower signal, an LLM connection), as the
+    step points at it: its
     kind and id."""
 
     kind: ActionResourceKind
@@ -78,7 +79,8 @@ class WatchActionConfigBase(BaseModel):
     # A kind that sends to a saved resource or to a target of its own (one
     # or the other): the config key holding the resource's id, and its own
     # target's keys. A client moving a step between the two clears the other
-    # side with them. Empty for a kind with no resource; each must be one of
+    # side with them. Empty for a kind with no own target (an LLM step's
+    # connection is its resource, with nothing to clear); each must be one of
     # the model's fields (the core's registry checks it as a kind registers).
     RESOURCE_FIELD: ClassVar[str] = ""
     OWN_TARGET_FIELDS: ClassVar[tuple[str, ...]] = ()

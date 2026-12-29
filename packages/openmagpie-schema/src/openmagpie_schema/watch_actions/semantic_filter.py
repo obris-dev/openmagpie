@@ -44,7 +44,7 @@ class SemanticFilterConfig(EngineActionConfigBase):
     # The run passes (advances the chain) when score >= threshold, else
     # GATES. Bounded by FilterThreshold (above 0, at most 1).
     threshold: FilterThreshold = 0.8
-    # engine + fetch_external_content are inherited from EngineActionConfigBase.
+    # engine, connection_id + fetch_external_content are inherited from EngineActionConfigBase.
 
     model_config = {"extra": "ignore"}
 

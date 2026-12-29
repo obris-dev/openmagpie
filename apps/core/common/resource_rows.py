@@ -1,5 +1,5 @@
 """`ResourceRowsMixin`: a resource's rows (what a watch step can point at: a
-webhook, an OpenBower signal), the account's, read and locked by id. One by
+webhook, an OpenBower signal, an LLM connection), the account's, read and locked by id. One by
 id, which of some ids are the account's, their names, and the two locks a
 step's pointer at one needs (while a step is written, and for its delete):
 the row-backed side of `watches`' `ResourceService`. A service sets `model`

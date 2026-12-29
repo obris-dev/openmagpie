@@ -17,16 +17,19 @@ config:
   instructions: posts about an interesting new open-source LLM release   # what counts as relevant (required)
   threshold: 0.7                   # pass when relevance >= this; above 0 and at most 1 (default 0.8)
   # fetch_external_content: true   # also read the item's linked article when judging (default true)
-  # engine: {kind: "", model: ""}  # the LLM (default: the server's)
+  # connection_id: null            # the LLM it runs on (default: the account's default LLM)
+  # engine: {kind: "", model: ""}  # the model (default: that LLM's default model)
 
 # --- The other built-in kinds (replace `kind` and `config` above with one) ---
 # A deployment may register more kinds of its own. For their `config`, ask
 # your operator, or run `magpie watch action get <id>` on one.
 #
 # Options the LLM kinds share (semantic_filter, extract):
+#   connection_id: null   # null: the account's default LLM; or one of its LLM connections' ids
 #   engine:
-#     kind: ""     # empty: the server's engine (`openai_compat` is the one built in)
-#     model: ""    # empty: the server's model (ENGINE_MODEL); or a model that engine serves
+#     kind: ""     # empty: the API its LLM speaks (`openai_compat` is the one built in)
+#     model: ""    # empty: that LLM's default model; or a model it serves
+#   `magpie llm list` lists each LLM connection's id and the models it serves.
 #   fetch_external_content: true   # also read the item's linked article (default true)
 #
 # Options the delivery kinds share (webhook, bower, log):
@@ -55,7 +58,7 @@ config:
 #     - {name: company, description: the organization named in the item}
 #     - {name: event,   description: "what happened (hiring, funding, launch, ...)"}
 #   instructions: ""        # extra steering for the whole extraction (default none)
-#   # fetch_external_content and engine: as above
+#   # fetch_external_content, connection_id and engine: as above
 #
 # webhook: send each item that reaches it to a URL.
 # kind: webhook

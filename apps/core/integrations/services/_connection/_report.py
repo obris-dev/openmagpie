@@ -3,7 +3,8 @@ per kind, what it lists (an LLM's models; `openmagpie_schema.
 connection_reports`), kept on its row (`Connection.reported`, when in its
 own `reported_at`) so a read never calls the service. It's a record of a moment, never a
 decision: runs call their connection whatever it says, and it goes when its
-connection does.
+connection does. The one exception is a step save, which refuses a new model
+choice the last complete list doesn't hold (`watches`' `model_refusal`).
 
 Written by a save (its check: in a create's insert, and right after an
 edit, only if no other write came between), the background pass
@@ -44,6 +45,7 @@ from ...models import Connection
 from ...operations.check import ConnectionCheckOperation
 from .._errors import ConnectionGone, ConnectionNeeded
 from ._cardinality import DEFAULT_FIELD, NAME_FIELD
+from ._model_lists import LLMModelLists
 from ._reads import REPORT_DUE_FIELD, REPORTED_FIELD, UsableConnection
 
 logger = logging.getLogger("integrations")
@@ -136,6 +138,13 @@ class ConnectionReports:
         connections = builtins.list(self._rows(kind).order_by(f"-{DEFAULT_FIELD}", NAME_FIELD, "id")[:limit])
         running = connection_checks_held([str(connection.id) for connection in connections])
         return [ReportRead(c, report_of(c), str(c.id) in running) for c in connections]
+
+    def llm_model_lists(self) -> LLMModelLists:
+        """What each LLM connection last listed, read once off its row (no
+        check's state): for a step save's model choice."""
+        limit = kind_limit(ConnectionKind.LLM)
+        connections = self._rows(ConnectionKind.LLM).order_by("id")[:limit]
+        return LLMModelLists([(connection, report_of(connection)) for connection in connections])
 
     def record_check(self, connection: Connection, check: SaveCheck) -> None:
         """What an edit's check said, kept right after the edit's own write

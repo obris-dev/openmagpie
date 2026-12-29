@@ -5,7 +5,7 @@ Three lists, kept separate from the build/guard logic in generate.py so the
 
 - CONTRACT_MODELS: the roots emitted into the schema (nested models, the
   source-spec union, and enums come along by ref).
-- EXCLUDED_MODELS: package models deliberately left out, each with a reason;
+- EXCLUDED_MODELS (`excluded.py`): package models deliberately left out, each with a reason;
   the completeness guard fails on anything neither emitted nor listed here.
 - INPUT_MODELS: the client-authored request roots; the mode-parity guard walks
   their $ref closure to verify the serialization-mode schema is also what the
@@ -21,7 +21,11 @@ from openmagpie_schema.configs import (
     RssSourceSpec,
     TwitterSearchSourceSpec,
 )
-from openmagpie_schema.connection_refusals import ConnectionDefaultDeleteRefusedResponse, ConnectionNeededResponse
+from openmagpie_schema.connection_refusals import (
+    ConnectionDefaultDeleteRefusedResponse,
+    ConnectionNeededResponse,
+    LLMConnectionInUseResponse,
+)
 from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import (
     ConnectionCheckInput,
@@ -127,6 +131,10 @@ from openmagpie_schema.webhooks import (
     WebhookWire,
 )
 
+from .excluded import EXCLUDED_MODELS
+
+__all__ = ["CONTRACT_MODELS", "EXCLUDED_MODELS", "INPUT_MODELS"]
+
 # Root models whose schemas (and everything they reference, pulled in as
 # `$defs`) make up the schema. Grouped by domain; nested models, the source
 # spec discriminated union, and the enums come along automatically by ref.
@@ -164,7 +172,7 @@ CONTRACT_MODELS = [
     # What any Send a test got back (the base of Settings' and a step's answer)
     TestSendResponse,
     WebhookInUseResponse,
-    # What uses a saved webhook or signal (its Used by; each in-use refusal extends it)
+    # What uses a step's resource (its Used by; each in-use refusal extends it)
     ResourceUsedByResponse,
     # Connections (`/v1/connections`): read, write, a check, a request refused for
     # want of one, a refused delete; each kind's settings (secrets masked on read)
@@ -177,6 +185,7 @@ CONTRACT_MODELS = [
     ConnectionStatusResponse,
     ConnectionNeededResponse,
     ConnectionDefaultDeleteRefusedResponse,
+    LLMConnectionInUseResponse,
     OpenBowerSettings,
     OpenAICompatSettings,
     # Saved OpenBower signals (Settings | OpenBower, `magpie openbower
@@ -251,55 +260,6 @@ CONTRACT_MODELS = [
     # Public instance facts (deployment mode)
     InstanceInfo,
 ]
-
-# Models DELIBERATELY left out of the schema. The completeness guard fails on
-# any package model that is neither emitted nor named here, so this list is the
-# record of every conscious exclusion (add to it only with a reason). Names,
-# not classes, so a removed model surfaces as a stale entry.
-EXCLUDED_MODELS = frozenset(
-    {
-        # Abstract bases: never serialized on their own; their fields are
-        # inlined into the concrete subclasses that ARE in the schema.
-        # FeedConfig is field-less (CuratedFeedConfig is the concrete wire
-        # shape), excluded for parity with WatchActionConfigBase.
-        "FeedConfig",
-        "WatchActionConfigBase",
-        "EngineActionConfigBase",
-        "DeliveryConfigBase",
-        "DeliveryCadenceFields",
-        "DeliveryItemFields",
-        "_BowerConnectCommon",
-        "ConnectionSettingsBase",
-        "ConnectionSettingsInput",
-        "_AuthBase",
-        "WebhookTarget",
-        "TargetFields",
-        "SourceFields",
-        "_HackerNewsSpec",
-        # Kind-independent field bases for the action-node + run unions; their
-        # fields inline into the per-kind members (which ARE in the contract).
-        "WatchActionWireFields",
-        "_BuiltinActionWire",
-        "WatchActionInputFields",
-        "WatchActionRunFields",
-        # Outbound webhook body: what magpie POSTs to a third-party webhook.
-        # It reaches the API only as WatchActionDeliveryView.request_payload, an
-        # opaque dict, so it crosses the wire untyped and needs no schema def.
-        "WebhookPayload",
-        "WebhookItem",
-        "WebhookSource",
-        "WebhookWatchRef",
-        "WebhookWindow",
-        # Outbound OpenBower push body: reaches the API only inside
-        # request_payload, like the webhook's.
-        "BowerPush",
-        "BowerRow",
-        # What a connection's service reported, as kept on its row: never on
-        # the wire, which shows it as ConnectionStatusResponse.
-        "ConnectionReport",
-        "LLMReport",
-    }
-)
 
 # Client-authored request roots. The schema emits everything in serialization
 # mode; the mode-parity guard walks the $ref closure of these (so a nested shape
