@@ -1,4 +1,4 @@
-"""The LLM connection's check: one keyed `GET <address>/models`, its models
+"""The LLM connection's check: a keyed `GET <address>/models` (every page), its models
 when it answers a model list (refused under the default model when that
 isn't one of them), and what's wrong under the setting it's about when not."""
 
@@ -35,7 +35,11 @@ class OpenAICompatCheckTests(SimpleTestCase):
         result, request = _check(_models("m2", "m1"), key="sk-test")
         self.assertEqual((result.ok, result.models), (True, ["m1", "m2"]))
         self.assertEqual(request.call_args.args, ("GET", f"{SERVER}/models"))
-        self.assertEqual(request.call_args.kwargs["headers"], {"Authorization": "Bearer sk-test"})
+        # FAILS (Anthropic's 400) if the version header isn't sent.
+        self.assertEqual(
+            request.call_args.kwargs["headers"], {"anthropic-version": "2023-06-01", "Authorization": "Bearer sk-test"}
+        )
+        self.assertEqual(request.call_args.kwargs["params"], {"limit": 1000})
 
     def test_an_oversized_answer_says_so_not_unreachable(self) -> None:
         result, _ = _check(ResponseOutOfBounds("too big"))
@@ -47,9 +51,9 @@ class OpenAICompatCheckTests(SimpleTestCase):
         result, _ = _check(_models(*many), model="m0000")
         self.assertEqual((result.ok, len(result.models)), (True, MODELS_MAX))
 
-    def test_no_key_sends_no_header(self) -> None:
+    def test_no_key_sends_no_key(self) -> None:
         _result, request = _check(_models("m1"))
-        self.assertEqual(request.call_args.kwargs["headers"], {})
+        self.assertEqual(request.call_args.kwargs["headers"], {"anthropic-version": "2023-06-01"})
 
     def test_a_default_model_it_doesnt_serve_is_refused_with_its_models(self) -> None:
         result, _ = _check(_models("m2"), model="m1")
@@ -108,3 +112,43 @@ class OpenAICompatCheckTests(SimpleTestCase):
         self.assertIn("Can't reach an LLM", unreachable.error or "")
         self.assertEqual((missing.field, unreachable.field), ("base_url", "base_url"))
         self.assertEqual((missing.answered, unreachable.answered), (True, False))
+
+    def test_a_refusal_says_its_own_words_and_only_a_passing_one_says_try_again(self) -> None:
+        anthropic = httpx.Response(
+            400, json={"type": "error", "error": {"type": "invalid_request_error", "message": "a header is required"}}
+        )
+        said, _ = _check(anthropic)
+        bare, _ = _check(httpx.Response(400))
+        # FAILS ("Try again in a moment") if a request the server won't take is said as passing.
+        self.assertEqual(
+            said.error, f"The LLM at {SERVER} answered 400: a header is required. Check the connection's settings."
+        )
+        self.assertEqual(bare.error, f"The LLM at {SERVER} answered 400. Check the connection's address and key.")
+        self.assertEqual((said.field, said.answered), ("base_url", True))
+        for status in (429, 503):
+            with self.subTest(status):
+                result, _ = _check(httpx.Response(status))
+                self.assertIn("Try again in a moment", result.error or "")
+        long, _ = _check(httpx.Response(422, json={"error": {"message": "x" * 500}}))
+        self.assertLess(len(long.error or ""), 400)
+
+    def test_a_list_that_pages_is_read_to_the_end(self) -> None:
+        llm = OpenAICompatSettings(base_url=SERVER, api_key="sk-test", default_model="m3")
+        pages = [
+            httpx.Response(200, json={"data": [{"id": "m1"}, {"id": "m2"}], "has_more": True, "last_id": "m2"}),
+            httpx.Response(200, json={"data": [{"id": "m3"}], "has_more": False, "last_id": "m3"}),
+        ]
+        with mock.patch(REQUEST, side_effect=pages) as request:
+            result = OpenAICompatCheckOperation(llm).run()
+        # FAILS (m3 refused as not served) if only the first page is read.
+        self.assertEqual((result.ok, result.models), (True, ["m1", "m2", "m3"]))
+        self.assertEqual(request.call_args.kwargs["params"], {"limit": 1000, "after_id": "m2"})
+
+    def test_a_list_cut_short_doesnt_refuse_the_default_model(self) -> None:
+        llm = OpenAICompatSettings(base_url=SERVER, api_key="sk-test", default_model="elsewhere")
+        page = {"data": [{"id": "m1"}], "has_more": True, "last_id": "m1"}
+        with mock.patch(REQUEST, side_effect=lambda *a, **k: httpx.Response(200, json=page)) as request:
+            result = OpenAICompatCheckOperation(llm).run()
+        # FAILS (refused as not served) if a list with more past the cap reads as complete.
+        self.assertTrue(result.ok)
+        self.assertEqual(request.call_count, 5)
