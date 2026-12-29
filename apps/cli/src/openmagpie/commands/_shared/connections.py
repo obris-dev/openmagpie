@@ -1,6 +1,7 @@
 """What any command says about the account's connections: the flags that
-create and edit one, how to connect a kind, and the command that fixes a
-request refused for want of one (409 `ConnectionNeededResponse`: the server
+create and edit one, how to connect a kind, the edit that fixes one refused
+or failed on its settings, and the command that fixes a request refused for
+want of one (409 `ConnectionNeededResponse`: the server
 says what's wrong, the CLI how to fix it). Shared so `_shared.errors` and
 the noun commands (`connection`, `watch connect-bower`) never import each
 other."""
@@ -12,7 +13,14 @@ from typing import Any
 from pydantic import ValidationError
 
 from openmagpie_schema.connection_kinds import CONNECTION_KINDS
-from openmagpie_schema.connections import ConnectionKind, ConnectionNeededResponse, ConnectionProblem
+from openmagpie_schema.connection_refusals import (
+    ConnectionNeededResponse,
+    ConnectionProblem,
+)
+from openmagpie_schema.connections import (
+    ConnectionKind,
+    ConnectionSettingsBase,
+)
 
 from .upgrade import UPGRADE_HINT
 
@@ -21,11 +29,46 @@ from .upgrade import UPGRADE_HINT
 KIND_FLAG = "--kind"
 ADDRESS_FLAG = "--url"
 SECRET_FLAG = "--key"
+# A kind an account keeps several of: each one's name, and the one that's
+# the default. An LLM's own settings: its default model and reasoning.
+NAME_FLAG = "--name"
+DEFAULT_FLAG = "--default"
+MODEL_FLAG = "--model"
+REASONING_FLAG = "--reasoning"
+NO_REASONING_FLAG = "--no-reasoning"
 
 
-def create_command(kind: str) -> str:
-    """How to connect `kind`: the command, its key read as `create` says."""
-    return f"magpie connection create {KIND_FLAG} {kind} {ADDRESS_FLAG} <address>"
+def create_command(kind: ConnectionKind) -> str:
+    """How to connect `kind`: the command, its key read as `create` says,
+    and its default model when its settings have one."""
+    command = f"magpie connection create {KIND_FLAG} {kind} {ADDRESS_FLAG} <address>"
+    if any(cls.MODEL_FIELD for cls in CONNECTION_KINDS[kind].classes()):
+        command += f" {MODEL_FLAG} <model>"
+    return command
+
+
+def kind_settings(kind: ConnectionKind) -> type[ConnectionSettingsBase] | None:
+    """The settings every connection of `kind` has: the kind's own, or its
+    one API's while it speaks only one (None: it speaks several, and each
+    connection's `api` says which)."""
+    spec = CONNECTION_KINDS[kind]
+    if spec.settings is not None:
+        return spec.settings
+    return next(iter(spec.apis.values())) if len(spec.apis) == 1 else None
+
+
+def edit_fix(cls: type[ConnectionSettingsBase], connection_id: str, fields: list[str], *, has_key: bool) -> str:
+    """The edit that fixes a connection refused or failed on `fields`: its
+    default model -> another it serves; a secret alone -> the key again; the
+    address, or none of its settings named -> the address, and the key when
+    one is saved (a saved key is never sent to another server)."""
+    command = f"magpie connection edit {connection_id}"
+    if cls.MODEL_FIELD is not None and cls.MODEL_FIELD in fields:
+        return f"Pick a model it serves: `{command} {MODEL_FLAG} <model>`."
+    if cls.ADDRESS_FIELD not in fields and any(field in cls.SECRET_FIELDS for field in fields):
+        return f"Enter it again: `{command} {SECRET_FLAG}`."
+    key = f" {SECRET_FLAG}" if has_key else ""
+    return f"Enter it again: `{command} {ADDRESS_FLAG} <address>{key}`."
 
 
 # Every `ConnectionNeededResponse.error`, a newer server's too, starts so.
@@ -46,16 +89,12 @@ def connection_fix(body: Any) -> str | None:
         return None
     if not isinstance(refusal.kind, ConnectionKind) or not isinstance(refusal.error, ConnectionProblem):
         return UPGRADE_HINT
-    cls = CONNECTION_KINDS[refusal.kind].settings
     if refusal.error == ConnectionProblem.MISSING or refusal.connection_id is None:
-        # A kind of several APIs (an LLM) can't be created with this magpie: the server's words stand.
-        return f"Connect it: `{create_command(refusal.kind)}`." if cls is not None else None
+        return f"Connect it: `{create_command(refusal.kind)}`."
+    cls = kind_settings(refusal.kind)
     if cls is None:  # a kind of several APIs: the edit asks for what's needed
         return f"Enter it again: `magpie connection edit {refusal.connection_id}`."
-    # A new address always takes the key again (it's never sent somewhere
-    # new), and a refusal naming none of the kind's settings asks for both.
-    asks_address = cls.ADDRESS_FIELD in refusal.fields
-    asks_secret = asks_address or any(field in cls.SECRET_FIELDS for field in refusal.fields)
-    flags = [f"{ADDRESS_FLAG} <address>"] if asks_address or not asks_secret else []
-    flags.append(SECRET_FLAG)
-    return f"Enter it again: `magpie connection edit {refusal.connection_id} {' '.join(flags)}`."
+    # The refusal doesn't say whether a key is saved: the key is asked for
+    # when the kind needs one (a new address always takes it again).
+    has_key = cls.model_fields[cls.SECRET_FIELDS[0]].is_required()
+    return edit_fix(cls, refusal.connection_id, refusal.fields, has_key=has_key)

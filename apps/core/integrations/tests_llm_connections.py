@@ -14,7 +14,8 @@ from integrations.models import Connection
 from integrations.outbound import OUTBOUND_POLICIES
 from integrations.services import ConnectionNeeded, ConnectionService
 from integrations.testing import LLM_CHECK_OK, llm_body, with_check
-from openmagpie_schema.connections import ConnectionKind, ConnectionProblem
+from openmagpie_schema.connection_refusals import ConnectionProblem
+from openmagpie_schema.connections import ConnectionKind
 
 LOCAL = "http://192.168.1.5:11434/v1"
 WEBHOOKS_LOCKED = {"WEBHOOK_BLOCK_PRIVATE_IPS": True, "WEBHOOK_REQUIRE_HTTPS": True}

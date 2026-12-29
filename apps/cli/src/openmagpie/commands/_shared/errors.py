@@ -112,6 +112,13 @@ def _unreachable_message() -> str:
     return f"Couldn't reach the OpenMagpie server{where}. Check the server is running and the URL is correct."
 
 
+def _is_missing_endpoint(e: ApiError) -> bool:
+    """Whether a request failed for want of its route: every 404 the API
+    sends is JSON, so a page instead means a server older than the command
+    (or not this API)."""
+    return e.status == 404 and not isinstance(e.body, dict)
+
+
 def _missing_endpoint_message() -> str:
     """A 404 page rather than the API's JSON: the route isn't on this server."""
     server = _server_url()
@@ -158,9 +165,7 @@ def _print_api_error(e: ApiError) -> None:
         console.error(e.body["detail"])
         console.hint(fix)
         return
-    if e.status == 404 and not isinstance(e.body, dict):
-        # Every 404 the API sends is JSON; a page instead means the route
-        # isn't there: a server older than this command, or not this API.
+    if _is_missing_endpoint(e):
         console.error(_missing_endpoint_message())
         return
     detail = ""

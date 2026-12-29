@@ -8,12 +8,15 @@ deletable. Stdlib `unittest`; run with:
 from __future__ import annotations
 
 import unittest
+from datetime import UTC, datetime
 from typing import Any
 from unittest import mock
 
 import typer
 
-from openmagpie.commands.connection import _check, _crud, _kinds
+from openmagpie.commands.connection import _check, _crud, _delete, _kinds
+from openmagpie.http.errors import ApiError
+from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import ConnectionKind, ConnectionListResponse, ConnectionWire
 
 
@@ -66,8 +69,21 @@ class RefusalTests(unittest.TestCase):
         api.update.assert_not_called()
         self.assertIn("newer than this magpie", console.error.call_args.args[0])
 
-    def test_check_of_a_newer_kind_is_refused_before_anything_is_sent(self) -> None:
+    def test_a_newer_kind_is_checked_by_the_server_with_no_fix_hint(self) -> None:
         api = self._api(NEWER)
+        api.check_now.return_value = ConnectionStatusResponse(
+            available=False, unreachable_reason="Can't reach it.", field="url", checked_at=datetime.now(UTC)
+        )
+        self._ctx(_check, api)
+        with mock.patch.object(_check, "console") as console, self.assertRaises(typer.Exit):
+            _check.check.__wrapped__("c2")
+        # FAILS (refused before the check) if Check now, which sends no settings, still needs the kind's.
+        api.check_now.assert_called_once_with("c2")
+        console.hint.assert_not_called()
+
+    def test_on_an_older_server_a_newer_kind_is_refused_before_its_settings_are_sent(self) -> None:
+        api = self._api(NEWER)
+        api.check_now.side_effect = ApiError(404, "<html>Not Found</html>")
         self._ctx(_check, api)
         with mock.patch.object(_kinds, "console"), self.assertRaises(typer.Exit):
             _check.check.__wrapped__("c2")
@@ -75,9 +91,9 @@ class RefusalTests(unittest.TestCase):
 
     def test_a_newer_kind_can_still_be_deleted(self) -> None:
         api = self._api(NEWER)
-        self._ctx(_crud, api)
-        with mock.patch.object(_crud, "console") as console:
-            _crud.delete.__wrapped__("c2", yes=True)
+        self._ctx(_delete, api)
+        with mock.patch.object(_delete, "console") as console:
+            _delete.delete.__wrapped__("c2", yes=True)
         api.delete.assert_called_once_with("c2")
         self.assertIn("Disconnected openai_compatible", console.success.call_args.args[0])
 

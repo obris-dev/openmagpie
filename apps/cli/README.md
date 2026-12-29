@@ -74,6 +74,23 @@ magpie feed source seek --feed <feed_id> --to yesterday
 magpie feed source seek <source_id> --to oldest
 ```
 
+## LLMs
+
+The semantic filter and Extract steps run on the account's LLM connections: any server that speaks OpenAI's API (Ollama, vLLM, LM Studio, OpenAI). Each one has a name, its address as the server reaches it (for an LLM on the server's own machine, under Docker, `host.docker.internal`, not `localhost`), a default model (what a step that names none runs), and a key only when it takes one. The first is the default; a step that names no connection runs on the default.
+
+```bash
+magpie connection create --kind llm --url http://ollama.example.com:11434/v1 --model qwen3:8b --name local
+magpie connection create --kind llm --url https://api.openai.com/v1 --model gpt-4.1-mini --name openai --key   # the key from piped stdin or a hidden prompt
+magpie connection list --kind llm               # which is the default
+magpie llm list                                 # the models a step can run on, each connection's, as last checked
+magpie connection check <connection_id>         # ask it now: does it answer, and what it serves
+magpie connection edit <connection_id> --default          # make it the default
+magpie connection edit <connection_id> --model <model>    # also --name, --reasoning, --no-reasoning, --url, --key
+magpie connection delete <connection_id>        # the default can go once another is the default
+```
+
+`--reasoning` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) sets how much a thinking model reasons before it answers; `edit --no-reasoning` stops sending it, for a model that takes none. `magpie llm list` is what the web's Model picker offers: one row per model, the default connection first and each connection's default model marked (listed even when the LLM doesn't serve it), with its state when last checked. It reads what each connection last reported (a default never checked is asked once, on the first read). A step runs on its connection's default model unless its `engine.model` names another (`magpie watch action config <action_id> engine.model <model>`). `check` asks the LLM now and keeps what it says, which `llm list` and the picker then show; it exits 1 when the LLM can't be reached or refuses its settings, with the edit that fixes it.
+
 ## Watches
 
 A watch subscribes to feeds and runs an ordered chain of steps (actions) over each new item: typically a `semantic_filter` (your natural-language criteria) followed by a `webhook`, `bower` or `log` delivery. A watch starts from its feeds' newest posts and runs on what they collect from then on. To also run it on posts a feed already has, create it with `is_active: false` and start it with `--occurred-since`:

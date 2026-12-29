@@ -15,6 +15,7 @@ from .commands.backfill import backfill_app
 from .commands.connection import connection_app
 from .commands.delivery import delivery_app
 from .commands.feed import feed_app
+from .commands.llm import llm_app
 from .commands.openbower import openbower_app
 from .commands.telemetry import telemetry_app
 from .commands.upgrade import upgrade
@@ -73,7 +74,12 @@ app.add_typer(
 app.add_typer(
     connection_app,
     name="connection",
-    help="Connections: a service the server works with for you (OpenBower), its key saved once.",
+    help="Connections: the services the server works with for you (OpenBower, LLMs), each key saved once.",
+)
+app.add_typer(
+    llm_app,
+    name="llm",
+    help="LLMs: the models a semantic filter or Extract step can run on (the connections are `magpie connection`).",
 )
 app.add_typer(
     openbower_app,

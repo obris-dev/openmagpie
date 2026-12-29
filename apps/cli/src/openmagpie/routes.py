@@ -245,6 +245,12 @@ class connections:
     def detail(connection_id: str) -> str:
         return f"{_CONNECTIONS}/{connection_id}"
 
+    @staticmethod
+    def check_now(connection_id: str) -> str:
+        # Check a saved connection now, keeping what it says (`check` is the
+        # collection's: settings sent, nothing kept).
+        return f"{_CONNECTIONS}/{connection_id}/check"
+
 
 class openbower_signals:
     """`/v1/openbower/signals/*` routes the CLI consumes."""

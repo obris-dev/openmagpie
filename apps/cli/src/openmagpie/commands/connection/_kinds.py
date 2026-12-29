@@ -1,9 +1,11 @@
 """A connection of a kind this magpie doesn't know (a newer server's): read
-and listed as its plain name, said, never hidden; refused on an edit or a
-check, which need the kind's settings. So is a connection of a known kind
-that a newer server gave a setting this version doesn't know, or a kind with
-more than one secret (this version sets one). Each refusal ends with the
-upgrade hint. The flags and the 409 fix command are `_shared.connections`."""
+and listed as its plain name, said, never hidden; refused on an edit, and on
+a check of a server older than Check now (which sends the settings), as
+both need the kind's settings. So is a connection of a known kind that a
+newer server gave a setting this version doesn't know, or a kind with more
+than one secret (this version sets one). Each refusal ends with the upgrade
+hint. The flags and the fix commands are `_shared.connections`; the flags a
+kind takes beyond its address and key, `_flags`."""
 
 from __future__ import annotations
 
@@ -14,16 +16,22 @@ import typer
 
 from openmagpie_schema.connection_kinds import UnknownApiError, kind_label, settings_class
 from openmagpie_schema.connections import ConnectionKind, ConnectionSettingsBase
+from openmagpie_schema.masking import REDACTED
 
 from ... import console
 from ...api.connection import ConnectionMutationResponse, ConnectionWire
+from .._shared.connections import kind_settings
 from .._shared.upgrade import UPGRADE_HINT
 
 type AnyConnection = ConnectionWire | ConnectionMutationResponse
 
 # Where `create` / `edit --key` read a kind's secret from before a hidden
-# prompt (after piped stdin).
-SECRET_ENV_VARS: dict[ConnectionKind, str] = {ConnectionKind.OPENBOWER: "OPENBOWER_API_KEY"}
+# prompt (after piped stdin). Only a kind an account keeps one of has one: a
+# variable shared by several connections (an LLM's) would send one server's key
+# to another, so theirs come only from a pipe or the prompt.
+SECRET_ENV_VARS: dict[ConnectionKind, str] = {
+    ConnectionKind.OPENBOWER: "OPENBOWER_API_KEY",
+}
 
 
 def known_kind(connection: AnyConnection) -> ConnectionKind | None:
@@ -31,10 +39,12 @@ def known_kind(connection: AnyConnection) -> ConnectionKind | None:
 
 
 def label(connection: AnyConnection) -> str:
-    """How a connection's kind is called: its label ("OpenBower"), or a
-    newer kind's plain name."""
+    """How a connection is called: its kind's label ("OpenBower") or a newer
+    kind's plain name, then its own name for a kind an account keeps
+    several of ("LLM home")."""
     kind = known_kind(connection)
-    return kind_label(kind) if kind is not None else str(connection.kind)
+    called = kind_label(kind) if kind is not None else str(connection.kind)
+    return f"{called} {connection.name}" if connection.name else called
 
 
 def newer_kind(connection: AnyConnection) -> str:
@@ -51,6 +61,34 @@ def say_newer_kinds(connections: Iterable[AnyConnection]) -> None:
         console.warn(newer_kind(connection))
     if newer:
         console.hint(UPGRADE_HINT)
+
+
+def settings_class_of(connection: AnyConnection) -> type[ConnectionSettingsBase] | None:
+    """A connection's settings, or None for a kind or an API this magpie
+    doesn't know (for a command that sends none, so needs no refusal)."""
+    kind = known_kind(connection)
+    if kind is None:
+        return None
+    try:
+        return settings_class(kind, connection.settings)
+    except UnknownApiError:
+        return None
+
+
+def has_saved_key(connection: AnyConnection, cls: type[ConnectionSettingsBase]) -> bool:
+    """Whether a key is saved (it reads back masked); one left empty, an
+    LLM that takes none, reads back empty."""
+    return connection.settings.get(cls.SECRET_FIELDS[0]) == REDACTED
+
+
+def creatable(kind: ConnectionKind) -> type[ConnectionSettingsBase]:
+    """The settings a new connection of `kind` is made with: its own, or,
+    for a kind of several APIs, the one it speaks while it speaks only one
+    (no API to choose until a second exists, and with it an --api flag)."""
+    cls = kind_settings(kind)
+    if cls is None:
+        refuse(f"This magpie can't choose which API {kind_label(kind)} connections speak.")
+    return _one_secret_or_refuse(cls)
 
 
 def settings_class_or_refuse(connection: AnyConnection, verb: str) -> type[ConnectionSettingsBase]:
@@ -78,7 +116,10 @@ def settings_class_or_refuse_kind(
     """A known kind's settings (for a kind of several APIs, the one
     `settings` names; raises `UnknownApiError` when they name none), refused
     when it has more than one secret: this version reads one key (`--key`)."""
-    cls = settings_class(kind, settings)
+    return _one_secret_or_refuse(settings_class(kind, settings))
+
+
+def _one_secret_or_refuse(cls: type[ConnectionSettingsBase]) -> type[ConnectionSettingsBase]:
     if len(cls.SECRET_FIELDS) != 1:
         refuse(f"This magpie can't set {cls.LABEL}'s secrets ({', '.join(cls.SECRET_FIELDS)}).")
     return cls

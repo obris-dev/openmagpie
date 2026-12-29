@@ -1464,6 +1464,26 @@
       "title": "ConnectionCheckResponse",
       "type": "object"
     },
+    "ConnectionDefaultDeleteRefusedResponse": {
+      "description": "`DELETE /v1/connections/{id}` refused (409) for the default of a kind\nan account keeps several of while others are left: make another one the\ndefault first. Coded apart from a delete that lost a race (also 409).",
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "error": {
+          "const": "default_delete_refused",
+          "default": "default_delete_refused",
+          "title": "Error",
+          "type": "string"
+        }
+      },
+      "required": [
+        "detail"
+      ],
+      "title": "ConnectionDefaultDeleteRefusedResponse",
+      "type": "object"
+    },
     "ConnectionInput": {
       "description": "The body of a create or edit (`POST /v1/connections`, `PUT\n/v1/connections/<id>`). How many of a kind an account keeps is its\n`cardinality` (`CONNECTION_KINDS`): one OpenBower, with no name; several\nLLMs, each with a `name` (its host when a create gives none), and\n`is_default` making it the one steps use when they name none (the first\nof the kind always is). On an edit a secret sent back masked keeps the\nsaved one, and `name` or `is_default` left out (null) keeps it. A name\nis stripped before its length is checked.",
       "properties": {
@@ -8706,6 +8726,9 @@
     },
     {
       "$ref": "#/$defs/ConnectionNeededResponse"
+    },
+    {
+      "$ref": "#/$defs/ConnectionDefaultDeleteRefusedResponse"
     },
     {
       "$ref": "#/$defs/OpenBowerSettings"

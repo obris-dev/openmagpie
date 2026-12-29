@@ -1,16 +1,8 @@
-"""Engines API resource client.
-
-Wraps `/v1/engines`. Response models live in the shared
-`openmagpie_schema.engine` module and are imported verbatim.
-
-Intended to back a future pre-flight check (surfacing "LLM unreachable"
-at config time beats discovering it via 500-per-judge-cycle once polling
-starts); no `magpie` command consumes it yet.
-"""
+"""Engines API resource client: `/v1/engines`, what each of the account's
+LLM connections last reported (`magpie llm list`). Response models live in
+the shared `openmagpie_schema.engine` module and are imported verbatim."""
 
 from __future__ import annotations
-
-import builtins
 
 from openmagpie_schema.engine import EngineListResponse, EngineStatus
 
@@ -26,11 +18,7 @@ class EngineApi:
     def __init__(self, http: MagpieClient) -> None:
         self._http = http
 
-    def list(self) -> builtins.list[EngineStatus]:
-        """GET /v1/engines — registered engines + reachability snapshot.
-
-        Returns the unwrapped items list; the envelope is internal and
-        callers always want the per-engine entries.
-        """
-        raw = self._http.get(routes.engines.collection)
-        return EngineListResponse.model_validate(raw).items
+    def list(self) -> EngineListResponse:
+        """GET /v1/engines: each LLM connection as last checked, the default
+        first, and which one is the default (`default_connection_id`)."""
+        return EngineListResponse.model_validate(self._http.get(routes.engines.collection))

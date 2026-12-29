@@ -74,7 +74,7 @@ Short flags are decided once here, not per command. A flag gets a short only whe
 
 `--list` is RETIRED by the reshape, freeing its short: the `summary` vs `list` subcommand split replaced it, so `-l` is now `--limit` everywhere.
 
-**Every read offers machine output.** Uniformly across `feed` / `watch` / `webhook` / `connection` / `openbower signal` / `activity` / `delivery`, every `get` and `list` view renders a human table by default and accepts `--jsonl` (NDJSON: one object per row, or the single object for `get`) + `-o <file>` (write there instead of stdout). New read commands MUST carry both. Single-object `get` and the whole-set lists (`feed source`, `watch action`) are single-shot: `watch action` is one call, and `feed source` reads every page (`FeedApi.list_sources`, `?limit=1000` following `next_cursor`) before rendering, since export -> set must see the whole set; the cursor-paginated lists (`feed`, `watch`, `webhook`, `connection`, `openbower signal`, `feed item`, `activity`, `delivery`, `backfill`) page as below. (`backfill` is a flat top-level async-job noun: `submit` scopes the action via `--action`/`-a`, `status <job_id>` / `list` address the job by its own id.)
+**Every read offers machine output.** Uniformly across `feed` / `watch` / `webhook` / `connection` / `llm` / `openbower signal` / `activity` / `delivery`, every `get` and `list` view renders a human table by default and accepts `--jsonl` (NDJSON: one object per row, or the single object for `get`) + `-o <file>` (write there instead of stdout). New read commands MUST carry both. Single-object `get` and the whole-set lists (`feed source`, `watch action`, `llm`) are single-shot: `watch action` and `llm` are one call each, and `feed source` reads every page (`FeedApi.list_sources`, `?limit=1000` following `next_cursor`) before rendering, since export -> set must see the whole set; the cursor-paginated lists (`feed`, `watch`, `webhook`, `connection`, `openbower signal`, `feed item`, `activity`, `delivery`, `backfill`) page as below. (`backfill` is a flat top-level async-job noun: `submit` scopes the action via `--action`/`-a`, `status <job_id>` / `list` address the job by its own id.)
 
 **Exception -- `activity export` is file-only.** An export is an *artifact* (hand a file to a spreadsheet / Claude), not a browseable read view, so it inverts the contract above: `-o <file>` is REQUIRED (it never streams to stdout), and `--jsonl` selects the file's FORMAT (NDJSON instead of the default CSV) rather than toggling a stdout stream. `magpie activity export -a X --jsonl | jq` is therefore intentionally unsupported -- use `magpie activity list -a X --jsonl` for the stdout-streamable view. A future `delivery export` follows this same file-only shape. This is the ONLY read-surface command exempt from the "accepts `--jsonl` + `-o`, streams to stdout" rule; new browseable views still MUST carry both.
 
@@ -87,7 +87,9 @@ as its API does (`/v1/openbower/signals`): `magpie openbower signal template |
 create | import | list | get | edit | refresh | delete` (`create` from a YAML
 file or `$EDITOR`, as `feed`, `watch` and `webhook` do). An operation beyond the noun's CRUD
 is its own verb, as its route is (`import`: `/v1/openbower/signals/import`). The service's connection stays `magpie
-connection` (any kind: one OpenBower, several LLMs).
+connection` (any kind: one OpenBower, several LLMs). What steps use from a kind's connections is a noun of its own,
+named for the service, beside them: `magpie llm list`, the models a step can run on, read from the LLM connections'
+reports (`GET /v1/engines`).
 
 Every noun now follows this shape; new commands MUST too. The one exception is
 tool-level meta-verbs that act on the CLI ITSELF, not a server resource: `magpie
@@ -174,7 +176,7 @@ OS / Python runtime details are intentionally OUT: they're noise on a security U
 aligned divider, truncation) for every tabular surface; don't hand-roll
 `console.log(f"  {a} | {b}")` rows. Two layers sit on it:
 
-- **List views** (feed / watch / webhook / connection / feed item / feed source / watch action /
+- **List views** (feed / watch / webhook / connection / llm / feed item / feed source / watch action /
   watch action fields / activity / delivery) render through the dot-path `--columns` mechanic in
   `commands/_shared/columns/` (`extract.py` parses a `HEADER:path` token and
   renders a cell from the row's JSON; `options.py` declares the flag family;
@@ -222,7 +224,7 @@ The CLI never opens a server-supplied URL blindly. `_safe_authorize_url` require
 
 ## Secrets
 
-A secret (an API key, a token) never comes from argv. It's read from the first line of piped stdin, else the kind's env var when there is one (`$OPENBOWER_API_KEY`, said when it's used), else a hidden prompt (`_read_secret_from` / `_read_secret` in `_shared/secrets.py`). A webhook's URL and headers may also come from its `-f` file, with the rest of its config. `magpie connection create --kind <kind> --url <address>` and `connection edit --key` take a connection's key that way, and `openbower signal import` / `edit --webhook-url` a signal's webhook URL (its path holds the signal's token); the server checks it with the service before saving it, seals it at rest, and every read shows it as `***`. Piped input has no prompt to confirm, so a piped mutation needs `--yes` (or `--dry-run`): a piped create or edit without it is refused before the key is read or anything is sent, a piped delete after reading what it would delete.
+A secret (an API key, a token) never comes from argv. It's read from the first line of piped stdin, else the kind's env var when there is one (`$OPENBOWER_API_KEY`, said when it's used; only a kind an account keeps one of has one, since a variable shared by several LLM connections would send one server's key to another), else a hidden prompt (`_read_secret_from` / `_read_secret` in `_shared/secrets.py`). A webhook's URL and headers may also come from its `-f` file, with the rest of its config. `magpie connection create --kind <kind> --url <address>` (an LLM only with `--key`) and `connection edit --key` take a connection's key that way, and `openbower signal import` / `edit --webhook-url` a signal's webhook URL (its path holds the signal's token); the server checks it with the service before saving it, seals it at rest, and every read shows it as `***`. Piped input has no prompt to confirm, so a piped mutation needs `--yes` (or `--dry-run`): a piped create or edit without it is refused before the key is read or anything is sent, a piped delete after reading what it would delete.
 
 ## File-driven config commands
 

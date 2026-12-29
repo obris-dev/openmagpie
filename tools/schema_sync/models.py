@@ -21,6 +21,7 @@ from openmagpie_schema.configs import (
     RssSourceSpec,
     TwitterSearchSourceSpec,
 )
+from openmagpie_schema.connection_refusals import ConnectionDefaultDeleteRefusedResponse, ConnectionNeededResponse
 from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import (
     ConnectionCheckInput,
@@ -28,7 +29,6 @@ from openmagpie_schema.connections import (
     ConnectionInput,
     ConnectionListResponse,
     ConnectionMutationResponse,
-    ConnectionNeededResponse,
     ConnectionWire,
     OpenAICompatSettings,
     OpenBowerSettings,
@@ -164,12 +164,10 @@ CONTRACT_MODELS = [
     # What any Send a test got back (the base of Settings' and a step's answer)
     TestSendResponse,
     WebhookInUseResponse,
-    # What uses a saved resource a step points at (a saved webhook or
-    # signal): its Used by, the shape each kind's in-use refusal extends
+    # What uses a saved webhook or signal (its Used by; each in-use refusal extends it)
     ResourceUsedByResponse,
-    # Connections (`/v1/connections`, `magpie connection`): read, write,
-    # a check, a request refused for want of one; each kind's settings
-    # (secrets masked on read)
+    # Connections (`/v1/connections`): read, write, a check, a request refused for
+    # want of one, a refused delete; each kind's settings (secrets masked on read)
     ConnectionWire,
     ConnectionListResponse,
     ConnectionMutationResponse,
@@ -178,6 +176,7 @@ CONTRACT_MODELS = [
     ConnectionCheckResponse,
     ConnectionStatusResponse,
     ConnectionNeededResponse,
+    ConnectionDefaultDeleteRefusedResponse,
     OpenBowerSettings,
     OpenAICompatSettings,
     # Saved OpenBower signals (Settings | OpenBower, `magpie openbower
