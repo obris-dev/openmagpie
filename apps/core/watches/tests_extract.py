@@ -10,7 +10,6 @@ from django.test import SimpleTestCase
 
 from engine import registry as engine_registry
 from engine.engines import EngineRequestRejected, ExtractionResult, JudgmentResult
-from openmagpie_schema.engine import EngineStatus
 from openmagpie_schema.watch_actions import (
     ENRICHMENT_STATUS_KEY,
     EXTRACT_FIELD_NAME_KEY,
@@ -36,10 +35,10 @@ FIELDS = [{"name": "person", "description": "who"}, {"name": "org", "description
 class _StubEngine:
     """Stands in for the registered engine: extract() returns a canned result (or
     raises), judge() a canned `score` (the filter's tests, tests_semantic_filter).
-    Signatures match the Engine protocol; status() is unused but present so the
-    stub is structurally an Engine."""
+    Signatures match the Engine protocol, so the stub is structurally an Engine."""
 
     kind = "openai_compat"
+    call_errors: tuple[type[Exception], ...] = (EngineRequestRejected,)
 
     def __init__(
         self, *, extracted: dict[str, str] | None = None, raises: Exception | None = None, score: float | None = None
@@ -73,7 +72,7 @@ class _StubEngine:
             raise NotImplementedError
         return JudgmentResult(score=self._score, reason="r", model="m", latency_ms=1, raw_response="{}")
 
-    def status(self) -> EngineStatus:  # pragma: no cover - unused by these tests
+    def unreachable_reason(self, exc: BaseException) -> str | None:  # pragma: no cover - a stub has no connection
         raise NotImplementedError
 
 

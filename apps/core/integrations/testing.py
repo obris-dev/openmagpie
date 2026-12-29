@@ -23,6 +23,8 @@ OPENBOWER_KEY = "obw_live_secret"
 CHECK_OK = ConnectionCheckResponse(ok=True)
 # An LLM's check, listing the models it serves.
 LLM_CHECK_OK = ConnectionCheckResponse(ok=True, models=["m1", "m2"])
+# What a check that keeps a report runs, for a test patching it its own way.
+REPORT_CHECK = "integrations.services._connection._report.ConnectionCheckOperation"
 
 
 def openbower_body(server: str = OPENBOWER_SERVER, key: str = OPENBOWER_KEY, **extra: Any) -> dict[str, Any]:
@@ -45,6 +47,15 @@ def with_check(answer: ConnectionCheckResponse):
     operation = mock.MagicMock()
     operation.return_value.run.return_value = answer
     return mock.patch("integrations.services._connection._service.ConnectionCheckOperation", operation)
+
+
+def with_report_check(answer: ConnectionCheckResponse):
+    """The check that keeps a connection's report faked (Check now, the
+    background pass, `engine_status`, `/v1/engines`'s first read): `check.call_count`, how many
+    ran; `check.assert_not_called()`, none."""
+    operation = mock.MagicMock()
+    operation.return_value.run.return_value = answer
+    return mock.patch(REPORT_CHECK, operation)
 
 
 def stored_connection(

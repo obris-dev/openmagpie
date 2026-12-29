@@ -23,6 +23,7 @@ from common.outbound_policy import LLM_POLICY
 from integrations.services import ConnectionService
 from openmagpie_schema.connections import API_FIELD, ConnectionSettingsBase, LLMApi, OpenAICompatSettings
 
+from .connection_engine import ConnectionEngine
 from .engines import Engine, OpenAICompatEngine
 
 # Builds an API's engine from a connection's settings, the retries and
@@ -55,13 +56,16 @@ _override: Engine | None = None
 
 
 def engine_for(account_id: str) -> Engine:
-    """The engine for the account's LLM connection. Raises
-    `integrations.services.ConnectionNeeded` when there's none to use (none
-    at all, its key unreadable, its address blocked)."""
+    """The engine for the account's LLM connection, bound to it
+    (`ConnectionEngine`: each call says what it learned of the connection's
+    server). Raises `integrations.services.ConnectionNeeded` when there's
+    none to use (none at all, its key unreadable, its address blocked)."""
     if _override is not None:
         return _override
     usable = ConnectionService(account_id=account_id).usable_llm()
-    return engine_of(usable.settings)
+    return ConnectionEngine(
+        engine_of(usable.settings), account_id=account_id, connection_id=usable.connection_id, version=usable.version
+    )
 
 
 def engine_of(connection: ConnectionSettingsBase) -> Engine:

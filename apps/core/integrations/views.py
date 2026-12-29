@@ -1,8 +1,9 @@
 """`/v1/connections`: an account's connections (list, create, read, edit,
-delete) and a check. A body is checked as the shared models say
-(`ConnectionInput`, `ConnectionCheckInput`, then its kind's settings); a
-refusal names its field. Every create, edit and check is throttled per user
-(`connection_check`: one may call the service); reads aren't."""
+delete), a check, and Check now (`<id>/check`). A body is checked as the
+shared models say (`ConnectionInput`, `ConnectionCheckInput`, then its
+kind's settings); a refusal names its field. Every create, edit, check and
+Check now is throttled per user (`connection_check`: one may call the
+service); reads aren't."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from rest_framework.response import Response
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_after, parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
+from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import (
     ConnectionCheckInput,
     ConnectionInput,
@@ -20,7 +22,7 @@ from openmagpie_schema.connections import (
     ConnectionListResponse,
 )
 
-from .api import CallsOutThrottled, ConnectionNotFound, ConnectionScopedAPIView, ConnectionSvcMixin
+from .api import CallsOutThrottled, ConnectionNotFound, ConnectionScopedAPIView, ConnectionSvcMixin, connection_needed
 from .serializers import connection_mutation, connection_wire
 from .services import (
     ConnectionChanged,
@@ -150,3 +152,21 @@ class ConnectionCheckView(_CallsOutThrottled, ConnectionSvcMixin, AccountScopedA
         except PydanticValidationError as exc:
             return _invalid(exc)
         return Response(result.model_dump(mode="json"))
+
+
+class ConnectionCheckNowView(_CallsOutThrottled, ConnectionScopedAPIView):
+    """POST /v1/connections/<id>/check (Check now): ask a saved
+    connection's service now and keep what it says; while a check of it is
+    already running, the report kept, marked `checking`. One that can't be
+    used answers the coded 409, its report kept as unreachable. Throttled
+    as the check is."""
+
+    def post(self, request, connection_id: str):
+        try:
+            read = self.connection_svc.reports.check_now(self.connection)
+        except ConnectionGone:
+            raise ConnectionNotFound(connection_id) from None  # deleted since this request read it
+        if read.needed is not None:
+            return connection_needed(read.needed)
+        body = ConnectionStatusResponse.of(read.report, checking=read.checking)
+        return Response(body.model_dump(mode="json"))

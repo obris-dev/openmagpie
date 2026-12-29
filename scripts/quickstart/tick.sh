@@ -1,14 +1,14 @@
 #!/bin/sh
 #
 # Score the seeded backlog: run one pipeline pass (poll -> trigger -> drain ->
-# digest), but ONLY if the LLM is reachable - else the semantic_filter has
-# nothing to call. Reachability is `manage.py engine_status` for the quickstart's
-# account (the REAL engine, in-container, so it hits the LLM the same way a judge
-# will); on failure we skip the tick and print what to check on the account's LLM
-# connection and re-run. Run by
+# digest), but ONLY if the LLM answers and accepts its settings - else every
+# semantic_filter call fails. That's `manage.py engine_status` for the
+# quickstart's account (its LLM connection checked now, in-container, so it
+# reaches the LLM the same way a judge will); on failure we skip the tick and
+# print what to check on the account's LLM connection and re-run. Run by
 # the quickstart (scripts/quickstart/run.sh) after seeding, and runnable on its
-# own (like `make local-tick`, but without its email send and deleted-feed
-# cleanup, which a local trial doesn't need).
+# own (like `make local-tick`, but without its email send, deleted-feed
+# cleanup and LLM connection check pass, which a local trial doesn't need).
 #
 # POSIX sh (part of the portable quickstart trio).
 set -eu
@@ -20,8 +20,8 @@ cd "$ROOT"
 # shellcheck source=/dev/null
 . ./scripts/quickstart/_lib.sh
 
-# The one reachability check (the real engine). A standalone run lets its stderr
-# (the specific unreachable_reason + how_to_fix) through; the quickstart keeps its
+# The one reachability check (the connection's check). A standalone run lets its
+# stderr (what's wrong with the LLM connection) through; the quickstart keeps its
 # output clean and relies on the recovery message below. Either way, a failure
 # skips the tick: the example stays seeded, just unscored until an LLM is set.
 if [ -n "${OPENMAGPIE_QUICKSTART:-}" ]; then
@@ -30,7 +30,7 @@ else
     manage engine_status --email "$(seed_email)" >/dev/null && _reachable=1 || _reachable=0
 fi
 if [ "$_reachable" = 0 ]; then
-    echo "No LLM answered at the account's LLM connection, so the example wasn't scored (everything else is seeded and ready). To score it: make sure that LLM is running and reachable from the containers (for one on this machine, its address uses host.docker.internal, not localhost), or edit the account's LLM connection to point at another. Then run make local-tick. Editing ENGINE_BASE_URL in apps/core/.env no longer changes an account that exists."
+    echo "The account's LLM connection didn't answer, or refused its settings (its key, its address, or its default model), so the example wasn't scored (everything else is seeded and ready). To score it: make sure that LLM is running and reachable from the containers (for one on this machine, its address uses host.docker.internal, not localhost), and that the connection's key and default model are right, or edit the account's LLM connection to point at another. Then run make local-tick. Editing ENGINE_BASE_URL in apps/core/.env no longer changes an account that exists."
     exit 0
 fi
 
@@ -64,7 +64,7 @@ else
 fi
 
 # Heartbeat after the tick, mirroring `make local-tick` (this script is local-tick
-# minus the hosted-only email send and the deleted-feed cleanup). Self-throttled + best-effort: it no-ops unless
+# minus the hosted-only email send, the deleted-feed cleanup and the connection check pass). Self-throttled + best-effort: it no-ops unless
 # telemetry is on (not opted out) AND ~a day has elapsed, so it's safe to run every tick; the
 # `|| true` keeps a telemetry hiccup from failing the tick under `set -e`, and the
 # emit is silent so it doesn't clutter the quickstart output.

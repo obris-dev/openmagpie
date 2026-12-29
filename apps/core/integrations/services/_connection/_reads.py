@@ -8,10 +8,12 @@ from __future__ import annotations
 import builtins
 import json
 from collections.abc import Sequence
+from datetime import datetime
 from functools import cached_property
 from typing import NamedTuple
 
 from django.db import models
+from django.utils import timezone
 from pydantic import ValidationError
 
 from common.safe_http import outbound_block_reason
@@ -29,21 +31,29 @@ from .._errors import ConnectionNeeded
 
 # What holds a connection's secret, as the vault records it.
 SECRET_OWNER_KIND = SecretOwnerKind.CONNECTION
+# A connection's report columns: what its service last said, and when the
+# background pass checks it again (`_report.py` writes them).
+REPORTED_FIELD = "reported"
+REPORT_DUE_FIELD = "report_due_at"
 
 
 class UsableConnection(NamedTuple):
     """The account's connection of a kind, with its secrets opened: what a
-    call to its service needs."""
+    call to its service needs, and the row's version it was read at
+    (`updated_at`, which every edit moves), so what's learned from the call
+    is kept only while the row is still that one."""
 
     connection_id: str
     settings: ConnectionSettingsBase
+    version: datetime
 
 
 class ConnectionReads:
     """Connections of one account, read."""
 
     class Global:
-        """Across accounts: what the vault's sweep asks."""
+        """Across accounts: what the vault's sweep, telemetry and the
+        background check pass ask."""
 
         @staticmethod
         def llm_accounts(limit: int) -> builtins.list[str]:
@@ -70,6 +80,14 @@ class ConnectionReads:
             if keeps_several(kind):
                 raise ValueError(f"{kind} connections have no one per account to count by")
             return rows
+
+        @staticmethod
+        def due_for_check(kind: ConnectionKind, *, limit: int) -> builtins.list[Connection]:
+            """Connections of `kind` due a check now (`report_due_at`),
+            soonest due first, at most `limit` (the background pass's work
+            for one run)."""
+            rows = Connection.objects.filter(kind=kind.value, **{f"{REPORT_DUE_FIELD}__lte": timezone.now()})
+            return builtins.list(rows.order_by(REPORT_DUE_FIELD, "id")[:limit])
 
         @staticmethod
         def secret_id_by_connection_id(connection_ids: Sequence[str]) -> dict[str, str]:
@@ -183,7 +201,7 @@ class ConnectionReads:
         address = str(getattr(settings, cls.ADDRESS_FIELD))
         if blocked := outbound_block_reason(address, resolve_dns=False, policy=policy_of(kind)):
             raise ConnectionNeeded.address_blocked(kind, connection_id, blocked, cls)
-        return UsableConnection(connection_id, settings)
+        return UsableConnection(connection_id, settings, connection.updated_at)
 
     def _open_secrets(self, connection: Connection) -> dict[str, str]:
         """The connection's secrets (one JSON object of the kind's secret

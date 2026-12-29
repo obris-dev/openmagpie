@@ -13,6 +13,7 @@ import httpx
 from django.test import SimpleTestCase
 from openai import (
     APIConnectionError,
+    APITimeoutError,
     AuthenticationError,
     BadRequestError,
     InternalServerError,
@@ -59,21 +60,15 @@ def _patch_client(client: mock.MagicMock) -> Iterator[mock.MagicMock]:
         registry.forget_built()
 
 
-def _client(*, content: str | None = "{}", create_error=None, models=(), list_error=None) -> mock.MagicMock:
+def _client(*, content: str | None = "{}", create_error=None) -> mock.MagicMock:
     """A mock `OpenAI` client. chat.completions.create returns a completion with
-    `content` (or raises `create_error`); with_options(...).models.list returns
-    `models` ids (or raises `list_error`). content=None -> empty choices."""
+    `content` (or raises `create_error`). content=None -> empty choices."""
     c = mock.MagicMock()
     if create_error is not None:
         c.chat.completions.create.side_effect = create_error
     else:
         choices = [mock.MagicMock(message=mock.MagicMock(content=content))] if content is not None else []
         c.chat.completions.create.return_value = mock.MagicMock(choices=choices)
-    scoped = c.with_options.return_value
-    if list_error is not None:
-        scoped.models.list.side_effect = list_error
-    else:
-        scoped.models.list.return_value = mock.MagicMock(data=[mock.MagicMock(id=i) for i in models])
     return c
 
 
@@ -230,18 +225,25 @@ class ExtractTests(SimpleTestCase):
             eng.extract(PAYLOAD, fields=self.FIELDS)
 
 
-class StatusTests(SimpleTestCase):
-    def test_reachable_lists_sorted_models(self) -> None:
-        with _patch_client(_client(models=["b", "a"])):
-            st = _engine().status()
-        self.assertTrue(st.available)
-        self.assertEqual(st.available_models, ["a", "b"])
+class UnreachableReasonTests(SimpleTestCase):
+    def test_a_connection_error_is_unreachable_in_the_checks_words(self) -> None:
+        reason = _engine().unreachable_reason(_conn_error())
+        self.assertIsNotNone(reason)
+        self.assertIn("Can't reach an LLM at", reason or "")
 
-    def test_unreachable_is_not_available_with_reason(self) -> None:
-        with _patch_client(_client(list_error=_conn_error())):
-            st = _engine().status()
-        self.assertFalse(st.available)
-        self.assertIn("unreachable", st.unreachable_reason or "")
+    def test_a_timeout_says_nothing_about_reaching_it(self) -> None:
+        timeout = APITimeoutError(request=httpx.Request("POST", "http://llm.test/v1/chat/completions"))
+        # FAILS if a slow model marks its connection unreachable (the timeout subclasses the connection error).
+        self.assertIsNone(_engine().unreachable_reason(timeout))
+
+    def test_a_timeout_connecting_is_unreachable_as_the_check_says(self) -> None:
+        timeout = APITimeoutError(request=httpx.Request("POST", "http://llm.test/v1/chat/completions"))
+        timeout.__cause__ = httpx.ConnectTimeout("no route")
+        # FAILS (None) if a run and the check classify a connect timeout differently.
+        self.assertIn("Can't reach an LLM at", _engine().unreachable_reason(timeout) or "")
+
+    def test_an_answer_with_an_error_says_nothing_about_reaching_it(self) -> None:
+        self.assertIsNone(_engine().unreachable_reason(EngineRequestRejected("bad key")))
 
 
 class ProbeTests(SimpleTestCase):

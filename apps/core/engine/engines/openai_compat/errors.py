@@ -13,7 +13,10 @@ from __future__ import annotations
 import logging
 from typing import Any, NoReturn
 
+import httpx
 from openai import (
+    APIConnectionError,
+    APITimeoutError,
     AuthenticationError,
     BadRequestError,
     NotFoundError,
@@ -24,6 +27,7 @@ from openai import (
 )
 
 from common.safe_http import SsrfBlocked
+from integrations.openai_compat import words as check_words
 
 from ..base import EngineAddressBlocked, EngineRequestRejected
 
@@ -37,9 +41,33 @@ def blocked_words(exc: BaseException, *, base_url: str) -> str | None:
     cause: BaseException | None = exc
     while cause is not None:
         if isinstance(cause, SsrfBlocked):
-            return f"this server can't call the LLM at {base_url}: its address is a private one ({cause})"
+            return check_words.BLOCKED.format(server=base_url, reason=check_words.RESOLVES_BLOCKED)
         cause = cause.__cause__ or cause.__context__
     return None
+
+
+def unreachable_words(exc: BaseException, *, base_url: str) -> str | None:
+    """Why a call that raised `exc` never reached the LLM (it can't be
+    connected to, or the outbound rule refused its address), in the words
+    the connection's check uses for the same thing; None when it answered,
+    or connected and only answered slowly (as the check: a connect timeout
+    is unreachable, any later one says nothing)."""
+    if not isinstance(exc, APIConnectionError | EngineAddressBlocked):
+        return None
+    if isinstance(exc, APITimeoutError) and not _caused_by(exc, httpx.ConnectTimeout):
+        return None
+    if words := blocked_words(exc, base_url=base_url):
+        return words
+    return check_words.UNREACHABLE.format(server=base_url)
+
+
+def _caused_by(exc: BaseException, kind: type[BaseException]) -> bool:
+    cause: BaseException | None = exc
+    while cause is not None:
+        if isinstance(cause, kind):
+            return True
+        cause = cause.__cause__ or cause.__context__
+    return False
 
 
 def raise_for_completion_error(exc: OpenAIError, *, base_url: str, params: dict[str, Any]) -> NoReturn:
@@ -48,7 +76,7 @@ def raise_for_completion_error(exc: OpenAIError, *, base_url: str, params: dict[
     (RateLimit / 5xx / timeout / connection) that the drain retries. `params` carries the
     request so a rejection message can name the value we sent."""
     if words := blocked_words(exc, base_url=base_url):
-        raise EngineAddressBlocked(f"{words}; point the connection at an address this server may call") from exc
+        raise EngineAddressBlocked(f"{words} Point the connection at an address this server may call.") from exc
     if isinstance(exc, AuthenticationError | PermissionDeniedError):
         raise EngineRequestRejected(
             f"the LLM at {base_url} rejected auth ({exc.status_code}); check the connection's API key"

@@ -1,4 +1,4 @@
-from ._connection import SECRET_OWNER_KIND, ConnectionService, UsableConnection
+from ._connection import SECRET_OWNER_KIND, ConnectionReports, ConnectionService, ReportRead, UsableConnection
 from ._errors import (
     ConnectionChanged,
     ConnectionDefaultTaken,
@@ -16,6 +16,8 @@ __all__ = [
     "ConnectionGone",
     "ConnectionNeeded",
     "ConnectionRefused",
+    "ConnectionReports",
     "ConnectionService",
+    "ReportRead",
     "UsableConnection",
 ]

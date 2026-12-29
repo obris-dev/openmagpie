@@ -1,4 +1,6 @@
 from django.db import models
+from django.db.models.functions import Now
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from common.models import KIND_MAX_LENGTH, BaseModel
@@ -24,6 +26,20 @@ class Connection(BaseModel):
     is_default = models.BooleanField(_("is default"), default=False)
     settings = models.JSONField(_("settings"), default=dict)
     secret_id = models.CharField(_("secret id"), max_length=26)
+    # What its service last reported, as its kind's report
+    # (`openmagpie_schema.connection_reports`: whether it answered, when, and
+    # per kind what it lists; None: not reported yet): a record of a moment,
+    # written only through `services/_connection/_report.py` (in a create's
+    # insert, else a column-only update that leaves `updated_at` alone, so a
+    # check never makes an edit read as changed meanwhile).
+    reported = models.JSONField(_("reported"), null=True, blank=True, default=None)
+    # When the background pass checks it next (`check_due_connections`): now
+    # for a new row, a refresh after each check (and after one that failed),
+    # now again when a run reaches it after an outage. Only the pass's order;
+    # when it was reported is the report's own `reported_at`.
+    # A database default too, so a row inserted by code that predates the
+    # column (between a deploy's migration and its rollout) is due at once.
+    report_due_at = models.DateTimeField(_("report due at"), default=timezone.now, db_default=Now())
 
     class Meta:
         # The list: an account's newest first (`-id`), a page at a time.
@@ -35,6 +51,8 @@ class Connection(BaseModel):
             models.Index(fields=["account_id", "id"], name="connection_acct_id_idx"),
             # The accounts with a connection of a kind, oldest first (`llm_accounts`).
             models.Index(fields=["kind", "id"], name="connection_kind_id_idx"),
+            # The background check's next connections, soonest due first.
+            models.Index(fields=["kind", "report_due_at", "id"], name="connection_kind_report_due_idx"),
         ]
         constraints = [
             models.UniqueConstraint(fields=["account_id", "kind", "name"], name="uniq_connection_account_kind_name"),

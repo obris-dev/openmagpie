@@ -64,10 +64,10 @@ describe("a test's notification", () => {
 });
 
 describe("a check's notification", () => {
-  const failed: ConnectionCheckResponse = { ok: false, error: "That key isn't valid.", field: "api_key", duration_ms: 210 };
+  const failed: ConnectionCheckResponse = { ok: false, answered: true, error: "That key isn't valid.", field: "api_key", duration_ms: 210 };
 
   it("says the key works, and how long the check took", () => {
-    const works: ConnectionCheckResponse = { ok: true, error: null, field: null, duration_ms: 180 };
+    const works: ConnectionCheckResponse = { ok: true, answered: true, error: null, field: null, duration_ms: 180 };
     expect(checkNotice(works, { saidUnderField: false })).toEqual({ title: "Key works", meta: "180 ms" });
   });
 

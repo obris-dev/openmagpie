@@ -15,7 +15,24 @@ from pydantic import BaseModel, ValidationError
 
 from common.safe_http import GUARDED_MAX_BYTES, ResponseOutOfBounds, SsrfBlocked, guarded_request, outbound_block_reason
 from integrations.outbound import policy_of
+from openmagpie_schema.connection_reports import LLM_REPORT_MODELS_MAX
 from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionKind, OpenAICompatSettings
+
+from ..words import (
+    BLOCKED,
+    KEY_NEEDED,
+    KEY_REFUSED,
+    MODEL_NOT_SERVED,
+    NO_API,
+    NOT_CALLABLE,
+    NOT_THE_API,
+    OTHER,
+    REDIRECTS,
+    RESOLVES_BLOCKED,
+    SLOW,
+    TOO_BIG,
+    UNREACHABLE,
+)
 
 logger = logging.getLogger("integrations.openai_compat")
 
@@ -29,24 +46,9 @@ CHECK_TIMEOUT_SECONDS = 5
 ADDRESS = OpenAICompatSettings.ADDRESS_FIELD
 (KEY,) = OpenAICompatSettings.SECRET_FIELDS
 MODEL = OpenAICompatSettings.MODEL_FIELD
-KEY_REFUSED = "The LLM at {server} didn't accept this key. Check it was copied whole."
-KEY_NEEDED = "The LLM at {server} needs an API key."
-NOT_THE_API = "{server} answered, but not as an OpenAI-compatible API. Check the address; it usually ends in /v1."
-NO_API = "{server} has no OpenAI-compatible API. Check the address; it usually ends in /v1."
-REDIRECTS = "{server} redirects to {location}. Check the address."
-NOT_CALLABLE = "{server} isn't an address this server can call. Check it."
-BLOCKED = "This server can't connect to {server}: {reason}."
-OTHER = "The LLM at {server} answered {status}. Try again in a moment."
-UNREACHABLE = (
-    "Can't reach an LLM at {server}. Check the address is how this server reaches it "
-    "(in Docker, an LLM on this machine is host.docker.internal)."
-)
-MODEL_NOT_SERVED = "{server} doesn't serve {model}. Pick one of its models."
-TOO_BIG = (
-    "{server} answered with more than {size} MB, or too slowly, so it isn't an LLM's model list. Check the address."
-)
-# The most models a check returns (a step's Model picker lists them all).
-MODELS_MAX = 500
+# The most models a check returns (a step's Model picker lists them all; a
+# connection's report keeps as many).
+MODELS_MAX = LLM_REPORT_MODELS_MAX
 
 
 class _Model(BaseModel):
@@ -81,13 +83,19 @@ class OpenAICompatCheckOperation:
         try:
             response = guarded_request("GET", url, timeout=CHECK_TIMEOUT_SECONDS, headers=headers, policy=POLICY)
         except SsrfBlocked:
-            return _refused(BLOCKED.format(server=server, reason="it resolves to a blocked address"), ADDRESS)
+            return _refused(BLOCKED.format(server=server, reason=RESOLVES_BLOCKED), ADDRESS)
         except ResponseOutOfBounds:
-            return _refused(TOO_BIG.format(server=server, size=GUARDED_MAX_BYTES >> 20), ADDRESS)
+            # It answered, with more than a model list, or too slowly to finish one.
+            return _refused(TOO_BIG.format(server=server, size=GUARDED_MAX_BYTES >> 20), ADDRESS, answered=True)
         except httpx.InvalidURL:
             # One the address checks let through but the HTTP client won't
             # call: said, not a 500.
             return _refused(NOT_CALLABLE.format(server=server), ADDRESS)
+        except httpx.ConnectTimeout:
+            return _refused(UNREACHABLE.format(server=server), ADDRESS)
+        except httpx.TimeoutException:
+            # Connected, then slow: it answers (a run's timeout says nothing either).
+            return _refused(SLOW.format(server=server, seconds=CHECK_TIMEOUT_SECONDS), ADDRESS, answered=True)
         except httpx.HTTPError as exc:
             logger.info("openai_compat check: %s at %s", type(exc).__name__, server)
             return _refused(UNREACHABLE.format(server=server), ADDRESS)
@@ -102,20 +110,25 @@ class OpenAICompatCheckOperation:
             try:
                 served = sorted({model.id for model in _ModelList.model_validate_json(response.content).data})
             except ValidationError:
-                return _refused(NOT_THE_API.format(server=server), ADDRESS)
+                return _refused(NOT_THE_API.format(server=server), ADDRESS, answered=True)
             if served and not _serves(served, self.llm.default_model):
                 error = MODEL_NOT_SERVED.format(server=server, model=self.llm.default_model)
-                return ConnectionCheckResponse(ok=False, error=error, field=MODEL, models=served[:MODELS_MAX])
-            return ConnectionCheckResponse(ok=True, models=served[:MODELS_MAX])
+                return ConnectionCheckResponse(
+                    ok=False, answered=True, error=error, field=MODEL, models=served[:MODELS_MAX]
+                )
+            return ConnectionCheckResponse(ok=True, answered=True, models=served[:MODELS_MAX])
         if httpx.codes.is_redirect(status):
             location = response.headers.get("location", "") or "somewhere it didn't say"
-            return _refused(REDIRECTS.format(server=server, location=location), ADDRESS)
+            return _refused(REDIRECTS.format(server=server, location=location), ADDRESS, answered=True)
         if status in (httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN):
             words = KEY_REFUSED if self.llm.api_key else KEY_NEEDED
-            return _refused(words.format(server=server), KEY)
+            return _refused(words.format(server=server), KEY, answered=True)
         if status == httpx.codes.NOT_FOUND:
-            return _refused(NO_API.format(server=server), ADDRESS)
-        return _refused(OTHER.format(server=server, status=status), ADDRESS)
+            return _refused(NO_API.format(server=server), ADDRESS, answered=True)
+        # A server error (a gateway in front of an LLM that's down, one failing)
+        # isn't the LLM answering.
+        answered = not httpx.codes.is_server_error(status)
+        return _refused(OTHER.format(server=server, status=status), ADDRESS, answered=answered)
 
 
 def _serves(models: list[str], model: str) -> bool:
@@ -124,5 +137,5 @@ def _serves(models: list[str], model: str) -> bool:
     return model in models or (":" not in model and f"{model}:latest" in models)
 
 
-def _refused(error: str, field: str) -> ConnectionCheckResponse:
-    return ConnectionCheckResponse(ok=False, error=error, field=field)
+def _refused(error: str, field: str, *, answered: bool = False) -> ConnectionCheckResponse:
+    return ConnectionCheckResponse(ok=False, answered=answered, error=error, field=field)

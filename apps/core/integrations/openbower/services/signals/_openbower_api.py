@@ -73,7 +73,8 @@ class OpenBowerAPIMixin:
 
     @cached_property
     def _usable(self) -> tuple[str, OpenBowerSettings]:
-        connection_id, settings = self.connections.usable(_OPENBOWER)
+        usable = self.connections.usable(_OPENBOWER)
+        connection_id, settings = usable.connection_id, usable.settings
         if not isinstance(settings, OpenBowerSettings):
             raise TypeError(f"connection {connection_id} is {settings.KIND}, not an OpenBower one")
         return connection_id, settings

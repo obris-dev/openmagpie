@@ -37,7 +37,7 @@ Run where there's already an install, it upgrades that install to the release in
 | `db` | Postgres 16; its data lives in the `openmagpie-selfhost_pgdata` volume (not published to the host) |
 | `setup` | once per start, before the rest: the migrations, the cache table, the CLI's sign-in app |
 | `core` | the API (gunicorn) |
-| `cron` | the background passes (polling feeds, running watches, sending, the cleanups), on the schedule in the image's `apps/core/crontab` |
+| `cron` | the background passes (polling feeds, running watches, sending, checking LLM connections, the cleanups), on the schedule in the image's `apps/core/crontab` |
 | `web` | the web app |
 | `address` | prints the address the install is opened at (`OpenMagpie is running at http://…`) in the logs each time it starts: the one service on the host's network, so the only one that sees this machine's address |
 | `flaresolverr` | optional: fetches pages behind anti-bot challenges. Turn it on with `magpie-admin set COMPOSE_PROFILES=challenge SOURCE_CHALLENGE_BYPASS_URL=http://flaresolverr:8191/v1`; off with `magpie-admin unset COMPOSE_PROFILES SOURCE_CHALLENGE_BYPASS_URL` |
