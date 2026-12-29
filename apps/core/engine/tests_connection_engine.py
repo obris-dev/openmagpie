@@ -97,9 +97,9 @@ class ConnectionEngineTests(TestCase):
         # FAILS (available) if a refused key, a slow model or a bug marks the LLM reachable.
         self.assertEqual(self._kept(), before)
 
-    def test_one_with_nothing_kept_writes_nothing_so_the_first_read_still_checks(self) -> None:
+    def test_one_with_nothing_kept_writes_nothing_so_it_still_reads_as_not_checked(self) -> None:
         self._judge(JUDGED)
-        # FAILS if a run makes a status with no models (it would turn the first read's check off).
+        # FAILS if a run makes a report with no models (it would read as checked, listing none).
         self.assertIsNone(self._kept())
 
     def test_one_that_agrees_with_whats_kept_writes_nothing(self) -> None:

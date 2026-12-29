@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { RESULT, connectionActions, fieldErrors } from "@magpie/api-utils";
-import type { ConnectionCheckResponse, ConnectionWire } from "@magpie/schema";
+import type { ConnectionWire } from "@magpie/schema";
 import {
   Button,
   Drawer,
@@ -19,7 +19,7 @@ import { SavedOr } from "@/app/(app)/_components/saved-or";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
-import { checkNotice } from "@/app/_lib/test-notice";
+import { checkNotice, checkedFieldOf } from "@/app/_lib/test-notice";
 import { MASKED } from "@/app/_lib/masked";
 import { OPENBOWER_AREA, SETTINGS_TITLE } from "../../_lib/settings-areas";
 import { announceConnectionChanged } from "@/app/_lib/connection-channel";
@@ -145,7 +145,7 @@ export function ConnectionDrawer({
     }
     // A "no" about a setting is said under its box, as a refused save is, and
     // a "yes" clears what was said there; how the check went is a notification.
-    const field = checkedField(res.data);
+    const field = checkedFieldOf(res.data, Object.values(OPENBOWER_FIELD));
     if (field) setServerErrors({ [field]: res.data.error ?? "" });
     else if (res.data.ok) setServerErrors({});
     notify(checkNotice(res.data, { saidUnderField: field !== null }));
@@ -245,11 +245,4 @@ export function ConnectionDrawer({
       </form>
     </Drawer>
   );
-}
-
-/** The setting a failed check is about, when the form has a box for it and
- * the check said why. */
-function checkedField(result: ConnectionCheckResponse): string | null {
-  const shown: readonly string[] = Object.values(OPENBOWER_FIELD);
-  return !result.ok && result.error && result.field && shown.includes(result.field) ? result.field : null;
 }

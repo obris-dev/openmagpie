@@ -51,7 +51,7 @@ def with_check(answer: ConnectionCheckResponse):
 
 def with_report_check(answer: ConnectionCheckResponse):
     """The check that keeps a connection's report faked (Check now, the
-    background pass, `engine_status`, `/v1/engines`'s first read): `check.call_count`, how many
+    background pass, `engine_status`): `check.call_count`, how many
     ran; `check.assert_not_called()`, none."""
     operation = mock.MagicMock()
     operation.return_value.run.return_value = answer

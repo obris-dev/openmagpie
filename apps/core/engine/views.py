@@ -2,10 +2,8 @@
 
 `EngineListView` reports the account's LLM connections' reachability as
 last checked, so a client can pre-flight the LLM before creating a filter
-step, and list the models a step can pick from, without waiting on any LLM.
-The one call out: a default never checked, with no check running, is checked
-once on its first read (`EngineListOperation.run`), unthrottled, since it's
-once per connection; every later read is from what's kept.
+step, and list the models a step can pick from, without calling any LLM
+(Check now and the background pass ask them).
 Account-scoped: the connections are the account's own. Never returns secrets
 (an address isn't one).
 """

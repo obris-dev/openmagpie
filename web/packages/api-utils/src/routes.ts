@@ -65,6 +65,10 @@ export const apiRoutes = {
     index: `/${VERSION}/connections`,
     detail: (id: string) => `/${VERSION}/connections/${encodeURIComponent(id)}`,
     check: `/${VERSION}/connections/check`,
+    /** Check now: ask a saved connection's service now and keep its answer. */
+    checkNow: (id: string) => `/${VERSION}/connections/${encodeURIComponent(id)}/check`,
+    /** The watches with a step that runs on an LLM connection (its Used by). */
+    usedBy: (id: string) => `/${VERSION}/connections/${encodeURIComponent(id)}/used-by`,
   },
   openbowerSignals: {
     index: `/${VERSION}/openbower/signals`,
@@ -280,6 +284,14 @@ export const webRoutes = {
   watchStep: (id: string, stepId: string, view: StepView = {}) =>
     withView(`/watches/${encodeURIComponent(id)}/steps/${encodeURIComponent(stepId)}`, view),
   settings: "/settings",
+  /** Settings | LLM | Connections: the account's LLM connections. */
+  settingsLlm: "/settings/llm",
+  /** Settings | LLM | Connections with its New connection drawer open (a
+   * step's Add a connection opens it in a new tab). */
+  settingsLlmNew: `/settings/llm?${NEW_PARAM}=1`,
+  /** Settings | LLM | Connections with one connection's Edit drawer open (a
+   * step's "Edit in Settings", in a new tab). */
+  settingsLlmEdit: (id: string) => `/settings/llm?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
   /** Settings | Webhooks: the account's saved webhooks. */
   settingsWebhooks: "/settings/webhooks",
   /** Settings | Webhooks with its New webhook drawer open (a step's Send to
@@ -354,7 +366,8 @@ export const LIST_PAGE_SIZE = 50;
 export const LIST_PAGE = { limit: String(LIST_PAGE_SIZE) };
 
 /** A page of a resource's Used by past the first: the most the server gives
- * in one (`MAX_WATCHES_PAGE`), for a saved webhook's and a saved signal's. */
+ * in one (`MAX_WATCHES_PAGE`), for every kind's (a saved webhook, a saved
+ * signal, an LLM connection). */
 export const USED_BY_PAGE = { limit: "100" };
 
 /** The query that reads an account's connection of a kind: it has at most

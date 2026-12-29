@@ -1,8 +1,7 @@
 """`EngineListOperation(account_id=...)`: how an account's LLM connections
 are doing, said the same way (`EngineStatus`): as last checked (`run`, what
-`/v1/engines` lists, calling no LLM but once for a default never checked),
-or its default asked now and kept (`check_default`, what
-`manage.py engine_status` reports)."""
+`/v1/engines` lists, calling no LLM), or its default asked now and kept
+(`check_default`, what `manage.py engine_status` reports)."""
 
 from __future__ import annotations
 
@@ -29,23 +28,10 @@ class EngineListOperation:
         return ConnectionService(account_id=self.account_id)
 
     def run(self) -> EngineListResponse:
-        """Each LLM connection as last checked, the default first; one not
-        checked yet is `available=False` with no `checked_at`. The default
-        never checked, with no check running (a signup's), is checked now,
-        once, so a first open shows real models; a stale one waits for the
-        background pass."""
+        """Each LLM connection as last checked, the default first, calling
+        no LLM; one not checked yet is `available=False` with no
+        `checked_at`, until the background pass or a Check now asks it."""
         reads = self.svc.reports.of_kind(ConnectionKind.LLM)
-        if not reads:
-            return EngineListResponse()
-        first = reads[0]
-        if first.connection.is_default and first.report is None and not first.checking:
-            try:
-                reads[0] = first = self.svc.reports.check_now(first.connection)
-            except ConnectionGone:  # deleted since it was read: list what's left
-                return self._listed(self.svc.reports.of_kind(ConnectionKind.LLM))
-        return self._listed(reads)
-
-    def _listed(self, reads: list[ReportRead]) -> EngineListResponse:
         if not reads:
             return EngineListResponse()
         first = reads[0]

@@ -46,4 +46,32 @@ describe("connectionActions", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body))).toEqual({ ...body, connection_id: "c1" });
     expect(checked).toMatchObject({ data: { ok: true, duration_ms: 90 } });
   });
+
+  it("pages a kind it keeps several of, checks one now and reads its Used by", async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
+      new Response(
+        JSON.stringify(
+          url.endsWith("/check")
+            ? { available: true, checked_at: "2026-12-29T10:00:00Z", checking: false }
+            : url.includes("/used-by")
+              ? { watch_count: 0, watches: [] }
+              : { items: [], next_cursor: null },
+        ),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { connectionActions } = await import("./connections");
+    await connectionActions.listOfKind("llm", "c9");
+    expect(fetchMock.mock.calls[0]![0]).toBe("http://api.test/v1/connections?limit=50&kind=llm&after=c9");
+    const checked = await connectionActions.checkNow("c1");
+    expect(fetchMock.mock.calls[1]![0]).toBe("http://api.test/v1/connections/c1/check");
+    expect(fetchMock.mock.calls[1]![1]?.method).toBe("POST");
+    expect(checked).toMatchObject({ data: { available: true } });
+    await connectionActions.usedBy("c1");
+    expect(fetchMock.mock.calls[2]![0]).toBe("http://api.test/v1/connections/c1/used-by");
+    // Past the first page, it asks for the most the server gives in one.
+    await connectionActions.usedBy("c1", "w9");
+    expect(fetchMock.mock.calls[3]![0]).toBe("http://api.test/v1/connections/c1/used-by?limit=100&after=w9");
+  });
 });

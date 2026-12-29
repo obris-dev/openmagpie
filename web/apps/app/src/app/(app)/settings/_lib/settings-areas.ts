@@ -1,12 +1,14 @@
 import type { ComponentType } from "react";
-import { TableCellsIcon } from "@heroicons/react/24/outline";
+import { SparklesIcon, TableCellsIcon } from "@heroicons/react/24/outline";
 import { webRoutes } from "@magpie/api-utils";
 import { WebhookIcon } from "@magpie/ui";
 
-/** One area of Settings: its name (the sidebar item and the page's title),
- * its route, its icon, and the group it's listed under. */
+/** One area of Settings: its name (the sidebar item, and the page's title
+ * unless it has its own `title`), its route, its icon, and the group it's
+ * listed under. */
 export type SettingsArea = {
   name: string;
+  title?: string;
   href: string;
   icon: ComponentType<{ className?: string }>;
   group: string;
@@ -16,6 +18,15 @@ export type SettingsArea = {
  * line above an area's drawer title), and its sidebar's way back. */
 export const SETTINGS_TITLE = "Settings";
 export const SETTINGS_BACK = "Back to app";
+
+/** Settings | LLM | Connections, titled "LLM connections". */
+export const LLM_AREA: SettingsArea = {
+  name: "Connections",
+  title: "LLM connections",
+  href: webRoutes.settingsLlm,
+  icon: SparklesIcon,
+  group: "LLM",
+};
 
 export const WEBHOOKS_AREA: SettingsArea = {
   name: "Webhooks",
@@ -33,7 +44,7 @@ export const OPENBOWER_AREA: SettingsArea = {
 
 /** Every area of Settings, in sidebar order, grouped. Adding one is a line
  * here and its page under `settings/`. `/settings` opens the first. */
-export const SETTINGS_AREAS: readonly SettingsArea[] = [WEBHOOKS_AREA, OPENBOWER_AREA];
+export const SETTINGS_AREAS: readonly SettingsArea[] = [LLM_AREA, WEBHOOKS_AREA, OPENBOWER_AREA];
 
 /** Whether `pathname` is `route` or a page under it: `/settings/webhooks`
  * is within `/settings`, `/settingsx` isn't. */
@@ -41,9 +52,14 @@ export function isWithin(pathname: string, route: string): boolean {
   return pathname === route || pathname.startsWith(`${route}/`);
 }
 
+/** What an area's page and drawers are titled ("Webhooks", "LLM connections"). */
+export function areaTitle(area: SettingsArea): string {
+  return area.title ?? area.name;
+}
+
 /** An area page's browser title: "Webhooks | Settings | OpenMagpie". */
 export function settingsPageTitle(area: SettingsArea): string {
-  return `${area.name} | ${SETTINGS_TITLE} | OpenMagpie`;
+  return `${areaTitle(area)} | ${SETTINGS_TITLE} | OpenMagpie`;
 }
 
 /** The areas as the sidebar's sections, one per group, in order. */

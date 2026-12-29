@@ -4,8 +4,8 @@ One row per model, as the web's Model picker lists them: each of the
 account's LLM connections, the default first, with the models it last
 reported and its default model (listed even when it doesn't serve it), and
 its state when last checked. It reads what each connection last reported
-(`GET /v1/engines`; a default never checked is asked once, on the first
-read); `magpie connection check <id>` asks one now. The connections
+(`GET /v1/engines`, which calls no LLM; one never checked says so);
+`magpie connection check <id>` asks one now. The connections
 themselves are `magpie connection` (`--kind llm`)."""
 
 from __future__ import annotations

@@ -32,6 +32,7 @@ from pydantic import ValidationError
 from common.delivery_policy import delivery_url_refusal
 from openmagpie_schema.connection_kinds import UnknownApiError, settings_class
 from openmagpie_schema.connections import (
+    FOR_CHECK,
     ConnectionCheckResponse,
     ConnectionInput,
     ConnectionKind,
@@ -95,10 +96,11 @@ class ConnectionService(ConnectionReads):
         return resolved
 
     def _resolve(
-        self, data: ConnectionSettingsInput, prior: Connection | None
+        self, data: ConnectionSettingsInput, prior: Connection | None, *, for_check: bool = False
     ) -> tuple[ConnectionSettingsBase, ConnectionSettingsBase | None]:
         """`resolve`, and the saved settings it kept from (opened once, for
-        an edit to compare against)."""
+        an edit to compare against); `for_check`, read as a check reads them
+        (`FOR_CHECK`)."""
         if prior is not None:
             self._assert_scope(prior)
         if prior is not None and data.kind.value != prior.kind:
@@ -107,7 +109,7 @@ class ConnectionService(ConnectionReads):
             cls = settings_class(data.kind, data.settings)
         except UnknownApiError as exc:
             raise ConnectionRefused(str(exc), exc.field) from exc
-        submitted = cls.model_validate(data.settings)
+        submitted = cls.model_validate(data.settings, context=FOR_CHECK if for_check else None)
         saved, unusable = self._saved(prior)
         if unusable is not None and (masked := submitted.masked_secrets()):
             raise ConnectionRefused(unusable, masked[0])
@@ -120,8 +122,10 @@ class ConnectionService(ConnectionReads):
         return resolved, saved
 
     def check(self, data: ConnectionSettingsInput, prior: Connection | None) -> ConnectionCheckResponse:
-        """What the service says of `data`'s settings, saving nothing."""
-        return ConnectionCheckOperation(self.resolve(data, prior)).run()
+        """What the service says of `data`'s settings, saving nothing (read
+        as its kind's check reads them: an LLM's with no default model yet)."""
+        resolved, _saved = self._resolve(data, prior, for_check=True)
+        return ConnectionCheckOperation(resolved).run()
 
     def build(self, *, user_id: str, data: ConnectionInput) -> Connection:
         """A new connection from `data`, checked with the service, unsaved

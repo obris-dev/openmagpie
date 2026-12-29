@@ -23,7 +23,7 @@ from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, Field, StringConstraints, ValidationInfo, field_validator
 
 from .masking import REDACTED, SecretNotKeptError
 from .text import StoredStr
@@ -38,6 +38,13 @@ CONNECTION_ADDRESS_MAX = 2048
 # The longest name a connection keeps, and the longest model name.
 CONNECTION_NAME_MAX = 255
 CONNECTION_MODEL_MAX = 255
+# The validation context a check reads settings with (`model_validate(...,
+# context=FOR_CHECK)`): a setting the check itself helps pick may be empty.
+FOR_CHECK: dict[str, bool] = {"for_check": True}
+
+
+def _for_check(info: ValidationInfo) -> bool:
+    return bool(info.context and info.context.get("for_check"))
 
 
 class ConnectionKind(StrEnum):
@@ -195,7 +202,7 @@ class OpenAICompatSettings(ConnectionSettingsBase):
     api: Literal[LLMApi.OPENAI_COMPAT] = LLMApi.OPENAI_COMPAT
     base_url: str = Field(max_length=CONNECTION_ADDRESS_MAX)
     api_key: str = Field(default="", max_length=CONNECTION_SECRET_MAX, repr=False)
-    default_model: StoredStr = Field(min_length=1, max_length=CONNECTION_MODEL_MAX)
+    default_model: StoredStr = Field(max_length=CONNECTION_MODEL_MAX)
     reasoning_effort: ReasoningEffort | None = None
 
     @field_validator("base_url")
@@ -220,9 +227,11 @@ class OpenAICompatSettings(ConnectionSettingsBase):
 
     @field_validator("default_model")
     @classmethod
-    def _check_default_model(cls, v: str) -> str:
+    def _check_default_model(cls, v: str, info: ValidationInfo) -> str:
+        """Needed to save; a check (`FOR_CHECK`) may leave it empty, since it
+        lists the models it serves to pick it from."""
         v = v.strip()
-        if not v:
+        if not v and not _for_check(info):
             raise ValueError("pick the model steps use when they name none")
         return v
 
@@ -273,8 +282,9 @@ class ConnectionInput(ConnectionSettingsInput):
 
 class ConnectionCheckInput(ConnectionSettingsInput):
     """`POST /v1/connections/check`: check settings with the service without
-    saving them. With `connection_id`, a secret sent back masked is that
-    connection's (checking a change before it's saved)."""
+    saving them, read with `FOR_CHECK` (an LLM's default model may be
+    empty). With `connection_id`, a secret sent back masked is that
+    connection's (a change checked before it's saved)."""
 
     connection_id: str | None = None
 
