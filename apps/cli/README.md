@@ -76,7 +76,7 @@ magpie feed source seek <source_id> --to oldest
 
 ## LLMs
 
-The semantic filter and Extract steps run on the account's LLM connections: any server that speaks OpenAI's API (Ollama, vLLM, LM Studio, OpenAI). Each one has a name, its address as the server reaches it (for an LLM on the server's own machine, under Docker, `host.docker.internal`, not `localhost`), a default model (what a step that names none runs), and a key only when it takes one. The first is the default; a step that names no connection runs on the default, whichever that is when it runs.
+The semantic filter and Extract steps run on the account's LLM connections: any server that speaks OpenAI's API (Ollama, vLLM, LM Studio, OpenAI). Each one has a name, its address (`localhost` for an LLM on the server's own machine), a default model (what a step that names none runs), and a key only when it takes one. The first is the default; a step that names no connection runs on the default, whichever that is when it runs.
 
 ```bash
 magpie connection create --kind llm --url http://ollama.example.com:11434/v1 --model qwen3:8b --name local

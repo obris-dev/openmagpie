@@ -30,7 +30,7 @@ else
     manage engine_status --email "$(seed_email)" >/dev/null && _reachable=1 || _reachable=0
 fi
 if [ "$_reachable" = 0 ]; then
-    echo "The account's LLM connection didn't answer, or refused its settings (its key, its address, or its default model), so the example wasn't scored (everything else is seeded and ready). To score it: make sure that LLM is running and reachable from the containers (for one on this machine, its address uses host.docker.internal, not localhost), and that the connection's key and default model are right, or edit the account's LLM connection to point at another. Then run make local-tick. Editing ENGINE_BASE_URL in apps/core/.env no longer changes an account that exists."
+    echo "The account's LLM connection didn't answer, or refused its settings (its key, its address, or its default model), so the example wasn't scored (everything else is seeded and ready). To score it: make sure that LLM is running and reachable from the containers (one on this machine is localhost; on Linux it has to listen beyond 127.0.0.1, e.g. Ollama with OLLAMA_HOST=0.0.0.0), and that the connection's key and default model are right, or edit the account's LLM connection to point at another. Then run make local-tick. Editing ENGINE_BASE_URL in apps/core/.env no longer changes an account that exists."
     exit 0
 fi
 

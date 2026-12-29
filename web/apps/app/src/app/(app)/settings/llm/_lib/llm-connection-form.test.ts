@@ -115,7 +115,8 @@ describe("the LLM connection form", () => {
     expect(notes("http://192.168.1.51")).toContain("No port");
     // No /v1 alone isn't a note: the field's own hint says it.
     expect(llmAddressHint("http://192.168.1.51:11434")).toBeNull();
-    expect(notes("http://localhost:11434/v1")).toContain("host.docker.internal");
+    // Localhost isn't a note: a failed check's own words say what applies.
+    expect(llmAddressHint("http://localhost:11434/v1")).toBeNull();
     expect(notes("http://192.168.1.51:11434/api")).toContain("Ollama's OpenAI-compatible API");
     // The scheme is suggested with the address it would put in the box, never switched.
     expect(llmAddressHint("https://192.168.1.51:11434/v1")?.fix).toEqual({

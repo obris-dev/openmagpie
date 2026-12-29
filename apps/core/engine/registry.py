@@ -27,12 +27,13 @@ from openmagpie_schema.connections import API_FIELD, ConnectionSettingsBase, LLM
 from .connection_engine import ConnectionEngine
 from .engines import Engine, OpenAICompatEngine
 
-# Builds an API's engine from a connection's settings, the retries and
-# whether private addresses are blocked.
-EngineBuild = Callable[[ConnectionSettingsBase, int, bool], Engine]
+# Builds an API's engine from a connection's settings, the retries, whether
+# private addresses are blocked and the name this server reaches its own
+# machine by.
+EngineBuild = Callable[[ConnectionSettingsBase, int, bool, str], Engine]
 
 
-def _openai_compat(connection: ConnectionSettingsBase, max_retries: int, block_private_ips: bool) -> Engine:
+def _openai_compat(connection: ConnectionSettingsBase, max_retries: int, block_private_ips: bool, alias: str) -> Engine:
     if not isinstance(connection, OpenAICompatSettings):
         raise TypeError(f"OpenAI-compatible engine given {type(connection).__name__}")
     return OpenAICompatEngine(
@@ -42,6 +43,7 @@ def _openai_compat(connection: ConnectionSettingsBase, max_retries: int, block_p
         max_retries=max_retries,
         reasoning_effort=connection.reasoning_effort.value if connection.reasoning_effort else "",
         block_private_ips=block_private_ips,
+        localhost_alias=alias,
     )
 
 
@@ -83,6 +85,7 @@ def engine_of(connection: ConnectionSettingsBase) -> Engine:
         connection.model_dump_json(),
         settings.ENGINE_MAX_RETRIES,
         LLM_POLICY.block_private_ips,
+        settings.LLM_LOCALHOST_ALIAS,
     )
 
 
@@ -93,11 +96,13 @@ def _built(
     settings_json: str,
     max_retries: int,
     block_private_ips: bool,
+    alias: str,
 ) -> Engine:
     """An engine for one connection's settings (their JSON, so equal
     settings share one), keyed by everything else it's built from: the
-    retries and this server's outbound rule for LLMs."""
-    return ENGINES[api](settings_cls.model_validate_json(settings_json), max_retries, block_private_ips)
+    retries, this server's outbound rule for LLMs and the name it reaches
+    its own machine by (`alias`)."""
+    return ENGINES[api](settings_cls.model_validate_json(settings_json), max_retries, block_private_ips, alias)
 
 
 def kinds() -> list[str]:

@@ -6,7 +6,7 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 
 from accounts.constants import AccountsSignup
-from common.env import env_bool, env_enum, env_list
+from common.env import env_bool, env_enum, env_host, env_list
 from openmagpie_schema.instance import DeploymentMode
 from plugins.db.config import load_db_config
 from plugins.guards import resolve_entrypoint_allow, resolve_extra_apps, resolve_plugin_api_urls
@@ -615,6 +615,13 @@ SOURCE_BLOCK_PRIVATE_IPS = env_bool("SOURCE_BLOCK_PRIVATE_IPS", "false")
 # (Ollama on this machine or the LAN). Never requires https. Default off for
 # self-host; on for multi-tenant / public deployments.
 LLM_BLOCK_PRIVATE_IPS = env_bool("LLM_BLOCK_PRIVATE_IPS", "false")
+
+# The name this server reaches its own machine by, when it runs in a container
+# (local.py and selfhost.py default it to `host.docker.internal`, which their
+# compose files map): an LLM connection's address on localhost, 127.0.0.1,
+# [::1] or 0.0.0.0 is reached there, and still shown as typed. Empty, an
+# address is reached as typed (core run outside a container, or the hosted site).
+LLM_LOCALHOST_ALIAS = env_host("LLM_LOCALHOST_ALIAS")
 
 # Anti-bot challenge-bypass sidecar (shared connector primitive).
 # Bot-management products flag Python TLS fingerprints and serve a JS-

@@ -167,7 +167,6 @@ export function splitLlmRefusal(fields: Record<string, string>, message: string,
 
 // Where the usual local LLM servers listen when the address names no port.
 const LOCAL_PORTS = "Ollama uses :11434, LM Studio :1234, vLLM :8000.";
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const API_PATH = "/v1";
 const OLLAMA_NATIVE_PATH = "/api";
 // Hosts an LLM server is usually reached at over plain http: an IP literal,
@@ -196,10 +195,9 @@ export type AddressHint = {
 };
 
 /** What usually goes wrong with an address like this one, said before a
- * check: the scheme (a self-hosted one on https, a hosted one on http),
- * localhost from inside Docker, a self-hosted one with no port, Ollama's own
- * API. Null when nothing stands out (the field's own hint already says it
- * usually ends in /v1). */
+ * check: the scheme (a self-hosted one on https, a hosted one on http), a
+ * self-hosted one with no port, Ollama's own API. Null when nothing stands
+ * out (the field's own hint already says it usually ends in /v1). */
 export function llmAddressHint(address: string): AddressHint | null {
   const { scheme, rest } = splitUrl(address);
   const { host, port, path } = urlPartsOf(rest);
@@ -213,9 +211,6 @@ export function llmAddressHint(address: string): AddressHint | null {
         : null;
   const fix = other ? { label: `Did you mean ${other}?`, address: other + rest.trim() } : null;
   const notes: string[] = [];
-  if (LOOPBACK.has(host)) {
-    notes.push("In Docker, localhost is OpenMagpie's own container. Try host.docker.internal or the machine's IP.");
-  }
   if (selfHosted && !port) notes.push(`No port? ${LOCAL_PORTS}`);
   if (path.replace(/\/+$/, "") === OLLAMA_NATIVE_PATH) notes.push(`Ollama's OpenAI-compatible API is at ${API_PATH}.`);
   return fix || notes.length ? { fix, notes } : null;

@@ -53,10 +53,11 @@ engine_find_local() {
     done
 }
 
-# host <-> container URL translation. The probe runs on the HOST (which may not
-# resolve host.docker.internal, esp. on Linux); ENGINE_BASE_URL is consumed by the
-# CONTAINER (which reaches the host via host.docker.internal, see compose
-# extra_hosts). Remote/hosted URLs (api.openai.com, ...) are left untouched.
+# ENGINE_BASE_URL is saved as typed: core reaches a localhost address on this
+# machine (LLM_LOCALHOST_ALIAS), and so does selfhost's probe in its container.
+# A probe on the HOST (which may not resolve host.docker.internal, esp. on Linux)
+# reads a host.docker.internal one (an earlier .env's) as localhost. Remote/hosted
+# URLs (api.openai.com, ...) are left untouched.
 # Match only the WHOLE host (the name followed by `:`, `/`, or end-of-string), so
 # `localhost.mycorp.com` isn't rewritten to `host.docker.internal.mycorp.com`.
 # Three cases instead of an anchored alternation, which BSD sed (macOS) lacks.
@@ -64,11 +65,6 @@ engine_url_for_probe() {
     printf '%s' "$1" | sed \
         -e 's#//host\.docker\.internal:#//localhost:#' -e 's#//host\.docker\.internal/#//localhost/#' -e 's#//host\.docker\.internal$#//localhost#' \
         -e 's#//127\.0\.0\.1:#//localhost:#' -e 's#//127\.0\.0\.1/#//localhost/#' -e 's#//127\.0\.0\.1$#//localhost#'
-}
-engine_url_for_save() {
-    printf '%s' "$1" | sed \
-        -e 's#//localhost:#//host.docker.internal:#' -e 's#//localhost/#//host.docker.internal/#' -e 's#//localhost$#//host.docker.internal#' \
-        -e 's#//127\.0\.0\.1:#//host.docker.internal:#' -e 's#//127\.0\.0\.1/#//host.docker.internal/#' -e 's#//127\.0\.0\.1$#//host.docker.internal#'
 }
 
 # Pick a model from a NON-EMPTY newline-separated list ($1) by number or by typing
@@ -263,8 +259,7 @@ configure_engine() {
     fi
     _model="$(pick_model "$_models")"
 
-    _save_url="$(engine_url_for_save "$_url")"
-    env_set ENGINE_BASE_URL "$_save_url" "$_envf"
+    env_set ENGINE_BASE_URL "$_url" "$_envf"
     [ -n "$_model" ] && env_set ENGINE_MODEL "$_model" "$_envf"
     # Only write a non-empty key: a blank prompt (e.g. pressing Enter on a re-run)
     # means "keep what's there", not "wipe the existing ENGINE_API_KEY". (env_set
@@ -276,5 +271,5 @@ configure_engine() {
     _stored_model="$(env_get ENGINE_MODEL "$_envf")"
     _masked="(none)"
     [ -n "$(env_get ENGINE_API_KEY "$_envf")" ] && _masked="****"
-    printf '  Using LLM: url=%s model=%s key=%s\n' "$_save_url" "${_stored_model:-<unset>}" "$_masked"
+    printf '  Using LLM: url=%s model=%s key=%s\n' "$_url" "${_stored_model:-<unset>}" "$_masked"
 }

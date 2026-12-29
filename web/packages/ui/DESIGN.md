@@ -215,8 +215,8 @@ its hint is read again and then kept while it's typed in (it never changes
 under the cursor); it says what usually goes wrong with one like it: a local host
 on `https://` or a hosted one on `http://` (just "Did you mean http://?",
 a button that switches it; the scheme is never switched for you),
-`localhost` from inside Docker, a local host with no port (the usual
-servers' ports), and Ollama's own `/api`; none repeats the field's own hint.
+a local host with no port (the usual servers' ports), and Ollama's own
+`/api`; none repeats the field's own hint.
 It's read again too when the scheme is picked from the box's menu, and it
 stays under a failed check's error, where its fix is wanted. A hint may
 carry one action that fixes what it names; pressed, the focus goes back to

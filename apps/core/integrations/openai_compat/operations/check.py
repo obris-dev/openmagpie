@@ -12,6 +12,7 @@ import logging
 import time
 
 import httpx
+from django.conf import settings
 from pydantic import BaseModel, ValidationError
 
 from common.safe_http import GUARDED_MAX_BYTES, ResponseOutOfBounds, SsrfBlocked, guarded_request, outbound_block_reason
@@ -19,6 +20,7 @@ from integrations.outbound import policy_of
 from openmagpie_schema.connection_reports import LLM_REPORT_MODELS_MAX, llm_serves
 from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionKind, OpenAICompatSettings
 
+from ..reach import reached_url
 from ..words import (
     BLOCKED,
     KEY_NEEDED,
@@ -34,7 +36,7 @@ from ..words import (
     RESOLVES_BLOCKED,
     SLOW,
     TOO_BIG,
-    UNREACHABLE,
+    unreachable,
 )
 
 logger = logging.getLogger("integrations.openai_compat")
@@ -94,6 +96,8 @@ class OpenAICompatCheckOperation:
 
     def __init__(self, llm: OpenAICompatSettings) -> None:
         self.llm = llm
+        # Where it's called (`reach`); every message names `llm.base_url`, as typed.
+        self.reached_url = reached_url(llm.base_url, settings.LLM_LOCALHOST_ALIAS)
 
     def run(self) -> ConnectionCheckResponse:
         started = time.monotonic()
@@ -102,8 +106,10 @@ class OpenAICompatCheckOperation:
 
     def _check(self) -> ConnectionCheckResponse:
         server = self.llm.base_url
-        url = server + MODELS_PATH
-        if reason := outbound_block_reason(url, resolve_dns=False, policy=POLICY):
+        url = self.reached_url + MODELS_PATH
+        # The outbound rule judges the address as typed, as a run's does
+        # (`usable_of`); the pinned connection judges where it's called.
+        if reason := outbound_block_reason(server + MODELS_PATH, resolve_dns=False, policy=POLICY):
             return _refused(BLOCKED.format(server=server, reason=reason), ADDRESS)
         served: list[str] = []
         params: dict[str, str | int] = {"limit": PAGE_SIZE}
@@ -146,13 +152,15 @@ class OpenAICompatCheckOperation:
             # call: said, not a 500.
             return _refused(NOT_CALLABLE.format(server=server), ADDRESS)
         except httpx.ConnectTimeout:
-            return _refused(UNREACHABLE.format(server=server), ADDRESS)
+            return _refused(unreachable(server, self.reached_url), ADDRESS)
         except httpx.TimeoutException:
             # Connected, then slow: it answers (a run's timeout says nothing either).
             return _refused(SLOW.format(server=server, seconds=CHECK_TIMEOUT_SECONDS), ADDRESS, answered=True)
         except httpx.HTTPError as exc:
-            logger.info("openai_compat check: %s at %s", type(exc).__name__, server)
-            return _refused(UNREACHABLE.format(server=server), ADDRESS)
+            # The log names where it was called too, when that's elsewhere: an operator's to read.
+            called = "" if self.reached_url == server else f" (called at {self.reached_url})"
+            logger.info("openai_compat check: %s at %s%s", type(exc).__name__, server, called)
+            return _refused(unreachable(server, self.reached_url), ADDRESS)
 
     def _listed(self, served: list[str], *, complete: bool) -> ConnectionCheckResponse:
         """The models it serves; a list without the default model refuses it,

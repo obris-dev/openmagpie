@@ -122,6 +122,11 @@ same change.
   one exception of an LLM step's new model choice (above, "One truth per
   fact"). Our own checks always stay ours:
   where we connect (the outbound policy), account scope, our own rows.
+- **An outside address is kept, shown and judged as typed.** Where it's
+  dialed is worked out at connect time from this deployment's settings
+  (`integrations/openai_compat/reach.py`: localhost at `LLM_LOCALHOST_ALIAS`),
+  never stored; the outbound policy judges the typed address, the pinned
+  connection the dialed one.
 - **Our rules live on our server.** The server enforces each of its rules, and
   a fix to one lands there, never in one client only. A client checks early
   only from the shared contract (the web's generated zod) or a subset of the

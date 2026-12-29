@@ -21,6 +21,9 @@ os.environ.setdefault("SOURCE_CHALLENGE_BYPASS_URL", "http://flaresolverr:8191/v
 # Single-tenant self-host accepts the broken-publisher / MITM-downgrade
 # trade-off for convenience ; prod multi-tenant deployments leave it off.
 os.environ.setdefault("SOURCE_ALLOW_INSECURE_TLS", "true")
+# core runs in a container: an LLM connection's address on localhost is
+# reached on this machine, which docker-compose.yml maps as this name.
+os.environ.setdefault("LLM_LOCALHOST_ALIAS", "host.docker.internal")
 
 from common.env import env_bool, env_list
 

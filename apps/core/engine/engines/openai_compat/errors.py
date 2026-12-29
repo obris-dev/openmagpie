@@ -46,19 +46,20 @@ def blocked_words(exc: BaseException, *, base_url: str) -> str | None:
     return None
 
 
-def unreachable_words(exc: BaseException, *, base_url: str) -> str | None:
+def unreachable_words(exc: BaseException, *, base_url: str, reached_url: str) -> str | None:
     """Why a call that raised `exc` never reached the LLM (it can't be
     connected to, or the outbound rule refused its address), in the words
     the connection's check uses for the same thing; None when it answered,
     or connected and only answered slowly (as the check: a connect timeout
-    is unreachable, any later one says nothing)."""
+    is unreachable, any later one says nothing). `base_url` is the address
+    as typed, `reached_url` where it was called."""
     if not isinstance(exc, APIConnectionError | EngineAddressBlocked):
         return None
     if isinstance(exc, APITimeoutError) and not _caused_by(exc, httpx.ConnectTimeout):
         return None
     if words := blocked_words(exc, base_url=base_url):
         return words
-    return check_words.UNREACHABLE.format(server=base_url)
+    return check_words.unreachable(base_url, reached_url)
 
 
 def _caused_by(exc: BaseException, kind: type[BaseException]) -> bool:
