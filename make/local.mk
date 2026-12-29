@@ -104,7 +104,7 @@ local-migrate: ## Run Django database migrations + ensure cache table exists + b
 	# command the quickstart and a self-hosted install's setup run.
 	$(MAKE) local-manage CMD=prepare_database
 
-local-tick: ## Run one pipeline pass: poll feeds -> trigger watches -> run backfills -> drain runs -> flush digests -> send email -> clean deleted feeds
+local-tick: ## Run one pipeline pass: poll feeds -> trigger watches -> run backfills -> drain runs -> flush digests -> send email -> clean deleted feeds -> check due LLM connections
 	$(MAKE) local-manage CMD="poll_due_feeds"
 	$(MAKE) local-manage CMD="process_due_watches"
 	$(MAKE) local-manage CMD="process_due_backfills"
@@ -113,6 +113,7 @@ local-tick: ## Run one pipeline pass: poll feeds -> trigger watches -> run backf
 	$(MAKE) local-manage CMD="send_outbound_emails"
 	$(MAKE) local-manage CMD="emit_telemetry_heartbeat"
 	$(MAKE) local-manage CMD="clean_deleted_feeds"
+	$(MAKE) local-manage CMD="check_due_connections"
 
 # Background tickers: each stage on its OWN cadence (they're decoupled ;
 # poll writes items, trigger enqueues runs, drain executes them). Every
@@ -123,7 +124,7 @@ local-tick: ## Run one pipeline pass: poll feeds -> trigger watches -> run backf
 # (Prod scheduling = plain cron per command on these cadences; no flock /
 # singleton infra needed, since the command self-skips overlaps.)
 JOBS_DIR := .jobs
-JOB_NAMES := poll trigger backfill drain digest email heartbeat tokens cleanup secrets
+JOB_NAMES := poll trigger backfill drain digest email heartbeat tokens cleanup secrets connections
 POLL_INTERVAL ?= 300
 TRIGGER_INTERVAL ?= 300
 BACKFILL_INTERVAL ?= 60
@@ -141,8 +142,10 @@ CLEANUP_INTERVAL ?= 60
 # Deletes secrets nothing points at any more (left by a save or delete that
 # failed partway; only ones over an hour old). Rare, so daily is plenty.
 SECRETS_INTERVAL ?= 86400
+# Checks the LLM connections whose turn has come (a new one at once, then 15 minutes after each check).
+CONNECTIONS_INTERVAL ?= 60
 
-up-jobs: ## Start poll/trigger/backfill/drain/digest/email/heartbeat/tokens/cleanup/secrets as independent background tickers
+up-jobs: ## Start poll/trigger/backfill/drain/digest/email/heartbeat/tokens/cleanup/secrets/connections as independent background tickers
 	@mkdir -p $(JOBS_DIR)
 	@# Pre-flight: a lock held BEFORE we start anything is suspicious (a prior
 	@# run's orphan or another machine), and the new tickers would skip every
@@ -160,6 +163,7 @@ up-jobs: ## Start poll/trigger/backfill/drain/digest/email/heartbeat/tokens/clea
 	@$(MAKE) --no-print-directory _job-up NAME=tokens  CMD=clear_expired_tokens INTERVAL=$(TOKENS_INTERVAL)
 	@$(MAKE) --no-print-directory _job-up NAME=cleanup CMD=clean_deleted_feeds INTERVAL=$(CLEANUP_INTERVAL)
 	@$(MAKE) --no-print-directory _job-up NAME=secrets CMD=clean_orphaned_secrets INTERVAL=$(SECRETS_INTERVAL)
+	@$(MAKE) --no-print-directory _job-up NAME=connections CMD=check_due_connections INTERVAL=$(CONNECTIONS_INTERVAL)
 
 _job-up:
 	@# Print the command name (CMD) alongside the ticker name so the start

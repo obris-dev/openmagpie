@@ -10,6 +10,14 @@ export type EngineRead =
   | { status: "error" }
   | { status: "ok"; engines: EngineStatus[]; defaultConnectionId: string | null; defaultKind: string };
 
+/** Whether the server doesn't know yet if `engine`'s LLM is available: never
+ * checked (no `checked_at`, so no reason either). An older server sends no
+ * `checked_at` but always a reason when its LLM is down, so it isn't; nor is
+ * an LLM known to be down while a check of it runs again. */
+function awaitingCheck(engine: EngineStatus): boolean {
+  return !engine.available && engine.checked_at === null && engine.unreachable_reason === null;
+}
+
 /** Under Model when the server's engine list couldn't be read (with Retry). */
 export const MODELS_UNREAD = "Couldn't load the models.";
 
@@ -23,7 +31,9 @@ export const MODELS_UNREAD = "Couldn't load the models.";
  * - A step saved naming the default engine explicitly shows as the engine-less
  *   option (`selected`), and keeps its saved shape unless another is picked.
  * - A saved choice the server doesn't list is "(not available now)" only once
- *   the list has loaded; while it loads, or if it failed, it shows as itself. */
+ *   the list has loaded and the default's LLM has been checked; while it
+ *   loads, while the LLM waits on a check, or if the list failed, it shows as
+ *   itself. */
 export function modelOptions(
   read: EngineRead,
   current: string,
@@ -42,7 +52,8 @@ export function modelOptions(
   if (selected && !options.some((option) => option.value === selected)) {
     const shown = engineOf(selected);
     const name = shown.model || `${shown.kind} default model`;
-    options.push({ value: selected, label: read.status === "ok" ? `${name} (not available now)` : name });
+    const known = read.status === "ok" && !(runsOn !== undefined && awaitingCheck(runsOn));
+    options.push({ value: selected, label: known ? `${name} (not available now)` : name });
   }
   return { options, selected };
 }

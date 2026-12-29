@@ -17,11 +17,25 @@ same change.
 - **One truth per fact.** A fact has one owner, and every decision reads it
   there: a paused watch is `Watch.is_active`, read where work is picked up
   (`watches/services/runs/_drain.py`), never a state copied onto each run. A
-  stored copy is allowed when one writer keeps it and it is either a record of
+  stored copy is allowed when one writer keeps it (or several, each fenced as
+  below) and it is either a record of
   a moment (the threshold a run was judged by, a signal's columns as OpenBower
   last listed them) or a projection written in the same write as its source (a
   step's `resource_kind` / `resource_id` from its config, a webhook's masked
   `shown`). A decision never reads a copy in place of its owner.
+- **A record with several writers: each writes only what it knows, fenced
+  on the row's version.** What an outside service last reported
+  (`Connection.reported`) is written by a check, an edit's check and a run.
+  Only a full look writes what a partial observer can't see (a check lists
+  an LLM's models; a run only learns whether it answered). It's written in
+  its row's insert or by a column-only update that leaves the row's version
+  alone, conditional on the version its writer read (`updated_at`) and,
+  where a writer changes only part of it (a run's mark), on a column every
+  other write moves (`report_due_at`), never on the record itself
+  (`integrations/services/_connection/_report.py`). What orders the work
+  that keeps it (`report_due_at`) is its own column, never read as the
+  record. An edit made meanwhile always keeps its own, and a lost write
+  costs one more look, never a wrong decision: the record decides nothing.
 - **Separate stores are written as separate databases.** No transaction
   spans them and the happy path never leans on cleaning up after itself: write
   the store that can be left over harmlessly first (a secret before the row

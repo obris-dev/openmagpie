@@ -22,7 +22,7 @@ from integrations.testing import CHECK_OK, OPENBOWER_KEY, OPENBOWER_SERVER, open
 from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionInput
 from vault.models import Secret
 
-REFUSED = ConnectionCheckResponse(ok=False, error="OpenBower didn't accept this key.", field="api_key")
+REFUSED = ConnectionCheckResponse(ok=False, answered=True, error="OpenBower didn't accept this key.", field="api_key")
 
 
 class ConnectionApiTests(TestCase):
@@ -56,7 +56,7 @@ class ConnectionApiTests(TestCase):
         # FAILS if the key is stored in the clear anywhere on the row, or its
         # secret isn't the vault's, sealed and recording what holds it.
         self.assertEqual(row.settings, {"server_url": OPENBOWER_SERVER})
-        self.assertNotIn(OPENBOWER_KEY, json.dumps(model_to_dict(row)))
+        self.assertNotIn(OPENBOWER_KEY, json.dumps(model_to_dict(row), default=str))
         secret = Secret.objects.get(id=row.secret_id)
         self.assertEqual(
             (secret.account_id, secret.owner_kind, secret.owner_id), (row.account_id, "connection", row.id)

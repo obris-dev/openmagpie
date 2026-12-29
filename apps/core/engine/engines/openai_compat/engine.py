@@ -4,16 +4,16 @@ driven by the OFFICIAL `openai` client pointed at the backend's `/v1` base URL.
 Every backend (Ollama's `/v1`, vLLM, OpenAI, llama.cpp's server, LM Studio, hosted
 providers) documents the same integration: construct `OpenAI(base_url=...,
 api_key=...)` and call it. So we consume them THROUGH that client - it owns
-endpoint construction (`/chat/completions`, `/models`), request/response shapes,
+endpoint construction (`/chat/completions`), request/response shapes,
 and a typed exception hierarchy - rather than hand-rolling HTTP or trying to
 identify "which backend." The operator gives us an endpoint and (maybe) a key;
-the OpenAI spec handles the rest, and `models.list()` is the "can I talk to your
-LLM?" validate call.
+the OpenAI spec handles the rest. Whether the LLM answers, and the models it
+serves, is its connection's check (`integrations/openai_compat`), not this.
 
 Why this is safe for ANYTHING claiming OpenAI compatibility (the claim is a fuzzy
 promise, not a contract):
   1. We depend only on the universal subset - chat-completions with `messages` +
-     `temperature`, and `models.list()` - never the long tail (logprobs,
+     `temperature` - never the long tail (logprobs,
      tool_choice, n, ...) that backends commonly leave unimplemented. The one
      exception is opt-in: `reasoning_effort`, sent only when the operator sets
      the connection's reasoning effort.
@@ -34,12 +34,11 @@ from openai import DefaultHttpxClient, OpenAI, OpenAIError
 
 from common.safe_http import pinned_transport
 from openmagpie_schema.connections import LLMApi
-from openmagpie_schema.engine import EngineStatus
 from openmagpie_schema.watch_actions import ExtractField
 from sources.payloads import SourcePayload
 
 from ..base import EngineRequestRejected, ExtractionResult, JudgmentJSON, JudgmentResult
-from .errors import blocked_words, raise_for_completion_error
+from .errors import raise_for_completion_error, unreachable_words
 from .prompts import (
     CONTENT_TRUNCATE,
     EXTRACT_INSTRUCTIONS_TEMPLATE,
@@ -53,9 +52,7 @@ from .prompts import (
 from .request import ChatMessage, ChatRequest
 from .schemas import extraction_schema, judgment_schema
 
-# Reachability/model-list probe timeout (s); the chat call gets a longer one
-# since a local model can be slow to judge.
-_PROBE_TIMEOUT = 5.0
+# The chat call's timeout (s): a local model can be slow to judge.
 _CHAT_TIMEOUT = 120.0
 
 # Names for the structured-output `json_schema` blocks (the OpenAI `json_schema.name`
@@ -78,6 +75,8 @@ class OpenAICompatEngine:
     """Calls any OpenAI-compatible endpoint via the `openai` client, with structured JSON output."""
 
     kind = LLMApi.OPENAI_COMPAT.value
+    # What a judge / extract call raises: the SDK's errors, and its own refusals.
+    call_errors: tuple[type[Exception], ...] = (OpenAIError, EngineRequestRejected)
 
     def __init__(
         self,
@@ -315,36 +314,5 @@ class OpenAICompatEngine:
                 out[f.name] = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         return out
 
-    def available_models(self) -> list[str]:
-        """Model ids the endpoint serves (`models.list()` -> `data[].id`).
-
-        Raises an `openai.OpenAIError` subclass when unreachable / unauthorized /
-        shape-drifted; status() catches it and maps it to operator-facing detail."""
-        page = self._openai.with_options(timeout=_PROBE_TIMEOUT).models.list()
-        return [m.id for m in page.data]
-
-    def status(self) -> EngineStatus:
-        """Probe the model list once ("can I talk to your LLM?"); map success or any
-        failure into an `EngineStatus`. Never raises - callers (the /v1/engines view,
-        a pre-flight UI) render `unreachable_reason` / `how_to_fix` directly."""
-        try:
-            loaded = self.available_models()
-        except OpenAIError as exc:
-            blocked = blocked_words(exc, base_url=self.base_url)
-            return EngineStatus(
-                kind=self.kind,
-                default_model=self.default_model,
-                available=False,
-                unreachable_reason=blocked
-                or f"the LLM at {self.base_url} is unreachable or returned an unexpected response ({type(exc).__name__}: {exc})",
-                how_to_fix=(
-                    f"Confirm an OpenAI-compatible LLM is serving at {self.base_url} (its `/v1` base URL), "
-                    f"and check the connection's address and API key."
-                ),
-            )
-        return EngineStatus(
-            kind=self.kind,
-            default_model=self.default_model,
-            available=True,
-            available_models=sorted(loaded),
-        )
+    def unreachable_reason(self, exc: BaseException) -> str | None:
+        return unreachable_words(exc, base_url=self.base_url)

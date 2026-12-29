@@ -1,5 +1,5 @@
 """With private addresses blocked (`LLM_BLOCK_PRIVATE_IPS`), the engine's
-own calls (judging, extracting, the status probe) can't reach one through a
+own calls (judging, extracting) can't reach one through a
 name: each connection resolves once, refuses a blocked address, and
 connects to the address it checked. Off, a local LLM answers."""
 
@@ -18,9 +18,23 @@ from sources.connectors.hackernews.payloads import HackerNewsFeedPayload
 HOST = "llm.test"
 
 
-class _Models(BaseHTTPRequestHandler):
-    def do_GET(self) -> None:
-        body = json.dumps({"object": "list", "data": [{"id": "m1", "object": "model"}]}).encode()
+class _Judge(BaseHTTPRequestHandler):
+    """A local LLM that judges everything on topic."""
+
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        verdict = json.dumps({"score": 0.9, "reason": "on topic"})
+        body = json.dumps(
+            {
+                "id": "c1",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "m1",
+                "choices": [
+                    {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": verdict}}
+                ],
+            }
+        ).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -33,7 +47,7 @@ class _Models(BaseHTTPRequestHandler):
 
 class PinnedEngineTests(SimpleTestCase):
     def setUp(self) -> None:
-        self.server = HTTPServer(("127.0.0.1", 0), _Models)
+        self.server = HTTPServer(("127.0.0.1", 0), _Judge)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -48,24 +62,17 @@ class PinnedEngineTests(SimpleTestCase):
         self.addCleanup(patcher.stop)
         self.base_url = f"http://{HOST}:{port}/v1"
 
-    def _status(self, *, block_private_ips: bool):
-        engine = OpenAICompatEngine(base_url=self.base_url, default_model="m1", block_private_ips=block_private_ips)
-        return engine.status()
-
-    def test_a_name_resolving_privately_is_refused_when_private_addresses_are_blocked(self) -> None:
-        status = self._status(block_private_ips=True)
-        # FAILS (the private server answers) if the engine's client isn't pinned.
-        self.assertFalse(status.available)
-        self.assertEqual(status.available_models, [])
-        self.assertIn("its address is a private one", status.unreachable_reason)
+    def _engine(self, *, block_private_ips: bool) -> OpenAICompatEngine:
+        return OpenAICompatEngine(base_url=self.base_url, default_model="m1", block_private_ips=block_private_ips)
 
     def test_a_judgment_refused_that_way_is_permanent_saying_why(self) -> None:
         engine = OpenAICompatEngine(base_url=self.base_url, default_model="m1", block_private_ips=True)
         with self.assertRaises(EngineRequestRejected) as caught:
             engine.judge(HackerNewsFeedPayload.sample(), instructions="anything about LLMs")
-        self.assertIn("its address is a private one", str(caught.exception))
+        self.assertIn("it resolves to a blocked address", str(caught.exception))
+        # FAILS (None) if a run refused that way doesn't say so in the check's words.
+        self.assertIn("a blocked address", engine.unreachable_reason(caught.exception) or "")
 
     def test_off_a_local_llm_answers(self) -> None:
-        status = self._status(block_private_ips=False)
-        self.assertTrue(status.available, status.unreachable_reason)
-        self.assertEqual(status.available_models, ["m1"])
+        judged = self._engine(block_private_ips=False).judge(HackerNewsFeedPayload.sample(), instructions="LLMs")
+        self.assertEqual(judged.score, 0.9)

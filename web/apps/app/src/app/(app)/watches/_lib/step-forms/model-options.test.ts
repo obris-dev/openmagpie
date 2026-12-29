@@ -11,8 +11,11 @@ const engine = (kind: string, models: string[], defaultModel = "", connectionId:
   available: true,
   available_models: models,
   default_model: defaultModel,
-  how_to_fix: null,
   unreachable_reason: null,
+  problem: null,
+  field: null,
+  checked_at: null,
+  checking: false,
 });
 const one: EngineRead = {
   status: "ok",
@@ -36,6 +39,29 @@ describe("the Model menu", () => {
       const { options, selected } = modelOptions(one, saved);
       expect(selected, saved).toBe(engineValue("", "gpt-4o-mini"));
       expect(options.some((option) => option.label.includes("not available")), saved).toBe(false);
+    }
+  });
+
+  it("shows a saved model as itself while the default's LLM waits on its first check", () => {
+    const read = (only: EngineStatus): EngineRead => ({ ...one, engines: [only] });
+    const unchecked = { ...engine("openai_compat", ["m1"]), available: false, available_models: [], checked_at: null };
+    for (const waiting of [unchecked, { ...unchecked, checking: true }]) {
+      const { options } = modelOptions(read(waiting), engineValue("", "phi4"));
+      // FAILS ("(not available now)") if an LLM not checked yet reads as one that's down.
+      expect(options.at(-1)).toEqual({ value: engineValue("", "phi4"), label: "phi4" });
+    }
+    const reason = "Can't reach an LLM at http://ollama.example.com:11434/v1.";
+    const down = { ...unchecked, checked_at: "2026-12-28T12:00:00Z", unreachable_reason: reason };
+    const downs = {
+      "known down": down,
+      "known down, checked again now": { ...down, checking: true },
+      // An older server: no checked_at, but a reason.
+      "down on an older server": { ...unchecked, unreachable_reason: reason },
+    };
+    for (const [label, known] of Object.entries(downs)) {
+      const { options } = modelOptions(read(known), engineValue("", "phi4"));
+      // FAILS (plain "phi4") if a down LLM with a reason reads as not checked yet.
+      expect(options.at(-1)?.label, label).toBe("phi4 (not available now)");
     }
   });
 

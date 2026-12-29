@@ -14,14 +14,15 @@ tokens: on these paths the only cost of a brief overlap is redundant,
 idempotent work (re-polling a source, re-pruning), never corruption.
 
 The feed poll wrapper (`poll_lock`), the feed set-sources wrapper
-(`feed_set_lock`), the digest flush wrapper (`digest_flush_lock`) and the
-refresh-rotation wrapper (`refresh_token_lock`) are thin shims that just pick
-the cache key and timeout for their scope.
+(`feed_set_lock`), the digest flush wrapper (`digest_flush_lock`), the
+refresh-rotation wrapper (`refresh_token_lock`) and the connection check
+wrapper (`connection_check_lock`) are thin shims that just pick the cache key
+and timeout for their scope.
 """
 
 import hashlib
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 
 from django.conf import settings
@@ -190,4 +191,29 @@ def refresh_token_lock(refresh_token: str) -> AbstractContextManager[LockLease]:
     return named_lock(
         name=f"refresh_token_lock:{digest}",
         timeout=settings.REFRESH_TOKEN_LOCK_TIMEOUT_SECONDS,
+    )
+
+
+def connection_check_lock_key(connection_id: str) -> str:
+    """The key `connection_check_lock` holds for one connection."""
+    return f"connection_check_lock:{connection_id}"
+
+
+def connection_checks_held(connection_ids: Sequence[str]) -> set[str]:
+    """Which of these connections have a check running now (their
+    `connection_check_lock` held), read without taking any."""
+    keys = {connection_check_lock_key(connection_id): connection_id for connection_id in connection_ids}
+    return {keys[key] for key in cache.get_many(list(keys))}
+
+
+def connection_check_lock(connection_id: str) -> AbstractContextManager[LockLease]:
+    """Held while one connection's service is being checked (Check now, the
+    background pass, `engine_status`, `/v1/engines`'s first read), so two
+    of these checks of one connection never run at once (a save's check
+    takes no lock); a second caller reads the connection as `checking`
+    (`connection_checks_held`).
+    Never renewed: a check is one bounded call, and an overlap after a
+    lapse only costs a redundant check."""
+    return named_lock(
+        name=connection_check_lock_key(connection_id), timeout=settings.CONNECTION_CHECK_LOCK_TIMEOUT_SECONDS
     )

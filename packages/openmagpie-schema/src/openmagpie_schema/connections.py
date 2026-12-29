@@ -312,11 +312,11 @@ class ConnectionMutationResponse(ConnectionWire):
 
 
 class ConnectionCheckResponse(BaseModel):
-    """What the service said: `ok`, else `error` in a few words (which field
-    it's about in `field`), and how long the call took. `models` are the
-    ones an LLM serves, for picking its default (empty for other kinds)."""
+    """What the service said: `ok`, else `error` (about `field`), and how long; `answered`: it
+    replied, ok or not, vs never reached; `models`: an LLM's (empty for other kinds)."""
 
     ok: bool
+    answered: bool = False
     error: str | None = None
     field: str | None = None
     duration_ms: int = 0

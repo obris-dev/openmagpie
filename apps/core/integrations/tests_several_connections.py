@@ -2,7 +2,8 @@
 named, one the default: the first is the default, a name is needed and not
 taken twice, making another the default moves it, the default can't be
 unset or deleted while others are left (the last can go), a kind kept one of
-takes no name or default, and `/v1/engines` lists them all, the default first."""
+takes no name or default, and `/v1/engines` lists them all, the default first,
+as last checked."""
 
 import dataclasses
 from typing import Any
@@ -19,7 +20,6 @@ from integrations.services._errors import DELETE_DEFAULT, KEEP_A_DEFAULT
 from integrations.testing import LLM_CHECK_OK, llm_body, with_check
 from openmagpie_schema.connection_kinds import CONNECTION_KINDS, ConnectionCardinality, keeps_a_default, keeps_several
 from openmagpie_schema.connections import ConnectionKind
-from openmagpie_schema.engine import EngineStatus
 
 LAPTOP = "http://laptop.test:1234/v1"
 
@@ -101,15 +101,15 @@ class SeveralLLMConnectionTests(TestCase):
         )
         self.assertEqual(getattr(svc.usable_llm().settings, "base_url", None), LAPTOP)
 
-    def test_engines_calls_only_the_default(self) -> None:
+    def test_engines_lists_them_all_the_default_first_as_their_saves_checked_them(self) -> None:
         self._create(llm_body())
         second = self._create({**llm_body(url=LAPTOP, name="laptop"), "is_default": True})
-        up = EngineStatus(kind="openai_compat", available=True, default_model="m1")
-        with mock.patch("engine.engines.OpenAICompatEngine.status", return_value=up) as called:
+        with mock.patch("integrations.services._connection._report.ConnectionCheckOperation") as checked:
             body = self.client.get("/v1/engines").json()
-        # FAILS (two calls, two entries) if every connection's server is called.
-        self.assertEqual(called.call_count, 1)
-        self.assertEqual([i["name"] for i in body["items"]], ["laptop"])
+        # FAILS if listing calls any connection's server.
+        checked.assert_not_called()
+        self.assertEqual([i["name"] for i in body["items"]], ["laptop", "ollama"])
+        self.assertEqual([i["available_models"] for i in body["items"]], [["m1", "m2"], ["m1", "m2"]])
         self.assertEqual(body["default_connection_id"], second["id"])
 
     def test_a_create_past_the_kinds_limit_is_refused(self) -> None:

@@ -37,7 +37,7 @@ class RegistryTests(SimpleTestCase):
     def test_an_engine_built_before_a_patched_client_isnt_used_within_it_or_after(self) -> None:
         llm = OpenAICompatSettings(base_url="http://llm.test/v1", default_model="m")
         before = registry.engine_of(llm)
-        client = _client(models=("m",))
+        client = _client()
         with _patch_client(client):
             within = registry.engine_of(llm)
         # FAILS (the engine built with the real client reused) if the cache outlives the patch.

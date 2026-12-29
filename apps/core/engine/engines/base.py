@@ -3,7 +3,6 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from openmagpie_schema.engine import EngineStatus
 from openmagpie_schema.watch_actions import ExtractField, ScoreScale
 from sources.payloads import SourcePayload
 
@@ -76,9 +75,14 @@ class EngineAddressBlocked(EngineRequestRejected):
 
 
 class Engine(Protocol):
-    """A pluggable relevance engine. Implementations live in this package."""
+    """A pluggable relevance engine. Implementations live in this package;
+    `engine.connection_engine.ConnectionEngine` wraps one to keep what its
+    calls learn on its connection, and isn't one."""
 
     kind: str
+    # What its `judge` / `extract` raise for a call that failed (every other
+    # exception is a bug, not something the LLM said).
+    call_errors: tuple[type[Exception], ...]
 
     def judge(
         self,
@@ -121,13 +125,9 @@ class Engine(Protocol):
         """
         ...
 
-    def status(self) -> EngineStatus:
-        """Reachability snapshot for `/v1/engines` and pre-flight UIs.
-
-        Implementations probe the upstream (or whatever counts as
-        "reachable" for the provider) and return a populated
-        `EngineStatus`. Never raises: unreachable / shape-drift errors
-        must be reported as `available=False` with an operator-facing
-        `unreachable_reason` so a CLI consumer can render it directly.
-        """
+    def unreachable_reason(self, exc: BaseException) -> str | None:
+        """Why a call that raised `exc` never reached the LLM (it can't be
+        connected to, or this server's outbound rule refused its address),
+        in the words its status uses; None when the LLM answered (or for an
+        error that isn't about reaching it)."""
         ...

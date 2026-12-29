@@ -1,13 +1,15 @@
 """Every connection kind in one table (`CONNECTION_KINDS`): its name in
 messages, the settings model its settings are checked against, one per
 kind or, for a kind that speaks several APIs, the one its settings name
-(`api`), and how many an account keeps (`ConnectionCardinality`)."""
+(`api`), how many an account keeps (`ConnectionCardinality`), and what its
+service's report is kept as (`connection_reports`)."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from .connection_reports import ConnectionReport, LLMReport
 from .connections import (
     API_FIELD,
     ConnectionKind,
@@ -34,13 +36,16 @@ class ConnectionKindSpec:
     """A kind's name in messages and its settings: one model (`settings`), or
     one per API it can speak (`apis`, picked by the settings' `api`); and how
     many an account keeps (`cardinality`), at most `limit` when it keeps
-    several (None: no limit)."""
+    several (None: no limit); and what the server keeps of what each one's
+    service last reported (`report`: its class; None, nothing kept), checked
+    in the background for a client to show without calling it."""
 
     label: str
     settings: type[ConnectionSettingsBase] | None = None
     apis: Mapping[str, type[ConnectionSettingsBase]] = field(default_factory=dict)
     cardinality: ConnectionCardinality = ConnectionCardinality.ONE
     limit: int | None = None
+    report: type[ConnectionReport] | None = None
 
     def classes(self) -> tuple[type[ConnectionSettingsBase], ...]:  # every model the kind's settings can be
         return (self.settings,) if self.settings is not None else tuple(self.apis.values())
@@ -53,6 +58,7 @@ CONNECTION_KINDS: dict[ConnectionKind, ConnectionKindSpec] = {
         apis={LLMApi.OPENAI_COMPAT.value: OpenAICompatSettings},
         cardinality=ConnectionCardinality.SEVERAL_WITH_DEFAULT,
         limit=20,
+        report=LLMReport,
     ),
 }
 
@@ -70,6 +76,23 @@ def kind_label(kind: ConnectionKind) -> str:
 def keeps_several(kind: ConnectionKind) -> bool:
     """Whether an account keeps several connections of `kind`, each named."""
     return CONNECTION_KINDS[kind].cardinality != ConnectionCardinality.ONE
+
+
+def keeps_report(kind: ConnectionKind) -> bool:
+    """Whether the server keeps what each of `kind`'s connections' service last reported."""
+    return CONNECTION_KINDS[kind].report is not None
+
+
+class NoReportError(ValueError):
+    """A report asked of a kind that keeps none (`report` unset in `CONNECTION_KINDS`)."""
+
+
+def report_class(kind: ConnectionKind) -> type[ConnectionReport]:
+    """The model a kind's report is kept as; `NoReportError` for one that keeps none."""
+    report = CONNECTION_KINDS[kind].report
+    if report is None:
+        raise NoReportError(f"{kind} connections keep no report")
+    return report
 
 
 def kind_limit(kind: ConnectionKind) -> int | None:

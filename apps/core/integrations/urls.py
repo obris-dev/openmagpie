@@ -7,4 +7,5 @@ urlpatterns = [
     # Before `<connection_id>`, so "check" isn't read as an id.
     api_path("check", views.ConnectionCheckView.as_view(), name="connection_check"),
     api_path("<str:connection_id>", views.ConnectionDetailView.as_view(), name="connection_detail"),
+    api_path("<str:connection_id>/check", views.ConnectionCheckNowView.as_view(), name="connection_check_now"),
 ]

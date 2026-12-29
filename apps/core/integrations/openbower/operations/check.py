@@ -63,23 +63,23 @@ def _said(server: str, check: KeyCheck) -> ConnectionCheckResponse:
     answers, a web app or a home page, never tried the key."""
     match check.answer:
         case KeyAnswer.WORKS:
-            return ConnectionCheckResponse(ok=True)
+            return ConnectionCheckResponse(ok=True, answered=True)
         case KeyAnswer.NOT_THE_API:
-            return _refused(NOT_THE_API.format(server=server), SERVER)
+            return _refused(NOT_THE_API.format(server=server), SERVER, answered=True)
         case KeyAnswer.MOVED:
-            return _refused(MOVED.format(server=server, address=check.address), SERVER)
+            return _refused(MOVED.format(server=server, address=check.address), SERVER, answered=True)
         case KeyAnswer.REDIRECTS:
-            return _refused(REDIRECTS.format(server=server, location=check.location), SERVER)
+            return _refused(REDIRECTS.format(server=server, location=check.location), SERVER, answered=True)
         case KeyAnswer.REDIRECTS_NOWHERE:
-            return _refused(REDIRECTS_NOWHERE.format(server=server), SERVER)
+            return _refused(REDIRECTS_NOWHERE.format(server=server), SERVER, answered=True)
         case KeyAnswer.KEY_REFUSED:
-            return _refused(KEY_REFUSED, KEY)
+            return _refused(KEY_REFUSED, KEY, answered=True)
         case KeyAnswer.NO_API:
-            return _refused(NO_API.format(server=server), SERVER)
+            return _refused(NO_API.format(server=server), SERVER, answered=True)
         case KeyAnswer.OTHER:
-            return _refused(OTHER.format(server=server, status=check.status), SERVER)
+            return _refused(OTHER.format(server=server, status=check.status), SERVER, answered=True)
     raise ValueError(f"no words for the key check's answer {check.answer!r}: add them here")
 
 
-def _refused(error: str, field: str) -> ConnectionCheckResponse:
-    return ConnectionCheckResponse(ok=False, error=error, field=field)
+def _refused(error: str, field: str, *, answered: bool = False) -> ConnectionCheckResponse:
+    return ConnectionCheckResponse(ok=False, answered=answered, error=error, field=field)

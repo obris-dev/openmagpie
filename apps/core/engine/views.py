@@ -1,10 +1,13 @@
 """HTTP entry points for /v1/engines.
 
-`EngineListView` reports the account's LLM connection's reachability, so a
-client can pre-flight the LLM before creating a filter step, and list the
-models a step can pick from. Account-scoped: the connection is the
-account's own. Never returns secrets (an address isn't
-one).
+`EngineListView` reports the account's LLM connections' reachability as
+last checked, so a client can pre-flight the LLM before creating a filter
+step, and list the models a step can pick from, without waiting on any LLM.
+The one call out: a default never checked, with no check running, is checked
+once on its first read (`EngineListOperation.run`), unthrottled, since it's
+once per connection; every later read is from what's kept.
+Account-scoped: the connections are the account's own. Never returns secrets
+(an address isn't one).
 """
 
 from __future__ import annotations
@@ -12,28 +15,16 @@ from __future__ import annotations
 from rest_framework.response import Response
 
 from accounts.api import AccountScopedAPIView
-from openmagpie_schema.engine import EngineListResponse
 
-from .operations.probe import LLMProbeOperation, engine_kind
+from .operations.engine_list import EngineListOperation
 
 
 class EngineListView(AccountScopedAPIView):
-    """GET /v1/engines: the account's default LLM connection, the one a step
-    runs on, with its reachability and models; none when it has none.
-    `status_of()` never raises, so an unreachable server renders as
-    `available=False, unreachable_reason=...`, and a connection that can't
-    be used (its key unreadable, its address blocked) says why the same way:
-    the endpoint always returns 200 (a "what is the state of the world"
-    probe, not an action that can fail)."""
+    """GET /v1/engines: each of the account's LLM connections, the default
+    (the one a step runs on) first, with its reachability and models as
+    last checked (`checked_at`; a check running now is `checking`); none
+    when it has none. It calls no LLM but once for a default never checked
+    (`EngineListOperation.run`), and always returns 200."""
 
     def get(self, request):
-        probe = LLMProbeOperation(account_id=request.account_id)
-        default = probe.default
-        if default is None:
-            return Response(EngineListResponse().model_dump(mode="json"))
-        body = EngineListResponse(
-            items=[probe.status_of(default)],
-            default_kind=engine_kind(default),
-            default_connection_id=str(default.id),
-        )
-        return Response(body.model_dump(mode="json"))
+        return Response(EngineListOperation(account_id=request.account_id).run().model_dump(mode="json"))

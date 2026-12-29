@@ -1410,8 +1410,13 @@
       "type": "object"
     },
     "ConnectionCheckResponse": {
-      "description": "What the service said: `ok`, else `error` in a few words (which field\nit's about in `field`), and how long the call took. `models` are the\nones an LLM serves, for picking its default (empty for other kinds).",
+      "description": "What the service said: `ok`, else `error` (about `field`), and how long; `answered`: it\nreplied, ok or not, vs never reached; `models`: an LLM's (empty for other kinds).",
       "properties": {
+        "answered": {
+          "default": false,
+          "title": "Answered",
+          "type": "boolean"
+        },
         "duration_ms": {
           "default": 0,
           "title": "Duration Ms",
@@ -1687,6 +1692,81 @@
       "title": "ConnectionProblem",
       "type": "string"
     },
+    "ConnectionStatusResponse": {
+      "description": "A connection's status as a client shows it (`of`): `POST\n/v1/connections/<id>/check` (Check now) answers it, the status as its\nservice says it now, or the one kept while a check of it is already\nrunning (`checking`); `/v1/engines` lists it per LLM connection.\n\nNot checked yet: `checked_at` None, so `available` is False with no\nreason. Available: the service answered, which isn't the same as\nusable: `problem` is it answering but refusing the connection's\nsettings (a key it doesn't take, no API at the address, a default model\nit doesn't serve, an answer too big or too slow), and `available_models`\nare the ones it serves (empty when it listed none). Not available: it\ncouldn't be reached (or a server error stood in for it);\n`unreachable_reason` says why and names the address the server tried,\n`available_models` is empty. `field` is the setting a reason or problem is about. A connection\nthat can't be used answers Check now with the coded 409 instead\n(`ConnectionNeededResponse`), its report kept as unreachable.",
+      "properties": {
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "available_models": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Available Models",
+          "type": "array"
+        },
+        "checked_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checked At"
+        },
+        "checking": {
+          "default": false,
+          "title": "Checking",
+          "type": "boolean"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problem"
+        },
+        "unreachable_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unreachable Reason"
+        }
+      },
+      "required": [
+        "available"
+      ],
+      "title": "ConnectionStatusResponse",
+      "type": "object"
+    },
     "ConnectionWire": {
       "description": "A connection on every read, its secrets masked as `***`. `kind` is a\nknown kind or, from a newer server, its plain name: a client reads every\nrow, says it can't handle one it doesn't know, and refuses to edit it.",
       "properties": {
@@ -1797,7 +1877,7 @@
       "type": "string"
     },
     "EngineListResponse": {
-      "description": "`GET /v1/engines` envelope. One entry, the account's default LLM\nconnection, none when it has none;\n`default_connection_id` is the one a step runs on (null when the account\nhas none), and `default_kind` the engine that connection runs on.",
+      "description": "`GET /v1/engines` envelope. Each of the account's LLM connections\n(`items`), the default first, none when it has none;\n`default_connection_id` is the one a step runs on (null when the account\nhas none), and `default_kind` the engine that connection runs on.",
       "properties": {
         "default_connection_id": {
           "anyOf": [
@@ -1846,19 +1926,36 @@
       "type": "object"
     },
     "EngineStatus": {
-      "description": "The reachability of one of the account's LLM connections.\n\n`kind` is the engine it runs on (the API it speaks, `openai_compat`).\n`default_model` is the connection's default model, the one a step\nuses when its `engine.model` is empty.\n\n`available_models` is the upstream's loaded set when reachable;\nwhen unreachable it's an empty list (the server didn't see anything\nand shouldn't pretend it did).",
+      "description": "One of the account's LLM connections and its status.\n\n`kind` is the engine it runs on (the API it speaks, `openai_compat`).\n`default_model` is the connection's default model, the one a step\nuses when its `engine.model` is empty.",
       "properties": {
         "available": {
           "title": "Available",
           "type": "boolean"
         },
         "available_models": {
-          "default": [],
           "items": {
             "type": "string"
           },
           "title": "Available Models",
           "type": "array"
+        },
+        "checked_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checked At"
+        },
+        "checking": {
+          "default": false,
+          "title": "Checking",
+          "type": "boolean"
         },
         "connection_id": {
           "anyOf": [
@@ -1877,7 +1974,7 @@
           "title": "Default Model",
           "type": "string"
         },
-        "how_to_fix": {
+        "field": {
           "anyOf": [
             {
               "type": "string"
@@ -1887,7 +1984,7 @@
             }
           ],
           "default": null,
-          "title": "How To Fix"
+          "title": "Field"
         },
         "kind": {
           "title": "Kind",
@@ -1897,6 +1994,18 @@
           "default": "",
           "title": "Name",
           "type": "string"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problem"
         },
         "unreachable_reason": {
           "anyOf": [
@@ -1912,8 +2021,8 @@
         }
       },
       "required": [
-        "kind",
-        "available"
+        "available",
+        "kind"
       ],
       "title": "EngineStatus",
       "type": "object"
@@ -8591,6 +8700,9 @@
     },
     {
       "$ref": "#/$defs/ConnectionCheckResponse"
+    },
+    {
+      "$ref": "#/$defs/ConnectionStatusResponse"
     },
     {
       "$ref": "#/$defs/ConnectionNeededResponse"

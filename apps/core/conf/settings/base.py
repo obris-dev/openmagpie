@@ -440,6 +440,22 @@ FEED_SET_LOCK_TIMEOUT_SECONDS = int(os.environ.get("FEED_SET_LOCK_TIMEOUT_SECOND
 # run; a whole-watch edit renews it before writing its chain and refuses (409)
 # if it lapsed.
 PATH_CHAIN_LOCK_TIMEOUT_SECONDS = int(os.environ.get("PATH_CHAIN_LOCK_TIMEOUT_SECONDS", "30"))
+# A connection check's lock (`connection_check_lock`): one call to its service,
+# 5s a step and 10s at worst (`guarded_request`'s overall deadline, twice the
+# check's 5s), plus the address's DNS lookup, never renewed. 30s frees it
+# if the checking worker dies; an overlap after a lapse is one redundant check.
+CONNECTION_CHECK_LOCK_TIMEOUT_SECONDS = int(os.environ.get("CONNECTION_CHECK_LOCK_TIMEOUT_SECONDS", "30"))
+# The background check of what connections' services report
+# (`check_due_connections`, every minute): a connection is due again this
+# many seconds (15 minutes) after each check (a new one at once), soonest due first. A
+# pass takes at most a batch, this many at once, each bounded by its check's
+# timeout: 50 at 4 is about 13 rounds, so up to ~2 minutes when every server
+# times out, and single-flight skips the passes it overruns. About 750
+# connections per refresh at best (fewer when servers time out); past that
+# each waits longer, evenly. Raise the batch or the concurrency for more.
+CONNECTION_REPORT_REFRESH_SECONDS = int(os.environ.get("CONNECTION_REPORT_REFRESH_SECONDS", "900"))
+CONNECTION_REPORT_BATCH_CONNECTIONS = int(os.environ.get("CONNECTION_REPORT_BATCH_CONNECTIONS", "50"))
+CONNECTION_REPORT_CONCURRENCY = int(os.environ.get("CONNECTION_REPORT_CONCURRENCY", "4"))
 
 # Watch-action-run execution (process_due_runs drain).
 # A run is ONE action vs ONE feed item (a semantic_filter = one ~120s LLM

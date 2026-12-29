@@ -9,6 +9,7 @@ from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
 from conf.test_runner import llm_checked
 from engine import registry as engine_registry
+from engine.connection_engine import ConnectionEngine
 from engine.engines import EngineAddressBlocked, EngineRequestRejected, OpenAICompatEngine
 from integrations.services import ConnectionService
 from openmagpie_schema.connections import OpenAICompatSettings
@@ -67,7 +68,9 @@ class LLMConnectionRunTests(TestCase):
 
     def test_a_step_runs_on_the_accounts_connection(self) -> None:
         _connection(self.account_id, self.user_id)
-        engine = engine_registry.engine_for(self.account_id)
+        bound = engine_registry.engine_for(self.account_id)
+        assert isinstance(bound, ConnectionEngine)
+        engine = bound.engine
         assert isinstance(engine, OpenAICompatEngine)
         self.assertEqual((engine.base_url, engine.default_model), ("http://home.test/v1", "m"))
 

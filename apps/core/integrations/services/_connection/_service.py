@@ -1,5 +1,6 @@
 """An account's connections: list, read, create, edit, delete. The one place
-`Connection` rows are written (`ConnectionReads` reads them). A write is
+`Connection` rows are written, with its `reports` (`_report.py`: what each
+service reported; `ConnectionReads` reads them). A write is
 checked as its kind says (`ConnectionSettingsBase`): its shape, a masked
 secret kept only from the saved one at the same server (`restored`), the
 address's write-time policy (`delivery_url_refusal`), and then the service
@@ -51,6 +52,7 @@ from .._errors import (
 )
 from ._cardinality import DEFAULT_FIELD, NAME_FIELD, CardinalityRules
 from ._reads import SECRET_OWNER_KIND, ConnectionReads
+from ._report import ConnectionReports, SaveCheck, checked_fields
 
 _KIND = "kind"
 
@@ -61,6 +63,11 @@ class ConnectionService(ConnectionReads):
     @cached_property
     def cardinality(self) -> CardinalityRules:
         return CardinalityRules(self.rows)
+
+    @cached_property
+    def reports(self) -> ConnectionReports:
+        """What its connections' services last reported (`_report.py`)."""
+        return ConnectionReports(self.rows, self.usable_of)
 
     @cached_property
     def writes(self) -> SecretOwnerWrites:
@@ -115,14 +122,17 @@ class ConnectionService(ConnectionReads):
     def build(self, *, user_id: str, data: ConnectionInput) -> Connection:
         """A new connection from `data`, checked with the service, unsaved
         (a dry run shows it as is; nothing goes in the vault)."""
-        connection, _resolved = self._build(user_id=user_id, data=data)
+        connection, _resolved, _checked = self._build(user_id=user_id, data=data)
         return connection
 
     def create(self, *, user_id: str, data: ConnectionInput) -> Connection:
         """Its secret first, then the row pointing at it. A second connection
         of the kind (or of the name) saved between the check and here (the
-        unique constraint) is the same refusal, and its secret is dropped."""
-        connection, resolved = self._build(user_id=user_id, data=data)
+        unique constraint) is the same refusal, and its secret is dropped.
+        What the check said is kept as its report, in the insert."""
+        connection, resolved, checked = self._build(user_id=user_id, data=data)
+        for field, value in checked_fields(ConnectionKind(connection.kind), checked).items():
+            setattr(connection, field, value)
         self._insert(connection, resolved, asked=bool(data.is_default))
         return connection
 
@@ -160,9 +170,12 @@ class ConnectionService(ConnectionReads):
         Made the default, the account's other default is cleared in the same
         row write. Raises `ConnectionChanged` when another edit wrote it
         since it was read, `ConnectionGone` when it was deleted,
-        `ConnectionDefaultTaken` when another was made the default meanwhile."""
+        `ConnectionDefaultTaken` when another was made the default meanwhile.
+        New settings were checked: what the check said is kept as its
+        report right after the edit, only if no other write came between
+        (`ConnectionReports.record_check`)."""
         stored, stored_name, was_default = dict(connection.settings), connection.name, connection.is_default
-        connection, resolved, prior = self._build_update(connection, data)
+        connection, resolved, prior, checked = self._build_update(connection, data)
         if dry_run:
             return connection
         address = settings_class(ConnectionKind(connection.kind), connection.settings).ADDRESS_FIELD
@@ -181,6 +194,8 @@ class ConnectionService(ConnectionReads):
             fields=fields,
             before=self._clearing_default(kind, except_id=str(connection.id)) if made_default else None,
         )
+        if checked is not None:
+            self.reports.record_check(connection, checked)
         return connection
 
     def delete(self, connection: Connection) -> None:
@@ -195,16 +210,16 @@ class ConnectionService(ConnectionReads):
 
     # ── helpers ────────────────────────────────────────────────────────
 
-    def _build(self, *, user_id: str, data: ConnectionInput) -> tuple[Connection, ConnectionSettingsBase]:
+    def _build(self, *, user_id: str, data: ConnectionInput) -> tuple[Connection, ConnectionSettingsBase, SaveCheck]:
         resolved = self.resolve(data, None)
         address = str(getattr(resolved, resolved.ADDRESS_FIELD))
         name = self.cardinality.name_for(data.kind, data.name, prior=None, address=address)
         self.cardinality.refuse_create(data.kind, data.is_default)
-        self._refuse_unchecked(resolved)
+        checked = self._refuse_unchecked(resolved)
         connection = self._new_row(
             user_id=user_id, kind=data.kind, name=name, resolved=resolved, is_default=data.is_default
         )
-        return connection, resolved
+        return connection, resolved, checked
 
     def _new_row(
         self,
@@ -227,18 +242,17 @@ class ConnectionService(ConnectionReads):
 
     def _build_update(
         self, connection: Connection, data: ConnectionInput
-    ) -> tuple[Connection, ConnectionSettingsBase, ConnectionSettingsBase | None]:
+    ) -> tuple[Connection, ConnectionSettingsBase, ConnectionSettingsBase | None, SaveCheck | None]:
         resolved, prior = self._resolve(data, connection)
         address = str(getattr(resolved, resolved.ADDRESS_FIELD))
         name = self.cardinality.name_for(ConnectionKind(connection.kind), data.name, prior=connection, address=address)
         self.cardinality.refuse_edit(connection, data.is_default)
-        if resolved != prior:
-            self._refuse_unchecked(resolved)
+        checked = self._refuse_unchecked(resolved) if resolved != prior else None
         connection.settings = resolved.public()
         connection.name = name
         if data.is_default:
             connection.is_default = True
-        return connection, resolved, prior
+        return connection, resolved, prior, checked
 
     @staticmethod
     def _secrets_json(resolved: ConnectionSettingsBase) -> str:
@@ -275,9 +289,11 @@ class ConnectionService(ConnectionReads):
         return clear
 
     @staticmethod
-    def _refuse_unchecked(resolved: ConnectionSettingsBase) -> None:
+    def _refuse_unchecked(resolved: ConnectionSettingsBase) -> SaveCheck:
         """Save only what the service accepts: its refusal under the field
-        it's about."""
+        it's about; what it said and when, when it accepts."""
+        at = timezone.now()
         result = ConnectionCheckOperation(resolved).run()
         if not result.ok:
             raise ConnectionRefused(result.error or "the check failed", result.field or resolved.ADDRESS_FIELD)
+        return SaveCheck(result, at)

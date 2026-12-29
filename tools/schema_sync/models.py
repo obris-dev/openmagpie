@@ -21,6 +21,7 @@ from openmagpie_schema.configs import (
     RssSourceSpec,
     TwitterSearchSourceSpec,
 )
+from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import (
     ConnectionCheckInput,
     ConnectionCheckResponse,
@@ -175,6 +176,7 @@ CONTRACT_MODELS = [
     ConnectionInput,
     ConnectionCheckInput,
     ConnectionCheckResponse,
+    ConnectionStatusResponse,
     ConnectionNeededResponse,
     OpenBowerSettings,
     OpenAICompatSettings,
@@ -293,6 +295,10 @@ EXCLUDED_MODELS = frozenset(
         # request_payload, like the webhook's.
         "BowerPush",
         "BowerRow",
+        # What a connection's service reported, as kept on its row: never on
+        # the wire, which shows it as ConnectionStatusResponse.
+        "ConnectionReport",
+        "LLMReport",
     }
 )
 

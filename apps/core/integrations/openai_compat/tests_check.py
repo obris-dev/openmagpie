@@ -70,8 +70,26 @@ class OpenAICompatCheckTests(SimpleTestCase):
         refused, _ = _check(httpx.Response(401), key="sk-bad")
         needed, _ = _check(httpx.Response(401))
         self.assertEqual((refused.field, needed.field), ("api_key", "api_key"))
+        # FAILS (False: stored as can't be reached) if a refusal from the server isn't an answer.
+        self.assertEqual((refused.answered, needed.answered), (True, True))
         self.assertIn("didn't accept this key", refused.error or "")
         self.assertIn("needs an API key", needed.error or "")
+
+    def test_what_counts_as_the_server_answering(self) -> None:
+        # FAILS (a run that works re-queued every minute) if an answer from the
+        # server is kept as unreachable, or (a dead LLM behind a gateway shown
+        # available) if a server error counts as one.
+        cases = {
+            "too big": (ResponseOutOfBounds("too big"), True),
+            "slow": (httpx.ReadTimeout("slow"), True),
+            "never connected": (httpx.ConnectTimeout("no route"), False),
+            "a gateway's 503": (httpx.Response(503), False),
+            "a 429": (httpx.Response(429), True),
+        }
+        for name, (response, answered) in cases.items():
+            with self.subTest(name):
+                result, _ = _check(response)
+                self.assertEqual((result.ok, result.answered), (False, answered))
 
     def test_no_api_and_no_answer_are_said_under_the_address(self) -> None:
         missing, _ = _check(httpx.Response(404))
@@ -79,3 +97,4 @@ class OpenAICompatCheckTests(SimpleTestCase):
         self.assertIn("has no OpenAI-compatible API", missing.error or "")
         self.assertIn("Can't reach an LLM", unreachable.error or "")
         self.assertEqual((missing.field, unreachable.field), ("base_url", "base_url"))
+        self.assertEqual((missing.answered, unreachable.answered), (True, False))
