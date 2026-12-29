@@ -104,14 +104,15 @@ class OpenAICompatCheckOperation:
     def _said(self, response: httpx.Response) -> ConnectionCheckResponse:
         """What the server answered, in words, under its field. A 2xx counts
         only as a list of models; a model list without the default model
-        refuses it, with the list to pick from."""
+        refuses it, with the list to pick from (a check with none picked yet
+        just lists them)."""
         server, status = self.llm.base_url, response.status_code
         if httpx.codes.is_success(status):
             try:
                 served = sorted({model.id for model in _ModelList.model_validate_json(response.content).data})
             except ValidationError:
                 return _refused(NOT_THE_API.format(server=server), ADDRESS, answered=True)
-            if served and not llm_serves(served, self.llm.default_model):
+            if served and self.llm.default_model and not llm_serves(served, self.llm.default_model):
                 error = MODEL_NOT_SERVED.format(server=server, model=self.llm.default_model)
                 return ConnectionCheckResponse(
                     ok=False, answered=True, error=error, field=MODEL, models=served[:MODELS_MAX]

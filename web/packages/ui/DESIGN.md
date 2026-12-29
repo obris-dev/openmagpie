@@ -182,12 +182,45 @@ pages the sidebar holds Settings' own areas instead of the app's, grouped
 under small headings ("Sending: Webhooks"), with "Back to app" first
 (Linear's pattern; the same `Sidebar`, given other sections). `/settings`
 opens its first area, so the menu's link always lands on a real page. Each
-area is titled by its name ("Webhooks"): a list page for what the account
+area is titled by its name ("Webhooks"), or by its own title when its name
+reads only under its group's heading (LLM | Connections: "LLM
+connections"): a list page for what the account
 keeps several of, a status page for a connection (see A connection's page
 below). A record that is
 mostly its form (a saved webhook, a saved signal) has no page of its own: its
 name opens its Edit drawer, and the one thing it has beside the form (its
 Used by) is a tab of that drawer (see Forms and drawers).
+
+**A kind of connection the account keeps several of** (Settings | LLM |
+Connections, titled "LLM connections") is a list page: name, address, status
+and default model, the default marked by a quiet "Default" tag beside its
+name (a hairline box, muted 12px, never a filled pill). Its status is a
+`StatusDot` from the last check, never a call made by opening the page:
+"Reachable" (positive), "Problem" (warning: it answered but refused a
+setting, what it said on hover), "Can't reach" (warning, why on hover), and
+"Not checked yet" or "Checking…" (neutral, the latter while its Check now
+runs). A status that couldn't be read says so above the table, with Retry.
+A row's ⋯ holds Edit, Make default (off on the default, "Already the
+default"), Check now and Delete; Check now says how it went in a
+notification. The default can't be deleted while others are left: its
+Delete opens a dialog saying to make another the default first, with only
+Close. Its drawer's "Check connection" asks the service without saving
+("Connection works", "Check failed") and turns Default model into a pick of
+what it serves, offered while the address and key are the ones it checked
+(changed, it's typed again until the next check). It needs only the address: a new connection's drawer shows
+Name, Address and API key with "Check connection" as its button, and the
+rest (Default model, the default checkbox, Advanced) with "Create
+connection" once a check reached it. Each time the address box is left,
+its hint is read again and then kept while it's typed in (it never changes
+under the cursor); it says what usually goes wrong with one like it: a local host
+on `https://` or a hosted one on `http://` (just "Did you mean http://?",
+a button that switches it; the scheme is never switched for you),
+`localhost` from inside Docker, a local host with no port (the usual
+servers' ports), and Ollama's own `/api`; none repeats the field's own hint.
+It's read again too when the scheme is picked from the box's menu, and it
+stays under a failed check's error, where its fix is wanted. A hint may
+carry one action that fixes what it names; pressed, the focus goes back to
+its box.
 
 **A connection's page** (Settings | OpenBower) says whether the account is
 connected in a status line under its title, a `StatusDot` and `MetaLine`
@@ -285,7 +318,7 @@ shared layout, e.g. a feed's Items, Sources and Watches), and the Details
 column links counts to them; a small related list stays a section. A drawer
 is for inspecting one row without leaving its list, or for a form (see Forms
 and drawers), never for browsing a list of its own; a short list beside a
-form (a saved webhook's or signal's Used by, its rest read in place) is a tab
+form (a saved webhook's, signal's or LLM connection's Used by, its rest read in place) is a tab
 of the form's drawer. Then two columns: the main column
 holds the tabs or `Section`s (16px semibold heading with an optional count
 and action, a hairline under it, its rows divided by hairlines), separated

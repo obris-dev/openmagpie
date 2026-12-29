@@ -4,7 +4,12 @@ import type { ReactNode } from "react";
 export interface FormFieldProps {
   label: string;
   htmlFor: string;
-  hint?: string;
+  /** Muted words under the box: inline content only (it's set in a `<p>`),
+   * with at most one action in it that fixes what it names. */
+  hint?: ReactNode;
+  /** The hint stays under an error, not replaced by it (one that explains
+   * what the error is about, or offers its fix). */
+  keepHint?: boolean;
   /** A box that can be left empty: a muted "Optional" after the label.
    * Required fields aren't marked (they say "Required" when Save finds them
    * empty), nor are ones with a default (they always have a value). */
@@ -24,6 +29,7 @@ export function FormField({
   label,
   htmlFor,
   hint,
+  keepHint = false,
   optional = false,
   error,
   children,
@@ -42,7 +48,14 @@ export function FormField({
         )}
       </label>
       {children}
-      {error ? (
+      {error && keepHint && hint ? (
+        <div id={fieldMessageId(htmlFor)} className="space-y-1">
+          <p className="text-xs text-danger" role="alert">
+            {error}
+          </p>
+          <p className="text-xs text-muted">{hint}</p>
+        </div>
+      ) : error ? (
         <p id={fieldMessageId(htmlFor)} className="text-xs text-danger" role="alert">
           {error}
         </p>

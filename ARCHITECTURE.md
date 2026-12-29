@@ -78,9 +78,10 @@ same change.
   web's resource kinds (`web/apps/app/src/app/_lib/resource-kinds.ts`). Each
   table is held to its enum: by its type where the language can
   (`STEP_EDITORS: Record<WatchActionKind, ...>`), else by a test
-  (`test_every_resource_kind_has_a_spec`). The web's resource kinds are two
-  constants (`WEBHOOK_RESOURCE`, `SIGNAL_RESOURCE`) still to become one
-  `Record<ActionResourceKind, ResourceKind>`.
+  (`test_every_resource_kind_has_a_spec`). The web's resource kinds are three
+  constants (`WEBHOOK_RESOURCE`, `SIGNAL_RESOURCE`, `LLM_CONNECTION_RESOURCE`)
+  still to become one `Record<ActionResourceKind, ResourceKind>`, once the
+  contract carries `ActionResourceKind`.
 - **An unexpected kind fails loudly.** Logic or a write over our own kinds or
   states raises on one it doesn't handle, through the shared preflight check
   where there is one (`SourceService._assert_curated` in

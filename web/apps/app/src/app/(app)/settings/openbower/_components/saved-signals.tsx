@@ -228,7 +228,7 @@ export function SavedSignals({
       {deleting.target && (
         // Checks when it opens: one a step sends to lands on the refusal.
         <DeleteInUseDialog
-          key={deleting.target.opening}
+          key={`delete-${deleting.target.opening}`}
           kind={SIGNAL_RESOURCE}
           id={deleting.target.record.id}
           name={deleting.target.record.name}

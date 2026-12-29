@@ -4,12 +4,15 @@ import {
   ConnectionInputSchema,
   ConnectionListResponseSchema,
   ConnectionMutationResponseSchema,
+  ConnectionStatusResponseSchema,
+  ConnectionWireSchema,
+  ResourceUsedByResponseSchema,
   type ConnectionKind,
 } from "@magpie/schema";
 import type { z } from "zod";
 
 import { http } from "../request";
-import { ONE_PER_KIND, apiRoutes, pageAfter } from "../routes";
+import { LIST_PAGE, ONE_PER_KIND, USED_BY_PAGE, apiRoutes, pageAfter } from "../routes";
 
 /** A connection write (connect, edit): its kind and that kind's settings, a
  * secret sent back masked keeping the saved one. The contract's input shape. */
@@ -25,6 +28,11 @@ export const connectionActions = {
   /** The account's connection of `kind`, in a list of at most one. */
   list: (kind: ConnectionKind) =>
     http.get(pageAfter(apiRoutes.connections.index, null, { ...ONE_PER_KIND, kind }), ConnectionListResponseSchema),
+  /** A keyset page of the account's connections of `kind`, a kind it keeps
+   * several of (LLMs): pass the previous page's `next_cursor` as `after`. */
+  listOfKind: (kind: ConnectionKind, after?: string | null) =>
+    http.get(pageAfter(apiRoutes.connections.index, after, { ...LIST_PAGE, kind }), ConnectionListResponseSchema),
+  get: (id: string) => http.get(apiRoutes.connections.detail(id), ConnectionWireSchema),
   /** Saved once its service accepts it; a refusal is a 400 under the setting. */
   create: (connection: ConnectionWrite) =>
     http.post(apiRoutes.connections.index, ConnectionMutationResponseSchema, connection),
@@ -34,4 +42,14 @@ export const connectionActions = {
   /** What the service says of these settings, saving nothing (a "no" is
    * still a 200: `ok` false with what went wrong, under its setting). */
   check: (body: ConnectionCheck) => http.post(apiRoutes.connections.check, ConnectionCheckResponseSchema, body),
+  /** Check now: ask a saved connection's service and keep what it says (a
+   * check already running answers what's kept, `checking`). */
+  checkNow: (id: string) => http.post(apiRoutes.connections.checkNow(id), ConnectionStatusResponseSchema),
+  /** The watches with a step that runs on it (the default's counts the steps
+   * that name none), newest first; with `after`, the next page of the rest. */
+  usedBy: (id: string, after?: string | null) =>
+    http.get(
+      pageAfter(apiRoutes.connections.usedBy(id), after, after ? USED_BY_PAGE : {}),
+      ResourceUsedByResponseSchema,
+    ),
 };

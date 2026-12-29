@@ -1380,7 +1380,7 @@
       "type": "object"
     },
     "ConnectionCheckInput": {
-      "description": "`POST /v1/connections/check`: check settings with the service without\nsaving them. With `connection_id`, a secret sent back masked is that\nconnection's (checking a change before it's saved).",
+      "description": "`POST /v1/connections/check`: check settings with the service without\nsaving them, read with `FOR_CHECK` (an LLM's default model may be\nempty). With `connection_id`, a secret sent back masked is that\nconnection's (a change checked before it's saved).",
       "properties": {
         "connection_id": {
           "anyOf": [
@@ -4325,7 +4325,6 @@
         },
         "default_model": {
           "maxLength": 255,
-          "minLength": 1,
           "title": "Default Model",
           "type": "string"
         },

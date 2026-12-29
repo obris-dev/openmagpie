@@ -208,7 +208,7 @@ def connection_checks_held(connection_ids: Sequence[str]) -> set[str]:
 
 def connection_check_lock(connection_id: str) -> AbstractContextManager[LockLease]:
     """Held while one connection's service is being checked (Check now, the
-    background pass, `engine_status`, `/v1/engines`'s first read), so two
+    background pass, `engine_status`), so two
     of these checks of one connection never run at once (a save's check
     takes no lock); a second caller reads the connection as `checking`
     (`connection_checks_held`).

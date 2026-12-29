@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
 from common.locks import connection_check_lock
-from integrations.services import ConnectionGone, ConnectionService
+from integrations.services import ConnectionService
 from integrations.testing import LLM_CHECK_OK, REPORT_CHECK
 from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionKind, OpenAICompatSettings
 
@@ -46,26 +46,14 @@ class EngineListViewTests(TestCase):
         self.assertEqual((item["available"], item["available_models"], item["checking"]), (True, ["m1"], False))
         self.assertIsNotNone(item["checked_at"])
 
-    def test_the_default_never_checked_is_checked_on_the_first_read_once(self) -> None:
+    def test_the_default_never_checked_lists_as_not_checked_with_no_call(self) -> None:
         llm = OpenAICompatSettings(base_url="http://home.test/v1", default_model="m1")
         self.svc.seed(user_id=self.user_id, settings=llm)
-        checked = ConnectionCheckResponse(ok=True, models=["m1", "m2"])
-        with mock.patch(CHECK, return_value=mock.Mock(run=mock.Mock(return_value=checked))) as check:
-            (first,) = self.client.get("/v1/engines").json()["items"]
-            (second,) = self.client.get("/v1/engines").json()["items"]
-        # FAILS (0 calls, nothing known) without the read-through; (2 calls) if a known one is asked again.
-        self.assertEqual(check.call_count, 1)
-        self.assertEqual((first["available"], first["available_models"]), (True, ["m1", "m2"]))
-        self.assertEqual(second["checked_at"], first["checked_at"])
-
-    def test_a_default_deleted_while_its_first_check_runs_lists_whats_left(self) -> None:
-        llm = OpenAICompatSettings(base_url="http://home.test/v1", default_model="m1")
-        home = self.svc.seed(user_id=self.user_id, settings=llm)
-        deleted = mock.Mock(side_effect=ConnectionGone(f"no connection {home.id}"))
-        with mock.patch.object(type(self.svc.reports), "check_now", deleted):
-            resp = self.client.get("/v1/engines")
-        # FAILS (a 500) if a default deleted mid-read isn't caught.
-        self.assertEqual(resp.status_code, 200, resp.content)
+        with mock.patch(CHECK) as check:
+            (item,) = self.client.get("/v1/engines").json()["items"]
+        # FAILS if a read calls the LLM: Check now and the background pass ask it.
+        check.assert_not_called()
+        self.assertEqual((item["available"], item["checked_at"], item["unreachable_reason"]), (False, None, None))
 
     def test_one_not_checked_yet_that_isnt_the_default_waits_for_the_pass(self) -> None:
         home = OpenAICompatSettings(base_url="http://home.test/v1", default_model="m1")

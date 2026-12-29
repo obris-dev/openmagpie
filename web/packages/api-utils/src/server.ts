@@ -8,6 +8,7 @@ import {
   ActivityListResponseSchema,
   ActivitySummarySchema,
   ConnectionListResponseSchema,
+  EngineListResponseSchema,
   FeedItemListResponseSchema,
   FeedListResponseSchema,
   FeedViewSchema,
@@ -21,6 +22,7 @@ import {
   type ActivitySummary,
   type ConnectionKind,
   type ConnectionListResponse,
+  type EngineListResponse,
   type FeedItemListResponse,
   type FeedListResponse,
   type FeedView,
@@ -139,6 +141,25 @@ export async function fetchConnectionWithCookie(
     cookieHeader,
     ConnectionListResponseSchema,
   );
+}
+
+/** The first page of the account's connections of `kind`, newest first,
+ * for a kind it keeps several of (Settings | LLM | Connections). */
+export async function fetchConnectionsPageWithCookie(
+  cookieHeader: string,
+  kind: ConnectionKind,
+): Promise<ServerFetchResult<ConnectionListResponse>> {
+  return fetchParsedWithCookie(
+    pageAfter(apiRoutes.connections.index, null, { ...LIST_PAGE, kind }),
+    cookieHeader,
+    ConnectionListResponseSchema,
+  );
+}
+
+/** Each LLM connection's models and status as last checked (no LLM is
+ * called): Settings | LLM | Connections' Status column. */
+export async function fetchEnginesWithCookie(cookieHeader: string): Promise<ServerFetchResult<EngineListResponse>> {
+  return fetchParsedWithCookie(apiRoutes.engines, cookieHeader, EngineListResponseSchema);
 }
 
 /** Settings | Webhooks' first page. */

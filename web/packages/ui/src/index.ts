@@ -26,7 +26,7 @@ export type { DialogProps, ConfirmDialogProps, DeleteDialogProps, RemoveDialogPr
 export type { InputProps } from "./input";
 export { UrlInput } from "./url-input";
 export type { UrlInputProps } from "./url-input";
-export { URL_SCHEME, URL_SCHEMES, joinUrl, schemeOf, splitUrl, type UrlScheme } from "./url-scheme";
+export { URL_SCHEME, URL_SCHEMES, joinUrl, schemeOf, splitUrl, urlPartsOf, type UrlScheme } from "./url-scheme";
 export { PasswordInput } from "./password-input";
 export type { PasswordInputProps } from "./password-input";
 export { FormField, fieldMessageId } from "./form-field";

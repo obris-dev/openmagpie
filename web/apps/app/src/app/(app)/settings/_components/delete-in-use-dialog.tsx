@@ -30,12 +30,14 @@ export function useDeleteTarget<T extends { id: string; name: string }>() {
   };
 }
 
-/** Delete `id` (`name`), one of `kind` (a webhook, a signal), after a yes or
- * no. One a step sends to can't be deleted: the dialog says so with the
+/** Delete `id` (`name`), one of `kind` (a webhook, a signal, an LLM
+ * connection), after a yes or no. One a step uses can't be deleted: the dialog says so with the
  * steps to change, read when it opens (a failed read says so, with Retry,
  * above the question: Delete still sends, and the server refuses one in use)
  * (and from a refusal, coded the kind's
- * `inUseCode`, should a step have picked it since). The question says what
+ * `inUseCode`, should a step have picked it since). Another coded refusal
+ * (the default LLM connection while others are left) lands on the server's
+ * words, with Close. The question says what
  * happens (the kind's `outcome`). One deleted meanwhile (another tab) is the
  * same outcome: said as deleted, and the list reads again. */
 export function DeleteInUseDialog({
@@ -45,6 +47,7 @@ export function DeleteInUseDialog({
   open,
   onClose,
   onDeleted,
+  last = false,
 }: {
   kind: ResourceKind;
   id: string;
@@ -52,12 +55,18 @@ export function DeleteInUseDialog({
   open: boolean;
   onClose: () => void;
   onDeleted: () => void;
+  /** The account's last of its kind: an in-use refusal asks what the
+   * kind's `lastInUseFix` says (steps that name none run on it too). */
+  last?: boolean;
 }) {
+  const inUseFix = (last && kind.lastInUseFix) || kind.inUseFix;
   const noun = kind.noun.one;
   const notify = useNotification();
   const [busy, setBusy] = useState(false);
   const { read, retry } = useUsedBy(kind, id, open);
   const [refused, setRefused] = useState<ResourceUsedByResponse | null>(null);
+  // A refusal for another reason, in the server's words.
+  const [refusedWords, setRefusedWords] = useState<string | null>(null);
   const used = refused ?? (read && (read.watch_count ?? 0) > 0 ? read : null);
   // The read has taken long enough that the dialog opens without it (DESIGN.md:
   // straight on the answer when it's quick, else a skeleton with only Cancel).
@@ -86,6 +95,10 @@ export function DeleteInUseDialog({
       setRefused({ ...refusal.data, watches, watch_count: Math.max(refusal.data.watch_count ?? 0, watches.length, 1) });
       return;
     }
+    if (res.code) {
+      setRefusedWords(res.message);
+      return;
+    }
     notify({ title: `Couldn't delete the ${noun}`, body: res.message, isError: true });
   }
 
@@ -98,9 +111,9 @@ export function DeleteInUseDialog({
     <Dialog
       open={shown}
       onClose={close}
-      title={used ? `This ${noun} is in use` : `Delete ${noun}`}
+      title={used ? `This ${noun} is in use` : refusedWords ? `Can't delete this ${noun}` : `Delete ${noun}`}
       footer={
-        used ? (
+        used || refusedWords ? (
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
@@ -128,12 +141,13 @@ export function DeleteInUseDialog({
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-1/2" />
           </div>
+        ) : refusedWords ? (
+          <p>{refusedWords}</p>
         ) : used ? (
           <div className="space-y-3">
             <p>
               <strong className="font-semibold">{name}</strong> is used in{" "}
-              {watches === 1 ? "a watch" : `${formatCount(watches)} watches`}. Point the steps that send to it at another{" "}
-              {noun} or a URL of their own, then delete this {noun}.
+              {watches === 1 ? "a watch" : `${formatCount(watches)} watches`}. {inUseFix}, then delete this {noun}.
             </p>
             <UsedByList kind={kind} id={id} used={used} />
           </div>

@@ -20,6 +20,22 @@ export function splitUrl(url: string, fallback: UrlScheme = URL_SCHEME.HTTPS): {
   return scheme ? { scheme, rest: url.trimStart().slice(scheme.length) } : { scheme: fallback, rest: url };
 }
 
+/** The parts of the rest of a URL (after its scheme): its host, lowercased,
+ * without a sign-in or a trailing dot ("" when none, or an IPv6 one left
+ * open); its port ("" when none); its path, without a query or a fragment. */
+export function urlPartsOf(rest: string): { host: string; port: string; path: string } {
+  const trimmed = rest.trim();
+  const end = trimmed.search(/[/?#]/);
+  const authority = (end < 0 ? trimmed : trimmed.slice(0, end)).replace(/^.*@/, "");
+  const path = end < 0 ? "" : (trimmed.slice(end).split(/[?#]/)[0] ?? "");
+  const bracket = authority.startsWith("[") ? authority.indexOf("]") : -1;
+  if (authority.startsWith("[") && bracket < 0) return { host: "", port: "", path };
+  const host = bracket >= 0 ? authority.slice(0, bracket + 1) : (authority.split(":")[0] ?? "");
+  const afterHost = authority.slice(host.length);
+  const port = afterHost.startsWith(":") ? afterHost.slice(1) : "";
+  return { host: host.toLowerCase().replace(/\.$/, ""), port, path };
+}
+
 /** The URL from its scheme and the rest; "" while the rest is empty, so an
  * untouched box reads as empty, not as a bare scheme. */
 export function joinUrl(scheme: UrlScheme, rest: string): string {

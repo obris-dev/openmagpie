@@ -82,10 +82,13 @@ describe("a saved webhook's form", () => {
 describe("Settings' sidebar", () => {
   it("lists every area under its group, the current one marked", () => {
     const sections = settingsSections(SETTINGS_AREAS[0]!.href);
-    expect(sections.map((section) => section.heading)).toEqual(["Sending"]);
-    expect(sections[0]!.items.map((item) => [item.name, item.current])).toEqual([
-      ["Webhooks", true],
-      ["OpenBower", false],
+    expect(sections.map((section) => section.heading)).toEqual(["LLM", "Sending"]);
+    expect(sections.map((section) => section.items.map((item) => [item.name, item.current]))).toEqual([
+      [["Connections", true]],
+      [
+        ["Webhooks", false],
+        ["OpenBower", false],
+      ],
     ]);
   });
 

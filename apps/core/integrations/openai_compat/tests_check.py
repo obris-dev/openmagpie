@@ -7,10 +7,11 @@ from unittest import mock
 
 import httpx
 from django.test import SimpleTestCase
+from pydantic import ValidationError
 
 from common.safe_http import ResponseOutOfBounds
 from integrations.openai_compat.operations.check import MODELS_MAX, OpenAICompatCheckOperation
-from openmagpie_schema.connections import OpenAICompatSettings
+from openmagpie_schema.connections import FOR_CHECK, OpenAICompatSettings
 
 SERVER = "http://ollama.test:11434/v1"
 REQUEST = "integrations.openai_compat.operations.check.guarded_request"
@@ -54,6 +55,15 @@ class OpenAICompatCheckTests(SimpleTestCase):
         result, _ = _check(_models("m2"), model="m1")
         self.assertEqual((result.ok, result.field, result.models), (False, "default_model", ["m2"]))
         self.assertIn("doesn't serve m1", result.error or "")
+
+    def test_a_check_with_no_default_model_yet_lists_the_models(self) -> None:
+        llm = OpenAICompatSettings.model_validate({"base_url": SERVER, "default_model": ""}, context=FOR_CHECK)
+        with mock.patch(REQUEST, return_value=_models("m2", "m1")):
+            result = OpenAICompatCheckOperation(llm).run()
+        self.assertEqual((result.ok, result.field, result.models), (True, None, ["m1", "m2"]))
+        # A save still needs one.
+        with self.assertRaises(ValidationError):
+            OpenAICompatSettings(base_url=SERVER, default_model="")
 
     def test_a_model_named_without_its_tag_is_its_latest_as_ollama_runs_it(self) -> None:
         self.assertTrue(_check(_models("llama3:latest"), model="llama3")[0].ok)

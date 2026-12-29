@@ -81,7 +81,11 @@ _KIND_SPECS: dict[ActionResourceKind, _KindSpec[Any]] = {
         in_use_fix="Point the steps that run on it at another connection, or the default, first.",
         default_step_kinds=lambda connection: _llm_step_kinds() if connection.is_default else frozenset(),
         is_last=lambda account_id, connection: LLMConnectionResources(account_id=account_id).is_last(connection),
-        last_in_use_fix="Add another LLM connection and make it the default, or remove those steps, first.",
+        # Steps that name it count too: making another the default doesn't free those.
+        last_in_use_fix=(
+            "Add another LLM connection, make it the default and point the steps that name this one at it, "
+            "or remove those steps, first."
+        ),
     ),
 }
 

@@ -154,6 +154,8 @@ class ConnectionStatusTests(_Account, TestCase):
         with with_report_check(LLM_CHECK_OK) as check:
             resp = self.client.post(f"/v1/connections/{theirs.id}/check")
         self.assertEqual(resp.status_code, 404)
+        # FAILS if another account's connection reads differently from one that never existed.
+        self.assertEqual(resp.json(), {"error": "not_found", "detail": f"no connection {theirs.id}"})
         check.assert_not_called()
 
     # ── kinds, scope, and the 409 ──────────────────────────────────────

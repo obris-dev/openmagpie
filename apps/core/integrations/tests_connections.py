@@ -18,7 +18,7 @@ from auth_api.operations.signup import SignupOperation
 from integrations.models import Connection
 from integrations.services import ConnectionService
 from integrations.services._connection._cardinality import CardinalityRules
-from integrations.testing import CHECK_OK, OPENBOWER_KEY, OPENBOWER_SERVER, openbower_body, with_check
+from integrations.testing import CHECK_OK, OPENBOWER_KEY, OPENBOWER_SERVER, llm_body, openbower_body, with_check
 from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionInput
 from vault.models import Secret
 
@@ -74,6 +74,19 @@ class ConnectionApiTests(TestCase):
         with self._with_check(REFUSED):
             checked = self.client.post("/v1/connections/check", openbower_body(), format="json").json()
         self.assertEqual(checked["field"], next(iter(resp.json())))
+
+    def test_an_llm_is_checked_before_its_default_model_is_picked(self) -> None:
+        body = llm_body()
+        body["settings"]["default_model"] = ""
+        with self._with_check(CHECK_OK) as check:
+            checked = self.client.post("/v1/connections/check", body, format="json")
+        self.assertEqual(checked.status_code, 200, checked.content)
+        self.assertEqual(check.call_args.args[0].default_model, "")
+        # Saving it still needs one, under its setting.
+        with self._with_check(CHECK_OK):
+            saved = self.client.post("/v1/connections", body, format="json")
+        self.assertEqual(saved.status_code, 400, saved.content)
+        self.assertEqual(list(saved.json()), ["default_model"])
 
     def test_a_dry_run_checks_and_saves_nothing(self) -> None:
         with self._with_check(CHECK_OK) as check:

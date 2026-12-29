@@ -253,8 +253,8 @@ class StepConnectionUseTests(_Steps):
         self.assertEqual(body["error"], "llm_connection_in_use")
         self.assertEqual(
             body["detail"],
-            "Used in 1 watch (On the default). Add another LLM connection and make it the default, "
-            "or remove those steps, first.",
+            "Used in 1 watch (On the default). Add another LLM connection, make it the default and point "
+            "the steps that name this one at it, or remove those steps, first.",
         )
 
     def test_the_default_with_others_left_is_refused_by_its_own_rule(self) -> None:

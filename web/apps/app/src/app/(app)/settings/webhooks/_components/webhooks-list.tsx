@@ -142,7 +142,7 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
       )}
       {deleting.target && (
         <DeleteInUseDialog
-          key={deleting.target.opening}
+          key={`delete-${deleting.target.opening}`}
           kind={WEBHOOK_RESOURCE}
           id={deleting.target.record.id}
           name={deleting.target.record.name}

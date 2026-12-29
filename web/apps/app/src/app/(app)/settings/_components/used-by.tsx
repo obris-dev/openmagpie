@@ -70,7 +70,7 @@ async function restOf(reader: UsedByReader, id: string, used: ResourceUsedByResp
 }
 
 /** The Used by of `id`, one of `kind` (a webhook's, a signal's): one row
- * per watch with a step that sends to it, the watch (a link in a new tab, so
+ * per watch with a step that uses it (sends to it, runs on it), the watch (a link in a new tab, so
  * the drawer or dialog it's in stays as it was) and how many of its steps do
  * when more than one. Past the first page, "Show all N" reads the rest and
  * opens them in place. */
@@ -140,7 +140,7 @@ export function UsedByList({ kind, id, used }: { kind: ResourceKind; id: string;
   );
 }
 
-/** A drawer's Used by tab: one row per watch with a step that sends to `id`.
+/** A drawer's Used by tab: one row per watch with a step that uses `id`.
  * While it's read, nothing, then a skeleton past `SLOW_READ_MS` (DESIGN,
  * Loading); what's wrong with Retry if it couldn't be. */
 function UsedByPanel({
@@ -175,7 +175,7 @@ function UsedByPanel({
       <ReadFailed words={`Couldn't load the watches that use this ${noun}.`} onRetry={onRetry} />
     );
   }
-  if (!used.watch_count) return <EmptyState title={`No watch sends to this ${noun}`} />;
+  if (!used.watch_count) return <EmptyState title={kind.usedByNone} />;
   return <UsedByList kind={kind} id={id} used={used} />;
 }
 
