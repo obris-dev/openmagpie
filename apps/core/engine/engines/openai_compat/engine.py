@@ -33,6 +33,7 @@ from typing import Any, NamedTuple, cast
 from openai import DefaultHttpxClient, OpenAI, OpenAIError
 
 from common.safe_http import pinned_transport
+from integrations.openai_compat.reach import reached_url
 from openmagpie_schema.connections import LLMApi
 from openmagpie_schema.watch_actions import ExtractField
 from sources.payloads import SourcePayload
@@ -87,8 +88,13 @@ class OpenAICompatEngine:
         max_retries: int = 0,
         reasoning_effort: str = "",
         block_private_ips: bool = False,
+        localhost_alias: str = "",
     ) -> None:
+        # The address as the connection holds it, which every message names.
         self.base_url = base_url.rstrip("/")
+        # Where it's called: on localhost, at this server's own machine when it
+        # reaches that by another name (`integrations.openai_compat.reach`).
+        self.reached_url = reached_url(self.base_url, localhost_alias)
         # `default_model` is the fallback when a caller's config leaves
         # `engine.model` empty. Named "default_model" (not "model") because
         # judge() also takes a per-call `model` override; `model or self.model`
@@ -112,7 +118,7 @@ class OpenAICompatEngine:
         # so a name that resolves privately, or flips to private after the check,
         # can't be reached. TLS still verifies the real hostname.
         self._openai = OpenAI(
-            base_url=self.base_url,
+            base_url=self.reached_url,
             api_key=self.api_key or "noauth",
             max_retries=max_retries,
             timeout=_CHAT_TIMEOUT,
@@ -315,4 +321,4 @@ class OpenAICompatEngine:
         return out
 
     def unreachable_reason(self, exc: BaseException) -> str | None:
-        return unreachable_words(exc, base_url=self.base_url)
+        return unreachable_words(exc, base_url=self.base_url, reached_url=self.reached_url)

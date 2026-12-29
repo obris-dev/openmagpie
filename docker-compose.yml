@@ -68,10 +68,9 @@ services:
     ports:
       - "8000:8000"
     env_file: ./apps/core/.env
-    # Reach a BYO LLM running on the host (the default ENGINE_BASE_URL uses
-    # host.docker.internal). Docker Desktop (Mac/Win) maps this automatically;
-    # Linux does NOT, so map it explicitly or the semantic filter can't call the
-    # host's LLM. Harmless when ENGINE_BASE_URL points elsewhere (remote/hosted).
+    # Reach an LLM running on this machine: host.docker.internal is this
+    # machine (Docker Desktop maps it; Linux needs this line), and an LLM
+    # connection's address on localhost is reached there (LLM_LOCALHOST_ALIAS).
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

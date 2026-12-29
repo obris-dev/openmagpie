@@ -6,11 +6,12 @@ from typing import Any
 from unittest import mock
 
 import httpx
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from pydantic import ValidationError
 
 from common.safe_http import ResponseOutOfBounds
 from integrations.openai_compat.operations.check import MODELS_MAX, OpenAICompatCheckOperation
+from integrations.openai_compat.words import unreachable
 from openmagpie_schema.connections import FOR_CHECK, OpenAICompatSettings
 
 SERVER = "http://ollama.test:11434/v1"
@@ -152,3 +153,36 @@ class OpenAICompatCheckTests(SimpleTestCase):
         # FAILS (refused as not served) if a list with more past the cap reads as complete.
         self.assertTrue(result.ok)
         self.assertEqual(request.call_count, 5)
+
+    @override_settings(LLM_LOCALHOST_ALIAS="host.docker.internal")
+    def test_an_address_on_localhost_is_asked_at_the_alias_and_named_as_typed(self) -> None:
+        llm = OpenAICompatSettings(base_url="http://localhost:11434/v1", default_model="m1")
+        with mock.patch(REQUEST, side_effect=httpx.ConnectError("refused")) as request:
+            result = OpenAICompatCheckOperation(llm).run()
+        # FAILS (localhost asked inside the container) if the check calls the address as typed.
+        self.assertEqual(request.call_args.args, ("GET", "http://host.docker.internal:11434/v1/models"))
+        self.assertIn("Can't reach an LLM at http://localhost:11434/v1.", result.error or "")
+        self.assertNotIn("host.docker.internal", result.error or "")
+
+    @override_settings(LLM_LOCALHOST_ALIAS="host.docker.internal", LLM_BLOCK_PRIVATE_IPS=True)
+    def test_the_outbound_rule_judges_the_address_as_typed(self) -> None:
+        llm = OpenAICompatSettings(base_url="http://127.0.0.1:11434/v1", default_model="m1")
+        with mock.patch(REQUEST) as request:
+            result = OpenAICompatCheckOperation(llm).run()
+        # FAILS (asked, then "resolves to a blocked address") if the rule judges the alias instead.
+        request.assert_not_called()
+        self.assertIn("127.0.0.1", result.error or "")
+
+
+class UnreachableWordsTests(SimpleTestCase):
+    def test_an_address_on_localhost_says_what_usually_stops_it(self) -> None:
+        local, other = "http://localhost:11434/v1", "https://llm.example.com/v1"
+        # FAILS (circular advice, or a Docker note for a hosted LLM) if the words don't follow the address.
+        self.assertIn(
+            "on Linux it has to listen beyond 127.0.0.1", unreachable(local, "http://host.docker.internal:11434/v1")
+        )
+        self.assertIn("if OpenMagpie runs in Docker", unreachable(local, local))
+        self.assertEqual(
+            unreachable(other, other),
+            f"Can't reach an LLM at {other}. Check the address is how this server reaches it.",
+        )

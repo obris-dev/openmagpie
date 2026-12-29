@@ -29,7 +29,8 @@ def engine_model_configured(app_configs: Any = None, **kwargs: Any) -> list[Chec
             hint=(
                 "Set ENGINE_MODEL to a model your LLM serves, or add an LLM connection to the account. "
                 "List a backend's models with: "
-                "uv run --package openmagpie-core python -m engine.scripts.probe <ENGINE_BASE_URL> [api_key]"
+                "uv run --package openmagpie-core python -m engine.scripts.probe <ENGINE_BASE_URL> [api_key] "
+                "(in a container, with LLM_LOCALHOST_ALIAS=host.docker.internal for an LLM on this machine)"
             ),
             id="engine.W001",
         )

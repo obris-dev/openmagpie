@@ -30,6 +30,19 @@ class RegistryTests(SimpleTestCase):
         )
         self.assertIs(registry.engine_of(llm.model_copy()), engine)
 
+    def test_a_change_of_alias_builds_a_new_engine(self) -> None:
+        llm = OpenAICompatSettings(base_url="http://localhost:11434/v1", default_model="m")
+        with override_settings(LLM_LOCALHOST_ALIAS=""):
+            typed = registry.engine_of(llm)
+        with override_settings(LLM_LOCALHOST_ALIAS="host.docker.internal"):
+            aliased = registry.engine_of(llm)
+        # FAILS (an engine reaching the wrong machine) if the alias isn't part of what an engine is kept by.
+        assert isinstance(typed, OpenAICompatEngine) and isinstance(aliased, OpenAICompatEngine)
+        self.assertEqual(
+            (typed.reached_url, aliased.reached_url, aliased.base_url),
+            ("http://localhost:11434/v1", "http://host.docker.internal:11434/v1", "http://localhost:11434/v1"),
+        )
+
     def test_new_settings_build_a_new_engine(self) -> None:
         llm = OpenAICompatSettings(base_url="http://llm.test/v1", default_model="m")
         self.assertIsNot(registry.engine_of(llm), registry.engine_of(llm.model_copy(update={"default_model": "n"})))

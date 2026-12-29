@@ -15,7 +15,9 @@ locally to assert emit behavior; those local patches stack over this baseline.
 
 It also clears the server's LLM settings (`ENGINE_*`), so no test's first
 account is handed them as a connection (`LLMConnectionSeedOperation`) because the box
-running the suite set them: a test that wants the hand-off sets them itself.
+running the suite set them: a test that wants the hand-off sets them itself. It
+empties LLM_LOCALHOST_ALIAS too (local.py defaults it), so an address on localhost
+is called as typed however the suite is run: a test of the alias sets it.
 
 And it takes every account to have an LLM connection when a filter or extract
 step is saved (`ConnectionReads.has_llm`), as the steps most tests save
@@ -59,6 +61,7 @@ class NoTelemetryTestRunner(DiscoverRunner):
             mock.patch.dict(os.environ, {"DO_NOT_TRACK": ""}),
             override_settings(POSTHOG_API_KEY="phc_test"),
             override_settings(ENGINE_BASE_URL="", ENGINE_API_KEY="", ENGINE_MODEL="", ENGINE_REASONING_EFFORT=""),
+            override_settings(LLM_LOCALHOST_ALIAS=""),
             mock.patch.object(ConnectionReads, "has_llm", lambda _self: True),
         ):
             return super().run_tests(*args, **kwargs)

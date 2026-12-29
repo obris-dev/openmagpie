@@ -17,8 +17,9 @@ x-core: &core
   environment:
     DJANGO_ENV: selfhost
     POSTGRES_HOST: db
-  # Reach an LLM running on this machine (ENGINE_BASE_URL's default):
-  # Docker Desktop maps host.docker.internal itself, Linux needs this line.
+  # Reach an LLM running on this machine: Docker Desktop maps
+  # host.docker.internal itself, Linux needs this line. An LLM connection's
+  # address on localhost is reached there (LLM_LOCALHOST_ALIAS).
   extra_hosts:
     - "host.docker.internal:host-gateway"
   restart: unless-stopped

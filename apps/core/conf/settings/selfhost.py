@@ -28,6 +28,9 @@ What this sets, each overridable in the install's .env:
   terminates TLS itself, so nothing here redirects.
 - Sign-up is open (ACCOUNTS_SIGNUP=open). On a fresh server the web app sends
   its first visitor to sign-up.
+- An LLM connection's address on localhost is reached on this machine
+  (LLM_LOCALHOST_ALIAS=host.docker.internal, which compose.yaml maps). Empty,
+  localhost is core's own container.
 
 Who can reach the install is the operator's call; these close it down:
 - ACCOUNTS_SIGNUP=first: only the server's first account, then sign-up closes
@@ -50,6 +53,7 @@ os.environ.setdefault("BASE_URL", "")
 os.environ.setdefault("APP_BASE_URL", "")
 os.environ.setdefault("MARKETING_BASE_URL", "https://openmagpie.ai")
 os.environ.setdefault("AUTH_COOKIE_SECURE", "auto")
+os.environ.setdefault("LLM_LOCALHOST_ALIAS", "host.docker.internal")
 
 from common.env import env_list
 

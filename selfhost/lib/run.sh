@@ -60,12 +60,16 @@ load_lib() {
     }
 
     # The LLM probe, from the core image (this folder has no checkout): it
-    # reaches an LLM on this machine as host.docker.internal, as core will.
+    # calls an address on localhost where core will (.env's LLM_LOCALHOST_ALIAS,
+    # host.docker.internal when it has none).
     # shellcheck disable=SC2317,SC2329  # lib/_engine.sh calls it
     engine_probe_run() {
-        docker run --rm --add-host host.docker.internal:host-gateway -e ENGINE_PROBE_KEY -w /app/apps/core \
+        _alias=host.docker.internal
+        grep -q '^LLM_LOCALHOST_ALIAS=' .env 2>/dev/null && _alias="$(env_get LLM_LOCALHOST_ALIAS .env)"
+        docker run --rm --add-host host.docker.internal:host-gateway -e ENGINE_PROBE_KEY \
+            -e LLM_LOCALHOST_ALIAS="$_alias" -w /app/apps/core \
             --entrypoint uv "ghcr.io/obris-dev/openmagpie-core:${OPENMAGPIE_VERSION:-$(env_get OPENMAGPIE_VERSION .env)}" \
-            run --no-sync --package openmagpie-core python -m engine.scripts.probe "$(engine_url_for_save "$1")"
+            run --no-sync --package openmagpie-core python -m engine.scripts.probe "$1"
     }
 }
 
