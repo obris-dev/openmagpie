@@ -47,6 +47,9 @@ export type BowerColumnType = z.infer<typeof BowerColumnTypeSchema>;
 export const ConnectionCheckResponseSchema = z.object({ "answered": z.boolean().default(false), "duration_ms": z.number().int().default(0), "error": z.union([z.string(), z.null()]).default(null), "field": z.union([z.string(), z.null()]).default(null), "models": z.array(z.string()).optional(), "ok": z.boolean() }).describe("What the service said: `ok`, else `error` (about `field`), and how long; `answered`: it\nreplied, ok or not, vs never reached; `models`: an LLM's (empty for other kinds).");
 export type ConnectionCheckResponse = z.infer<typeof ConnectionCheckResponseSchema>;
 
+export const ConnectionDefaultDeleteRefusedResponseSchema = z.object({ "detail": z.string(), "error": z.literal("default_delete_refused").default("default_delete_refused") }).describe("`DELETE /v1/connections/{id}` refused (409) for the default of a kind\nan account keeps several of while others are left: make another one the\ndefault first. Coded apart from a delete that lost a race (also 409).");
+export type ConnectionDefaultDeleteRefusedResponse = z.infer<typeof ConnectionDefaultDeleteRefusedResponseSchema>;
+
 export const ConnectionKindSchema = z.enum(["openbower","llm"]).describe("The services an account can connect.");
 export type ConnectionKind = z.infer<typeof ConnectionKindSchema>;
 

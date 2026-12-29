@@ -79,6 +79,9 @@ class ConnectionSettingsBase(BaseModel):
     LABEL: ClassVar[str]
     SECRET_FIELDS: ClassVar[tuple[str, ...]]
     ADDRESS_FIELD: ClassVar[str]
+    # A step's model when it names none, and how hard it reasons (None: no such setting).
+    MODEL_FIELD: ClassVar[str | None] = None
+    REASONING_FIELD: ClassVar[str | None] = None
     # Each setting as a refusal names it to a person ("API key", never `api_key`);
     # every setting has one (integrations/tests_kinds.py).
     FIELD_WORDS: ClassVar[dict[str, str]]
@@ -179,8 +182,8 @@ class OpenAICompatSettings(ConnectionSettingsBase):
     LABEL: ClassVar[str] = "OpenAI-compatible LLM"
     SECRET_FIELDS: ClassVar[tuple[str, ...]] = ("api_key",)
     ADDRESS_FIELD: ClassVar[str] = "base_url"
-    # The model a step uses when it names none.
     MODEL_FIELD: ClassVar[str] = "default_model"
+    REASONING_FIELD: ClassVar[str] = "reasoning_effort"
     FIELD_WORDS: ClassVar[dict[str, str]] = {
         "base_url": "address",
         "api_key": "API key",
@@ -321,30 +324,3 @@ class ConnectionCheckResponse(BaseModel):
     field: str | None = None
     duration_ms: int = 0
     models: list[str] = Field(default_factory=list)
-
-
-class ConnectionProblem(StrEnum):
-    """Why a request that needs the account's connection of a kind can't use
-    it: there's none (`connection_missing`), or its saved settings have to be
-    entered again (`connection_reconnect`: a key OpenBower stopped accepting,
-    one this server can't read, a row today's checks refuse)."""
-
-    MISSING = "connection_missing"
-    RECONNECT = "connection_reconnect"
-
-
-class ConnectionNeededResponse(BaseModel):
-    """409 from a request that needs the account's `kind` connection and
-    can't use it. `detail` says what's wrong; each client says how to fix
-    it (the CLI prints the `magpie connection` command), so the server's
-    words name no command or page. `fields` are the settings to
-    enter again (all of the kind's when it's missing); `connection_id` is
-    null when there's none."""
-
-    # Read as plain text when a newer server sends one this client doesn't
-    # know (as `kind`): the client then says to upgrade rather than failing.
-    error: ConnectionProblem | str = Field(union_mode="left_to_right")
-    kind: ConnectionKind | str = Field(union_mode="left_to_right")
-    connection_id: str | None = None
-    fields: list[str] = Field(default_factory=list)
-    detail: str

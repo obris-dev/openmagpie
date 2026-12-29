@@ -19,7 +19,7 @@ from integrations.models import OpenBowerSignal
 from integrations.openbower.services.signals import OpenBowerSignalService
 from integrations.openbower.services.signals._service import _numbered
 from integrations.testing import stored_connection
-from openmagpie_schema.connections import ConnectionProblem
+from openmagpie_schema.connection_refusals import ConnectionProblem
 from vault.models import Secret
 
 KEY = "obw_secret_key"

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import (
     ConnectionCheckResponse,
     ConnectionKind,
@@ -60,3 +61,10 @@ class ConnectionApi:
         """What the service says of these settings, saving nothing
         (`connection_id` set: a masked secret is that connection's)."""
         return ConnectionCheckResponse.model_validate(self._http.post(routes.connections.check, json_body=body))
+
+    def check_now(self, connection_id: str) -> ConnectionStatusResponse:
+        """Ask a saved connection's service now; the server keeps what it
+        says (while a check of it is already running: the last one, with
+        `checking`)."""
+        raw = self._http.post(routes.connections.check_now(connection_id), json_body={})
+        return ConnectionStatusResponse.model_validate(raw)

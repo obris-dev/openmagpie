@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_after, parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
+from openmagpie_schema.connection_refusals import ConnectionDefaultDeleteRefusedResponse
 from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import (
     ConnectionCheckInput,
@@ -37,7 +38,7 @@ def _refused(exc: ConnectionRefused) -> Response:
     return Response({exc.field: [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
 
 
-def _conflict(exc: ConnectionChanged | ConnectionDefaultTaken | ConnectionDeleteRefused) -> Response:
+def _conflict(exc: ConnectionChanged | ConnectionDefaultTaken) -> Response:
     """A write refused as things are now (another came between this one's
     read and its write, or the default can't go yet): a 409 saying so."""
     return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
@@ -128,8 +129,12 @@ class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
             self.connection_svc.delete(self.connection)
         except ConnectionGone:
             raise ConnectionNotFound(connection_id) from None
-        except (ConnectionChanged, ConnectionDeleteRefused) as exc:
+        except ConnectionChanged as exc:
             return _conflict(exc)
+        except ConnectionDeleteRefused as exc:
+            # Coded, so a client tells it from a delete that lost a race.
+            refusal = ConnectionDefaultDeleteRefusedResponse(detail=str(exc))
+            return Response(refusal.model_dump(mode="json"), status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

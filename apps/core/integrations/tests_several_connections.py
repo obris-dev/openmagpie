@@ -80,7 +80,8 @@ class SeveralLLMConnectionTests(TestCase):
         unset = self._send("put", f"/v1/connections/{first['id']}", {**llm_body(), "is_default": False}, 400)
         self.assertEqual(unset["is_default"], [KEEP_A_DEFAULT])
         refused = self._send("delete", f"/v1/connections/{first['id']}", None, 409)
-        self.assertEqual(refused, {"detail": DELETE_DEFAULT})
+        # FAILS (a client can't tell it from a lost race, also 409) without its code.
+        self.assertEqual(refused, {"error": "default_delete_refused", "detail": DELETE_DEFAULT})
         self._send("delete", f"/v1/connections/{second['id']}", None, 204)
         self._send("delete", f"/v1/connections/{first['id']}", None, 204)
         self.assertFalse(Connection.objects.filter(account_id=self.account_id).exists())

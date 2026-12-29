@@ -20,7 +20,7 @@ from pydantic import ValidationError
 from engine import registry as engine_registry
 from engine.engines import Engine, EngineAddressBlocked, EngineRequestRejected
 from integrations.services import ConnectionNeeded
-from openmagpie_schema.connections import ConnectionProblem
+from openmagpie_schema.connection_refusals import ConnectionProblem
 from openmagpie_schema.watch_actions import EngineActionConfigBase, ExternalContentStatus
 from openmagpie_schema.watch_enums import WatchActionRunState
 from sources.payload_registry import UnhydrateablePayload, hydrate_data

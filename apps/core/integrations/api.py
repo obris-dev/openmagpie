@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 
 from accounts.api import AccountScopedAPIView, AccountScopedRequest
 from common.fields import is_valid_ulid
-from openmagpie_schema.connections import ConnectionNeededResponse
+from openmagpie_schema.connection_refusals import ConnectionNeededResponse
 
 from .models import Connection
 from .services import ConnectionNeeded, ConnectionService

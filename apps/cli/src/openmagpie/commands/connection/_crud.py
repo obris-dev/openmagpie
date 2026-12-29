@@ -1,7 +1,7 @@
-"""`magpie connection` verbs: create, list, get, edit, delete (as `webhook`'s).
-A secret never comes from argv or a file: it's read from piped stdin, the
-kind's env var (`$OPENBOWER_API_KEY`, said when used), or a hidden prompt,
-and reads back as `***`. A create, and an edit with a new key or address, is
+"""`magpie connection` verbs: create, list, get, edit (as `webhook`'s;
+delete is `_delete`). A secret never comes from argv or a file: it's read
+from piped stdin, the kind's env var when it has one (`$OPENBOWER_API_KEY`,
+said when used; an LLM has none), or a hidden prompt, and reads back as `***`. A create, and an edit with a new key or address, is
 checked with the service before it's saved; `create` and `edit` check the
 settings here, preview (a dry run, the service's check made), confirm, then
 apply. Piped input can't confirm, so without --yes (or --dry-run) it's
@@ -17,8 +17,8 @@ from urllib.parse import urlsplit
 import typer
 from pydantic import ValidationError
 
-from openmagpie_schema.connection_kinds import UnknownApiError, kind_label
-from openmagpie_schema.connections import ConnectionInput, ConnectionKind, ConnectionSettingsBase
+from openmagpie_schema.connection_kinds import keeps_several
+from openmagpie_schema.connections import ConnectionInput, ConnectionKind, ConnectionSettingsBase, ReasoningEffort
 from openmagpie_schema.masking import REDACTED
 from openmagpie_schema.urls import url_origin
 
@@ -42,15 +42,26 @@ from .._shared import (
     _refuse_piped_unconfirmed,
     _transpose_option,
 )
-from .._shared.connections import ADDRESS_FLAG, KIND_FLAG, SECRET_FLAG, create_command
+from .._shared.connections import (
+    ADDRESS_FLAG,
+    DEFAULT_FLAG,
+    KIND_FLAG,
+    MODEL_FLAG,
+    NAME_FLAG,
+    NO_REASONING_FLAG,
+    REASONING_FLAG,
+    SECRET_FLAG,
+    create_command,
+)
 from ._apps import connection_app
+from ._flags import refuse_flags_it_doesnt_take, settings_flags
 from ._kinds import (
     SECRET_ENV_VARS,
+    creatable,
+    has_saved_key,
     label,
-    refuse,
     say_newer_kinds,
     settings_class_or_refuse,
-    settings_class_or_refuse_kind,
 )
 from ._render import _CONNECTION_COLUMNS, _print_connection, connection_record
 
@@ -58,32 +69,54 @@ from ._render import _CONNECTION_COLUMNS, _print_connection, connection_record
 @connection_app.command("create")
 @_handle_api_errors
 def create(
-    kind: Annotated[ConnectionKind, typer.Option(..., KIND_FLAG, help="What to connect: openbower.")],
-    url: str = typer.Option(..., ADDRESS_FLAG, help="Its address as this server reaches it, e.g. http://host:8000."),
+    kind: Annotated[ConnectionKind, typer.Option(..., KIND_FLAG, help="What to connect: openbower or llm.")],
+    url: str = typer.Option(
+        ..., ADDRESS_FLAG, help="Its address as this server reaches it, e.g. http://host:8000 (an LLM's API, /v1)."
+    ),
+    model: Annotated[
+        str | None, typer.Option(MODEL_FLAG, help="An LLM's default model: what a step that names none runs.")
+    ] = None,
+    name: Annotated[
+        str | None,
+        typer.Option(NAME_FLAG, help="An LLM's name in this account (default: its host, and port when it has one)."),
+    ] = None,
+    reasoning: Annotated[
+        ReasoningEffort | None,
+        typer.Option(REASONING_FLAG, help="How much a thinking LLM reasons before it answers (none turns it off)."),
+    ] = None,
+    default: Annotated[
+        bool, typer.Option(DEFAULT_FLAG, help="Make it the account's default LLM (its first always is).")
+    ] = False,
+    key: Annotated[
+        bool, typer.Option(SECRET_FLAG, help="Give an LLM an API key (OpenBower always takes one).")
+    ] = False,
     dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Check it with the service and show it, then stop."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
 ) -> None:
-    """Connect a service, its key checked before it's saved.
+    """Connect a service, checked with it before it's saved.
 
-    The key comes from piped stdin, its env var (OpenBower:
-    $OPENBOWER_API_KEY), or a hidden prompt, never an argument."""
+    A key comes from piped stdin, $OPENBOWER_API_KEY for OpenBower, or a
+    hidden prompt, never an argument. An LLM takes one only with --key (a
+    local one usually needs none), from a pipe or the prompt."""
     _refuse_piped_unconfirmed("create", yes=yes, dry_run=dry_run)
-    try:
-        cls = settings_class_or_refuse_kind(kind)
-    except UnknownApiError:
-        refuse(f"magpie can't create {kind_label(kind)} connections yet.")
+    cls = creatable(kind)
+    refuse_flags_it_doesnt_take(kind, cls, name=name, default=default, model=model, reasoning=reasoning)
+    if cls.MODEL_FIELD is not None and cls.model_fields[cls.MODEL_FIELD].is_required() and not model:
+        _abort(f"Give its default model: {MODEL_FLAG} <model>.")
     secret_field = cls.SECRET_FIELDS[0]
-    # The address checked, and the one connection of the kind looked for,
-    # before the key is asked for (a masked key passes).
-    _body(cls, {cls.ADDRESS_FIELD: url, secret_field: REDACTED})
+    settings = {cls.ADDRESS_FIELD: url, **settings_flags(cls, model, reasoning)}
+    # The settings checked, and the one connection of a kind kept one of
+    # looked for, before the key is asked for (a masked key passes).
+    _body(cls, {**settings, secret_field: REDACTED})
     ac = app_ctx()
-    if taken := ac.api.connection.list(kind=kind, limit=1).items:
+    if not keeps_several(kind) and (taken := ac.api.connection.list(kind=kind, limit=1).items):
         _abort(
             f"{cls.LABEL} is already connected ({taken[0].id}). Change it: "
             f"`magpie connection edit {taken[0].id} {ADDRESS_FLAG} <address> {SECRET_FLAG}`."
         )
-    key = _read_secret_from(SECRET_ENV_VARS.get(cls.KIND), f"{cls.LABEL} API key")
-    body = _body(cls, {cls.ADDRESS_FIELD: url, secret_field: key})
+    needs_key = key or cls.model_fields[secret_field].is_required()
+    secret = _read_secret_from(SECRET_ENV_VARS.get(cls.KIND), f"{cls.LABEL} API key") if needs_key else ""
+    body = _body(cls, {**settings, secret_field: secret}, name=name, is_default=default or None)
     _run_mutation(ac, body, connection_id=None, dry_run=dry_run, yes=yes)
 
 
@@ -115,26 +148,45 @@ def edit(
         None, ADDRESS_FLAG, help="A new address. Another server (scheme, host or port) needs the key again."
     ),
     key: bool = typer.Option(
-        False, SECRET_FLAG, help="Replace the key: read from piped stdin, its env var, or a hidden prompt."
+        False, SECRET_FLAG, help="Replace the key: read from piped stdin, OpenBower's env var, or a hidden prompt."
     ),
+    model: Annotated[str | None, typer.Option(MODEL_FLAG, help="An LLM's new default model.")] = None,
+    name: Annotated[str | None, typer.Option(NAME_FLAG, help="An LLM's new name.")] = None,
+    reasoning: Annotated[
+        ReasoningEffort | None, typer.Option(REASONING_FLAG, help="How much a thinking LLM reasons.")
+    ] = None,
+    no_reasoning: Annotated[
+        bool, typer.Option(NO_REASONING_FLAG, help="Stop sending an LLM a reasoning effort (one that takes none).")
+    ] = False,
+    default: Annotated[bool, typer.Option(DEFAULT_FLAG, help="Make it the account's default LLM.")] = False,
     dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Check the edit and show it, then stop."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
 ) -> None:
-    """Change a connection's address or key.
+    """Change a connection's address or key (an LLM's model, name,
+    reasoning or default too).
 
-    With neither flag, in a terminal, it asks for both (the key hidden),
-    Enter keeping each; what isn't given stays."""
-    ask = url is None and not key
+    With no flag, in a terminal, it asks for the address and the key (the
+    key hidden), Enter keeping each; what isn't given stays."""
+    changes = url is not None or key or model is not None or name is not None or reasoning is not None or no_reasoning
+    ask = not changes and not default
     if ask and not sys.stdin.isatty():
-        _abort(f"Piped input: give {ADDRESS_FLAG} or {SECRET_FLAG}.")
+        _abort(f"Piped input: give {ADDRESS_FLAG}, {SECRET_FLAG} or a setting to change.")
     _refuse_piped_unconfirmed("update", yes=yes, dry_run=dry_run)
     ac = app_ctx()
     current = ac.api.connection.get(connection_id)
     cls = settings_class_or_refuse(current, "edit")
+    kind = cls.KIND
+    refuse_flags_it_doesnt_take(
+        kind, cls, name=name, default=default, model=model, reasoning=reasoning, no_reasoning=no_reasoning
+    )
+    if default and current.is_default:
+        if not changes:
+            console.warn(f"{label(current)} is already the default.")
+            return
+        default = False  # already the default: nothing to send for it
     settings: dict[str, Any] = dict(current.settings)
     saved_address = str(settings.get(cls.ADDRESS_FIELD, ""))
-    # A key left empty (an LLM that takes none) reads back empty, not masked: nothing to carry.
-    has_key = settings.get(cls.SECRET_FIELDS[0]) == REDACTED
+    has_key = has_saved_key(current, cls)
     new_key: str | None = None
     if ask:
         # Each answer checked as it's given: the address before the key is asked for.
@@ -143,7 +195,9 @@ def edit(
                 cls.ADDRESS_FIELD
             ]
         )
-        if url_origin(url) == url_origin(saved_address) or not has_key:
+        if not has_key:
+            new_key = _read_secret(f"{cls.LABEL} API key (Enter for none)") or None
+        elif url_origin(url) == url_origin(saved_address):
             new_key = _read_secret(f"{cls.LABEL} API key (Enter keeps the saved one)") or None
         else:
             # Another server: its key, required (a saved key is never sent elsewhere).
@@ -165,30 +219,9 @@ def edit(
         new_key = _read_secret_from(SECRET_ENV_VARS.get(cls.KIND), f"{cls.LABEL} API key")
     if new_key is not None:
         settings[cls.SECRET_FIELDS[0]] = new_key
-    _run_mutation(ac, _body(cls, settings), connection_id=connection_id, dry_run=dry_run, yes=yes)
-
-
-@connection_app.command("delete")
-@_handle_api_errors
-def delete(
-    connection_id: str = typer.Argument(..., help="Connection id."),
-    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
-) -> None:
-    """Disconnect: the connection and its saved key are deleted. Destructive and not reversible."""
-    ac = app_ctx()
-    connection = ac.api.connection.get(connection_id)
-    if not yes:
-        if not sys.stdin.isatty():
-            console.warn(
-                f"Piped input: can't prompt. Re-run with --yes to disconnect {label(connection)} ({connection.id})."
-            )
-            raise typer.Exit(code=1)
-        console.warn(f"Disconnect {label(connection)} ({connection.id})? Its saved key is deleted.")
-        if not typer.confirm("Disconnect?"):
-            console.warn("Aborted.")
-            raise typer.Exit(code=1)
-    ac.api.connection.delete(connection_id)
-    console.success(f"Disconnected {label(connection)} ({connection.id})")
+    settings.update(settings_flags(cls, model, reasoning, no_reasoning=no_reasoning))
+    body = _body(cls, settings, name=name, is_default=default or None)
+    _run_mutation(ac, body, connection_id=connection_id, dry_run=dry_run, yes=yes)
 
 
 @connection_app.command("list")
@@ -224,19 +257,27 @@ def list_(
         print_columns=print_columns,
         jsonl=jsonl,
         output=output,
-        empty_msg=f"No connections yet. Try `{create_command(ConnectionKind.OPENBOWER)}`.",
+        empty_msg=f"No connections yet. Try `{create_command(kind or ConnectionKind.OPENBOWER)}`.",
     )
     say_newer_kinds(shown)
 
 
-def _body(cls: type[ConnectionSettingsBase], settings: dict[str, Any]) -> dict[str, Any]:
+def _body(
+    cls: type[ConnectionSettingsBase],
+    settings: dict[str, Any],
+    *,
+    name: str | None = None,
+    is_default: bool | None = None,
+) -> dict[str, Any]:
     """The request body, its settings checked here first (an address the
-    server would refuse is said before any call); a masked key passes."""
+    server would refuse is said before any call); a masked key passes. A
+    name or default left None (null) keeps what's saved."""
     try:
         checked = cls.model_validate(settings)
     except ValidationError as exc:
         _abort_union_validation_error(exc, header=f"Can't save this {cls.LABEL} connection:")
-    return ConnectionInput(kind=cls.KIND, settings=checked.model_dump(mode="json")).model_dump(mode="json")
+    body = ConnectionInput(kind=cls.KIND, settings=checked.model_dump(mode="json"), name=name, is_default=is_default)
+    return body.model_dump(mode="json")
 
 
 def _run_mutation(ac: AppContext, body: dict[str, Any], *, connection_id: str | None, dry_run: bool, yes: bool) -> None:

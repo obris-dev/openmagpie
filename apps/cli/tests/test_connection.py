@@ -16,6 +16,7 @@ import typer
 
 from openmagpie.commands._shared import secrets
 from openmagpie.commands.connection import _check, _crud
+from openmagpie.http.errors import ApiError
 from openmagpie_schema.connections import (
     ConnectionCheckResponse,
     ConnectionKind,
@@ -248,7 +249,7 @@ class ConnectionCrudTests(unittest.TestCase):
             self.assertRaises(typer.Exit),
         ):
             _crud.edit.__wrapped__("c1", url=None, key=False, dry_run=False, yes=True)
-        self.assertIn("--url or --key", abort.call_args.args[0])
+        self.assertIn("--url, --key", abort.call_args.args[0])
         api.get.assert_not_called()
 
     def test_an_edit_with_key_reads_a_new_one(self) -> None:
@@ -304,8 +305,10 @@ class ConnectionRenderTests(unittest.TestCase):
 
 class ConnectionCheckTests(unittest.TestCase):
     def _check(self, answer: ConnectionCheckResponse) -> tuple[mock.Mock, mock.Mock]:
+        """Against a server from before Check now (its route a 404 page)."""
         api = mock.Mock()
         api.get.return_value = _wire()
+        api.check_now.side_effect = ApiError(404, "<html>Not Found</html>")
         api.check.return_value = answer
         with mock.patch.object(_check, "app_ctx") as ctx, mock.patch.object(_check, "console") as console:
             ctx.return_value.api.connection = api
@@ -315,7 +318,7 @@ class ConnectionCheckTests(unittest.TestCase):
                 console.exit_code = exc.exit_code
         return api, console
 
-    def test_a_working_connection_is_one_line_and_checks_the_saved_key(self) -> None:
+    def test_an_older_server_is_checked_the_old_way_with_the_saved_key(self) -> None:
         api, console = self._check(ConnectionCheckResponse(ok=True, duration_ms=12))
         self.assertEqual(console.success.call_args.args[0], "OpenBower works | 12 ms")
         body = api.check.call_args.args[0]

@@ -12,7 +12,11 @@ from django.test import TestCase
 from integrations.api import connection_needed
 from integrations.services import ConnectionNeeded, ConnectionService
 from integrations.testing import stored_connection
-from openmagpie_schema.connections import ConnectionKind, ConnectionProblem, OpenBowerSettings
+from openmagpie_schema.connection_refusals import ConnectionProblem
+from openmagpie_schema.connections import (
+    ConnectionKind,
+    OpenBowerSettings,
+)
 from vault.box import SecretBox
 from vault.testing import reseal_as_is
 

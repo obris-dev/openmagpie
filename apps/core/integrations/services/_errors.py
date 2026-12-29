@@ -8,7 +8,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from openmagpie_schema.connection_kinds import CONNECTION_KINDS, kind_label
-from openmagpie_schema.connections import API_FIELD, ConnectionKind, ConnectionProblem, ConnectionSettingsBase
+from openmagpie_schema.connection_refusals import ConnectionProblem
+from openmagpie_schema.connections import (
+    API_FIELD,
+    ConnectionKind,
+    ConnectionSettingsBase,
+)
 
 # Why a saved connection can't be used as it is (the 409's words).
 KEY_UNUSABLE = "the saved {label} API key can't be used anymore"

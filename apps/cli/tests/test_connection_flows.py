@@ -10,6 +10,7 @@ through the real command line. Stdlib `unittest`; run with:
 from __future__ import annotations
 
 import unittest
+from datetime import UTC, datetime
 from typing import Any
 from unittest import mock
 
@@ -18,12 +19,21 @@ from test_connection import SERVER, _mutation, _wire
 from typer.testing import CliRunner, Result
 
 from openmagpie.cli import app
+from openmagpie.commands import llm
 from openmagpie.commands._shared import secrets as _secrets
 from openmagpie.commands._shared.connections import connection_fix
 from openmagpie.commands._shared.upgrade import UPGRADE_HINT
-from openmagpie.commands.connection import _check, _crud, _kinds
+from openmagpie.commands.connection import _check, _crud, _delete, _kinds
 from openmagpie.commands.watch import _bower
-from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionKind, ConnectionListResponse
+from openmagpie.http.errors import ApiError
+from openmagpie_schema.connection_status import ConnectionStatusResponse
+from openmagpie_schema.connections import (
+    ConnectionCheckResponse,
+    ConnectionKind,
+    ConnectionListResponse,
+    ConnectionWire,
+)
+from openmagpie_schema.engine import EngineListResponse, EngineStatus
 
 
 class _Base(unittest.TestCase):
@@ -104,6 +114,7 @@ class EditRefusalTests(_Base):
     def test_edit_and_delete_piped_without_yes_are_refused(self) -> None:
         api = self._api()
         self._ctx(_crud, api)
+        self._ctx(_delete, api)
         stdin = mock.Mock()
         stdin.isatty.return_value = False
         self._patch(_crud.sys, "stdin", new=stdin)
@@ -111,13 +122,14 @@ class EditRefusalTests(_Base):
             _crud.edit.__wrapped__("c1", url=None, key=True, dry_run=False, yes=False)
         api.get.assert_not_called()
         with self.assertRaises(typer.Exit):
-            _crud.delete.__wrapped__("c1", yes=False)
+            _delete.delete.__wrapped__("c1", yes=False)
         api.delete.assert_not_called()
 
 
 class CheckHintTests(_Base):
     def _check(self, answer: ConnectionCheckResponse) -> mock.Mock:
         api = self._api()
+        api.check_now.side_effect = ApiError(404, "<html>Not Found</html>")  # an older server
         api.check.return_value = answer
         self._patch(_check, "app_ctx").return_value.api.connection = api
         console = self._patch(_check, "console")
@@ -186,15 +198,52 @@ class ConnectBowerCopyTests(unittest.TestCase):
 class WiringTests(unittest.TestCase):
     """The real command line: typer parses each flag as declared."""
 
-    def _invoke(self, *args: str, api: mock.Mock) -> Result:
+    def _invoke(self, *args: str, api: mock.Mock, noun: str = "connection") -> Result:
         with (
             mock.patch.object(_crud, "app_ctx") as crud_ctx,
             mock.patch.object(_check, "app_ctx") as check_ctx,
+            mock.patch.object(llm, "app_ctx") as llm_ctx,
             mock.patch.object(_crud, "_read_secret_from", return_value="obw_k"),
         ):
             crud_ctx.return_value.api.connection = api
             check_ctx.return_value.api.connection = api
-            return CliRunner().invoke(app, ["connection", *args])
+            llm_ctx.return_value.api.engine = api
+            return CliRunner().invoke(app, [noun, *args])
+
+    def test_the_llm_flags_parse_as_declared(self) -> None:
+        api = mock.Mock()
+        api.create.side_effect = lambda body, dry_run=False: _mutation(body, dry_run)
+        api.update.side_effect = lambda cid, body, dry_run=False: _mutation({**body, "id": cid}, dry_run)
+        settings = {"api": "openai_compat", "base_url": "http://ollama.test/v1", "api_key": "", "default_model": "m"}
+        api.get.return_value = ConnectionWire.model_validate(
+            {"id": "c3", "kind": "llm", "name": "ollama", "is_default": False, "settings": settings, "user_id": "u"}
+        )
+        url = "http://ollama.test/v1"
+        create = ["create", "--kind", "llm", "--url", url, "--model", "m", "--reasoning", "low", "--default"]
+        result = self._invoke(*create, "--key", "--name", "home", "--dry-run", api=api)
+        self.assertEqual(result.exit_code, 0, result.output)
+        body = api.create.call_args.args[0]
+        self.assertEqual(
+            (body["settings"]["reasoning_effort"], body["is_default"], body["name"]), ("low", True, "home")
+        )
+        result = self._invoke("edit", "c3", "--model", "m2", "--no-reasoning", "--dry-run", api=api)
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(api.update.call_args.args[1]["settings"]["default_model"], "m2")
+        # A reasoning effort the schema doesn't have is a usage error.
+        self.assertEqual(self._invoke(*create[:-3], "--reasoning", "lots", api=api).exit_code, 2)
+
+    def test_llm_list_is_mounted(self) -> None:
+        api = mock.Mock()
+        api.list.return_value = EngineListResponse(
+            items=[
+                EngineStatus(kind="openai_compat", connection_id="c3", name="ollama", default_model="m", available=True)
+            ],
+            default_kind="openai_compat",
+            default_connection_id="c3",
+        )
+        result = self._invoke("list", "--jsonl", api=api, noun="llm")
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn('"is_default_model":true', result.output)
 
     def test_the_flags_parse_as_declared(self) -> None:
         api = mock.Mock()
@@ -202,7 +251,7 @@ class WiringTests(unittest.TestCase):
         api.update.side_effect = lambda cid, body, dry_run=False: _mutation({**body, "id": cid}, dry_run)
         api.get.return_value = _wire()
         api.list.return_value = ConnectionListResponse(items=[])  # create: none of the kind yet
-        api.check.return_value = ConnectionCheckResponse(ok=True, duration_ms=3)
+        api.check_now.return_value = ConnectionStatusResponse(available=True, checked_at=datetime.now(UTC))
         runs = {
             "create": ["create", "--kind", "openbower", "--url", SERVER, "--dry-run"],
             "edit": ["edit", "c1", "--key", "--dry-run"],
