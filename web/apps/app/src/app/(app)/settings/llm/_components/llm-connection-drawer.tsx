@@ -8,6 +8,7 @@ import {
   Button,
   Checkbox,
   Drawer,
+  FieldCallout,
   FormActions,
   FormField,
   Input,
@@ -40,6 +41,7 @@ import {
   checkLlmForm,
   editedLlmFields,
   emptyLlmForm,
+  foundAddressParts,
   hasSavedKey,
   llmAddressHint,
   llmFormOf,
@@ -117,6 +119,9 @@ export function LlmConnectionDrawer({
   // Read when the box is left or its scheme changes (kept while it's typed
   // in, so it doesn't change under the cursor); a saved address as it opens.
   const [addressHint, setAddressHint] = useState(() => (connection ? llmAddressHint(values.address) : null));
+  // Where a failed check found it answers, offered while the box holds the
+  // address it checked.
+  const [found, setFound] = useState<{ of: string; at: string } | null>(null);
   const notify = useNotification();
 
   const editing = Boolean(connection);
@@ -140,6 +145,12 @@ export function LlmConnectionDrawer({
     if (splitUrl(address).scheme !== splitUrl(values.address).scheme) setAddressHint(llmAddressHint(address));
   }
 
+  function takeFound(address: string) {
+    applyFix(address);
+    // The address was found answering: checking it is the next step.
+    void check({ ...values, address });
+  }
+
   function applyFix(address: string) {
     change({ ...values, address });
     setAddressHint(llmAddressHint(address));
@@ -153,8 +164,8 @@ export function LlmConnectionDrawer({
     setFormError(split.footer);
   }
 
-  function ready(pressed: Tried): boolean {
-    const missing = checkLlmForm(values, { forCheck: pressed === TRIED.CHECK, editing }).required[0];
+  function ready(pressed: Tried, current: LlmFormValues = values): boolean {
+    const missing = checkLlmForm(current, { forCheck: pressed === TRIED.CHECK, editing }).required[0];
     if (!missing) return true;
     setTried(pressed);
     document.getElementById(id(missing))?.focus();
@@ -188,14 +199,15 @@ export function LlmConnectionDrawer({
     void check();
   }
 
-  async function check() {
+  async function check(current: LlmFormValues = values) {
     setFormError("");
-    if (!ready(TRIED.CHECK)) return;
+    setFound(null);
+    if (!ready(TRIED.CHECK, current)) return;
     setChecking(true);
-    const checked = { address: values.address, apiKey: values.apiKey };
+    const checked = { address: current.address, apiKey: current.apiKey };
     const res = await connectionActions.check({
       kind: LLM_KIND,
-      settings: llmSettingsOf(values),
+      settings: llmSettingsOf(current),
       connection_id: connection?.id ?? null,
     });
     setChecking(false);
@@ -207,6 +219,7 @@ export function LlmConnectionDrawer({
     }
     // What it listed for these settings, none when it answered without a list.
     setLastCheck({ of: checked, models: res.data.models ?? [] });
+    if (res.data.answers_at) setFound({ of: current.address, at: res.data.answers_at });
     if (res.data.ok) setReached(true);
     // A "no" about a setting on screen is said under its box, as a refused save is.
     const field = checkedFieldOf(res.data, llmShownFields(reached || res.data.ok));
@@ -254,6 +267,7 @@ export function LlmConnectionDrawer({
         ? "Creating…"
         : "Create connection";
   const fix = addressHint?.fix ?? null;
+  const offered = found !== null && found.of === values.address ? found.at : null;
 
   const form = (
     <form id={FORM_ID} onSubmit={(event) => void (reached ? save(event) : checkFirst(event))} noValidate>
@@ -281,8 +295,21 @@ export function LlmConnectionDrawer({
           htmlFor={id(LLM_FIELD.ADDRESS)}
           error={errors[LLM_FIELD.ADDRESS]}
           // What it says about the address stays under a failed check's
-          // error: that's when its fix is wanted.
-          keepHint={addressHint !== null}
+          // error: that's when its fix is wanted, unless a check found it.
+          keepHint={addressHint !== null && !offered}
+          callout={
+            offered && (
+              <FieldCallout
+                action={
+                  <Button type="button" variant="outline" size="sm" onClick={() => takeFound(offered)}>
+                    Use this address
+                  </Button>
+                }
+              >
+                Found one at <FoundAddress typed={values.address} found={offered} />.
+              </FieldCallout>
+            )
+          }
           hint={
             addressHint ? (
               <>
@@ -439,5 +466,22 @@ export function LlmConnectionDrawer({
         tabs={tabs}
       />
     </Drawer>
+  );
+}
+
+/** The address a check found, the parts that differ from what was typed tinted. */
+function FoundAddress({ typed, found }: { typed: string; found: string }) {
+  return (
+    <span className="font-mono break-all text-foreground">
+      {foundAddressParts(typed, found).map((part, at) =>
+        part.changed ? (
+          <mark key={at} className="rounded-[3px] bg-signal-soft px-px text-foreground">
+            {part.text}
+          </mark>
+        ) : (
+          <span key={at}>{part.text}</span>
+        ),
+      )}
+    </span>
   );
 }

@@ -1410,12 +1410,24 @@
       "type": "object"
     },
     "ConnectionCheckResponse": {
-      "description": "What the service said: `ok`, else `error` (about `field`), and how long; `answered`: it\nreplied, ok or not, vs never reached; `models`: an LLM's (empty for other kinds).",
+      "description": "What the service said: `ok`, else `error` (about `field`), and how long; `answered`: it\nreplied, ok or not, vs never reached; `models`: an LLM's (empty for other kinds);\n`answers_at`: when a check of unsaved settings couldn't reach the address or found no API\nthere, a nearby address that answers as one (an LLM's), else None.",
       "properties": {
         "answered": {
           "default": false,
           "title": "Answered",
           "type": "boolean"
+        },
+        "answers_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answers At"
         },
         "duration_ms": {
           "default": 0,

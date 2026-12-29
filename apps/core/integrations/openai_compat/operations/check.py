@@ -13,12 +13,11 @@ import time
 
 import httpx
 from django.conf import settings
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 from common.safe_http import GUARDED_MAX_BYTES, ResponseOutOfBounds, SsrfBlocked, guarded_request, outbound_block_reason
-from integrations.outbound import policy_of
 from openmagpie_schema.connection_reports import LLM_REPORT_MODELS_MAX, llm_serves
-from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionKind, OpenAICompatSettings
+from openmagpie_schema.connections import ConnectionCheckResponse, OpenAICompatSettings
 
 from ..reach import reached_url
 from ..words import (
@@ -38,12 +37,11 @@ from ..words import (
     TOO_BIG,
     unreachable,
 )
+from .models_list import ANTHROPIC_VERSION, MODELS_PATH, POLICY, ModelList, Refusal
+from .nearby import answers_at, nearby_addresses
 
 logger = logging.getLogger("integrations.openai_compat")
 
-MODELS_PATH = "/models"
-# The outbound rules an LLM's address follows.
-POLICY = policy_of(ConnectionKind.LLM)
 # The check runs on every save and every Check connection: short.
 CHECK_TIMEOUT_SECONDS = 5
 
@@ -54,9 +52,6 @@ MODEL = OpenAICompatSettings.MODEL_FIELD
 # The most models a check returns (a step's Model picker lists them all; a
 # connection's report keeps as many).
 MODELS_MAX = LLM_REPORT_MODELS_MAX
-# Sent with every models read: Anthropic reads a Bearer key only with it, and
-# other OpenAI-compatible servers ignore a header they don't know.
-ANTHROPIC_VERSION = ("anthropic-version", "2023-06-01")
 # A list that pages: as many as one page holds, then the next after its last.
 PAGE_SIZE = 1000
 PAGES_MAX = 5
@@ -64,44 +59,23 @@ PAGES_MAX = 5
 SAID_MAX = 200
 
 
-class _Model(BaseModel):
-    id: str
-
-
-class _ModelList(BaseModel):
-    """What `/models` answers (`{"data": [{"id": ...}, ...]}`); the rest of
-    each entry is the server's own. A list that pages says there's more
-    (`has_more`) and the last it held (`last_id`); one that doesn't leaves
-    them out."""
-
-    data: list[_Model]
-    has_more: bool = False
-    last_id: str | None = None
-
-
-class _Error(BaseModel):
-    message: str = ""
-
-
-class _Refusal(BaseModel):
-    """A refusal's body as OpenAI and Anthropic both send it
-    (`{"error": {"message": ...}}`)."""
-
-    error: _Error
-
-
 class OpenAICompatCheckOperation:
     """`OpenAICompatCheckOperation(llm).run()`: the models it serves, or
-    what's wrong under the field it's about."""
+    what's wrong under the field it's about. With `nearby`, an address that
+    can't be reached or isn't the API also says the nearby one that answers
+    (`answers_at`, `nearby.py`)."""
 
-    def __init__(self, llm: OpenAICompatSettings) -> None:
+    def __init__(self, llm: OpenAICompatSettings, *, nearby: bool = False) -> None:
         self.llm = llm
+        self.nearby = nearby
         # Where it's called (`reach`); every message names `llm.base_url`, as typed.
         self.reached_url = reached_url(llm.base_url, settings.LLM_LOCALHOST_ALIAS)
 
     def run(self) -> ConnectionCheckResponse:
         started = time.monotonic()
         result = self._check()
+        if self.nearby and isinstance(result, _AddressRefused):
+            result = result.model_copy(update={"answers_at": answers_at(nearby_addresses(self.llm.base_url))})
         return result.model_copy(update={"duration_ms": int((time.monotonic() - started) * 1000)})
 
     def _check(self) -> ConnectionCheckResponse:
@@ -122,9 +96,9 @@ class OpenAICompatCheckOperation:
             if not httpx.codes.is_success(answer.status_code):
                 return self._said(answer)
             try:
-                page = _ModelList.model_validate_json(answer.content)
+                page = ModelList.model_validate_json(answer.content)
             except ValidationError:
-                return _refused(NOT_THE_API.format(server=server), ADDRESS, answered=True)
+                return _address_refused(NOT_THE_API.format(server=server), answered=True)
             served += [model.id for model in page.data]
             more = bool(page.has_more and page.last_id)
             if not more or len(served) >= MODELS_MAX:
@@ -146,13 +120,13 @@ class OpenAICompatCheckOperation:
             return _refused(BLOCKED.format(server=server, reason=RESOLVES_BLOCKED), ADDRESS)
         except ResponseOutOfBounds:
             # It answered, with more than a model list, or too slowly to finish one.
-            return _refused(TOO_BIG.format(server=server, size=GUARDED_MAX_BYTES >> 20), ADDRESS, answered=True)
+            return _address_refused(TOO_BIG.format(server=server, size=GUARDED_MAX_BYTES >> 20), answered=True)
         except httpx.InvalidURL:
             # One the address checks let through but the HTTP client won't
             # call: said, not a 500.
             return _refused(NOT_CALLABLE.format(server=server), ADDRESS)
         except httpx.ConnectTimeout:
-            return _refused(unreachable(server, self.reached_url), ADDRESS)
+            return _address_refused(unreachable(server, self.reached_url))
         except httpx.TimeoutException:
             # Connected, then slow: it answers (a run's timeout says nothing either).
             return _refused(SLOW.format(server=server, seconds=CHECK_TIMEOUT_SECONDS), ADDRESS, answered=True)
@@ -160,7 +134,7 @@ class OpenAICompatCheckOperation:
             # The log names where it was called too, when that's elsewhere: an operator's to read.
             called = "" if self.reached_url == server else f" (called at {self.reached_url})"
             logger.info("openai_compat check: %s at %s%s", type(exc).__name__, server, called)
-            return _refused(unreachable(server, self.reached_url), ADDRESS)
+            return _address_refused(unreachable(server, self.reached_url))
 
     def _listed(self, served: list[str], *, complete: bool) -> ConnectionCheckResponse:
         """The models it serves; a list without the default model refuses it,
@@ -187,14 +161,15 @@ class OpenAICompatCheckOperation:
             words = KEY_REFUSED if self.llm.api_key else KEY_NEEDED
             return _refused(words.format(server=server), KEY, answered=True)
         if status == httpx.codes.NOT_FOUND:
-            return _refused(NO_API.format(server=server), ADDRESS, answered=True)
+            return _address_refused(NO_API.format(server=server), answered=True)
         if httpx.codes.is_client_error(status) and status != httpx.codes.TOO_MANY_REQUESTS:
             said = _said_of(response)
-            words = (
-                REFUSED.format(server=server, status=status, said=said)
-                if said
-                else REFUSED_BARE.format(server=server, status=status)
-            )
+            if said:
+                return _refused(REFUSED.format(server=server, status=status, said=said), ADDRESS, answered=True)
+            words = REFUSED_BARE.format(server=server, status=status)
+            if status == httpx.codes.BAD_REQUEST:
+                # A bare 400 is what an https port says to plain http: not the API.
+                return _address_refused(words, answered=True)
             return _refused(words, ADDRESS, answered=True)
         # A server error (a gateway in front of an LLM that's down, one failing)
         # isn't the LLM answering.
@@ -206,7 +181,7 @@ def _said_of(response: httpx.Response) -> str:
     """A refusal's own words (`error.message`), cut short; empty when it
     sent none."""
     try:
-        said = _Refusal.model_validate_json(response.content).error.message.strip()
+        said = Refusal.model_validate_json(response.content).error.message.strip()
     except ValidationError:
         return ""
     return said if len(said) <= SAID_MAX else said[: SAID_MAX - 1] + "…"
@@ -214,3 +189,15 @@ def _said_of(response: httpx.Response) -> str:
 
 def _refused(error: str, field: str, *, answered: bool = False) -> ConnectionCheckResponse:
     return ConnectionCheckResponse(ok=False, answered=answered, error=error, field=field)
+
+
+class _AddressRefused(ConnectionCheckResponse):
+    """A refusal of the address that another address near it could fix:
+    with `nearby`, the check then tries them (`run`). Read and sent as any
+    `ConnectionCheckResponse`."""
+
+
+def _address_refused(error: str, *, answered: bool = False) -> _AddressRefused:
+    """The address refused in a way another one near it could fix (it can't
+    be reached, or what answered isn't the API)."""
+    return _AddressRefused(ok=False, answered=answered, error=error, field=ADDRESS)

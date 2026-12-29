@@ -17,12 +17,16 @@ from openmagpie_schema.connections import (
 
 
 class ConnectionCheckOperation:
-    def __init__(self, settings: ConnectionSettingsBase) -> None:
+    """With `nearby`, a kind that can also looks for where its service
+    answers when the address given isn't it (an LLM's, `answers_at`)."""
+
+    def __init__(self, settings: ConnectionSettingsBase, *, nearby: bool = False) -> None:
         self.settings = settings
+        self.nearby = nearby
 
     def run(self) -> ConnectionCheckResponse:
         if isinstance(self.settings, OpenBowerSettings):
             return OpenBowerCheckOperation(self.settings).run()
         if isinstance(self.settings, OpenAICompatSettings):
-            return OpenAICompatCheckOperation(self.settings).run()
+            return OpenAICompatCheckOperation(self.settings, nearby=self.nearby).run()
         raise ValueError(f"no check for connection kind {self.settings.KIND}")

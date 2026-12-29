@@ -221,6 +221,15 @@ It's read again too when the scheme is picked from the box's menu, and it
 stays under a failed check's error, where its fix is wanted. A hint may
 carry one action that fixes what it names; pressed, the focus goes back to
 its box.
+When a failed check found where the LLM answers (`answers_at`: the path,
+the scheme or the usual port fixed), a `FieldCallout` under the Address
+error says "Found one at <address>." with the parts that differ from what
+was typed tinted, and one outline button, "Use this address", that fills the
+box and checks it again. It stays while the box holds the address checked.
+A hint line is a guess from the text; a callout is something a check found,
+with the one action that applies it: a hairline box on the wash, its words on
+the left (wrapping), the action at the right centered against them, no icon
+and no colour of its own.
 
 **A connection's page** (Settings | OpenBower) says whether the account is
 connected in a status line under its title, a `StatusDot` and `MetaLine`
