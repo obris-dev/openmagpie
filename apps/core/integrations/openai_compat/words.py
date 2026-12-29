@@ -2,7 +2,7 @@
 say to a person: the one place these words live, so a check and a run
 describe the same server the same way."""
 
-KEY_REFUSED = "The LLM at {server} didn't accept this key. Check it was copied whole."
+KEY_REFUSED = "The LLM at {server} didn't accept this key."
 KEY_NEEDED = "The LLM at {server} needs an API key."
 NOT_THE_API = "{server} answered, but not as an OpenAI-compatible API. Check the address; it usually ends in /v1."
 NO_API = "{server} has no OpenAI-compatible API. Check the address; it usually ends in /v1."
@@ -10,6 +10,8 @@ REDIRECTS = "{server} redirects to {location}. Check the address."
 NOT_CALLABLE = "{server} isn't an address this server can call. Check it."
 BLOCKED = "This server can't connect to {server}: {reason}."
 OTHER = "The LLM at {server} answered {status}. Try again in a moment."
+REFUSED = "The LLM at {server} answered {status}: {said}. Check the connection's settings."
+REFUSED_BARE = "The LLM at {server} answered {status}. Check the connection's address and key."
 UNREACHABLE = (
     "Can't reach an LLM at {server}. Check the address is how this server reaches it "
     "(in Docker, an LLM on this machine is host.docker.internal)."

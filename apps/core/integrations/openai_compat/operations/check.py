@@ -1,6 +1,7 @@
 """`OpenAICompatCheckOperation(settings).run()`: check an LLM connection with
-one keyed read of the models it serves (`GET <address>/models`, the call
-every OpenAI-compatible server answers), through the outbound policy
+a keyed read of the models it serves (`GET <address>/models`, the call
+every OpenAI-compatible server answers; every page of a list that pages,
+as Anthropic's does), through the outbound policy
 (`common.safe_http`: checked, pinned when private addresses are blocked,
 never following a redirect, the answer bounded). Says what it answered
 under the setting it's about, with the models it serves."""
@@ -28,6 +29,8 @@ from ..words import (
     NOT_THE_API,
     OTHER,
     REDIRECTS,
+    REFUSED,
+    REFUSED_BARE,
     RESOLVES_BLOCKED,
     SLOW,
     TOO_BIG,
@@ -49,6 +52,14 @@ MODEL = OpenAICompatSettings.MODEL_FIELD
 # The most models a check returns (a step's Model picker lists them all; a
 # connection's report keeps as many).
 MODELS_MAX = LLM_REPORT_MODELS_MAX
+# Sent with every models read: Anthropic reads a Bearer key only with it, and
+# other OpenAI-compatible servers ignore a header they don't know.
+ANTHROPIC_VERSION = ("anthropic-version", "2023-06-01")
+# A list that pages: as many as one page holds, then the next after its last.
+PAGE_SIZE = 1000
+PAGES_MAX = 5
+# How much of a refusal's own words a check repeats.
+SAID_MAX = 200
 
 
 class _Model(BaseModel):
@@ -57,9 +68,24 @@ class _Model(BaseModel):
 
 class _ModelList(BaseModel):
     """What `/models` answers (`{"data": [{"id": ...}, ...]}`); the rest of
-    each entry is the server's own."""
+    each entry is the server's own. A list that pages says there's more
+    (`has_more`) and the last it held (`last_id`); one that doesn't leaves
+    them out."""
 
     data: list[_Model]
+    has_more: bool = False
+    last_id: str | None = None
+
+
+class _Error(BaseModel):
+    message: str = ""
+
+
+class _Refusal(BaseModel):
+    """A refusal's body as OpenAI and Anthropic both send it
+    (`{"error": {"message": ...}}`)."""
+
+    error: _Error
 
 
 class OpenAICompatCheckOperation:
@@ -79,9 +105,37 @@ class OpenAICompatCheckOperation:
         url = server + MODELS_PATH
         if reason := outbound_block_reason(url, resolve_dns=False, policy=POLICY):
             return _refused(BLOCKED.format(server=server, reason=reason), ADDRESS)
-        headers = {"Authorization": f"Bearer {self.llm.api_key}"} if self.llm.api_key else {}
+        served: list[str] = []
+        params: dict[str, str | int] = {"limit": PAGE_SIZE}
+        # Whether the server has more than was read (pages past the cap).
+        more = False
+        for _ in range(PAGES_MAX):
+            answer = self._get(url, params)
+            if isinstance(answer, ConnectionCheckResponse):
+                return answer
+            if not httpx.codes.is_success(answer.status_code):
+                return self._said(answer)
+            try:
+                page = _ModelList.model_validate_json(answer.content)
+            except ValidationError:
+                return _refused(NOT_THE_API.format(server=server), ADDRESS, answered=True)
+            served += [model.id for model in page.data]
+            more = bool(page.has_more and page.last_id)
+            if not more or len(served) >= MODELS_MAX:
+                break
+            params = {"limit": PAGE_SIZE, "after_id": page.last_id or ""}
+        return self._listed(sorted(set(served)), complete=not more)
+
+    def _get(self, url: str, params: dict[str, str | int]) -> httpx.Response | ConnectionCheckResponse:
+        """One page of the list, or what's wrong when the server can't be asked."""
+        server = self.llm.base_url
+        headers = dict([ANTHROPIC_VERSION])
+        if self.llm.api_key:
+            headers["Authorization"] = f"Bearer {self.llm.api_key}"
         try:
-            response = guarded_request("GET", url, timeout=CHECK_TIMEOUT_SECONDS, headers=headers, policy=POLICY)
+            return guarded_request(
+                "GET", url, timeout=CHECK_TIMEOUT_SECONDS, headers=headers, params=params, policy=POLICY
+            )
         except SsrfBlocked:
             return _refused(BLOCKED.format(server=server, reason=RESOLVES_BLOCKED), ADDRESS)
         except ResponseOutOfBounds:
@@ -99,25 +153,25 @@ class OpenAICompatCheckOperation:
         except httpx.HTTPError as exc:
             logger.info("openai_compat check: %s at %s", type(exc).__name__, server)
             return _refused(UNREACHABLE.format(server=server), ADDRESS)
-        return self._said(response)
+
+    def _listed(self, served: list[str], *, complete: bool) -> ConnectionCheckResponse:
+        """The models it serves; a list without the default model refuses it,
+        with the list to pick from (a check with none picked yet just lists
+        them), unless the list may be cut short and so can't say."""
+        server = self.llm.base_url
+        model = self.llm.default_model
+        if complete and served and model and not llm_serves(served, model):
+            error = MODEL_NOT_SERVED.format(server=server, model=model)
+            return ConnectionCheckResponse(
+                ok=False, answered=True, error=error, field=MODEL, models=served[:MODELS_MAX]
+            )
+        return ConnectionCheckResponse(ok=True, answered=True, models=served[:MODELS_MAX])
 
     def _said(self, response: httpx.Response) -> ConnectionCheckResponse:
-        """What the server answered, in words, under its field. A 2xx counts
-        only as a list of models; a model list without the default model
-        refuses it, with the list to pick from (a check with none picked yet
-        just lists them)."""
+        """What a server that didn't list its models answered, in words,
+        under its field: a 4xx it won't take again says its own reason, and
+        only a 429 or a server error says to try again."""
         server, status = self.llm.base_url, response.status_code
-        if httpx.codes.is_success(status):
-            try:
-                served = sorted({model.id for model in _ModelList.model_validate_json(response.content).data})
-            except ValidationError:
-                return _refused(NOT_THE_API.format(server=server), ADDRESS, answered=True)
-            if served and self.llm.default_model and not llm_serves(served, self.llm.default_model):
-                error = MODEL_NOT_SERVED.format(server=server, model=self.llm.default_model)
-                return ConnectionCheckResponse(
-                    ok=False, answered=True, error=error, field=MODEL, models=served[:MODELS_MAX]
-                )
-            return ConnectionCheckResponse(ok=True, answered=True, models=served[:MODELS_MAX])
         if httpx.codes.is_redirect(status):
             location = response.headers.get("location", "") or "somewhere it didn't say"
             return _refused(REDIRECTS.format(server=server, location=location), ADDRESS, answered=True)
@@ -126,10 +180,28 @@ class OpenAICompatCheckOperation:
             return _refused(words.format(server=server), KEY, answered=True)
         if status == httpx.codes.NOT_FOUND:
             return _refused(NO_API.format(server=server), ADDRESS, answered=True)
+        if httpx.codes.is_client_error(status) and status != httpx.codes.TOO_MANY_REQUESTS:
+            said = _said_of(response)
+            words = (
+                REFUSED.format(server=server, status=status, said=said)
+                if said
+                else REFUSED_BARE.format(server=server, status=status)
+            )
+            return _refused(words, ADDRESS, answered=True)
         # A server error (a gateway in front of an LLM that's down, one failing)
         # isn't the LLM answering.
         answered = not httpx.codes.is_server_error(status)
         return _refused(OTHER.format(server=server, status=status), ADDRESS, answered=answered)
+
+
+def _said_of(response: httpx.Response) -> str:
+    """A refusal's own words (`error.message`), cut short; empty when it
+    sent none."""
+    try:
+        said = _Refusal.model_validate_json(response.content).error.message.strip()
+    except ValidationError:
+        return ""
+    return said if len(said) <= SAID_MAX else said[: SAID_MAX - 1] + "…"
 
 
 def _refused(error: str, field: str, *, answered: bool = False) -> ConnectionCheckResponse:
