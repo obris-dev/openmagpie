@@ -105,11 +105,7 @@ class ConnectionService(ConnectionReads):
             self._assert_scope(prior)
         if prior is not None and data.kind.value != prior.kind:
             raise ConnectionRefused(f"a connection's kind can't change: delete it and create a {data.kind} one", _KIND)
-        try:
-            cls = settings_class(data.kind, data.settings)
-        except UnknownApiError as exc:
-            raise ConnectionRefused(str(exc), exc.field) from exc
-        submitted = cls.model_validate(data.settings, context=FOR_CHECK if for_check else None)
+        submitted = read_settings(data.kind, data.settings, for_check=for_check)
         saved, unusable = self._saved(prior)
         if unusable is not None and (masked := submitted.masked_secrets()):
             raise ConnectionRefused(unusable, masked[0])
@@ -117,8 +113,6 @@ class ConnectionService(ConnectionReads):
             resolved = submitted.restored(saved)
         except SecretNotKeptError as exc:
             raise ConnectionRefused(str(exc), exc.field) from exc
-        if refusal := delivery_url_refusal(str(getattr(resolved, cls.ADDRESS_FIELD)), policy=policy_of(cls.KIND)):
-            raise ConnectionRefused(refusal, cls.ADDRESS_FIELD)
         return resolved, saved
 
     def check(self, data: ConnectionSettingsInput, prior: Connection | None) -> ConnectionCheckResponse:
@@ -311,3 +305,19 @@ class ConnectionService(ConnectionReads):
         if not result.ok:
             raise ConnectionRefused(result.error or "the check failed", result.field or resolved.ADDRESS_FIELD)
         return SaveCheck(result, at)
+
+
+def read_settings(kind: ConnectionKind, settings: dict, *, for_check: bool = False) -> ConnectionSettingsBase:
+    """`settings` read as `kind` (and the API they name) says, before any
+    account's are restored into them; `for_check`, as a check reads them
+    (`FOR_CHECK`). Raises pydantic's `ValidationError` for their shape, or
+    `ConnectionRefused` naming the field: an API it doesn't speak, an address
+    the outbound rule refuses."""
+    try:
+        cls = settings_class(kind, settings)
+    except UnknownApiError as exc:
+        raise ConnectionRefused(str(exc), exc.field) from exc
+    read = cls.model_validate(settings, context=FOR_CHECK if for_check else None)
+    if refusal := delivery_url_refusal(str(getattr(read, cls.ADDRESS_FIELD)), policy=policy_of(cls.KIND)):
+        raise ConnectionRefused(refusal, cls.ADDRESS_FIELD)
+    return read

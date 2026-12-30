@@ -1,6 +1,5 @@
 """Engine unit tests: the OpenAI-compatible engine (driven by a mocked `openai`
-client), the standalone model probe, and the thin registry. No live LLM - the
-engine's client is patched and the probe's httpx is stubbed."""
+client) and the thin registry. No live LLM: the engine's client is patched."""
 
 from __future__ import annotations
 
@@ -25,7 +24,6 @@ from openai import (
 
 from engine import checks, registry
 from engine.engines import EngineRequestRejected, OpenAICompatEngine
-from engine.scripts import probe
 from openmagpie_schema.watch_actions import ExtractField
 from sources.payloads import SourcePayload
 
@@ -244,44 +242,6 @@ class UnreachableReasonTests(SimpleTestCase):
 
     def test_an_answer_with_an_error_says_nothing_about_reaching_it(self) -> None:
         self.assertIsNone(_engine().unreachable_reason(EngineRequestRejected("bad key")))
-
-
-class ProbeTests(SimpleTestCase):
-    """The standalone, Django-free /v1/models probe the quickstart shells out to."""
-
-    def test_lists_model_ids(self) -> None:
-        resp = httpx.Response(200, json={"data": [{"id": "a"}, {"id": "b"}]}, request=httpx.Request("GET", "http://x"))
-        with mock.patch("engine.scripts.probe.httpx.get", return_value=resp):
-            self.assertEqual(probe.probe_models("http://llm.test/v1"), ["a", "b"])
-
-    def test_unreachable_is_empty(self) -> None:
-        with mock.patch("engine.scripts.probe.httpx.get", side_effect=httpx.ConnectError("refused")):
-            self.assertEqual(probe.probe_models("http://llm.test/v1"), [])
-
-    def test_classify_success_returns_models_and_no_reason(self) -> None:
-        resp = httpx.Response(200, json={"data": [{"id": "a"}]}, request=httpx.Request("GET", "http://x"))
-        with mock.patch("engine.scripts.probe.httpx.get", return_value=resp):
-            self.assertEqual(probe._classify("http://llm.test/v1", "", 5.0), (["a"], None))
-
-    def test_classify_reports_why_each_failure_happened(self) -> None:
-        # The quickstart surfaces this reason so a failed probe isn't a blank
-        # miss: each distinct cause gets a distinct, human-readable substring.
-        req = httpx.Request("GET", "http://x")
-        responses = {
-            "no models": httpx.Response(200, json={"data": []}, request=req),
-            "401": httpx.Response(401, json={}, request=req),
-            "/v1": httpx.Response(404, text="nope", request=req),
-        }
-        for needle, resp in responses.items():
-            with mock.patch("engine.scripts.probe.httpx.get", return_value=resp):
-                models, reason = probe._classify("http://llm.test/v1", "", 5.0)
-            self.assertEqual(models, [])
-            self.assertIsNotNone(reason)
-            self.assertIn(needle, reason or "")
-        with mock.patch("engine.scripts.probe.httpx.get", side_effect=httpx.ConnectError("refused")):
-            models, reason = probe._classify("http://llm.test/v1", "", 5.0)
-        self.assertEqual(models, [])
-        self.assertIn("could not connect", reason or "")
 
 
 class ChecksTests(SimpleTestCase):

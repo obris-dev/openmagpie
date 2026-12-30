@@ -212,16 +212,19 @@ EOF2
     [ "$sent" -gt "$up" ]
 }
 
-@test "an install resumed with DO_NOT_TRACK keeps it, so it sends nothing" {
+@test "an install resumed with DO_NOT_TRACK keeps it, so it sends nothing and says nothing of it" {
     release v0.20.0 here
     docker_without_volumes
     # A first run stopped after writing its .env (and its key), before it
     # started anything: the next run keeps that .env.
     installed_at v0.20.0
     printf 'SECRETS_ENCRYPTION_KEY=test-key\n' > "$D/.env"
-    DO_NOT_TRACK=1 one_liner v0.20.0
+    DO_NOT_TRACK=1 run one_liner v0.20.0
+    [ "$status" -eq 0 ]
     grep -q '^DO_NOT_TRACK=1$' "$D/.env"
     [ "$(version_in_env)" = v0.20.0 ]
+    # FAILS (it says it collects what it won't) if the notice ignores DO_NOT_TRACK.
+    ! printf '%s\n' "$output" | grep -q 'ANONYMOUS usage telemetry'
 }
 
 @test "an upgrade doesn't report an install" {

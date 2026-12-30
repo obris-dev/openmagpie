@@ -4,7 +4,7 @@
 # scripts/{upgrade,rotate-secrets-key}.sh and make/local.mk (`sh -c '. ...'`), so
 # the shared logic lives in one place
 # rather than duplicated with a keep-in-sync comment. Engine (LLM) setup is its
-# own file, _engine.sh (sourced only by run.sh). Just function definitions, no
+# own file, _engine.sh (sourced by run.sh and the self-hosted install). Just function definitions, no
 # side effects (no set -eu / cd) so the sourcing script stays in control.
 #
 # POSIX sh, like the rest of scripts/ (shellcheck -s sh in pre-commit + CI).

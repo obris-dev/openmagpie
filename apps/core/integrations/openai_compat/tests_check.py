@@ -193,13 +193,13 @@ NEARBY = "integrations.openai_compat.operations.check.answers_at"
 
 class NearbyCheckTests(SimpleTestCase):
     def _run(self, response: httpx.Response | Exception, *, nearby: bool = True, key: str = ""):
-        llm = OpenAICompatSettings(base_url="http://192.168.1.51/v1", api_key=key, default_model="m1")
+        llm = OpenAICompatSettings(base_url="http://192.168.0.10/v1", api_key=key, default_model="m1")
         effect: dict[str, Any] = (
             {"side_effect": response} if isinstance(response, Exception) else {"return_value": response}
         )
         with (
             mock.patch(REQUEST, **effect),
-            mock.patch(NEARBY, return_value="http://192.168.1.51:11434/v1") as tried,
+            mock.patch(NEARBY, return_value="http://192.168.0.10:11434/v1") as tried,
         ):
             return OpenAICompatCheckOperation(llm, nearby=nearby).run(), tried
 
@@ -213,7 +213,7 @@ class NearbyCheckTests(SimpleTestCase):
             with self.subTest(name):
                 result, tried = self._run(response)
                 # FAILS (the fix never offered) if this failure doesn't try nearby addresses.
-                self.assertEqual(result.answers_at, "http://192.168.1.51:11434/v1")
+                self.assertEqual(result.answers_at, "http://192.168.0.10:11434/v1")
                 self.assertFalse(result.ok)
                 tried.assert_called_once()
 

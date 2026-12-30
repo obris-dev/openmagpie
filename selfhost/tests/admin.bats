@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # magpie-admin's checks that need no Docker or network: the rules for
 # ports, setting names and values, which settings are its own, and which
-# releases are newer, and that files.txt matches what magpie-admin loads.
+# releases are newer, that files.txt matches what magpie-admin loads, and
+# how setup reads core's LLM check.
 # bats runs them under bash; shellcheck -s sh holds the code to POSIX sh.
 # Run: make local-selfhost-test
 
@@ -213,4 +214,121 @@ versions_with() {
         [ -f "$ROOT/$from" ] || { echo "not in the repo: $from"; return 1; }
     done < "$ROOT/selfhost/files.txt"
     [ "$(tail -c1 "$ROOT/selfhost/files.txt" | od -An -c | tr -d ' ')" = '\n' ]
+}
+
+@test "engine_check reads the check's lines, past any other line" {
+    . "$ROOT/scripts/quickstart/_engine.sh"
+    engine_check_run() {
+        printf '%s\n' "2026-12-29 21:58:00Z INFO    integrations: a log line" \
+            "error Can't reach an LLM at $1." "field base_url" "answers_at http://h:11434/v1"
+    }
+    engine_check http://h/v1 ""
+    [ "$ENGINE_CHECK_RAN" = 1 ]
+    [ -z "$ENGINE_CHECK_OK" ]
+    [ -z "$ENGINE_CHECK_MODELS" ]
+    [ "$ENGINE_CHECK_ERROR" = "Can't reach an LLM at http://h/v1." ]
+    [ "$ENGINE_CHECK_FIELD" = base_url ]
+    [ "$ENGINE_CHECK_ANSWERS_AT" = http://h:11434/v1 ]
+}
+
+@test "engine_check passes the key to the check's process by env, never as an argument" {
+    . "$ROOT/scripts/quickstart/_engine.sh"
+    engine_check_run() {
+        [ "$#" -eq 1 ] || return 1
+        # A child process, as uv and docker are: sees the key only if exported.
+        sh -c '[ "$LLM_CHECK_KEY" = sk-test ]' || return 1
+        printf '%s\n' ok "model a" "model b"
+    }
+    engine_check http://h/v1 sk-test
+    [ "$ENGINE_CHECK_OK" = 1 ]
+    [ "$ENGINE_CHECK_MODELS" = "$(printf 'a\nb')" ]
+}
+
+@test "engine_check says it didn't run when the check printed none of its lines" {
+    . "$ROOT/scripts/quickstart/_engine.sh"
+    engine_check_run() { echo "Traceback (most recent call last):"; return 1; }
+    engine_check http://h/v1 ""
+    [ -z "$ENGINE_CHECK_RAN" ]
+    engine_check_run() { :; }
+    engine_check http://h/v1 ""
+    [ -z "$ENGINE_CHECK_RAN" ]
+}
+
+@test "engine_find_local is where the check's local search answers, or nothing" {
+    . "$ROOT/scripts/quickstart/_engine.sh"
+    engine_check_run() { [ "$1" = --local ] || return 1; printf '%s\n' "answers_at http://localhost:11434/v1"; }
+    engine_find_local
+    [ "$ENGINE_FOUND_LOCAL" = http://localhost:11434/v1 ]
+    engine_check_run() { printf '%s\n' "error No LLM answered on this machine's usual ports."; }
+    engine_find_local
+    [ -z "$ENGINE_FOUND_LOCAL" ]
+    [ "$ENGINE_CHECK_RAN" = 1 ]
+}
+
+@test "engine_origin is the address a key belongs to" {
+    . "$ROOT/scripts/quickstart/_engine.sh"
+    [ "$(engine_origin https://API.example.com/v1)" = https://api.example.com ]
+    [ "$(engine_origin 'http://localhost:11434/v1?x#y')" = http://localhost:11434 ]
+    [ -z "$(engine_origin localhost:11434)" ]
+}
+
+@test "the install checks in core's container, the key by env, stdin closed" {
+    . "$ROOT/scripts/quickstart/_engine.sh"
+    MANAGE="uv run manage.py"
+    project_name() { printf '%s' openmagpie-selfhost; }
+    docker() {
+        [ "$1 $2" = "compose run" ] || return 0
+        printf '%s\n' "$@" > "$BATS_TEST_TMPDIR/argv"
+        [ -t 0 ] && echo tty >> "$BATS_TEST_TMPDIR/argv"
+        cat > "$BATS_TEST_TMPDIR/stdin"
+    }
+    eval "$(sed -n '/^    engine_check_run() {$/,/^    }$/p' "$ROOT/selfhost/lib/run.sh")"
+    LLM_CHECK_KEY=sk-test; export LLM_CHECK_KEY
+    echo typed-ahead | engine_check_run http://h/v1
+    grep -qx -- -e "$BATS_TEST_TMPDIR/argv"
+    grep -qx LLM_CHECK_KEY "$BATS_TEST_TMPDIR/argv"
+    grep -qx check_llm "$BATS_TEST_TMPDIR/argv"
+    ! grep -q sk-test "$BATS_TEST_TMPDIR/argv"
+    # FAILS (a keystroke typed during the check is eaten) if stdin is passed on.
+    [ ! -s "$BATS_TEST_TMPDIR/stdin" ]
+}
+
+@test "the check on this machine calls localhost where core's container will" {
+    . "$ROOT/scripts/quickstart/_engine.sh"
+    # FAILS (a 127.0.0.1-only Ollama passes setup, then fails every run) if Linux checks loopback.
+    uname() { echo Linux; }
+    docker() { [ "$1 $2 $3" = "network inspect bridge" ] && echo 172.17.0.1; }
+    [ "$(engine_host_alias)" = 172.17.0.1 ]
+    uname() { echo Darwin; }
+    [ "$(engine_host_alias)" = 127.0.0.1 ]
+}
+
+@test "the install's check leaves no database volume it made, and keeps one that was there" {
+    . "$ROOT/scripts/quickstart/_engine.sh"
+    MANAGE="uv run manage.py"
+    project_name() { printf '%s' openmagpie-selfhost; }
+    docker() {
+        echo "$*" >> "$BATS_TEST_TMPDIR/calls"
+        case "$1 $2" in
+            "volume inspect") [ -f "$BATS_TEST_TMPDIR/had" ] ;;
+            "compose run") echo ok ;;
+        esac
+    }
+    eval "$(sed -n '/^    engine_check_run() {$/,/^    }$/p' "$ROOT/selfhost/lib/run.sh")"
+    engine_check_run http://h/v1 > /dev/null
+    # FAILS (an install stopped at the LLM prompt leaves a database the next install refuses) if it stays.
+    grep -qx "volume rm openmagpie-selfhost_pgdata" "$BATS_TEST_TMPDIR/calls"
+    : > "$BATS_TEST_TMPDIR/calls"; touch "$BATS_TEST_TMPDIR/had"
+    engine_check_run http://h/v1 > /dev/null
+    ! grep -q "volume rm" "$BATS_TEST_TMPDIR/calls"
+}
+
+@test "the install's check keeps the check's exit code" {
+    . "$ROOT/scripts/quickstart/_engine.sh"
+    MANAGE="uv run manage.py"
+    project_name() { printf '%s' openmagpie-selfhost; }
+    docker() { case "$1 $2" in "compose run") return 1 ;; "volume inspect") return 1 ;; esac; }
+    eval "$(sed -n '/^    engine_check_run() {$/,/^    }$/p' "$ROOT/selfhost/lib/run.sh")"
+    run engine_check_run http://h/v1
+    [ "$status" -eq 1 ]
 }

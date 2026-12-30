@@ -1,8 +1,7 @@
 """Where an LLM connection's address is reached: as typed, unless this server
 runs in a container that reaches its own machine by another name
 (`settings.LLM_LOCALHOST_ALIAS`), when an address on localhost is reached
-there. The connection keeps, and every message names, the address as typed.
-No Django: the install's probe (`engine.scripts.probe`) uses it too."""
+there. The connection keeps, and every message names, the address as typed."""
 
 from urllib.parse import urlsplit, urlunsplit
 

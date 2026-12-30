@@ -7,6 +7,7 @@ from ._connection import (
     ModelNotServed,
     ReportRead,
     UsableConnection,
+    read_settings,
 )
 from ._errors import (
     ConnectionChanged,
@@ -32,4 +33,5 @@ __all__ = [
     "ModelNotServed",
     "ReportRead",
     "UsableConnection",
+    "read_settings",
 ]

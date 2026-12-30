@@ -5,8 +5,8 @@
 # COMPOSE_PROJECT_NAME that keeps the demo's containers and volumes away from
 # the dev stack's.
 #
-# The montage: the typed command and the quickstart's seven prompts play in real
-# time - first the engine prompts (clone dir, LLM URL, API key, model), then,
+# The montage: the typed command and the quickstart's six prompts play in real
+# time: first the engine prompts (clone dir, LLM URL, model), then,
 # after the build, the listener prompts the seed asks (which subreddits, what to
 # flag, how strict). The build and the scoring grind hide behind Hide/Show jump
 # cuts. The hidden windows use FIXED sleeps, not Wait: vhs's text-buffer polling
@@ -54,12 +54,8 @@ Wait+Line /Clone into \[/
 Sleep 1.5s
 Enter
 
-Wait+Line /URL \[/
+Wait+Line /URL, or "skip" \[/
 Sleep 2s
-Enter
-
-Wait+Line /API key/
-Sleep 1.5s
 Enter
 
 Wait+Line /Which model\?/

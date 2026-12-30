@@ -59,17 +59,22 @@ load_lib() {
         docker compose exec -T core $MANAGE "$@"
     }
 
-    # The LLM probe, from the core image (this folder has no checkout): it
-    # calls an address on localhost where core will (.env's LLM_LOCALHOST_ALIAS,
-    # host.docker.internal when it has none).
+    # The LLM check, in core's container (this folder has no checkout): with
+    # the install's .env, so an address on localhost is called where core
+    # will (LLM_LOCALHOST_ALIAS). The key comes in LLM_CHECK_KEY. `compose
+    # run` makes every volume the project names, the database's too, though
+    # it never starts: one it made is removed after, so an install stopped
+    # here leaves no database behind for the next one to refuse.
     # shellcheck disable=SC2317,SC2329  # lib/_engine.sh calls it
-    engine_probe_run() {
-        _alias=host.docker.internal
-        grep -q '^LLM_LOCALHOST_ALIAS=' .env 2>/dev/null && _alias="$(env_get LLM_LOCALHOST_ALIAS .env)"
-        docker run --rm --add-host host.docker.internal:host-gateway -e ENGINE_PROBE_KEY \
-            -e LLM_LOCALHOST_ALIAS="$_alias" -w /app/apps/core \
-            --entrypoint uv "ghcr.io/obris-dev/openmagpie-core:${OPENMAGPIE_VERSION:-$(env_get OPENMAGPIE_VERSION .env)}" \
-            run --no-sync --package openmagpie-core python -m engine.scripts.probe "$1"
+    engine_check_run() {
+        _db_volume="$(project_name)_pgdata"
+        _had_db=0
+        docker volume inspect "$_db_volume" >/dev/null 2>&1 && _had_db=1
+        _rc=0
+        # shellcheck disable=SC2086  # MANAGE is the command, split on purpose
+        docker compose run --rm --no-deps -T -e LLM_CHECK_KEY core $MANAGE check_llm "$1" < /dev/null || _rc=$?
+        [ "$_had_db" = 1 ] || docker volume rm "$_db_volume" >/dev/null 2>&1 || true
+        return "$_rc"
     }
 }
 

@@ -20,7 +20,7 @@ describe("a URL's scheme and the rest", () => {
   });
 
   it("splits the rest of a URL into its host, port and path", () => {
-    expect(urlPartsOf("192.168.1.51:11434/v1?x=1")).toEqual({ host: "192.168.1.51", port: "11434", path: "/v1" });
+    expect(urlPartsOf("192.168.0.10:11434/v1?x=1")).toEqual({ host: "192.168.0.10", port: "11434", path: "/v1" });
     expect(urlPartsOf("[::1]:8000/v1")).toEqual({ host: "[::1]", port: "8000", path: "/v1" });
     // A sign-in and a trailing dot aren't the host; nothing typed, or an open bracket, is none.
     expect(urlPartsOf("user:pw@API.example.com./v1").host).toBe("api.example.com");
