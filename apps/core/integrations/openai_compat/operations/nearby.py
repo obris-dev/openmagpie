@@ -3,7 +3,8 @@ answers as an OpenAI-compatible API: what Check connection offers when the
 typed address can't be reached or isn't the API ("Found one at …").
 
 The usual mistakes, tried in this order, each changing as little as it can:
-the path (none, Ollama's `/api`, a pasted `/v1/models` -> `/v1`), the scheme
+the scheme when none was typed (`localhost:11434` -> `http://`), the path
+(none, Ollama's `/api`, a pasted `/v1/models` -> `/v1`), the scheme
 (`https://` on a local server, `http://` on a hosted one), and, when no port
 was typed and the host is on this machine or its network, the usual servers'
 ports. Each is asked with no key (one may be the plain-`http` form of an
@@ -57,6 +58,23 @@ def nearby_addresses(base_url: str) -> list[str]:
         candidates += [urlunsplit(("http", f"{host}:{port}", path, "", "")) for port in USUAL_PORTS]
     seen = {base_url.rstrip("/")}
     return [c for c in candidates if not (c in seen or seen.add(c))]
+
+
+def typed_addresses(address: str) -> list[str]:
+    """The addresses to try for `address` typed without its scheme
+    (`localhost:11434`): it with `http://`, then the ones near that. None
+    when it has a scheme or is empty."""
+    bare = address.strip()
+    if not bare or "://" in bare:
+        return []
+    typed = f"http://{bare}"
+    return [typed, *nearby_addresses(typed)]
+
+
+def local_addresses() -> list[str]:
+    """Where an LLM on this machine usually answers: localhost on each usual
+    port, in the order they're preferred."""
+    return [f"http://localhost:{port}{API_PATH}" for port in USUAL_PORTS]
 
 
 def answers_at(candidates: list[str]) -> str | None:

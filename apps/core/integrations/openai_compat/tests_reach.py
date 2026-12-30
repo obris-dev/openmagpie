@@ -27,7 +27,7 @@ class ReachedUrlTests(SimpleTestCase):
         # FAILS (a LAN or hosted LLM called at this machine) if more than localhost is swapped.
         for typed in (
             "http://localhost.example.com:11434/v1",
-            "http://192.168.1.51:11434/v1",
+            "http://192.168.0.10:11434/v1",
             "https://api.openai.com/v1",
             "http://127.0.0.2:11434/v1",
         ):

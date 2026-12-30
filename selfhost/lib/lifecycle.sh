@@ -63,8 +63,14 @@ install_shim() {
     chmod 700 "$_bin/magpie-admin"
 }
 
-# Telemetry is on unless turned off: said before the install reports itself.
+# Telemetry is on unless turned off: said before the install reports itself,
+# unless .env's DO_NOT_TRACK turns it off (read as core reads it: any value
+# but empty, 0 or false).
 telemetry_notice() {
+    case "$(env_get DO_NOT_TRACK .env | tr '[:upper:]' '[:lower:]')" in
+        '' | 0 | false) ;;
+        *) return 0 ;;
+    esac
     printf '\n%s\n' "OpenMagpie collects ANONYMOUS usage telemetry (no content, no personal data). Turn it off: magpie-admin set DO_NOT_TRACK=1"
 }
 

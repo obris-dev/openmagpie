@@ -181,6 +181,11 @@ jobs:
           if docker compose logs cron | grep -q 'level=error'; then
             echo "a cron pass failed"; exit 1
           fi
+          # Setup's LLM check runs in the install's core image, called as setup
+          # calls it: nothing listens on :9, so it says what's wrong with the address.
+          out="$(docker compose run --rm --no-deps -T core uv run --no-sync --package openmagpie-core \
+            python apps/core/manage.py check_llm http://localhost:9/v1 < /dev/null 2>/dev/null || true)"
+          printf '%s\n' "$out" | grep -qx 'field base_url'
 
       - name: Run it with magpie-admin
         if: matrix.part == 'admin'

@@ -103,7 +103,7 @@ describe("the LLM connection form", () => {
   });
 
   it("guesses a server someone runs themselves from its host", () => {
-    for (const host of ["192.168.1.51", "localhost", "ollama", "gpu-box.local", "host.docker.internal", "[::1]"]) {
+    for (const host of ["192.168.0.10", "localhost", "ollama", "gpu-box.local", "host.docker.internal", "[::1]"]) {
       expect(looksSelfHosted(host), host).toBe(true);
     }
     // A public IP is a guess too: it's usually a box someone runs.
@@ -113,22 +113,22 @@ describe("the LLM connection form", () => {
 
   it("hints at what usually goes wrong with an address", () => {
     const notes = (address: string) => llmAddressHint(address)?.notes.join(" ");
-    expect(notes("http://192.168.1.51")).toContain("No port");
+    expect(notes("http://192.168.0.10")).toContain("No port");
     // No /v1 alone isn't a note: the field's own hint says it.
-    expect(llmAddressHint("http://192.168.1.51:11434")).toBeNull();
+    expect(llmAddressHint("http://192.168.0.10:11434")).toBeNull();
     // Localhost isn't a note: a failed check's own words say what applies.
     expect(llmAddressHint("http://localhost:11434/v1")).toBeNull();
-    expect(notes("http://192.168.1.51:11434/api")).toContain("Ollama's OpenAI-compatible API");
+    expect(notes("http://192.168.0.10:11434/api")).toContain("Ollama's OpenAI-compatible API");
     // The scheme is suggested with the address it would put in the box, never switched.
-    expect(llmAddressHint("https://192.168.1.51:11434/v1")?.fix).toEqual({
+    expect(llmAddressHint("https://192.168.0.10:11434/v1")?.fix).toEqual({
       label: "Did you mean http://?",
-      address: "http://192.168.1.51:11434/v1",
+      address: "http://192.168.0.10:11434/v1",
     });
     expect(llmAddressHint("http://api.openai.com/v1")?.fix?.address).toBe("https://api.openai.com/v1");
-    expect(llmAddressHint("http://192.168.1.51")?.fix).toBeNull();
+    expect(llmAddressHint("http://192.168.0.10")?.fix).toBeNull();
     // A sign-in or a trailing dot doesn't hide the host.
-    expect(llmAddressHint("https://me:pw@192.168.1.51:11434/v1")?.fix?.label).toBe("Did you mean http://?");
-    expect(llmAddressHint("http://192.168.1.51:11434/v1")).toBeNull();
+    expect(llmAddressHint("https://me:pw@192.168.0.10:11434/v1")?.fix?.label).toBe("Did you mean http://?");
+    expect(llmAddressHint("http://192.168.0.10:11434/v1")).toBeNull();
     expect(llmAddressHint("https://api.openai.com/v1")).toBeNull();
     expect(llmAddressHint("https://llm.example.com/openai/v1")).toBeNull();
     expect(llmAddressHint("")).toBeNull();
@@ -155,7 +155,7 @@ describe("an address a check found", () => {
 
   it("marks only what differs from what was typed", () => {
     // FAILS (the fix hidden in a whole address) if unchanged parts are marked, or the change isn't.
-    expect(changed("http://192.168.1.51/v1", "http://192.168.1.51:11434/v1")).toEqual([":11434"]);
+    expect(changed("http://192.168.0.10/v1", "http://192.168.0.10:11434/v1")).toEqual([":11434"]);
     expect(changed("https://localhost:11434/v1", "http://localhost:11434/v1")).toEqual(["http://"]);
     expect(changed("http://localhost:11434/api", "http://localhost:11434/v1")).toEqual(["/v1"]);
     expect(changed("http://localhost:11434", "http://localhost:11434/v1")).toEqual(["/v1"]);

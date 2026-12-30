@@ -57,21 +57,25 @@ if [ -n "$(docker compose ps -q)" ]; then
     exit 1
 fi
 
-# Mirror engine_find_local (scripts/quickstart/_engine.sh): the quickstart will
-# pre-fill its URL prompt with the FIRST of these that answers, and the tape
+# The quickstart pre-fills its URL prompt with the LLM its local search finds
+# (engine_find_local, core's check, as this checkout ships it), and the tape
 # accepts that default, so THAT endpoint must list the model the tape types.
-found=""
-for base in http://localhost:11434/v1 http://localhost:8000/v1 http://localhost:1234/v1 http://localhost:8080/v1; do
-    if curl -fsS -m 1 "$base/models" >/dev/null 2>&1; then
-        found="$base"
-        break
-    fi
-done
+# shellcheck source=/dev/null
+. ./scripts/quickstart/_engine.sh
+engine_find_local
+found="$ENGINE_FOUND_LOCAL"
 if [ -z "$found" ]; then
     echo "error: no local OpenAI-compatible /v1 endpoint answering; the take needs one to score (e.g. ollama serve)." >&2
     exit 1
 fi
-if ! curl -fsS -m 5 "$found/models" | grep -qF "$MODEL"; then
+engine_check "$found" ""
+if [ -z "$ENGINE_CHECK_OK" ]; then
+    why="$ENGINE_CHECK_ERROR"
+    [ -n "$why" ] || why="the LLM check did not run"
+    echo "error: $found: $why" >&2
+    exit 1
+fi
+if ! printf '%s\n' "$ENGINE_CHECK_MODELS" | grep -qxF "$MODEL"; then
     echo "error: $found does not list $MODEL, which the tape types at the model prompt (e.g. ollama pull $MODEL)." >&2
     exit 1
 fi

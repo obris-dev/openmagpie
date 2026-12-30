@@ -16,7 +16,7 @@ class EnvHostTests(SimpleTestCase):
 
     def test_a_host_name_or_ip_is_kept(self) -> None:
         # FAILS (a usable alias stops boot) if a name, an IP, or a compose service name is refused.
-        for value in ("host.docker.internal", "ollama", "proj_ollama_1", "192.168.1.51", "[fd00::1]", "[::1]"):
+        for value in ("host.docker.internal", "ollama", "proj_ollama_1", "192.168.0.10", "[fd00::1]", "[::1]"):
             with self.subTest(value):
                 self.assertEqual(self._read(f" {value} "), value)
 

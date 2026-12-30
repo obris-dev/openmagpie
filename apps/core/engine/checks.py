@@ -28,9 +28,9 @@ def engine_model_configured(app_configs: Any = None, **kwargs: Any) -> list[Chec
             "ENGINE_BASE_URL is set but ENGINE_MODEL isn't, so no account gets an LLM connection from them.",
             hint=(
                 "Set ENGINE_MODEL to a model your LLM serves, or add an LLM connection to the account. "
-                "List a backend's models with: "
-                "uv run --package openmagpie-core python -m engine.scripts.probe <ENGINE_BASE_URL> [api_key] "
-                "(in a container, with LLM_LOCALHOST_ALIAS=host.docker.internal for an LLM on this machine)"
+                "List a backend's models with: manage.py check_llm <ENGINE_BASE_URL>, run where core runs "
+                "(in Docker: docker compose exec -e LLM_CHECK_KEY core ...), its key, if it takes one, "
+                "in LLM_CHECK_KEY"
             ),
             id="engine.W001",
         )

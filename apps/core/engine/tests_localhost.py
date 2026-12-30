@@ -1,16 +1,10 @@
-"""A run, and the install's probe, on an LLM whose address is on localhost,
-with this server reaching its own machine by another name: called there,
-named as typed."""
+"""A run on an LLM whose address is on localhost, with this server reaching
+its own machine by another name: called there, named as typed."""
 
-import os
-from unittest import mock
-
-import httpx
 from django.test import SimpleTestCase
 from openai import NotFoundError
 
 from engine.engines import EngineRequestRejected, OpenAICompatEngine
-from engine.scripts import probe
 from engine.tests import PAYLOAD, _api_error, _client, _conn_error, _patch_client
 
 TYPED = "http://localhost:11434/v1"
@@ -40,16 +34,3 @@ class LocalhostRunTests(SimpleTestCase):
                 self.assertIn(TYPED, words)
                 self.assertNotIn(ALIAS, words)
         self.assertIn("listen beyond 127.0.0.1", unreachable)
-
-
-class LocalhostProbeTests(SimpleTestCase):
-    def test_the_probe_calls_where_core_will_and_names_the_address_given(self) -> None:
-        with (
-            mock.patch.dict(os.environ, {"LLM_LOCALHOST_ALIAS": ALIAS}),
-            mock.patch("engine.scripts.probe.httpx.get", side_effect=httpx.ConnectError("refused")) as get,
-        ):
-            _, reason = probe._classify(TYPED, "", 1.0)
-        # FAILS (the install's probe checks its own container) if it calls the address as given.
-        self.assertEqual(get.call_args.args, (f"http://{ALIAS}:11434/v1/models",))
-        self.assertIn(TYPED, reason or "")
-        self.assertNotIn(ALIAS, reason or "")
