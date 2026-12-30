@@ -92,6 +92,18 @@ magpie watch list --connection <connection_id>  # the watches with a step that r
 
 `--reasoning` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) sets how much a thinking model reasons before it answers; `edit --no-reasoning` stops sending it, for a model that takes none. `magpie llm list` is what the web's Model picker offers: one row per model, the default connection first and each connection's default model marked (listed even when the LLM doesn't serve it), with its state when last checked. It reads what each connection last reported, and calls no LLM (one never checked says so). A step runs on the LLM its `connection_id` names (empty: the default) and that LLM's default model unless its `engine.model` names another: set both in `magpie watch action edit <action_id>`, with the ids and models `magpie llm list` shows (or one at a time, `magpie watch action config <action_id> connection_id <connection_id>`, or `null` for the default). A model belongs to its connection: a changed `engine.model` needs its `connection_id` (only an empty model follows the default). When a step's connection or model changes, a model the connection didn't list at its last check is refused (a list it can't trust, none or cut short, refuses nothing). `check` asks the LLM now and keeps what it says, which `llm list` and the picker then show; it exits 1 when the LLM can't be reached or refuses its settings, with the edit that fixes it.
 
+## Slack
+
+A Slack connection is one workspace, through a Slack app's bot token. Make the app once: at https://api.slack.com/apps, Create New App, From a manifest, pick the workspace and paste [`manifest.yaml`](https://github.com/obris-dev/openmagpie/blob/main/apps/core/integrations/slack/manifest.yaml). Install it, then copy its Bot User OAuth Token (`xoxb-`, under OAuth & Permissions). The bot posts only in channels it's invited to (`/invite @OpenMagpie`), public or private. An account can connect several workspaces; each is named for its workspace unless you give `--name`.
+
+```bash
+magpie connection create --kind slack                 # the bot token from piped stdin or a hidden prompt
+magpie connection create --kind slack --name client   # a second workspace, named
+magpie connection check <connection_id>               # ask Slack now: does the token work, with the scopes it needs
+magpie connection edit <connection_id> --key          # a new token for the same workspace (a reinstalled app)
+magpie connection delete <connection_id>              # disconnect it: the saved token is deleted
+```
+
 ## Watches
 
 A watch subscribes to feeds and runs an ordered chain of steps (actions) over each new item: typically a `semantic_filter` (your natural-language criteria) followed by a `webhook`, `bower` or `log` delivery. A watch starts from its feeds' newest posts and runs on what they collect from then on. To also run it on posts a feed already has, create it with `is_active: false` and start it with `--occurred-since`:

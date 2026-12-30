@@ -9,13 +9,14 @@ now points to another server (scheme, host or port), since a key is only sent
 where it was issued. A secret left empty (an LLM that takes no key) is no
 secret: it's kept in the clear and reads back empty.
 
-A kind is what the connection is for (`openbower`, `llm`). A kind that can
+A kind is what the connection is for (`openbower`, `llm`, `slack`). A kind that can
 speak several APIs keeps the one it speaks in its settings (`api`): an LLM
 connection's `openai_compat` is any server speaking OpenAI's API (OpenAI,
 Ollama, vLLM, LM Studio), and another API (Anthropic's) is another settings
 model of the same kind. How many of a kind an account keeps is the kind's
 `cardinality` (`connection_kinds.CONNECTION_KINDS`): one OpenBower, with no
-name; several LLMs, each named, one the default.
+name; several LLMs, each named, one the default; several Slack workspaces,
+each named, no default.
 """
 
 from datetime import datetime
@@ -25,9 +26,10 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, StringConstraints, ValidationInfo, field_validator
 
+from .connection_fields import check_key_text, check_service_address
 from .masking import REDACTED, SecretNotKeptError
 from .text import StoredStr
-from .urls import check_delivery_url, url_origin
+from .urls import url_origin
 
 # How an OpenBower address is shown in a refusal (example.com: never a real host).
 OPENBOWER_EXAMPLE_ADDRESS = "https://openbower.example.com"
@@ -52,6 +54,7 @@ class ConnectionKind(StrEnum):
 
     OPENBOWER = "openbower"
     LLM = "llm"
+    SLACK = "slack"
 
 
 # The setting naming the API a connection speaks, for a kind that speaks several.
@@ -94,6 +97,11 @@ class ConnectionSettingsBase(BaseModel):
     FIELD_WORDS: ClassVar[dict[str, str]]
 
     model_config = {"extra": "forbid", "hide_input_in_errors": True}
+
+    @classmethod
+    def secret_words(cls) -> str:
+        """Its secret as a person names it ("API key", "bot token")."""
+        return cls.FIELD_WORDS[cls.SECRET_FIELDS[0]]
 
     def secrets(self) -> dict[str, str]:
         """The secrets that are set; one left empty isn't a secret (`public`)."""
@@ -146,16 +154,13 @@ class OpenBowerSettings(ConnectionSettingsBase):
         credential, and the address is stored and shown in the clear), and
         nothing after `#` or `?` (the check's path is added to the end, and
         after one of those it's no longer the page asked for)."""
-        url = check_delivery_url(v.strip(), what="the address")
-        parts = urlsplit(url)
-        if parts.username is not None or parts.password is not None:
-            raise ValueError(
-                "leave the username and password out of the address; OpenBower uses the API key. "
-                f"Use just its address, like {OPENBOWER_EXAMPLE_ADDRESS}"
-            )
-        if "#" in url or "?" in url:
-            raise ValueError(f"use just OpenBower's address, like {OPENBOWER_EXAMPLE_ADDRESS}, without # or ?")
-        return url.rstrip("/")
+        return check_service_address(
+            v,
+            what="the address",
+            sign_in="leave the username and password out of the address; OpenBower uses the API key. "
+            f"Use just its address, like {OPENBOWER_EXAMPLE_ADDRESS}",
+            extras=f"use just OpenBower's address, like {OPENBOWER_EXAMPLE_ADDRESS}, without # or ?",
+        )
 
     @field_validator("api_key")
     @classmethod
@@ -163,20 +168,7 @@ class OpenBowerSettings(ConnectionSettingsBase):
         v = v.strip()
         if not v:
             raise ValueError("the API key is empty")
-        return _check_key_text(v)
-
-
-def _check_key_text(v: str) -> str:
-    """An API key as it's pasted: no space inside, nothing but printable
-    ASCII (it's sent in a header, and an invisible character from copying,
-    a zero-width space, would fail every call)."""
-    if any(char.isspace() for char in v):
-        raise ValueError("the API key can't hold a space; check it was copied whole")
-    if not (v.isascii() and v.isprintable()):
-        raise ValueError(
-            "the API key has a character an API key doesn't (often an invisible one from copying); copy it again"
-        )
-    return v
+        return check_key_text(v)
 
 
 class OpenAICompatSettings(ConnectionSettingsBase):
@@ -211,19 +203,18 @@ class OpenAICompatSettings(ConnectionSettingsBase):
         """Where its API is (`/models` is added to the end): no sign-in in it
         (the key is the credential, and the address is shown in the clear),
         and nothing after `#` or `?`."""
-        url = check_delivery_url(v.strip(), what="the address")
-        parts = urlsplit(url)
-        if parts.username is not None or parts.password is not None:
-            raise ValueError("leave the username and password out of the address; put a key in API key")
-        if "#" in url or "?" in url:
-            raise ValueError("use just the API's address, without # or ?")
-        return url.rstrip("/")
+        return check_service_address(
+            v,
+            what="the address",
+            sign_in="leave the username and password out of the address; put a key in API key",
+            extras="use just the API's address, without # or ?",
+        )
 
     @field_validator("api_key")
     @classmethod
     def _check_api_key(cls, v: str) -> str:
         v = v.strip()
-        return _check_key_text(v) if v else v
+        return check_key_text(v) if v else v
 
     @field_validator("default_model")
     @classmethod
@@ -327,6 +318,7 @@ class ConnectionMutationResponse(ConnectionWire):
 class ConnectionCheckResponse(BaseModel):
     """What the service said: `ok`, else `error` (about `field`), and how long; `answered`: it
     replied, ok or not, vs never reached; `models`: an LLM's (empty for other kinds);
+    `workspace`, `workspace_id`: a Slack connection's workspace, its name and id (None for other kinds);
     `answers_at`: when a check of unsaved settings couldn't reach the address or found no API
     there, a nearby address that answers as one (an LLM's), else None."""
 
@@ -336,4 +328,6 @@ class ConnectionCheckResponse(BaseModel):
     field: str | None = None
     duration_ms: int = 0
     models: list[str] = Field(default_factory=list)
+    workspace: str | None = None
+    workspace_id: str | None = None
     answers_at: str | None = None

@@ -47,5 +47,6 @@ EXCLUDED_MODELS = frozenset(
         # the wire, which shows it as ConnectionStatusResponse.
         "ConnectionReport",
         "LLMReport",
+        "SlackReport",
     }
 )

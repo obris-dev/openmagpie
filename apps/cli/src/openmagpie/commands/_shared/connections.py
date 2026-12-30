@@ -40,8 +40,11 @@ NO_REASONING_FLAG = "--no-reasoning"
 
 def create_command(kind: ConnectionKind) -> str:
     """How to connect `kind`: the command, its key read as `create` says,
-    and its default model when its settings have one."""
-    command = f"magpie connection create {KIND_FLAG} {kind} {ADDRESS_FLAG} <address>"
+    its address unless it's preset (Slack's API), and its default model when
+    its settings have one."""
+    command = f"magpie connection create {KIND_FLAG} {kind}"
+    if any(cls.model_fields[cls.ADDRESS_FIELD].is_required() for cls in CONNECTION_KINDS[kind].classes()):
+        command += f" {ADDRESS_FLAG} <address>"
     if any(cls.MODEL_FIELD for cls in CONNECTION_KINDS[kind].classes()):
         command += f" {MODEL_FLAG} <model>"
     return command

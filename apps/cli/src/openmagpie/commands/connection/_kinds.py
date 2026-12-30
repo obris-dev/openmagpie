@@ -34,6 +34,17 @@ SECRET_ENV_VARS: dict[ConnectionKind, str] = {
 }
 
 
+def address_is_preset(cls: type[ConnectionSettingsBase]) -> bool:
+    """Whether its address has a default (Slack's API), so it's never asked
+    for: given only with --url."""
+    return not cls.model_fields[cls.ADDRESS_FIELD].is_required()
+
+
+def secret_prompt(cls: type[ConnectionSettingsBase]) -> str:
+    """What the hidden prompt asks for: "OpenBower API key", "Slack bot token"."""
+    return f"{cls.LABEL} {cls.FIELD_WORDS[cls.SECRET_FIELDS[0]]}"
+
+
 def known_kind(connection: AnyConnection) -> ConnectionKind | None:
     return connection.kind if isinstance(connection.kind, ConnectionKind) else None
 

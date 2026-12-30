@@ -1,7 +1,7 @@
 """The rules over how many connections of a kind an account keeps, its
 `cardinality` (`CONNECTION_KINDS`), all in one place. A kind kept one of
-(OpenBower's): one per account, with no name. A kind kept several of: each
-named, no two alike, up to its `limit`. Of one that keeps a default
+(OpenBower's): one per account, with no name. A kind kept several of (an LLM's,
+a Slack workspace's): each named, no two alike, up to its `limit`. Of one that keeps a default
 (`keeps_a_default`, an LLM's), one is the default, the first the account
 adds or the one it last made the default; the default can't be unset, only
 replaced, nor deleted while others are left. Read-only: `ConnectionService`
@@ -38,7 +38,7 @@ DEFAULT_FIELD = "is_default"
 _FREE_NAME_TRIES = 20
 
 
-class CardinalityRules:
+class ConnectionRules:
     """The rules over one account's connections by kind; `rows(kind)` is
     its queryset of them."""
 
@@ -76,11 +76,20 @@ class CardinalityRules:
         except_id = str(connection.id) if connection.id else None
         return self.name_taken(kind, connection.name, except_id=except_id) or ConnectionDefaultTaken()
 
-    def name_for(self, kind: ConnectionKind, name: str | None, *, prior: Connection | None, address: str) -> str:
+    def name_for(
+        self,
+        kind: ConnectionKind,
+        name: str | None,
+        *,
+        prior: Connection | None,
+        address: str,
+        service_name: str | None = None,
+    ) -> str:
         """The name a write leaves: one a kind kept several of needs, and no
         other of the account's of that kind has; none for another kind. Left
-        out (None), an edit keeps its name and a create is named for its
-        `address`'s host (`free_name`)."""
+        out (None), an edit keeps its name and a create is named for what its
+        service calls it when its check said (`service_name`, a Slack
+        workspace's name), else for its `address`'s host (`free_name`)."""
         label = kind_label(kind)
         if not keeps_several(kind):
             if name:
@@ -90,7 +99,7 @@ class CardinalityRules:
             return (
                 prior.name
                 if prior is not None
-                else self.free_name(kind, connection_name_for(address, fallback=kind_label(kind)))
+                else self.free_name(kind, service_name or connection_name_for(address, fallback=kind_label(kind)))
             )
         if not name:
             raise ConnectionRefused(NAME_NEEDED.format(label=label), NAME_FIELD)

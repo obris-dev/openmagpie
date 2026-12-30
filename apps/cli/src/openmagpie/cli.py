@@ -74,7 +74,7 @@ app.add_typer(
 app.add_typer(
     connection_app,
     name="connection",
-    help="Connections: the services the server works with for you (OpenBower, LLMs), each key saved once.",
+    help="Connections: the services the server works with for you (OpenBower, LLMs, Slack), each secret saved once.",
 )
 app.add_typer(
     llm_app,

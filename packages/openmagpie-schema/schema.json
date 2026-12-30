@@ -1410,7 +1410,7 @@
       "type": "object"
     },
     "ConnectionCheckResponse": {
-      "description": "What the service said: `ok`, else `error` (about `field`), and how long; `answered`: it\nreplied, ok or not, vs never reached; `models`: an LLM's (empty for other kinds);\n`answers_at`: when a check of unsaved settings couldn't reach the address or found no API\nthere, a nearby address that answers as one (an LLM's), else None.",
+      "description": "What the service said: `ok`, else `error` (about `field`), and how long; `answered`: it\nreplied, ok or not, vs never reached; `models`: an LLM's (empty for other kinds);\n`workspace`, `workspace_id`: a Slack connection's workspace, its name and id (None for other kinds);\n`answers_at`: when a check of unsaved settings couldn't reach the address or found no API\nthere, a nearby address that answers as one (an LLM's), else None.",
       "properties": {
         "answered": {
           "default": false,
@@ -1468,6 +1468,30 @@
         "ok": {
           "title": "Ok",
           "type": "boolean"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace"
+        },
+        "workspace_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace Id"
         }
       },
       "required": [
@@ -1543,7 +1567,8 @@
       "description": "The services an account can connect.",
       "enum": [
         "openbower",
-        "llm"
+        "llm",
+        "slack"
       ],
       "title": "ConnectionKind",
       "type": "string"
@@ -5666,6 +5691,82 @@
       "title": "SemanticFilterRunWire",
       "type": "object"
     },
+    "SlackChannel": {
+      "description": "One channel as Slack lists it: its id (what a step posts to), its\nname without `#`, whether it's private, and whether the bot is in it\n(it posts only where it's in: a public one it isn't in is invited to\nfirst; a private one it can see, it's in).",
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "is_member": {
+          "default": false,
+          "title": "Is Member",
+          "type": "boolean"
+        },
+        "is_private": {
+          "default": false,
+          "title": "Is Private",
+          "type": "boolean"
+        },
+        "name": {
+          "maxLength": 255,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "SlackChannel",
+      "type": "object"
+    },
+    "SlackChannelListResponse": {
+      "description": "`GET /v1/connections/{id}/slack-channels`: the workspace's channels\nthe bot can see, by name; `complete` false when the list stopped short\n(very many channels, or Slack slow to page), so a client lets a channel\nid be entered too.",
+      "properties": {
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/SlackChannel"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "complete"
+      ],
+      "title": "SlackChannelListResponse",
+      "type": "object"
+    },
+    "SlackSettings": {
+      "additionalProperties": false,
+      "description": "A Slack workspace, through the bot token of a Slack app installed in\nit (made from OpenMagpie's manifest), used to post to its channels, and\nSlack's API address (https://slack.com/api unless set).",
+      "properties": {
+        "api_url": {
+          "default": "https://slack.com/api",
+          "maxLength": 2048,
+          "title": "Api Url",
+          "type": "string"
+        },
+        "bot_token": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Bot Token",
+          "type": "string"
+        }
+      },
+      "required": [
+        "bot_token"
+      ],
+      "title": "SlackSettings",
+      "type": "object"
+    },
     "SourceBatchInput": {
       "description": "`POST /v1/feed-sources/check`: the rows to check. The server validates each row on its own (an invalid row is\nreported, not a 400 for the whole batch), so this is the shape a client\nsends, not one the server parses in one go.",
       "properties": {
@@ -8819,6 +8920,15 @@
     },
     {
       "$ref": "#/$defs/OpenAICompatSettings"
+    },
+    {
+      "$ref": "#/$defs/SlackSettings"
+    },
+    {
+      "$ref": "#/$defs/SlackChannel"
+    },
+    {
+      "$ref": "#/$defs/SlackChannelListResponse"
     },
     {
       "$ref": "#/$defs/OpenBowerSignalWire"

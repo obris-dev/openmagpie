@@ -3,8 +3,10 @@ per kind, what it lists (an LLM's models; `openmagpie_schema.
 connection_reports`), kept on its row (`Connection.reported`, when in its
 own `reported_at`) so a read never calls the service. It's a record of a moment, never a
 decision: runs call their connection whatever it says, and it goes when its
-connection does. The one exception is a step save, which refuses a new model
-choice the last complete list doesn't hold (`watches`' `model_refusal`).
+connection does. Two exceptions: a step save refuses a new model choice the
+last complete list doesn't hold (`watches`' `model_refusal`), and an edit
+refuses a Slack token for another workspace than the one its last check
+reached (`service_id`); with no report, neither refuses anything.
 
 Written by a save (its check: in a create's insert, and right after an
 edit, only if no other write came between), the background pass
@@ -44,9 +46,9 @@ from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionKin
 from ...models import Connection
 from ...operations.check import ConnectionCheckOperation
 from .._errors import ConnectionGone, ConnectionNeeded
-from ._cardinality import DEFAULT_FIELD, NAME_FIELD
 from ._model_lists import LLMModelLists
 from ._reads import REPORT_DUE_FIELD, REPORTED_FIELD, UsableConnection
+from ._rules import DEFAULT_FIELD, NAME_FIELD
 
 logger = logging.getLogger("integrations")
 

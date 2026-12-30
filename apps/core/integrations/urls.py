@@ -1,6 +1,7 @@
 from common.urls import api_path
 
 from . import views
+from .slack import views as slack_views
 
 urlpatterns = [
     api_path("", views.ConnectionListCreateView.as_view(), name="connection_list_create"),
@@ -10,4 +11,7 @@ urlpatterns = [
     api_path("<str:connection_id>/check", views.ConnectionCheckNowView.as_view(), name="connection_check_now"),
     api_path("<str:connection_id>/used-by", views.ConnectionUsedByView.as_view(), name="connection_used_by"),
     api_path("<str:connection_id>/watches", views.ConnectionWatchesView.as_view(), name="connection_watches"),
+    api_path(
+        "<str:connection_id>/slack-channels", slack_views.SlackChannelsView.as_view(), name="connection_slack_channels"
+    ),
 ]

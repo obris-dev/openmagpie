@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-from .connection_reports import ConnectionReport, LLMReport
+from .connection_reports import ConnectionReport, LLMReport, SlackReport
 from .connections import (
     API_FIELD,
     ConnectionKind,
@@ -18,6 +18,7 @@ from .connections import (
     OpenAICompatSettings,
     OpenBowerSettings,
 )
+from .slack import SlackSettings
 from .watch_enums import ActionResourceKind
 
 
@@ -54,6 +55,13 @@ class ConnectionKindSpec:
     def classes(self) -> tuple[type[ConnectionSettingsBase], ...]:  # every model the kind's settings can be
         return (self.settings,) if self.settings is not None else tuple(self.apis.values())
 
+    def secret_words(self) -> str:
+        """Its secret as a person names it (every API of a kind names it alike)."""
+        return self.classes()[0].secret_words()
+
+
+# The most of one kind an account keeps, for a kind kept several of.
+CONNECTIONS_PER_KIND_MAX = 20
 
 CONNECTION_KINDS: dict[ConnectionKind, ConnectionKindSpec] = {
     ConnectionKind.OPENBOWER: ConnectionKindSpec("OpenBower", settings=OpenBowerSettings),
@@ -61,9 +69,16 @@ CONNECTION_KINDS: dict[ConnectionKind, ConnectionKindSpec] = {
         "LLM",
         apis={LLMApi.OPENAI_COMPAT.value: OpenAICompatSettings},
         cardinality=ConnectionCardinality.SEVERAL_WITH_DEFAULT,
-        limit=20,
+        limit=CONNECTIONS_PER_KIND_MAX,
         report=LLMReport,
         step_resource=ActionResourceKind.LLM_CONNECTION,
+    ),
+    ConnectionKind.SLACK: ConnectionKindSpec(
+        "Slack",
+        settings=SlackSettings,
+        cardinality=ConnectionCardinality.SEVERAL,
+        limit=CONNECTIONS_PER_KIND_MAX,
+        report=SlackReport,
     ),
 }
 

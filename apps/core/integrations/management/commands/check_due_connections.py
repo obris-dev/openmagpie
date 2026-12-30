@@ -1,6 +1,6 @@
 """Check the connections whose kept report is due, of every kind that keeps
-one (`report` in the schema's `CONNECTION_KINDS`: the LLM's), so
-`/v1/engines` shows each one's state without calling its LLM. Scheduled every minute
+one (`report` in the schema's `CONNECTION_KINDS`: the LLM's and Slack's), so
+each one's state shows without calling its service. Scheduled every minute
 (`apps/core/crontab`, `make up-jobs`; cron in production); it calls only
 the connections whose turn has come (`report_due_at`: a new one at once,
 then `CONNECTION_REPORT_REFRESH_SECONDS` (15 minutes) after each check), soonest

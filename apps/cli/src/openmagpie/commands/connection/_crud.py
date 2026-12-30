@@ -1,7 +1,7 @@
 """`magpie connection` verbs: create, list, get, edit (as `webhook`'s;
 delete is `_delete`). A secret never comes from argv or a file: it's read
 from piped stdin, the kind's env var when it has one (`$OPENBOWER_API_KEY`,
-said when used; an LLM has none), or a hidden prompt, and reads back as `***`. A create, and an edit with a new key or address, is
+said when used; a kind kept several of, an LLM's or Slack's, has none), or a hidden prompt, and reads back as `***`. A create, and an edit with a new key or address, is
 checked with the service before it's saved; `create` and `edit` check the
 settings here, preview (a dry run, the service's check made), confirm, then
 apply. Piped input can't confirm, so without --yes (or --dry-run) it's
@@ -57,10 +57,12 @@ from ._apps import connection_app
 from ._flags import refuse_flags_it_doesnt_take, settings_flags
 from ._kinds import (
     SECRET_ENV_VARS,
+    address_is_preset,
     creatable,
     has_saved_key,
     label,
     say_newer_kinds,
+    secret_prompt,
     settings_class_or_refuse,
 )
 from ._render import _CONNECTION_COLUMNS, _print_connection, connection_record
@@ -69,16 +71,21 @@ from ._render import _CONNECTION_COLUMNS, _print_connection, connection_record
 @connection_app.command("create")
 @_handle_api_errors
 def create(
-    kind: Annotated[ConnectionKind, typer.Option(..., KIND_FLAG, help="What to connect: openbower or llm.")],
-    url: str = typer.Option(
-        ..., ADDRESS_FLAG, help="Its address as this server reaches it, e.g. http://host:8000 (an LLM's API, /v1)."
+    kind: Annotated[ConnectionKind, typer.Option(..., KIND_FLAG, help="What to connect: openbower, llm or slack.")],
+    url: str | None = typer.Option(
+        None,
+        ADDRESS_FLAG,
+        help="Its address as this server reaches it, e.g. http://host:8000 (an LLM's API, /v1). Slack's is preset.",
     ),
     model: Annotated[
         str | None, typer.Option(MODEL_FLAG, help="An LLM's default model: what a step that names none runs.")
     ] = None,
     name: Annotated[
         str | None,
-        typer.Option(NAME_FLAG, help="An LLM's name in this account (default: its host, and port when it has one)."),
+        typer.Option(
+            NAME_FLAG,
+            help="Its name in this account (default: an LLM's host and port, a Slack workspace's own name).",
+        ),
     ] = None,
     reasoning: Annotated[
         ReasoningEffort | None,
@@ -88,7 +95,7 @@ def create(
         bool, typer.Option(DEFAULT_FLAG, help="Make it the account's default LLM (its first always is).")
     ] = False,
     key: Annotated[
-        bool, typer.Option(SECRET_FLAG, help="Give an LLM an API key (OpenBower always takes one).")
+        bool, typer.Option(SECRET_FLAG, help="Give an LLM an API key (OpenBower and Slack always take one).")
     ] = False,
     dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Check it with the service and show it, then stop."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
@@ -97,14 +104,18 @@ def create(
 
     A key comes from piped stdin, $OPENBOWER_API_KEY for OpenBower, or a
     hidden prompt, never an argument. An LLM takes one only with --key (a
-    local one usually needs none), from a pipe or the prompt."""
+    local one usually needs none), from a pipe or the prompt; Slack's bot
+    token, from a pipe or the prompt."""
     _refuse_piped_unconfirmed("create", yes=yes, dry_run=dry_run)
     cls = creatable(kind)
     refuse_flags_it_doesnt_take(kind, cls, name=name, default=default, model=model, reasoning=reasoning)
     if cls.MODEL_FIELD is not None and cls.model_fields[cls.MODEL_FIELD].is_required() and not model:
         _abort(f"Give its default model: {MODEL_FLAG} <model>.")
     secret_field = cls.SECRET_FIELDS[0]
-    settings = {cls.ADDRESS_FIELD: url, **settings_flags(cls, model, reasoning)}
+    if url is None and not address_is_preset(cls):
+        _abort(f"Give its address: {ADDRESS_FLAG} <address>.")
+    address = {} if url is None else {cls.ADDRESS_FIELD: url}
+    settings = {**address, **settings_flags(cls, model, reasoning)}
     # The settings checked, and the one connection of a kind kept one of
     # looked for, before the key is asked for (a masked key passes).
     _body(cls, {**settings, secret_field: REDACTED})
@@ -115,7 +126,7 @@ def create(
             f"`magpie connection edit {taken[0].id} {ADDRESS_FLAG} <address> {SECRET_FLAG}`."
         )
     needs_key = key or cls.model_fields[secret_field].is_required()
-    secret = _read_secret_from(SECRET_ENV_VARS.get(cls.KIND), f"{cls.LABEL} API key") if needs_key else ""
+    secret = _read_secret_from(SECRET_ENV_VARS.get(cls.KIND), secret_prompt(cls)) if needs_key else ""
     body = _body(cls, {**settings, secret_field: secret}, name=name, is_default=default or None)
     _run_mutation(ac, body, connection_id=None, dry_run=dry_run, yes=yes)
 
@@ -151,7 +162,7 @@ def edit(
         False, SECRET_FLAG, help="Replace the key: read from piped stdin, OpenBower's env var, or a hidden prompt."
     ),
     model: Annotated[str | None, typer.Option(MODEL_FLAG, help="An LLM's new default model.")] = None,
-    name: Annotated[str | None, typer.Option(NAME_FLAG, help="An LLM's new name.")] = None,
+    name: Annotated[str | None, typer.Option(NAME_FLAG, help="Its new name (an LLM's or a Slack workspace's).")] = None,
     reasoning: Annotated[
         ReasoningEffort | None, typer.Option(REASONING_FLAG, help="How much a thinking LLM reasons.")
     ] = None,
@@ -162,8 +173,8 @@ def edit(
     dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Check the edit and show it, then stop."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
 ) -> None:
-    """Change a connection's address or key (an LLM's model, name,
-    reasoning or default too).
+    """Change a connection's address or key (an LLM's model, reasoning or
+    default too, and the name of an LLM or a Slack workspace).
 
     With no flag, in a terminal, it asks for the address and the key (the
     key hidden), Enter keeping each; what isn't given stays."""
@@ -189,19 +200,17 @@ def edit(
     has_key = has_saved_key(current, cls)
     new_key: str | None = None
     if ask:
-        # Each answer checked as it's given: the address before the key is asked for.
-        url = str(
-            _body(cls, {**settings, cls.ADDRESS_FIELD: _ask("Address", default=saved_address)})["settings"][
-                cls.ADDRESS_FIELD
-            ]
-        )
+        # Each answer checked as it's given: the address before the key is
+        # asked for. A preset address (Slack's API) isn't asked for.
+        asked = saved_address if address_is_preset(cls) else _ask("Address", default=saved_address)
+        url = str(_body(cls, {**settings, cls.ADDRESS_FIELD: asked})["settings"][cls.ADDRESS_FIELD])
         if not has_key:
-            new_key = _read_secret(f"{cls.LABEL} API key (Enter for none)") or None
+            new_key = _read_secret(f"{secret_prompt(cls)} (Enter for none)") or None
         elif url_origin(url) == url_origin(saved_address):
-            new_key = _read_secret(f"{cls.LABEL} API key (Enter keeps the saved one)") or None
+            new_key = _read_secret(f"{secret_prompt(cls)} (Enter keeps the saved one)") or None
         else:
             # Another server: its key, required (a saved key is never sent elsewhere).
-            new_key = _read_secret(f"{cls.LABEL} API key for {urlsplit(url).hostname or url}")
+            new_key = _read_secret(f"{secret_prompt(cls)} for {urlsplit(url).hostname or url}")
             if not new_key:
                 _abort("No key entered. Another server needs its own key.")
         if url == saved_address and new_key is None:
@@ -216,7 +225,7 @@ def edit(
             _abort(f"A key isn't kept for another server. Add {SECRET_FLAG} to enter it for {url}.")
         settings[cls.ADDRESS_FIELD] = url
     if key:
-        new_key = _read_secret_from(SECRET_ENV_VARS.get(cls.KIND), f"{cls.LABEL} API key")
+        new_key = _read_secret_from(SECRET_ENV_VARS.get(cls.KIND), secret_prompt(cls))
     if new_key is not None:
         settings[cls.SECRET_FIELDS[0]] = new_key
     settings.update(settings_flags(cls, model, reasoning, no_reasoning=no_reasoning))

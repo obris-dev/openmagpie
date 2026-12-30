@@ -1,7 +1,8 @@
 """What a connection's service reported when last checked, as the server
 keeps it on the connection (`reported`): what every kind's says
 (`ConnectionReport`: whether it answered, and if not why) and, per kind,
-what it lists (`LLMReport`: the models an LLM serves). A kind keeps one when
+what it lists (`LLMReport`: the models an LLM serves) or which of its
+accounts it is (`SlackReport`: a Slack workspace). A kind keeps one when
 its entry in `CONNECTION_KINDS` names its class (`report`).
 
 Also the shape kept on a connection's row, so a field added here takes a
@@ -47,6 +48,11 @@ class ConnectionReport(BaseModel):
         """What the service lists (an LLM's models); a kind that lists
         nothing lists none."""
         return []
+
+    def service_id(self) -> str | None:
+        """Which of the service's accounts its last check reached (a Slack
+        workspace's id); None for a kind whose service has one."""
+        return None
 
     @classmethod
     def of_check(cls, result: ConnectionCheckResponse, *, at: AwareDatetime) -> Self:
@@ -100,3 +106,24 @@ class LLMReport(ConnectionReport):
     def of_check(cls, result: ConnectionCheckResponse, *, at: AwareDatetime) -> Self:
         # The check already caps its list at LLM_REPORT_MODELS_MAX.
         return super().of_check(result, at=at).model_copy(update={"models": result.models})
+
+
+class SlackReport(ConnectionReport):
+    """A Slack connection's report: plus the workspace its last check
+    reached (`workspace`, `workspace_id`), replaced by each check (none
+    when it didn't reach the workspace). An edit refuses a token for
+    another workspace than this one (`service_id`); with none, nothing."""
+
+    workspace: str | None = None
+    workspace_id: str | None = None
+
+    def service_id(self) -> str | None:
+        return self.workspace_id
+
+    @classmethod
+    def of_check(cls, result: ConnectionCheckResponse, *, at: AwareDatetime) -> Self:
+        return (
+            super()
+            .of_check(result, at=at)
+            .model_copy(update={"workspace": result.workspace, "workspace_id": result.workspace_id})
+        )
