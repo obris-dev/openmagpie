@@ -369,6 +369,9 @@ REST_FRAMEWORK = {
         # OpenBower for the signal's columns; a CLI import is two, its
         # preview and the save).
         "openbower_signal": os.environ.get("OPENBOWER_SIGNAL_THROTTLE_RATE", "10/minute"),
+        # Every Slack channel list (a step's picker, opened again as it's
+        # edited; each is up to five calls to Slack).
+        "slack_channels": os.environ.get("SLACK_CHANNELS_THROTTLE_RATE", "30/minute"),
     },
 }
 

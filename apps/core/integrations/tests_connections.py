@@ -17,7 +17,7 @@ from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
 from integrations.models import Connection
 from integrations.services import ConnectionService
-from integrations.services._connection._cardinality import CardinalityRules
+from integrations.services._connection._rules import ConnectionRules
 from integrations.testing import CHECK_OK, OPENBOWER_KEY, OPENBOWER_SERVER, llm_body, openbower_body, with_check
 from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionInput
 from vault.models import Secret
@@ -147,7 +147,7 @@ class ConnectionApiTests(TestCase):
         # The second skips the service's own check, as a concurrent one would:
         # the database's one-per-kind key is what refuses it.
         with (
-            mock.patch.object(CardinalityRules, "refuse_create"),
+            mock.patch.object(ConnectionRules, "refuse_create"),
             self._with_check(CHECK_OK),
         ):
             resp = self.client.post(

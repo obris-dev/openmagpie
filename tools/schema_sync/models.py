@@ -74,6 +74,7 @@ from openmagpie_schema.openbower import (
 )
 from openmagpie_schema.resources import ResourceUsedByResponse
 from openmagpie_schema.send_test import TestSendResponse
+from openmagpie_schema.slack import SlackChannel, SlackChannelListResponse, SlackSettings
 from openmagpie_schema.source_kinds import SourceKindListResponse
 from openmagpie_schema.telemetry import TelemetryState
 from openmagpie_schema.watch import (
@@ -188,6 +189,10 @@ CONTRACT_MODELS = [
     LLMConnectionInUseResponse,
     OpenBowerSettings,
     OpenAICompatSettings,
+    SlackSettings,
+    # A Slack connection's channels (a Slack step's picker)
+    SlackChannel,
+    SlackChannelListResponse,
     # Saved OpenBower signals (Settings | OpenBower, `magpie openbower
     # signal`): read, create, import or edit (the webhook URL masked on read)
     OpenBowerSignalWire,
@@ -278,6 +283,7 @@ INPUT_MODELS = [
     ConnectionCheckInput,
     OpenBowerSettings,
     OpenAICompatSettings,
+    SlackSettings,
     WatchInput,
     WatchChangeInput,
     SemanticFilterActionInput,

@@ -1,0 +1,32 @@
+# The Slack app OpenMagpie posts as: at https://api.slack.com/apps, Create
+# New App, From a manifest, pick the workspace, paste this. Install it, then
+# give a Slack connection its Bot User OAuth Token (OAuth & Permissions).
+# Invite it to each channel it posts in (/invite @OpenMagpie).
+display_information:
+  name: OpenMagpie
+  description: Posts what your watches find.
+features:
+  bot_user:
+    display_name: OpenMagpie
+    always_online: false
+  # Its direct messages (the Messages tab), where a step can post to one
+  # person; read-only, since it only sends.
+  app_home:
+    home_tab_enabled: false
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: true
+oauth_config:
+  scopes:
+    bot:
+      # Post in the channels it's invited to (public or private) and to a
+      # person's messages with it, and list the channels and people to pick
+      # one. All needed; it posts in no channel it wasn't invited to.
+      - chat:write
+      - channels:read
+      - groups:read
+      - users:read
+settings:
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  # A rotating token expires in hours; a saved connection needs one that lasts.
+  token_rotation_enabled: false

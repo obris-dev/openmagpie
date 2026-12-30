@@ -36,9 +36,13 @@ same change.
   that keeps it (`report_due_at`) is its own column, never read as the
   record. An edit made meanwhile always keeps its own, and a lost write
   costs one more look, never a wrong decision: the record decides nothing,
-  with one exception. A step save refuses a new model choice that its
-  connection's last complete list doesn't hold, since that run would fail
-  anyway (`ResourcesMixin.model_refusal`). A choice nobody changed always
+  with two exceptions, each refusing nothing when the record can't say. A
+  step save refuses a new model choice that its connection's last complete
+  list doesn't hold, since that run would fail anyway
+  (`ResourcesMixin.model_refusal`). An edit refuses a Slack token for
+  another workspace than the one its connection's last check reached
+  (`SlackReport.service_id`), since its steps' channels are that
+  workspace's. A choice nobody changed always
   saves, and a list that can't say refuses nothing. A model belongs to its
   LLM: a changed model names its connection, and only "no model" follows
   the default.

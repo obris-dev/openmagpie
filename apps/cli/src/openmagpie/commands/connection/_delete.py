@@ -13,6 +13,7 @@ from contextlib import contextmanager
 
 import typer
 
+from openmagpie_schema.connection_kinds import CONNECTION_KINDS
 from openmagpie_schema.connection_refusals import ConnectionDefaultDeleteRefusedResponse, LLMConnectionInUseResponse
 
 from ... import console
@@ -36,7 +37,7 @@ def delete(
     connection_id: str = typer.Argument(..., help="Connection id."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt. Required for piped input."),
 ) -> None:
-    """Disconnect: the connection and its saved key are deleted. Destructive and not reversible."""
+    """Disconnect: the connection and its saved secret are deleted. Destructive and not reversible."""
     ac = app_ctx()
     connection = ac.api.connection.get(connection_id)
     if not yes:
@@ -45,7 +46,9 @@ def delete(
                 f"Piped input: can't prompt. Re-run with --yes to disconnect {label(connection)} ({connection.id})."
             )
             raise typer.Exit(code=1)
-        console.warn(f"Disconnect {label(connection)} ({connection.id})? Its saved key is deleted.")
+        console.warn(
+            f"Disconnect {label(connection)} ({connection.id})? Its saved {_secret_words(connection)} is deleted."
+        )
         if not typer.confirm("Disconnect?"):
             console.warn("Aborted.")
             raise typer.Exit(code=1)
@@ -86,3 +89,10 @@ def _another_of_its_kind(ac: AppContext, connection: ConnectionWire) -> str | No
     except ApiError:
         return None
     return next((c.id for c in listed if c.id != connection.id), None)
+
+
+def _secret_words(connection: ConnectionWire) -> str:
+    """What its secret is called ("API key", "bot token"); "secret" for a
+    kind this magpie doesn't know."""
+    kind = known_kind(connection)
+    return "secret" if kind is None else CONNECTION_KINDS[kind].secret_words()

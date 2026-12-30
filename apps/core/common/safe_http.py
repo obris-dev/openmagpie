@@ -14,9 +14,10 @@ trusted), unlike the operator-gated `validate_request_url` used for RSS feeds.
 
 `outbound_block_reason` is the policy check (`common.outbound_policy`, the
 WEBHOOK_* one unless a caller names another) every call to a user's address
-asks first: deliveries (`watches.actions._http_delivery`)
-and every call to OpenBower's API (`integrations.openbower.services.client`).
-`guarded_request` is how that client then calls: the pinned transport when private
+asks first: deliveries (`watches.actions._http_delivery`), every call to
+OpenBower's API (`integrations.openbower.services.client`) and to Slack's
+(`integrations.slack.services.client`). `guarded_request` is how those
+clients then call: the pinned transport when private
 addresses are blocked, never following a redirect. (Deliveries call through
 their own sender, re-checking the policy but not pinning.)
 

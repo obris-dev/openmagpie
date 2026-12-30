@@ -1,0 +1,46 @@
+"""`GET /v1/connections/<id>/slack-channels`: the channels a Slack
+connection's bot can see, for a Slack step's channel picker
+(`SlackChannelsOperation`). It calls Slack, so it's throttled per user, on
+its own (`slack_channels`), so a picker opened again doesn't hold up a
+connection's save."""
+
+from __future__ import annotations
+
+from rest_framework import status
+from rest_framework.response import Response
+
+from openmagpie_schema.connections import ConnectionKind
+
+from ..api import CallsOutThrottled, ConnectionNotFound, ConnectionScopedAPIView, connection_needed
+from ..services import ConnectionNeeded
+from .operations.channels import SlackChannelsOperation, SlackUnavailable
+
+
+class SlackChannelsView(CallsOutThrottled, ConnectionScopedAPIView):
+    """The workspace's channels, by name (`SlackChannelListResponse`). 404
+    for a connection that isn't Slack's; a saved token Slack won't take, or
+    one without a scope, is the coded 409 (enter it again); Slack asking to
+    slow down is a 503 (with `Retry-After` when it said), not answering a
+    502, each saying so."""
+
+    throttle_scope = "slack_channels"
+    calls_out = ("GET",)
+
+    def get(self, request, connection_id: str):
+        if self.connection.kind != ConnectionKind.SLACK:
+            raise ConnectionNotFound(connection_id)
+        try:
+            settings = self.connection_svc.usable_of(self.connection).settings
+            listed = SlackChannelsOperation(connection_id, settings).run()
+        except ConnectionNeeded as exc:
+            return connection_needed(exc)
+        except SlackUnavailable as exc:
+            return _unavailable(exc)
+        return Response(listed.model_dump(mode="json"))
+
+
+def _unavailable(exc: SlackUnavailable) -> Response:
+    if not exc.rate_limited:
+        return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+    headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after is not None else None
+    return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE, headers=headers)

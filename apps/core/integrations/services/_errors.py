@@ -16,12 +16,12 @@ from openmagpie_schema.connections import (
 )
 
 # Why a saved connection can't be used as it is (the 409's words).
-KEY_UNUSABLE = "the saved {label} API key can't be used anymore"
+KEY_UNUSABLE = "the saved {label} {secret} can't be used anymore"
 ROW_INVALID = "the saved {label} connection isn't valid anymore"
 NOT_CONNECTED = "{label} isn't connected to this account"
 NO_LLM = "this account has no LLM connection to run it on"
 ADDRESS_BLOCKED = "this server can't call {label}'s saved address now: {reason}"
-KEY_NOT_ACCEPTED = "{label} didn't accept the saved API key: it may have been revoked, or not be allowed to {doing}"
+KEY_NOT_ACCEPTED = "{label} didn't accept the saved {secret}: it may have been revoked, or not be allowed to {doing}"
 _RECONNECT = ConnectionProblem.RECONNECT
 # The same under the box on an edit, with what to enter there.
 AT_LIMIT = "You have {limit} {label} connections, the most an account can keep. Delete one first."
@@ -32,8 +32,8 @@ NO_DEFAULT = "{label} connections don't have a default. Leave it out."
 KEEP_A_DEFAULT = "This connection stays the default. To change that, make another connection the default."
 DELETE_DEFAULT = "The default connection can't be deleted while you have others. Make another one the default first."
 DEFAULT_TAKEN = "Another connection was made the default meanwhile. Reload and try again."
-RECONNECT_KEY = "The saved API key can't be used anymore. Enter it again."
-RECONNECT_ROW = "The saved connection isn't valid anymore. Enter its address and API key again."
+RECONNECT_KEY = "The saved {secret} can't be used anymore. Enter it again."
+RECONNECT_ROW = "The saved connection isn't valid anymore. Enter its address and {secret} again."
 
 
 def sentence(words: str) -> str:
@@ -120,7 +120,7 @@ class ConnectionNeeded(Exception):
     def key_unreadable(
         cls, kind: ConnectionKind, connection_id: str, settings: type[ConnectionSettingsBase] | None = None
     ) -> ConnectionNeeded:
-        words = KEY_UNUSABLE.format(label=kind_label(kind))
+        words = KEY_UNUSABLE.format(label=kind_label(kind), secret=CONNECTION_KINDS[kind].secret_words())
         secrets = settings.SECRET_FIELDS if settings is not None else ()
         return cls(kind, words, problem=_RECONNECT, connection_id=connection_id, fields=secrets, settings=settings)
 
@@ -148,5 +148,5 @@ class ConnectionNeeded(Exception):
         settings = CONNECTION_KINDS[kind].settings
         if settings is None:
             raise ValueError(f"key_not_accepted needs a kind of one settings model, not {kind!r}")
-        words = KEY_NOT_ACCEPTED.format(label=kind_label(kind), doing=doing)
+        words = KEY_NOT_ACCEPTED.format(label=kind_label(kind), secret=settings.secret_words(), doing=doing)
         return cls(kind, words, problem=_RECONNECT, connection_id=connection_id, fields=settings.SECRET_FIELDS)
