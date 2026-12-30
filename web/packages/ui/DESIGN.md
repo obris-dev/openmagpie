@@ -48,6 +48,11 @@ the same rules.
   being read, in its journey) holds that tint and isn't a link (you're
   there already), and its number fills with the brand teal (`SELECTED_ROW`,
   `StepNumber`'s `current`).
+- **Icons.** Heroicons' outline (one it lacks drawn at its stroke,
+  `WebhookIcon`), muted, the brand teal on the current item. Another
+  service's own mark (Slack in Settings' sidebar) is the file from that
+  service's media kit, in its own colours, never one drawn or recoloured
+  here (`SlackIcon`).
 - **Leaving the app.** A link to another site (a post on its source) opens
   in a new tab and starts with the outbound icon (`OutboundLink`: Heroicons'
   arrow out of a square, muted, before the first word): the first thing you
@@ -230,6 +235,18 @@ A hint line is a guess from the text; a callout is something a check found,
 with the one action that applies it: a hairline box on the wash, its words on
 the left (wrapping), the action at the right centered against them, no icon
 and no colour of its own.
+
+**Slack connections** (Settings | Slack) are such a list without a
+default: name, workspace (as its last check reached it) and status, a row's
+⋯ holding Edit, Check now and Delete. Its delete says the Slack app stays in
+the workspace.
+
+**A connection whose app is made in another service** (a Slack app) starts
+its New drawer with that service's steps, numbered, in a hairline box above
+the fields. The first is a button that opens the service in a new tab with
+our settings filled in (the outbound icon), so nothing is copied by hand;
+the rest say what to copy back and what to do there after. An edit has no
+steps.
 
 **A connection's page** (Settings | OpenBower) says whether the account is
 connected in a status line under its title, a `StatusDot` and `MetaLine`

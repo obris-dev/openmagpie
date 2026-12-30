@@ -44,6 +44,8 @@ class SlackCheckTests(SimpleTestCase):
         result, _ = self._check(httpx.Response(200, json=WORKS, headers={"x-oauth-scopes": "chat:write"}))
         self.assertEqual((result.ok, result.answered, result.field), (False, True, "bot_token"))
         self.assertIn("doesn't have channels:read", result.error or "")
+        # FAILS (its row shows no workspace) if a refusal drops the workspace it reached.
+        self.assertEqual((result.workspace, result.workspace_id), ("Acme", "T1"))
 
     def test_a_token_without_groups_read_is_refused(self) -> None:
         # The channel list asks for the private channels the bot is in.

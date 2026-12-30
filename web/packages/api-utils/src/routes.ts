@@ -69,6 +69,12 @@ export const apiRoutes = {
     checkNow: (id: string) => `/${VERSION}/connections/${encodeURIComponent(id)}/check`,
     /** The watches with a step that runs on an LLM connection (its Used by). */
     usedBy: (id: string) => `/${VERSION}/connections/${encodeURIComponent(id)}/used-by`,
+    /** Each connection of a kind that keeps a report, with its status as last checked. */
+    statuses: (kind: string) => withView(`/${VERSION}/connections/statuses`, { kind }),
+  },
+  slack: {
+    /** Slack's Create New App page with OpenMagpie's app manifest filled in. */
+    app: `/${VERSION}/slack/app`,
   },
   openbowerSignals: {
     index: `/${VERSION}/openbower/signals`,
@@ -300,6 +306,8 @@ export const webRoutes = {
   /** Settings | Webhooks with one webhook's Edit drawer open (a step's "Edit
    * in Settings", in a new tab). */
   settingsWebhookEdit: (id: string) => `/settings/webhooks?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
+  /** Settings | Slack: the account's Slack connections. */
+  settingsSlack: "/settings/slack",
   /** Settings | OpenBower: the account's OpenBower connection. */
   settingsOpenBower: "/settings/openbower",
   /** Settings | OpenBower with Import signal open (an OpenBower step's Send

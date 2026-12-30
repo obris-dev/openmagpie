@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { RESULT } from "@magpie/api-utils";
-import { fetchConnectionsPageWithCookie, fetchEnginesWithCookie } from "@magpie/api-utils/server";
+import { fetchConnectionStatusesWithCookie, fetchConnectionsPageWithCookie } from "@magpie/api-utils/server";
 
 import { LLM_AREA, settingsPageTitle } from "../_lib/settings-areas";
 import { LlmConnectionsList } from "./_components/llm-connections-list";
@@ -14,12 +14,15 @@ export const metadata: Metadata = { title: settingsPageTitle(LLM_AREA) };
  * resumes it). Statuses that couldn't be read show as such, with Retry. */
 export default async function LlmConnectionsPage() {
   const cookie = (await cookies()).toString();
-  const [page, engines] = await Promise.all([
+  const [page, statuses] = await Promise.all([
     fetchConnectionsPageWithCookie(cookie, LLM_KIND),
-    fetchEnginesWithCookie(cookie),
+    fetchConnectionStatusesWithCookie(cookie, LLM_KIND),
   ]);
   if (page.status !== RESULT.OK) throw new Error("LLM connections could not be loaded.");
   return (
-    <LlmConnectionsList initialPage={page.data} initialEngines={engines.status === RESULT.OK ? engines.data : null} />
+    <LlmConnectionsList
+      initialPage={page.data}
+      initialStatuses={statuses.status === RESULT.OK ? statuses.data : null}
+    />
   );
 }

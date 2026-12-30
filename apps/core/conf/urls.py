@@ -46,6 +46,8 @@ urlpatterns = [
     api_include(f"{_V1}/connections", "integrations.urls"),
     # The OpenBower signals an account saved.
     api_include(f"{_V1}/openbower/signals", "integrations.openbower.urls"),
+    # The Slack app to make for a Slack connection.
+    api_include(f"{_V1}/slack", "integrations.slack.urls"),
     # A backfill job's list + status by its own ULID (dependent records of an action,
     # so parent-qualified, like action-activity / action-deliveries; the submit is
     # action-scoped at /v1/actions/<id>/backfill ; see watches.urls.backfill).

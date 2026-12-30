@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from django.test import SimpleTestCase
 
-from openmagpie_schema.connection_reports import ConnectionReport, LLMReport
+from openmagpie_schema.connection_reports import ConnectionReport, LLMReport, SlackReport
 from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import ConnectionCheckResponse
 
@@ -86,3 +86,24 @@ class ShownTests(SimpleTestCase):
             (shown.available, shown.available_models, shown.problem, shown.field),
             (True, ["m2"], "no m1", "default_model"),
         )
+
+
+class SlackReportTests(SimpleTestCase):
+    reached = SlackReport.of_check(
+        ConnectionCheckResponse(ok=True, answered=True, workspace="Acme", workspace_id="T1"), at=NOW
+    )
+
+    def test_a_check_that_didnt_reach_slack_keeps_the_workspace_last_reached(self) -> None:
+        down = ConnectionCheckResponse(ok=False, answered=False, error="Slack didn't answer.")
+        report = SlackReport.of_check(down, at=NOW, prior=self.reached)
+        # FAILS (the Workspace column blanks, and an edit's workspace guard lapses) if a blip wipes it.
+        self.assertEqual((report.available, report.workspace, report.service_id()), (False, "Acme", "T1"))
+
+    def test_a_check_that_reached_another_workspace_replaces_it(self) -> None:
+        other = ConnectionCheckResponse(ok=True, answered=True, workspace="Beta", workspace_id="T2")
+        report = SlackReport.of_check(other, at=NOW, prior=self.reached)
+        self.assertEqual((report.workspace, report.workspace_id), ("Beta", "T2"))
+
+    def test_with_nothing_kept_there_is_no_workspace(self) -> None:
+        down = ConnectionCheckResponse(ok=False, answered=False, error="Slack didn't answer.")
+        self.assertEqual(SlackReport.of_check(down, at=NOW).workspace, None)

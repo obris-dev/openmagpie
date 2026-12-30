@@ -12,11 +12,10 @@ from rest_framework.test import APIClient
 from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
 from integrations.slack.words import ANOTHER_WORKSPACE
-from integrations.testing import llm_body, with_check
+from integrations.testing import SLACK_CHECK_OK as ACME
+from integrations.testing import llm_body, slack_body, with_check
 from openmagpie_schema.connections import ConnectionCheckResponse
 
-TOKEN = "xoxb-test-token"
-ACME = ConnectionCheckResponse(ok=True, answered=True, workspace="Acme")
 CLIENT = "integrations.slack.services.client"
 
 
@@ -25,10 +24,6 @@ SCOPES = {"x-oauth-scopes": "chat:write,channels:read,groups:read,users:read"}
 
 def workspace(name: str, team_id: str) -> dict[str, Any]:
     return {"ok": True, "team": name, "team_id": team_id, "user": "openmagpie"}
-
-
-def slack_body(token: str = TOKEN, **extra: Any) -> dict[str, Any]:
-    return {"kind": "slack", "settings": {"bot_token": token}, **extra}
 
 
 class SlackConnectionTests(TestCase):

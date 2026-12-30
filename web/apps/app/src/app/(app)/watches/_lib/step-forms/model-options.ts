@@ -1,6 +1,7 @@
 import type { EngineStatus } from "@magpie/schema";
 import { matchesWords, searchGroups } from "@magpie/ui";
 
+import { CONNECTION_STATUS } from "@/app/_lib/connection-status";
 import { choiceValue } from "./engine";
 
 /** Where the server's list of LLM connections stands: loading, failed, or
@@ -46,9 +47,6 @@ function notAvailableNow(engine: EngineStatus, model: string): boolean {
 /** Under Model when the server's list couldn't be read (with Retry). */
 export const MODELS_UNREAD = "Couldn't load the models.";
 
-/** A connection's status as its heading in the menu says it. */
-export const MODEL_GROUP_STATUS = { UNREACHABLE: "Can't reach", NOT_CHECKED: "Not checked yet" } as const;
-
 /** One choice in the Model menu: its value (`choiceValue`), its words, the
  * connection it's listed under (`group`, with that connection's status and
  * whether it's a warning; none for Default and an older step's row, above
@@ -89,7 +87,7 @@ function groupOf(engine: EngineStatus, saved: ModelChoice): ModelOption[] {
   const down = !engine.available && !waiting;
   const head = {
     group: engine.name,
-    status: down ? MODEL_GROUP_STATUS.UNREACHABLE : waiting ? MODEL_GROUP_STATUS.NOT_CHECKED : undefined,
+    status: down ? CONNECTION_STATUS.UNREACHABLE : waiting ? CONNECTION_STATUS.NOT_CHECKED : undefined,
     warning: down,
   };
   const models = engine.available_models ?? [];
@@ -173,7 +171,7 @@ export function pickedProblem(read: EngineRead, saved: ModelChoice): string | nu
   const runsOn = saved.connectionId ?? read.defaultConnectionId;
   const engine = read.engines.find((one) => one.connection_id === runsOn);
   if (!engine) return null;
-  if (awaitingCheck(engine)) return MODEL_GROUP_STATUS.NOT_CHECKED;
+  if (awaitingCheck(engine)) return CONNECTION_STATUS.NOT_CHECKED;
   if (!engine.available) return `Can't reach ${engine.name}`;
   if (saved.model && notAvailableNow(engine, saved.model)) return `${engine.name} didn't list ${saved.model}`;
   return null;

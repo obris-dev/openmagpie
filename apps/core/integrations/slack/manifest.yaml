@@ -1,7 +1,9 @@
-# The Slack app OpenMagpie posts as: at https://api.slack.com/apps, Create
-# New App, From a manifest, pick the workspace, paste this. Install it, then
-# give a Slack connection its Bot User OAuth Token (OAuth & Permissions).
-# Invite it to each channel it posts in (/invite @OpenMagpie).
+# The Slack app OpenMagpie posts as. Settings | Slack's New connection opens
+# Slack's Create New App page with this filled in (manifest.py); without the
+# web, paste it at https://api.slack.com/apps (Create New App, From a
+# manifest). Install it, then give a Slack connection its Bot User OAuth
+# Token (OAuth & Permissions), and invite it to each channel it posts in
+# (/invite @ and its display_name).
 display_information:
   name: OpenMagpie
   description: Posts what your watches find.

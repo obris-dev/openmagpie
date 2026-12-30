@@ -8,7 +8,7 @@ import {
   ActivityListResponseSchema,
   ActivitySummarySchema,
   ConnectionListResponseSchema,
-  EngineListResponseSchema,
+  ConnectionStatusListResponseSchema,
   FeedItemListResponseSchema,
   FeedListResponseSchema,
   FeedViewSchema,
@@ -22,7 +22,7 @@ import {
   type ActivitySummary,
   type ConnectionKind,
   type ConnectionListResponse,
-  type EngineListResponse,
+  type ConnectionStatusListResponse,
   type FeedItemListResponse,
   type FeedListResponse,
   type FeedView,
@@ -156,10 +156,14 @@ export async function fetchConnectionsPageWithCookie(
   );
 }
 
-/** Each LLM connection's models and status as last checked (no LLM is
- * called): Settings | LLM | Connections' Status column. */
-export async function fetchEnginesWithCookie(cookieHeader: string): Promise<ServerFetchResult<EngineListResponse>> {
-  return fetchParsedWithCookie(apiRoutes.engines, cookieHeader, EngineListResponseSchema);
+/** Each connection of `kind` (one that keeps a report: an LLM's, Slack's) with its
+ * status as last checked (no service is called): Settings' LLM and Slack
+ * lists' Status column (and Slack's Workspace). */
+export async function fetchConnectionStatusesWithCookie(
+  cookieHeader: string,
+  kind: ConnectionKind,
+): Promise<ServerFetchResult<ConnectionStatusListResponse>> {
+  return fetchParsedWithCookie(apiRoutes.connections.statuses(kind), cookieHeader, ConnectionStatusListResponseSchema);
 }
 
 /** Settings | Webhooks' first page. */

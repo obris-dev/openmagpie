@@ -87,24 +87,30 @@ class SaveCheck(NamedTuple):
     at: datetime
 
 
-def checked_fields(kind: ConnectionKind, check: SaveCheck) -> dict[str, Any]:
+def checked_fields(kind: ConnectionKind, check: SaveCheck, prior: ConnectionReport | None = None) -> dict[str, Any]:
     """A save's check as the columns its report write carries (a create's
-    insert, `record_check`); none for a kind that keeps no report."""
+    insert, `record_check` over the report it kept, `prior`); none for a
+    kind that keeps no report."""
     if not keeps_report(kind):
         return {}
-    return report_fields(report_class(kind).of_check(check.result, at=check.at))
+    return report_fields(report_class(kind).of_check(check.result, at=check.at, prior=prior))
 
 
-def check_report(kind: ConnectionKind, usable: UsableConnection | ConnectionNeeded) -> ConnectionReport:
+def check_report(
+    kind: ConnectionKind, usable: UsableConnection | ConnectionNeeded, prior: ConnectionReport | None = None
+) -> ConnectionReport:
     """Ask a connection's service now: its check's answer as its kind's
-    report (the shared one for a kind that keeps none), or why it can't be
-    used (unreachable with that reason; nothing is called)."""
+    report (the shared one for a kind that keeps none) over the one kept
+    (`prior`), or why it can't be used (unreachable with that reason;
+    nothing is called)."""
     now = timezone.now()
     cls = report_class(kind) if keeps_report(kind) else ConnectionReport
     if isinstance(usable, ConnectionNeeded):
         field = usable.fields[0] if usable.fields else None
-        return cls(available=False, unreachable_reason=str(usable), unreachable_field=field, reported_at=now)
-    return cls.of_check(ConnectionCheckOperation(usable.settings).run(), at=now)
+        result = ConnectionCheckResponse(ok=False, answered=False, error=str(usable), field=field)
+    else:
+        result = ConnectionCheckOperation(usable.settings).run()
+    return cls.of_check(result, at=now, prior=prior)
 
 
 class ReportRead(NamedTuple):
@@ -131,9 +137,10 @@ class ConnectionReports:
         self._usable_of = usable_of
 
     def of_kind(self, kind: ConnectionKind) -> builtins.list[ReportRead]:
-        """The account's connections of `kind` (all of them: a kind that
-        keeps a report has a limit), the default first, then by name, each
-        with its kept report."""
+        """The account's connections of `kind`, up to the kind's limit (a
+        kind that keeps a report has one; two creates at once can pass it,
+        and a row past it is left out), the default first (for a kind that
+        keeps one), then by name, each with its kept report."""
         limit = kind_limit(kind)
         if not keeps_report(kind) or limit is None:
             raise ValueError(f"{kind} connections keep no report to read, or have no limit to read them by")
@@ -155,7 +162,7 @@ class ConnectionReports:
         as the edit left it, its `updated_at` the edit's. Not kept, the edit
         still stands: the connection is made due, for the pass to report it."""
         kind = ConnectionKind(connection.kind)
-        if not (fields := checked_fields(kind, check)):
+        if not (fields := checked_fields(kind, check, prior=report_of(connection))):
             return
         row = self._rows(kind).filter(id=connection.id)
         try:
@@ -245,7 +252,7 @@ class ConnectionReports:
                 usable: UsableConnection | ConnectionNeeded = self._usable_of(row)
             except ConnectionNeeded as exc:
                 usable = exc
-            report = check_report(kind, usable)
+            report = check_report(kind, usable, prior=report_of(row))
             if keeps_report(kind):
                 # Of two checks that overlap (a lock that lapsed mid-check), the
                 # last to finish is kept: both are of this version, seconds apart.

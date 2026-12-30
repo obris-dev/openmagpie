@@ -54,11 +54,19 @@ class ConnectionReport(BaseModel):
         workspace's id); None for a kind whose service has one."""
         return None
 
+    def service_name(self) -> str | None:
+        """What the service calls that account (a Slack workspace's name);
+        None for a kind whose service has one."""
+        return None
+
     @classmethod
-    def of_check(cls, result: ConnectionCheckResponse, *, at: AwareDatetime) -> Self:
-        """A check's answer as a report. A service that replied answered,
-        so a refusal from it is a `problem` with its settings, not a reason
-        it can't be reached."""
+    def of_check(
+        cls, result: ConnectionCheckResponse, *, at: AwareDatetime, prior: ConnectionReport | None = None
+    ) -> Self:
+        """A check's answer as a report, over the one kept before it
+        (`prior`, for what a check that didn't get that far can't say). A
+        service that replied answered, so a refusal from it is a `problem`
+        with its settings, not a reason it can't be reached."""
         answered = result.ok or result.answered
         refused = answered and not result.ok
         return cls(
@@ -103,16 +111,20 @@ class LLMReport(ConnectionReport):
         return llm_serves(self.models, model)
 
     @classmethod
-    def of_check(cls, result: ConnectionCheckResponse, *, at: AwareDatetime) -> Self:
+    def of_check(
+        cls, result: ConnectionCheckResponse, *, at: AwareDatetime, prior: ConnectionReport | None = None
+    ) -> Self:
         # The check already caps its list at LLM_REPORT_MODELS_MAX.
         return super().of_check(result, at=at).model_copy(update={"models": result.models})
 
 
 class SlackReport(ConnectionReport):
-    """A Slack connection's report: plus the workspace its last check
-    reached (`workspace`, `workspace_id`), replaced by each check (none
-    when it didn't reach the workspace). An edit refuses a token for
-    another workspace than this one (`service_id`); with none, nothing."""
+    """A Slack connection's report: plus the workspace a check last
+    reached (`workspace`, `workspace_id`), replaced by each check that
+    reached one and kept by one that didn't (Slack down, a token it doesn't
+    take), so a blip never loses which workspace the connection is. An edit
+    refuses a token for another workspace than this one (`service_id`);
+    with none, nothing."""
 
     workspace: str | None = None
     workspace_id: str | None = None
@@ -120,10 +132,14 @@ class SlackReport(ConnectionReport):
     def service_id(self) -> str | None:
         return self.workspace_id
 
+    def service_name(self) -> str | None:
+        return self.workspace
+
     @classmethod
-    def of_check(cls, result: ConnectionCheckResponse, *, at: AwareDatetime) -> Self:
-        return (
-            super()
-            .of_check(result, at=at)
-            .model_copy(update={"workspace": result.workspace, "workspace_id": result.workspace_id})
-        )
+    def of_check(
+        cls, result: ConnectionCheckResponse, *, at: AwareDatetime, prior: ConnectionReport | None = None
+    ) -> Self:
+        report = super().of_check(result, at=at)
+        if result.workspace_id is None and isinstance(prior, SlackReport):
+            return report.model_copy(update={"workspace": prior.workspace, "workspace_id": prior.workspace_id})
+        return report.model_copy(update={"workspace": result.workspace, "workspace_id": result.workspace_id})

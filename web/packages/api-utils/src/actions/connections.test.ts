@@ -74,4 +74,24 @@ describe("connectionActions", () => {
     await connectionActions.usedBy("c1", "w9");
     expect(fetchMock.mock.calls[3]![0]).toBe("http://api.test/v1/connections/c1/used-by?limit=100&after=w9");
   });
+
+  it("reads a kind's statuses and the Slack app to make", async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
+      new Response(
+        JSON.stringify(
+          url.includes("/slack/app")
+            ? { create_url: "https://api.slack.com/apps?new_app=1", bot_name: "OpenMagpie" }
+            : { items: [] },
+        ),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { connectionActions } = await import("./connections");
+    await connectionActions.statuses("slack");
+    expect(fetchMock.mock.calls[0]![0]).toBe("http://api.test/v1/connections/statuses?kind=slack");
+    const app = await connectionActions.slackApp();
+    expect(fetchMock.mock.calls[1]![0]).toBe("http://api.test/v1/slack/app");
+    expect(app).toMatchObject({ data: { bot_name: "OpenMagpie" } });
+  });
 });

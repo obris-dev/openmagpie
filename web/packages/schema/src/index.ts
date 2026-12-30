@@ -212,7 +212,9 @@ export type {
 
 // An account's connections (Settings | OpenBower, Settings | LLM): read
 // masked, written by kind and settings, checked with the service, an LLM's
-// status as last checked (Check now); the coded 409s: a request needing one
+// status as last checked (Check now, and each of a kind's for Settings |
+// Slack, with its workspace); Slack's settings and the link that makes its
+// app; the coded 409s: a request needing one
 // it can't use, a delete of one in use (a delete of the default shows the
 // server's words, as any other coded refusal of a delete).
 export {
@@ -224,11 +226,15 @@ export {
   ConnectionMutationResponseSchema,
   ConnectionNeededResponseSchema,
   ConnectionProblemSchema,
+  ConnectionStatusItemSchema,
+  ConnectionStatusListResponseSchema,
   ConnectionStatusResponseSchema,
   ConnectionWireSchema,
   LLMConnectionInUseResponseSchema,
   OpenAICompatSettingsSchema,
   ReasoningEffortSchema,
+  SlackAppResponseSchema,
+  SlackSettingsSchema,
 } from "./generated";
 export type {
   ConnectionCheckInput,
@@ -239,10 +245,14 @@ export type {
   ConnectionMutationResponse,
   ConnectionNeededResponse,
   ConnectionProblem,
+  ConnectionStatusItem,
+  ConnectionStatusListResponse,
   ConnectionStatusResponse,
   ConnectionWire,
   LLMConnectionInUseResponse,
   ReasoningEffort,
+  SlackAppResponse,
+  SlackSettings,
 } from "./generated";
 
 // An account's saved OpenBower signals (Settings | OpenBower): read with the

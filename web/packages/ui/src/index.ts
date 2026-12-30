@@ -80,5 +80,6 @@ export type { PanelTab } from "./panel-tabs";
 export type { TimeFormat } from "./local-time-format";
 export { Sidebar, SidebarHeadScript, SIDEBAR_COLLAPSE_KEY } from "./sidebar";
 export { GripIcon } from "./grip-icon";
+export { SlackIcon } from "./slack-icon";
 export { WebhookIcon } from "./webhook-icon";
 export type { SidebarBackLink, SidebarNavItem, SidebarNavSection, SidebarUserNavItem } from "./sidebar";

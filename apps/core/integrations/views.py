@@ -1,5 +1,6 @@
 """`/v1/connections`: an account's connections (list, create, read, edit,
-delete), a check, Check now (`<id>/check`), and what runs on an LLM
+delete), a check, Check now (`<id>/check`), each one's status as last
+checked (`statuses`, per kind), and what runs on an LLM
 connection (`<id>/used-by`, `<id>/watches`; its delete refused while a step
 names it). A body is checked as the
 shared models say (`ConnectionInput`, `ConnectionCheckInput`, then its
@@ -16,9 +17,13 @@ from rest_framework.response import Response
 from accounts.api import AccountScopedAPIView
 from common.api_params import parse_after, parse_limit, wants_dry_run
 from common.pydantic_errors import pydantic_errors_to_drf
-from openmagpie_schema.connection_kinds import step_resource_kind
+from openmagpie_schema.connection_kinds import keeps_report, kind_limit, step_resource_kind
 from openmagpie_schema.connection_refusals import ConnectionDefaultDeleteRefusedResponse
-from openmagpie_schema.connection_status import ConnectionStatusResponse
+from openmagpie_schema.connection_status import (
+    ConnectionStatusItem,
+    ConnectionStatusListResponse,
+    ConnectionStatusResponse,
+)
 from openmagpie_schema.connections import (
     ConnectionCheckInput,
     ConnectionInput,
@@ -69,6 +74,11 @@ class _CallsOutThrottled(CallsOutThrottled):
     calls_out = ("POST", "PUT")
 
 
+def _kind_refused(raw_kind: str) -> Response:
+    choices = ", ".join(kind.value for kind in ConnectionKind)
+    return Response({"kind": [f"no connection kind {raw_kind}; one of: {choices}"]}, status=status.HTTP_400_BAD_REQUEST)
+
+
 class ConnectionListCreateView(_CallsOutThrottled, ConnectionSvcMixin, AccountScopedAPIView):
     """GET /v1/connections[?kind=] (newest first), POST /v1/connections."""
 
@@ -77,10 +87,7 @@ class ConnectionListCreateView(_CallsOutThrottled, ConnectionSvcMixin, AccountSc
         try:
             kind = ConnectionKind(raw_kind) if raw_kind else None
         except ValueError:
-            choices = ", ".join(kind.value for kind in ConnectionKind)
-            return Response(
-                {"kind": [f"no connection kind {raw_kind}; one of: {choices}"]}, status=status.HTTP_400_BAD_REQUEST
-            )
+            return _kind_refused(raw_kind or "")
         limit = parse_limit(request)
         # One row past the page proves there is a next one.
         rows = self.connection_svc.list(after=parse_after(request), limit=limit + 1, kind=kind)
@@ -223,6 +230,39 @@ class ConnectionCheckView(_CallsOutThrottled, ConnectionSvcMixin, AccountScopedA
         except PydanticValidationError as exc:
             return _invalid(exc)
         return Response(result.model_dump(mode="json"))
+
+
+def _kinds_with_status() -> list[ConnectionKind]:
+    """The kinds whose connections keep a status to list (a report, read up
+    to the kind's limit)."""
+    return [kind for kind in ConnectionKind if keeps_report(kind) and kind_limit(kind) is not None]
+
+
+class ConnectionStatusListView(ConnectionSvcMixin, AccountScopedAPIView):
+    """GET /v1/connections/statuses?kind=: each of the account's
+    connections of a kind that keeps a report (`ConnectionStatusListResponse`,
+    its order there), calling no service. 400 without a kind, or for one
+    that keeps none."""
+
+    def get(self, request):
+        raw_kind = request.query_params.get("kind") or ""
+        listed = _kinds_with_status()
+        choices = ", ".join(kind.value for kind in listed)
+        if not raw_kind:
+            return Response({"kind": [f"pick a kind: {choices}"]}, status=status.HTTP_400_BAD_REQUEST)
+        kind = next((kind for kind in listed if kind.value == raw_kind), None)
+        if kind is None:
+            return Response(
+                {"kind": [f"no status is kept for {raw_kind} connections; pick one of: {choices}"]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        items = [
+            ConnectionStatusItem.of_connection(
+                read.report, checking=read.checking, connection_id=str(read.connection.id)
+            )
+            for read in self.connection_svc.reports.of_kind(kind)
+        ]
+        return Response(ConnectionStatusListResponse(items=items).model_dump(mode="json"))
 
 
 class ConnectionCheckNowView(_CallsOutThrottled, ConnectionScopedAPIView):
