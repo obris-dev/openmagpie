@@ -1,15 +1,14 @@
 import {
-  ConnectionInputSchema,
   ConnectionKindSchema,
   OpenAICompatSettingsSchema,
   ReasoningEffortSchema,
-  type ConnectionStatusResponse,
   type ConnectionWire,
   type ReasoningEffort,
 } from "@magpie/schema";
 import type { ConnectionWrite } from "@magpie/api-utils";
-import { STATUS_TONE, URL_SCHEME, splitUrl, urlPartsOf, type StatusTone } from "@magpie/ui";
+import { URL_SCHEME, splitUrl, urlPartsOf } from "@magpie/ui";
 
+import { settingText } from "@/app/_lib/connection-form";
 import { newCheck, splitRefusalBy, type FormCheck } from "@/app/_lib/form-check";
 import { MASKED } from "@/app/_lib/masked";
 import { shownHost } from "@/app/_lib/webhook-target";
@@ -30,9 +29,6 @@ export const LLM_FIELD = {
   REASONING: "reasoning_effort",
   DEFAULT: "is_default",
 } as const;
-
-/** How long a name can be, from the contract. */
-export const NAME_MAX = ConnectionInputSchema.shape.name.unwrap().options[0].maxLength ?? undefined;
 
 /** Reasoning left unset: not sent, so the model thinks as it does by default. */
 export const REASONING_UNSET = "";
@@ -57,11 +53,6 @@ export type LlmFormValues = {
   isDefault: boolean;
 };
 
-function text(settings: Record<string, unknown>, field: string): string {
-  const value = settings[field];
-  return typeof value === "string" ? value : "";
-}
-
 function reasoningOf(value: unknown): LlmFormValues["reasoning"] {
   const parsed = ReasoningEffortSchema.safeParse(value);
   return parsed.success ? parsed.data : REASONING_UNSET;
@@ -77,10 +68,10 @@ export function llmFormOf(connection: ConnectionWire): LlmFormValues {
   const settings = connection.settings ?? {};
   return {
     name: connection.name,
-    address: text(settings, LLM_FIELD.ADDRESS),
+    address: settingText(settings, LLM_FIELD.ADDRESS),
     // A saved key comes back masked and is sent back so to keep it; none is "".
-    apiKey: text(settings, LLM_FIELD.KEY),
-    model: text(settings, LLM_FIELD.MODEL),
+    apiKey: settingText(settings, LLM_FIELD.KEY),
+    model: settingText(settings, LLM_FIELD.MODEL),
     reasoning: reasoningOf(settings[LLM_FIELD.REASONING]),
     isDefault: connection.is_default,
   };
@@ -88,7 +79,7 @@ export function llmFormOf(connection: ConnectionWire): LlmFormValues {
 
 /** Whether the connection has a key saved (sent back masked). */
 export function hasSavedKey(connection: ConnectionWire | null): boolean {
-  return text(connection?.settings ?? {}, LLM_FIELD.KEY) === MASKED;
+  return settingText(connection?.settings ?? {}, LLM_FIELD.KEY) === MASKED;
 }
 
 /** The settings a save or a check sends: the key as typed, or masked to keep
@@ -218,36 +209,11 @@ export function llmAddressHint(address: string): AddressHint | null {
 
 /** The connection's host, as its row shows it ("ollama.example.com:11434"). */
 export function llmHost(connection: ConnectionWire): string {
-  return shownHost(text(connection.settings ?? {}, LLM_FIELD.ADDRESS));
+  return shownHost(settingText(connection.settings ?? {}, LLM_FIELD.ADDRESS));
 }
 
 export function llmDefaultModel(connection: ConnectionWire): string {
-  return text(connection.settings ?? {}, LLM_FIELD.MODEL);
-}
-
-/** A connection's status as its row says it: the word, its tone, and the
- * reason behind it (what it couldn't reach, the problem it answered with). */
-export type LlmStatus = { label: string; tone: StatusTone; reason: string | null };
-
-export const LLM_STATUS = {
-  NOT_CHECKED: "Not checked yet",
-  CHECKING: "Checking…",
-  REACHABLE: "Reachable",
-  PROBLEM: "Problem",
-  UNREACHABLE: "Can't reach",
-} as const;
-
-/** What its last check found (none: not checked yet). */
-export function llmStatusOf(status: ConnectionStatusResponse | undefined): LlmStatus {
-  if (!status?.checked_at) {
-    const label = status?.checking ? LLM_STATUS.CHECKING : LLM_STATUS.NOT_CHECKED;
-    return { label, tone: STATUS_TONE.NEUTRAL, reason: null };
-  }
-  if (!status.available) {
-    return { label: LLM_STATUS.UNREACHABLE, tone: STATUS_TONE.WARNING, reason: status.unreachable_reason ?? null };
-  }
-  if (status.problem) return { label: LLM_STATUS.PROBLEM, tone: STATUS_TONE.WARNING, reason: status.problem };
-  return { label: LLM_STATUS.REACHABLE, tone: STATUS_TONE.POSITIVE, reason: null };
+  return settingText(connection.settings ?? {}, LLM_FIELD.MODEL);
 }
 
 /** A piece of a found address, `changed` where it differs from the typed one. */

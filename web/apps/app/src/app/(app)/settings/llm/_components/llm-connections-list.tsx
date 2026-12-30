@@ -1,14 +1,9 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
-import { RESULT, connectionActions, engineActions, isGone } from "@magpie/api-utils";
-import type {
-  ConnectionListResponse,
-  ConnectionStatusResponse,
-  ConnectionWire,
-  EngineListResponse,
-} from "@magpie/schema";
+import { connectionActions, isGone } from "@magpie/api-utils";
+import type { ConnectionListResponse, ConnectionStatusListResponse, ConnectionWire } from "@magpie/schema";
 import {
   Button,
   Dropdown,
@@ -18,19 +13,16 @@ import {
   DropdownMenu,
   EmptyState,
   MetaLine,
-  STATUS_TONE,
-  StatusDot,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-  Tooltip,
   useNotification,
 } from "@magpie/ui";
 
-import { ensureOk, redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { ensureOk } from "@/app/_lib/ensure-ok";
 import { deletedTitle } from "@/app/_lib/form-copy";
 import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
 import { announceLlmConnectionSaved, onLlmConnectionSaved } from "@/app/_lib/llm-connection-channel";
@@ -38,45 +30,37 @@ import { LLM_CONNECTION_RESOURCE } from "@/app/_lib/resource-kinds";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../../_components/list-footer";
-import { ReadFailed } from "../../../_components/read-failed";
 import { PAGE_WIDTH, PageFrame } from "../../../_components/page-frame";
 import { PageHeader } from "../../../_components/page-header";
+import { ConnectionStatusCell, StatusesReadFailed } from "../../_components/connection-status-cell";
 import { DeleteInUseDialog, useDeleteTarget } from "../../_components/delete-in-use-dialog";
 import { LLM_AREA, areaTitle } from "../../_lib/settings-areas";
+import { useConnectionStatuses } from "../../_lib/use-connection-statuses";
 import { useOpenAsked } from "../../_lib/use-open-asked";
 import {
   LLM_KIND,
-  LLM_STATUS,
   llmDefaultModel,
   llmHost,
-  llmStatusOf,
   madeDefaultWrite,
 } from "../_lib/llm-connection-form";
 import { DefaultDeleteDialog } from "./default-delete-dialog";
 import { LlmConnectionDrawer } from "./llm-connection-drawer";
 
-type Statuses = Map<string, ConnectionStatusResponse>;
-
-function statusesOf(engines: EngineListResponse): Statuses {
-  // Every item is a connection's (the engines list names no other).
-  return new Map((engines.items ?? []).flatMap((item) => (item.connection_id ? [[item.connection_id, item]] : [])));
-}
-
 /** Settings | LLM | Connections: the account's LLM connections, newest first
  * (the server's first page, then more by keyset), each with its address, how
- * its last check went (`/v1/engines`, read with the page on the server and
- * again after a change here; it calls no LLM) and its
+ * its last check went (`/v1/connections/statuses`, read with the page on the
+ * server and again after a change here; it calls no LLM) and its
  * default model. A name opens its Edit drawer; a row's ⋯ edits it, makes it
  * the default, checks it now or deletes it. The default can't be deleted
  * while others are left (its dialog says so); the last can, unless steps on
  * Default still run on it. */
 export function LlmConnectionsList({
   initialPage,
-  initialEngines,
+  initialStatuses,
 }: {
   initialPage: ConnectionListResponse;
   /** Null when the server couldn't read the statuses. */
-  initialEngines: EngineListResponse | null;
+  initialStatuses: ConnectionStatusListResponse | null;
 }) {
   const list = useKeysetList<ConnectionWire>(initialPage, (after) => connectionActions.listOfKind(LLM_KIND, after));
   const connections = list.items ?? [];
@@ -84,36 +68,8 @@ export function LlmConnectionsList({
   const notify = useNotification();
   const [editing, setEditing] = useState<ConnectionWire | null>(null);
   const deleting = useDeleteTarget<ConnectionWire>();
-  // Each connection's status as last checked (null: the read failed).
-  const [statuses, setStatuses] = useState<Statuses | null>(() => (initialEngines ? statusesOf(initialEngines) : null));
-  // The connections a Check now is waiting on.
-  const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
-  const [retrying, setRetrying] = useState(false);
-
-  async function readStatuses() {
-    const res = await engineActions.list();
-    if (redirectIfUnauthenticated(res)) return;
-    setStatuses(res.status === RESULT.OK ? statusesOf(res.data) : null);
-  }
-
-  // Read again after the list changes here (the first read came with the page).
-  const firstRead = useRef(true);
-  const reread = useEffectEvent(() => void readStatuses());
-  useEffect(() => {
-    if (firstRead.current) {
-      firstRead.current = false;
-      return;
-    }
-    reread();
-  }, [list.items]);
-
-  async function retryStatuses() {
-    setRetrying(true);
-    await readStatuses();
-    setRetrying(false);
-  }
-
   const { reload } = list;
+  const statuses = useConnectionStatuses({ kind: LLM_KIND, initial: initialStatuses, listed: list.items, gone });
   // Another tab's save (a step's Add a connection) shows here too.
   const heard = useEffectEvent(() => reload());
   useEffect(() => onLlmConnectionSaved(() => heard()), []);
@@ -149,31 +105,6 @@ export function LlmConnectionsList({
     reload();
   }
 
-  async function checkNow(connection: ConnectionWire) {
-    if (checking.has(connection.id)) return;
-    setChecking((now) => new Set(now).add(connection.id));
-    const res = await connectionActions.checkNow(connection.id);
-    setChecking((now) => {
-      const next = new Set(now);
-      next.delete(connection.id);
-      return next;
-    });
-    if (isGone(res)) return gone(connection);
-    if (!ensureOk(res, notify, "Couldn't check the connection")) return;
-    const status = llmStatusOf(res.data);
-    setStatuses((now) => new Map(now ?? []).set(connection.id, res.data));
-    notify({
-      title: `${connection.name}: ${status.label}`,
-      body: status.reason ?? undefined,
-      isError: status.tone !== STATUS_TONE.POSITIVE,
-    });
-  }
-
-  function statusOf(connection: ConnectionWire) {
-    if (checking.has(connection.id)) return { label: LLM_STATUS.CHECKING, tone: STATUS_TONE.NEUTRAL, reason: null };
-    return llmStatusOf(statuses?.get(connection.id));
-  }
-
   const newButton = (
     <Button size="sm" onClick={create}>
       New connection
@@ -194,13 +125,8 @@ export function LlmConnectionsList({
         </EmptyState>
       ) : (
         <div>
-          {statuses === null && (
-            <ReadFailed
-              words="Couldn't read how each connection's last check went."
-              onRetry={() => void retryStatuses()}
-              retrying={retrying}
-              className="mb-4"
-            />
+          {statuses.failed && (
+            <StatusesReadFailed onRetry={() => void statuses.retry()} retrying={statuses.retrying} />
           )}
           <Table>
             <TableHead>
@@ -216,7 +142,7 @@ export function LlmConnectionsList({
             </TableHead>
             <TableBody>
               {connections.map((connection) => {
-                const status = statusOf(connection);
+                const status = statuses.statusOf(connection);
                 const host = llmHost(connection);
                 const model = llmDefaultModel(connection);
                 return (
@@ -250,10 +176,7 @@ export function LlmConnectionsList({
                       <span title={host}>{host}</span>
                     </TableCell>
                     <TableCell>
-                      <Tooltip content={status.reason}>
-                        <StatusDot label={status.label} tone={status.tone} />
-                        {status.reason && <span className="sr-only">: {status.reason}</span>}
-                      </Tooltip>
+                      <ConnectionStatusCell status={status} />
                     </TableCell>
                     <TableCell className="hidden max-w-48 truncate text-muted md:table-cell">
                       <span title={model}>{model}</span>
@@ -273,7 +196,7 @@ export function LlmConnectionsList({
                               onSelect: () => void makeDefault(connection),
                             }}
                           />
-                          <DropdownItem onClick={() => void checkNow(connection)}>Check now</DropdownItem>
+                          <DropdownItem onClick={() => void statuses.checkNow(connection)}>Check now</DropdownItem>
                           <DropdownItem onClick={() => deleting.ask(connection)} className="text-danger">
                             Delete
                           </DropdownItem>
@@ -292,7 +215,7 @@ export function LlmConnectionsList({
         <LlmConnectionDrawer
           key={drawer.key}
           connection={editing ?? undefined}
-          reportedModels={(editing && statuses?.get(editing.id)?.available_models) || []}
+          reportedModels={(editing && statuses.of(editing.id)?.available_models) || []}
           first={connections.length === 0}
           open={drawer.open}
           onClose={drawer.close}

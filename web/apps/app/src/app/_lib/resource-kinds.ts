@@ -21,6 +21,7 @@ import {
   type WebhookWire,
 } from "@magpie/schema";
 
+import { CONNECTION_NOUN } from "./connection-form";
 import { announceLlmConnectionSaved, onLlmConnectionSaved } from "./llm-connection-channel";
 import type { ResourceKind } from "./resource-kind";
 import { announceSignalSaved, onSignalSaved } from "./signal-channel";
@@ -70,7 +71,7 @@ export const SIGNAL_RESOURCE: ResourceKind<OpenBowerSignalWire> = {
 /** An LLM connection (Settings | LLM | Connections), which a filter or
  * Extract step runs on. Its in-use code is the contract's `error` literal. */
 export const LLM_CONNECTION_RESOURCE: ResourceKind<ConnectionWire> = {
-  noun: { one: "connection", many: "connections" },
+  noun: CONNECTION_NOUN,
   list: (after) => connectionActions.listOfKind(ConnectionKindSchema.enum.llm, after),
   // Only an LLM connection: an address naming another kind's id reads as gone.
   get: async (id) => {

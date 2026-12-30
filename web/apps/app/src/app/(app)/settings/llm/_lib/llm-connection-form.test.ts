@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { ConnectionStatusResponse, ConnectionWire } from "@magpie/schema";
+import type { ConnectionWire } from "@magpie/schema";
 
 import {
   LLM_FIELD,
-  LLM_STATUS,
-  NAME_MAX,
   REASONING_UNSET,
   checkLlmForm,
   editedLlmFields,
@@ -15,7 +13,6 @@ import {
   llmFormOf,
   llmHost,
   llmShownFields,
-  llmStatusOf,
   looksSelfHosted,
   splitLlmRefusal,
   llmWriteOf,
@@ -51,10 +48,6 @@ describe("the LLM connection form", () => {
     });
     expect(hasSavedKey(SAVED)).toBe(true);
     expect(hasSavedKey({ ...SAVED, settings: { ...SAVED.settings, api_key: "" } })).toBe(false);
-  });
-
-  it("takes the name's limit from the contract", () => {
-    expect(NAME_MAX).toBe(255);
   });
 
   it("starts ticked as the default only for the account's first", () => {
@@ -164,34 +157,5 @@ describe("an address a check found", () => {
   it("reads back as the found address", () => {
     const found = "http://[::1]:8000/v1";
     expect(foundAddressParts("http://[::1]/v1", found).map((part) => part.text).join("")).toBe(found);
-  });
-});
-
-describe("an LLM connection's status", () => {
-  const unchecked: ConnectionStatusResponse = {
-    available: false,
-    checked_at: null,
-    checking: false,
-    field: null,
-    problem: null,
-    unreachable_reason: null,
-  };
-  const checked: ConnectionStatusResponse = { ...unchecked, available: true, checked_at: "2026-12-29T10:00:00Z" };
-
-  it("says not checked yet, or checking, before its first check", () => {
-    expect(llmStatusOf(undefined).label).toBe(LLM_STATUS.NOT_CHECKED);
-    expect(llmStatusOf({ ...unchecked, checking: true }).label).toBe(LLM_STATUS.CHECKING);
-  });
-
-  it("says reachable, a problem it answered with, or what it couldn't reach", () => {
-    expect(llmStatusOf(checked)).toMatchObject({ label: LLM_STATUS.REACHABLE, reason: null });
-    expect(llmStatusOf({ ...checked, problem: "doesn't serve m1" })).toMatchObject({
-      label: LLM_STATUS.PROBLEM,
-      reason: "doesn't serve m1",
-    });
-    expect(llmStatusOf({ ...checked, available: false, unreachable_reason: "timed out" })).toMatchObject({
-      label: LLM_STATUS.UNREACHABLE,
-      reason: "timed out",
-    });
   });
 });

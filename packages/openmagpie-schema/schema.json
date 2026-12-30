@@ -1749,8 +1749,114 @@
       "title": "ConnectionProblem",
       "type": "string"
     },
+    "ConnectionStatusItem": {
+      "description": "One of the account's connections of a kind and its status, as\n`GET /v1/connections/statuses?kind=` lists it.",
+      "properties": {
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "available_models": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Available Models",
+          "type": "array"
+        },
+        "checked_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checked At"
+        },
+        "checking": {
+          "default": false,
+          "title": "Checking",
+          "type": "boolean"
+        },
+        "connection_id": {
+          "title": "Connection Id",
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problem"
+        },
+        "unreachable_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unreachable Reason"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace"
+        }
+      },
+      "required": [
+        "available",
+        "connection_id"
+      ],
+      "title": "ConnectionStatusItem",
+      "type": "object"
+    },
+    "ConnectionStatusListResponse": {
+      "description": "`GET /v1/connections/statuses?kind=`: each of the account's\nconnections of a kind that keeps a report, up to the kind's limit, the\ndefault first (for a kind that keeps one), then by name, with its\nstatus as last checked, calling no service. Settings' lists read it;\n`/v1/engines` is the Model picker's and the CLI's.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ConnectionStatusItem"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "title": "ConnectionStatusListResponse",
+      "type": "object"
+    },
     "ConnectionStatusResponse": {
-      "description": "A connection's status as a client shows it (`of`): `POST\n/v1/connections/<id>/check` (Check now) answers it, the status as its\nservice says it now, or the one kept while a check of it is already\nrunning (`checking`); `/v1/engines` lists it per LLM connection.\n\nNot checked yet: `checked_at` None, so `available` is False with no\nreason. Available: the service answered, which isn't the same as\nusable: `problem` is it answering but refusing the connection's\nsettings (a key it doesn't take, no API at the address, a default model\nit doesn't serve, an answer too big or too slow), and `available_models`\nare the ones it serves (empty when it listed none). Not available: it\ncouldn't be reached (or a server error stood in for it);\n`unreachable_reason` says why and names the address the server tried,\n`available_models` is empty. `field` is the setting a reason or problem is about. A connection\nthat can't be used answers Check now with the coded 409 instead\n(`ConnectionNeededResponse`), its report kept as unreachable.",
+      "description": "A connection's status as a client shows it (`of`): `POST\n/v1/connections/<id>/check` (Check now) answers it, the status as its\nservice says it now, or the one kept while a check of it is already\nrunning (`checking`); `/v1/connections/statuses` lists it per\nconnection of a kind, and `/v1/engines` per LLM connection.\n\nNot checked yet: `checked_at` None, so `available` is False with no\nreason. Available: the service answered, which isn't the same as\nusable: `problem` is it answering but refusing the connection's\nsettings (a key it doesn't take, no API at the address, a default model\nit doesn't serve, an answer too big or too slow), and `available_models`\nare the ones it serves (empty when it listed none). Not available: it\ncouldn't be reached (or a server error stood in for it);\n`unreachable_reason` says why and names the address the server tried,\n`available_models` is empty. `field` is the setting a reason or problem is about. A connection\nthat can't be used answers Check now with the coded 409 instead\n(`ConnectionNeededResponse`), its report kept as unreachable.",
       "properties": {
         "available": {
           "title": "Available",
@@ -1816,6 +1922,18 @@
           ],
           "default": null,
           "title": "Unreachable Reason"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace"
         }
       },
       "required": [
@@ -2075,6 +2193,18 @@
           ],
           "default": null,
           "title": "Unreachable Reason"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workspace"
         }
       },
       "required": [
@@ -5691,6 +5821,25 @@
       "title": "SemanticFilterRunWire",
       "type": "object"
     },
+    "SlackAppResponse": {
+      "description": "`GET /v1/slack/app`: Slack's Create New App page with OpenMagpie's\napp manifest filled in (`create_url`, always https://api.slack.com),\nwhere the person picks the workspace and creates it, and the name the\napp's bot goes by there (`bot_name`, for `/invite @<it>`).",
+      "properties": {
+        "bot_name": {
+          "title": "Bot Name",
+          "type": "string"
+        },
+        "create_url": {
+          "title": "Create Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "create_url",
+        "bot_name"
+      ],
+      "title": "SlackAppResponse",
+      "type": "object"
+    },
     "SlackChannel": {
       "description": "One channel as Slack lists it: its id (what a step posts to), its\nname without `#`, whether it's private, and whether the bot is in it\n(it posts only where it's in: a public one it isn't in is invited to\nfirst; a private one it can see, it's in).",
       "properties": {
@@ -8907,6 +9056,12 @@
       "$ref": "#/$defs/ConnectionStatusResponse"
     },
     {
+      "$ref": "#/$defs/ConnectionStatusItem"
+    },
+    {
+      "$ref": "#/$defs/ConnectionStatusListResponse"
+    },
+    {
       "$ref": "#/$defs/ConnectionNeededResponse"
     },
     {
@@ -8929,6 +9084,9 @@
     },
     {
       "$ref": "#/$defs/SlackChannelListResponse"
+    },
+    {
+      "$ref": "#/$defs/SlackAppResponse"
     },
     {
       "$ref": "#/$defs/OpenBowerSignalWire"

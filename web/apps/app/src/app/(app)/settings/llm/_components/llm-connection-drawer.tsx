@@ -22,6 +22,7 @@ import {
 } from "@magpie/ui";
 
 import { SavedOr } from "@/app/(app)/_components/saved-or";
+import { CONNECTION_NAME_MAX } from "@/app/_lib/connection-form";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
@@ -35,7 +36,6 @@ import { LLM_AREA, SETTINGS_TITLE, areaTitle } from "../../_lib/settings-areas";
 import {
   LLM_FIELD,
   LLM_KIND,
-  NAME_MAX,
   REASONING_LABEL,
   REASONING_UNSET,
   checkLlmForm,
@@ -283,7 +283,7 @@ export function LlmConnectionDrawer({
           <Input
             id={id(LLM_FIELD.NAME)}
             value={values.name}
-            maxLength={NAME_MAX}
+            maxLength={CONNECTION_NAME_MAX}
             data-autofocus={!connection || undefined}
             invalid={Boolean(errors[LLM_FIELD.NAME])}
             aria-describedby={fieldMessageId(id(LLM_FIELD.NAME))}

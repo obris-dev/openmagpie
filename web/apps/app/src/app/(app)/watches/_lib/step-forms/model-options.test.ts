@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { EngineStatus } from "@magpie/schema";
 
+import { CONNECTION_STATUS } from "@/app/_lib/connection-status";
 import { choiceOf, choiceValue } from "./engine";
 import {
-  MODEL_GROUP_STATUS,
   llmServes,
   modelOptions,
   pickedProblem,
@@ -23,6 +23,7 @@ const engine = (connectionId: string, name: string, models: string[], defaultMod
   field: null,
   checked_at: "2026-12-28T12:00:00Z",
   checking: false,
+  workspace: null,
 });
 const home = engine("c-home", "Home Ollama", ["qwen3.5:9b", "llama3.2:3b"], "qwen3.5:9b");
 const openai = engine("c-openai", "OpenAI", ["gpt-5.4-mini"], "gpt-5.4-mini");
@@ -81,7 +82,7 @@ describe("the Model menu", () => {
 
   it("marks a connection it can't reach, and turns its models off", () => {
     const group = inGroup({ ...two, engines: [home, down] }, DEFAULT, "c-openai");
-    expect(group[0]).toMatchObject({ status: MODEL_GROUP_STATUS.UNREACHABLE, warning: true });
+    expect(group[0]).toMatchObject({ status: CONNECTION_STATUS.UNREACHABLE, warning: true });
     // FAILS if a step can be moved onto an LLM it can't reach.
     expect(group.length > 0 && group.every((option) => option.disabled)).toBe(true);
   });
@@ -96,7 +97,7 @@ describe("the Model menu", () => {
 
   it("says a connection hasn't been checked yet, and doesn't call its saved model gone", () => {
     const [saved] = inGroup({ ...two, engines: [home, unchecked] }, { connectionId: "c-openai", model: "phi4" }, "c-openai");
-    expect(saved?.status).toBe(MODEL_GROUP_STATUS.NOT_CHECKED);
+    expect(saved?.status).toBe(CONNECTION_STATUS.NOT_CHECKED);
     // FAILS ("(not available now)") if an LLM not checked yet reads as one that's down.
     expect(saved?.label).toBe("phi4");
   });
@@ -153,7 +154,7 @@ describe("the Model menu", () => {
 describe("what's wrong with the pick, for Check again", () => {
   it("names a connection not checked yet, one it can't reach, and a model it didn't list", () => {
     expect(pickedProblem({ ...two, engines: [home, unchecked] }, { connectionId: "c-openai", model: "" })).toBe(
-      MODEL_GROUP_STATUS.NOT_CHECKED,
+      CONNECTION_STATUS.NOT_CHECKED,
     );
     expect(pickedProblem({ ...two, engines: [home, down] }, { connectionId: "c-openai", model: "" })).toBe("Can't reach OpenAI");
     // Default follows the default connection.

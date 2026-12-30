@@ -1,4 +1,6 @@
-"""`GET /v1/connections/<id>/slack-channels`: the channels a Slack
+"""Slack's views. `GET /v1/slack/app`: the link that makes the Slack app
+with OpenMagpie's manifest filled in, and the bot's name, for Settings'
+New connection. `GET /v1/connections/<id>/slack-channels`: the channels a Slack
 connection's bot can see, for a Slack step's channel picker
 (`SlackChannelsOperation`). It calls Slack, so it's throttled per user, on
 its own (`slack_channels`), so a picker opened again doesn't hold up a
@@ -9,11 +11,22 @@ from __future__ import annotations
 from rest_framework import status
 from rest_framework.response import Response
 
+from accounts.api import AccountScopedAPIView
 from openmagpie_schema.connections import ConnectionKind
+from openmagpie_schema.slack import SlackAppResponse
 
 from ..api import CallsOutThrottled, ConnectionNotFound, ConnectionScopedAPIView, connection_needed
 from ..services import ConnectionNeeded
+from .manifest import bot_name, create_app_url
 from .operations.channels import SlackChannelsOperation, SlackUnavailable
+
+
+class SlackAppView(AccountScopedAPIView):
+    """Slack's Create New App page with OpenMagpie's manifest filled in
+    (`SlackAppResponse`); it reads no connection and calls nothing."""
+
+    def get(self, request):
+        return Response(SlackAppResponse(create_url=create_app_url(), bot_name=bot_name()).model_dump(mode="json"))
 
 
 class SlackChannelsView(CallsOutThrottled, ConnectionScopedAPIView):

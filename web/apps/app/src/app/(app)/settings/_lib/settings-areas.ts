@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import { SparklesIcon, TableCellsIcon } from "@heroicons/react/24/outline";
 import { webRoutes } from "@magpie/api-utils";
-import { WebhookIcon } from "@magpie/ui";
+import { SlackIcon, WebhookIcon } from "@magpie/ui";
 
 /** One area of Settings: its name (the sidebar item, and the page's title
  * unless it has its own `title`), its route, its icon, and the group it's
@@ -35,6 +35,14 @@ export const WEBHOOKS_AREA: SettingsArea = {
   group: "Sending",
 };
 
+/** Settings | Sending | Slack: the account's Slack workspaces. */
+export const SLACK_AREA: SettingsArea = {
+  name: "Slack",
+  href: webRoutes.settingsSlack,
+  icon: SlackIcon,
+  group: "Sending",
+};
+
 export const OPENBOWER_AREA: SettingsArea = {
   name: "OpenBower",
   href: webRoutes.settingsOpenBower,
@@ -44,7 +52,7 @@ export const OPENBOWER_AREA: SettingsArea = {
 
 /** Every area of Settings, in sidebar order, grouped. Adding one is a line
  * here and its page under `settings/`. `/settings` opens the first. */
-export const SETTINGS_AREAS: readonly SettingsArea[] = [LLM_AREA, WEBHOOKS_AREA, OPENBOWER_AREA];
+export const SETTINGS_AREAS: readonly SettingsArea[] = [LLM_AREA, WEBHOOKS_AREA, SLACK_AREA, OPENBOWER_AREA];
 
 /** Whether `pathname` is `route` or a page under it: `/settings/webhooks`
  * is within `/settings`, `/settingsx` isn't. */

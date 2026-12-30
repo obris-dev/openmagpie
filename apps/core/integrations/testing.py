@@ -23,6 +23,9 @@ OPENBOWER_KEY = "obw_live_secret"
 CHECK_OK = ConnectionCheckResponse(ok=True)
 # An LLM's check, listing the models it serves.
 LLM_CHECK_OK = ConnectionCheckResponse(ok=True, models=["m1", "m2"])
+# A Slack connection's made-up bot token, and its check reaching the Acme workspace.
+SLACK_TOKEN = "xoxb-test-token"
+SLACK_CHECK_OK = ConnectionCheckResponse(ok=True, answered=True, workspace="Acme", workspace_id="T1")
 # What a check that keeps a report runs, for a test patching it its own way.
 REPORT_CHECK = "integrations.services._connection._report.ConnectionCheckOperation"
 
@@ -39,6 +42,11 @@ def llm_body(url: str = "http://ollama.test:11434/v1", key: str = "", name: str 
         "name": name,
         "settings": {"api": "openai_compat", "base_url": url, "api_key": key, "default_model": "m1"},
     }
+
+
+def slack_body(token: str = SLACK_TOKEN, **extra: Any) -> dict[str, Any]:
+    """A Slack connection's create or edit body."""
+    return {"kind": "slack", "settings": {"bot_token": token}, **extra}
 
 
 def with_check(answer: ConnectionCheckResponse):

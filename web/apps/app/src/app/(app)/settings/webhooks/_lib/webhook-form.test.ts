@@ -87,6 +87,7 @@ describe("Settings' sidebar", () => {
       [["Connections", true]],
       [
         ["Webhooks", false],
+        ["Slack", false],
         ["OpenBower", false],
       ],
     ]);

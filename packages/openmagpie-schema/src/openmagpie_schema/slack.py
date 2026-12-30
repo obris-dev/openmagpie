@@ -1,7 +1,8 @@
 """Pure wire schemas for Slack: a Slack connection's settings
 (`SlackSettings`, a workspace through its app's bot token), and what it
 lists, the channels its bot can post to (`GET
-/v1/connections/{id}/slack-channels`), for a Slack step's channel picker."""
+/v1/connections/{id}/slack-channels`), for a Slack step's channel picker,
+and the Slack app to make for one (`GET /v1/slack/app`)."""
 
 from __future__ import annotations
 
@@ -92,3 +93,13 @@ class SlackChannelListResponse(BaseModel):
 
     items: list[SlackChannel] = Field(default_factory=list)
     complete: bool
+
+
+class SlackAppResponse(BaseModel):
+    """`GET /v1/slack/app`: Slack's Create New App page with OpenMagpie's
+    app manifest filled in (`create_url`, always https://api.slack.com),
+    where the person picks the workspace and creates it, and the name the
+    app's bot goes by there (`bot_name`, for `/invite @<it>`)."""
+
+    create_url: str
+    bot_name: str

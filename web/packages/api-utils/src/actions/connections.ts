@@ -4,9 +4,11 @@ import {
   ConnectionInputSchema,
   ConnectionListResponseSchema,
   ConnectionMutationResponseSchema,
+  ConnectionStatusListResponseSchema,
   ConnectionStatusResponseSchema,
   ConnectionWireSchema,
   ResourceUsedByResponseSchema,
+  SlackAppResponseSchema,
   type ConnectionKind,
 } from "@magpie/schema";
 import type { z } from "zod";
@@ -45,6 +47,12 @@ export const connectionActions = {
   /** Check now: ask a saved connection's service and keep what it says (a
    * check already running answers what's kept, `checking`). */
   checkNow: (id: string) => http.post(apiRoutes.connections.checkNow(id), ConnectionStatusResponseSchema),
+  /** Each of the account's connections of `kind` (one that keeps a report:
+   * an LLM's, Slack's) with its status as last checked; it calls no service. */
+  statuses: (kind: ConnectionKind) => http.get(apiRoutes.connections.statuses(kind), ConnectionStatusListResponseSchema),
+  /** Slack's Create New App page with OpenMagpie's app manifest filled in,
+   * and the name its bot goes by. */
+  slackApp: () => http.get(apiRoutes.slack.app, SlackAppResponseSchema),
   /** The watches with a step that runs on it (the default's counts the steps
    * that name none), newest first; with `after`, the next page of the rest. */
   usedBy: (id: string, after?: string | null) =>

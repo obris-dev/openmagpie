@@ -1,7 +1,8 @@
 """A connection's status as every client is shown it
-(`ConnectionStatusResponse`): Check now's answer, and each of
-`/v1/engines`'s items (`engine.EngineStatus`), built from what its service
-last reported (`connection_reports`)."""
+(`ConnectionStatusResponse`): Check now's answer, each of
+`/v1/connections/statuses`'s items (`ConnectionStatusItem`) and of
+`/v1/engines`'s (`engine.EngineStatus`), built from what its service last
+reported (`connection_reports`)."""
 
 from __future__ import annotations
 
@@ -14,7 +15,8 @@ class ConnectionStatusResponse(BaseModel):
     """A connection's status as a client shows it (`of`): `POST
     /v1/connections/<id>/check` (Check now) answers it, the status as its
     service says it now, or the one kept while a check of it is already
-    running (`checking`); `/v1/engines` lists it per LLM connection.
+    running (`checking`); `/v1/connections/statuses` lists it per
+    connection of a kind, and `/v1/engines` per LLM connection.
 
     Not checked yet: `checked_at` None, so `available` is False with no
     reason. Available: the service answered, which isn't the same as
@@ -35,6 +37,10 @@ class ConnectionStatusResponse(BaseModel):
     field: str | None = None
     checked_at: AwareDatetime | None = None
     checking: bool = False
+    # What the service calls the account a check last reached (a Slack
+    # workspace's name, kept by a check that didn't reach one); None for a
+    # kind whose service has one, or before any check reached it.
+    workspace: str | None = None
 
     @classmethod
     def of(cls, report: ConnectionReport | None, *, checking: bool) -> ConnectionStatusResponse:
@@ -54,4 +60,30 @@ class ConnectionStatusResponse(BaseModel):
             field=report.field if up else report.unreachable_field,
             checked_at=report.reported_at,
             checking=checking,
+            workspace=report.service_name(),
         )
+
+
+class ConnectionStatusItem(ConnectionStatusResponse):
+    """One of the account's connections of a kind and its status, as
+    `GET /v1/connections/statuses?kind=` lists it."""
+
+    connection_id: str
+
+    @classmethod
+    def of_connection(
+        cls, report: ConnectionReport | None, *, checking: bool, connection_id: str
+    ) -> ConnectionStatusItem:
+        """A connection's kept report as the list shows it (`of`), with its id."""
+        shown = ConnectionStatusResponse.of(report, checking=checking)
+        return cls(**shown.model_dump(), connection_id=connection_id)
+
+
+class ConnectionStatusListResponse(BaseModel):
+    """`GET /v1/connections/statuses?kind=`: each of the account's
+    connections of a kind that keeps a report, up to the kind's limit, the
+    default first (for a kind that keeps one), then by name, with its
+    status as last checked, calling no service. Settings' lists read it;
+    `/v1/engines` is the Model picker's and the CLI's."""
+
+    items: list[ConnectionStatusItem] = Field(default_factory=list)
