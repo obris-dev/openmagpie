@@ -17,9 +17,10 @@ import httpx
 
 from openmagpie_schema.watch import StepTestResponse
 from openmagpie_schema.watch_enums import WatchActionRunState
+from watches import run_messages
 
 from ..actions._delivery_action import SendTarget, TestReading
-from ..actions._http_delivery import HttpDelivery, ReadLimit, deliver
+from ..actions._http_delivery import AnswerRefusalReader, HttpDelivery, ReadLimit, deliver
 
 # A test waits less than a step's delivery (each phase of the call: connect,
 # send, the status line); the person is watching the button.
@@ -47,11 +48,13 @@ _LOG_ACTION_ID = "test"
 
 class AnswerReader(Protocol):
     """What reads a test's answer: whether it reads the body at all
-    (`test_reads_answer`), the result it makes of the status and the body
-    (`result_for`, as a run's), and what the receiver said in it
-    (`test_reading`). A step's `HttpDeliveryAction` is one."""
+    (`test_reads_answer`), a refusal in a 2xx one (`answer_refusal`, as a
+    run's), the result it makes of the status and the body (`result_for`,
+    as a run's), and what the receiver said in it (`test_reading`). A step's
+    `HttpDeliveryAction` is one."""
 
     test_reads_answer: ClassVar[bool]
+    answer_refusal: ClassVar[AnswerRefusalReader | None]
 
     def result_for(self, http_status: int, response: httpx.Response | None, /) -> dict[str, Any]: ...
 
@@ -62,6 +65,7 @@ class _StatusOnly:
     """The status alone: the body is never read, and nothing said in it."""
 
     test_reads_answer: ClassVar[bool] = False
+    answer_refusal: ClassVar[AnswerRefusalReader | None] = None
 
     def result_for(self, http_status: int, response: httpx.Response | None, /) -> dict[str, Any]:
         return {}
@@ -76,9 +80,11 @@ STATUS_ONLY: AnswerReader = _StatusOnly()
 def send_test(target: SendTarget, body: dict[str, Any], *, reader: AnswerReader, log_label: str) -> StepTestResponse:
     """Send `body` to `target` as a test and say what came back: a 2xx with
     what the receiver took (`reader.test_reading`); a permanent refusal
-    (blocked, a redirect, a 4xx) in `target`'s words, and the receiver's when
-    it gave some; a failure a run would retry (5xx, 429) by its status alone,
-    or `UNREACHABLE` with no answer at all (never a run's "will retry")."""
+    (blocked, a redirect, a 4xx, or one read in a 2xx answer) in `target`'s
+    or the reader's words, and the receiver's when it gave some; a failure a
+    run would retry by its status alone (5xx, 429), in the reader's words
+    when it was read in a 2xx answer (Slack asking to slow down), or
+    `UNREACHABLE` with no answer at all (never a run's "will retry")."""
     started = time.monotonic()
     result = deliver(
         HttpDelivery(
@@ -93,6 +99,7 @@ def send_test(target: SendTarget, body: dict[str, Any], *, reader: AnswerReader,
             timeout_seconds=TEST_TIMEOUT_SECONDS,
             read_response=reader.test_reads_answer,
             read_limit=_TEST_READ_LIMIT,
+            answer_refusal=type(reader).answer_refusal,
         ),
         reader.result_for,
     )
@@ -110,7 +117,9 @@ def send_test(target: SendTarget, body: dict[str, Any], *, reader: AnswerReader,
             ok=False, http_status=status, error=result.error or None, duration_ms=duration_ms, detail=reading.detail
         )
     if result.state == WatchActionRunState.FAILED:
+        # A failure in the receiver's own words (Slack asking to slow down) says why; a status alone says the rest.
+        said = result.error if result.error and result.error != run_messages.TRANSIENT else None
         return StepTestResponse(
-            ok=False, http_status=status, error=None if status is not None else UNREACHABLE, duration_ms=duration_ms
+            ok=False, http_status=status, error=said if status is not None else UNREACHABLE, duration_ms=duration_ms
         )
     raise ValueError(f"no test answer for a delivery that ended {result.state!r}")

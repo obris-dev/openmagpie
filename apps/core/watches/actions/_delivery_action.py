@@ -1,16 +1,19 @@
 """`HttpDeliveryAction`: the shared run for the delivery kinds that send to a
-receiver (webhook, bower), as `EngineActionMixin` is for the LLM kinds. Every
+receiver (webhook, bower, slack), as `EngineActionMixin` is for the LLM kinds. Every
 one does the same steps: load its typed config, resolve where it sends (its
 own target, or its resource's, read at send time), build its body, deliver. A kind supplies
 only what differs: `target` (where, how, and the words for its permanent
-outcomes), `body`, and `result_for`; the attempt and its status handling are
-`_http_delivery`'s. A step's Send a test (`watches.operations.step_test`)
+outcomes), `body`, and `result_for`, and for a receiver that refuses in a
+2xx answer, what reads that refusal (`answer_refusal`, which reads the
+answer, so its Send a test does too: `test_reads_answer`); the attempt and
+its status handling are `_http_delivery`'s. A step's Send a test (`watches.operations.step_test`)
 sends through the same `target`, `body` and `result_for`, and reads what the
 receiver said of it through `test_reading`.
 """
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, ClassVar
@@ -23,7 +26,7 @@ from watches import run_messages
 from watches.models import WatchAction
 
 from ._config import load_typed
-from ._http_delivery import DeliveryMessages, HttpDelivery, deliver
+from ._http_delivery import AnswerRefusalReader, DeliveryMessages, HttpDelivery, deliver
 from .protocol import ActionContext, ActionItem, ActionResult, DeliveryAction
 
 
@@ -37,7 +40,7 @@ class TargetUnavailableError(Exception):
 class SendTarget:
     """Where one delivery goes and how: the URL, the method, the headers for
     the exact bytes sent, and the words for its permanent outcomes, which say
-    where to fix it (the step, or the resource in Settings)."""
+    where to fix it (the step, or the resource it points at)."""
 
     url: str
     method: str
@@ -67,14 +70,25 @@ class HttpDeliveryAction[C: DeliveryConfigBase](DeliveryAction):
     # Whether its Send a test reads the receiver's answer (bounded), for what
     # `test_reading` says of it; else only the status, the body never read.
     test_reads_answer: ClassVar[bool] = False
+    # What reads a refusal in a 2xx answer (Slack's `ok: false`), None for a
+    # receiver that refuses by status. It reads the answer, so a kind with
+    # one reads its test's too (checked as the class is made).
+    answer_refusal: ClassVar[AnswerRefusalReader | None] = None
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if cls.answer_refusal is not None and not cls.test_reads_answer:
+            raise TypeError(f"{cls.__name__} reads a refusal in its answer, so it sets test_reads_answer")
 
     def target(self, config: C, *, account_id: str) -> SendTarget:
         """Where a step with `config` sends, read now. Raises
         `TargetUnavailableError` with the run's message when it can't."""
         raise NotImplementedError(f"{type(self).__name__} must say where it sends")
 
-    def body(self, action: WatchAction, items: list[ActionItem], context: ActionContext) -> dict[str, Any]:
-        """What's sent for `items`, as JSON."""
+    def body(
+        self, action: WatchAction, items: list[ActionItem], context: ActionContext, *, config: C
+    ) -> dict[str, Any]:
+        """What's sent for `items` by a step with `config`, as JSON."""
         raise NotImplementedError(f"{type(self).__name__} must build its body")
 
     def result_for(self, http_status: int, response: httpx.Response | None) -> dict[str, Any]:
@@ -102,8 +116,22 @@ class HttpDeliveryAction[C: DeliveryConfigBase](DeliveryAction):
             url=target.url,
             method=target.method,
             headers_for=target.headers_for,
-            body=self.body(action, items, context),
+            body=self.body(action, items, context, config=config),
             item_count=len(items),
             messages=target.messages,
+            answer_refusal=type(self).answer_refusal,
         )
         return deliver(delivery, self.result_for)
+
+
+def check_body_signature(action: object) -> None:
+    """Raise when an `HttpDeliveryAction`'s `body` can't take the call a run
+    and a Send a test make (`body(action, items, context, *, config=...)`):
+    a plugin's kind written for an older base fails as it registers, not on
+    every run."""
+    if not isinstance(action, HttpDeliveryAction):
+        return  # only an HTTP delivery is called with its config
+    try:
+        inspect.signature(action.body).bind(None, [], None, config=None)
+    except TypeError as exc:
+        raise ValueError(f"{type(action).__name__}.body must take (action, items, context, *, config): {exc}") from exc

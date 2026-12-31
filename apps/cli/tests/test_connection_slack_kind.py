@@ -14,9 +14,13 @@ from unittest import mock
 
 import typer
 
+from openmagpie import console as real_console
+from openmagpie.commands._shared import in_use
 from openmagpie.commands._shared.connections import create_command
-from openmagpie.commands.connection import _crud, _delete
+from openmagpie.commands.connection import _crud, _delete, _slack
+from openmagpie.http.errors import ApiError
 from openmagpie_schema.connections import ConnectionKind, ConnectionWire
+from openmagpie_schema.slack import SlackChannel, SlackChannelListResponse
 
 SLACK = ConnectionWire.model_validate(
     {
@@ -116,3 +120,120 @@ class SlackDeleteTests(unittest.TestCase):
                 _delete.delete.__wrapped__("c9", yes=False)
         # FAILS ("saved key") if delete doesn't say the kind's secret.
         self.assertIn("Its saved bot token is deleted.", console.warn.call_args_list[0].args[0])
+
+    def test_one_a_step_posts_through_is_refused_with_where_its_used(self) -> None:
+        refused = {"error": "slack_connection_in_use", "detail": "Used in 1 watch (LLM launches). Point ... first."}
+        with (
+            mock.patch.object(_delete, "app_ctx") as ctx,
+            mock.patch.object(in_use, "console") as console,
+            mock.patch.object(_delete, "console"),
+        ):
+            ctx.return_value.api.connection.get.return_value = SLACK
+            ctx.return_value.api.connection.delete.side_effect = ApiError(409, refused)
+            with self.assertRaises(typer.Exit):
+                _delete.delete.__wrapped__("c9", yes=True)
+        # FAILS (the raw 409) if only an LLM connection's in-use code is read.
+        self.assertEqual(console.error.call_args.args[0], refused["detail"])
+        self.assertEqual(console.hint.call_args.args[0], "List them: magpie watch list --connection c9")
+
+
+class SlackChannelsTests(unittest.TestCase):
+    def _channels(
+        self,
+        connection: ConnectionWire,
+        listed: SlackChannelListResponse | None = None,
+        *,
+        jsonl: bool = False,
+        search: str | None = None,
+    ) -> mock.Mock:
+        with (
+            mock.patch.object(_slack, "app_ctx") as ctx,
+            mock.patch.object(_slack, "console") as console,
+            mock.patch.object(_slack, "_emit_columns_items") as emit,
+        ):
+            ctx.return_value.api.connection.get.return_value = connection
+            ctx.return_value.api.connection.slack_channels.return_value = listed
+            console.EMPTY = real_console.EMPTY
+            try:
+                _slack.channels.__wrapped__(
+                    connection.id,
+                    search=search,
+                    columns=None,
+                    transpose=False,
+                    print_columns=False,
+                    jsonl=jsonl,
+                    output=None,
+                )
+            except typer.Exit as exit_:
+                console.exit_code = exit_.exit_code
+        console.api, console.emit = ctx.return_value.api, emit
+        return console
+
+    def _shown(self, console: mock.Mock) -> list[list[str]]:
+        given = console.emit.call_args.kwargs
+        records = [given["record_of"](item) for item in given["items"]]
+        columns = given["default_columns"]
+        return [[c.fmt(record[c.path]) if c.fmt else record[c.path] for c in columns] for record in records]
+
+    def test_it_lists_the_channels_and_says_to_invite_the_app_where_it_isnt(self) -> None:
+        listed = SlackChannelListResponse(
+            items=[
+                SlackChannel(id="C1", name="launches", is_member=True),
+                SlackChannel(id="C2", name="brand-alerts", is_private=True),
+            ],
+            complete=True,
+        )
+        console = self._channels(SLACK, listed)
+        self.assertEqual(
+            self._shown(console),
+            [["C1", "launches", real_console.EMPTY, "yes"], ["C2", "brand-alerts", "yes", "no"]],
+        )
+        self.assertIn("/invite", console.hint.call_args.args[0])
+        console.warn.assert_not_called()
+        # Rows for a script carry no hint.
+        console = self._channels(SLACK, listed, jsonl=True)
+        self.assertTrue(console.emit.call_args.kwargs["jsonl"])
+        console.hint.assert_not_called()
+
+    def test_a_list_that_isnt_all_of_them_says_so_even_when_empty(self) -> None:
+        listed = SlackChannelListResponse(
+            items=[SlackChannel(id="C1", name="launches", is_member=True)], complete=False
+        )
+        console = self._channels(SLACK, listed)
+        self.assertIn("not every channel", console.warn.call_args.args[0])
+        console.hint.assert_not_called()
+        console = self._channels(SLACK, SlackChannelListResponse(items=[], complete=False))
+        self.assertIn("not every channel", console.emit.call_args.kwargs["empty_msg"])
+        console = self._channels(SLACK, SlackChannelListResponse(items=[], complete=True))
+        self.assertIn("invite it", console.emit.call_args.kwargs["empty_msg"])
+
+    def test_another_kind_is_refused_before_any_call(self) -> None:
+        llm = SLACK.model_copy(update={"kind": ConnectionKind.LLM, "settings": {}})
+        console = self._channels(llm)
+        self.assertEqual(console.exit_code, 1)
+        console.api.connection.slack_channels.assert_not_called()
+
+    def test_a_search_keeps_the_channels_whose_name_has_it_in_any_case(self) -> None:
+        listed = SlackChannelListResponse(
+            items=[
+                SlackChannel(id="C1", name="launches", is_member=True),
+                SlackChannel(id="C2", name="brand-alerts"),
+            ],
+            complete=True,
+        )
+        console = self._channels(SLACK, listed, search=" Launch ")
+        self.assertEqual(self._shown(console), [["C1", "launches", real_console.EMPTY, "yes"]])
+        # The hint is about the channels shown: the app is in the one match.
+        console.hint.assert_not_called()
+
+    def test_a_search_that_matches_nothing_says_so_and_whether_that_was_every_channel(self) -> None:
+        listed = SlackChannelListResponse(items=[SlackChannel(id="C1", name="launches")], complete=True)
+        console = self._channels(SLACK, listed, search="alerts")
+        self.assertEqual(self._shown(console), [])
+        self.assertEqual(console.emit.call_args.kwargs["empty_msg"], 'No channel\'s name has "alerts".')
+        console = self._channels(SLACK, listed.model_copy(update={"complete": False}), search="alerts")
+        self.assertIn("not every channel", console.emit.call_args.kwargs["empty_msg"])
+
+    def test_a_blank_search_is_refused_before_any_call(self) -> None:
+        with self.assertRaises(typer.BadParameter):
+            self._channels(SLACK, search="  ")

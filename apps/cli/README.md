@@ -101,12 +101,13 @@ magpie connection create --kind slack                 # the bot token from piped
 magpie connection create --kind slack --name client   # a second workspace, named
 magpie connection check <connection_id>               # ask Slack now: does the token work, with the scopes it needs
 magpie connection edit <connection_id> --key          # a new token for the same workspace (a reinstalled app)
-magpie connection delete <connection_id>              # disconnect it: the saved token is deleted
+magpie connection slack channels <connection_id>      # the channels it can see, their ids, and whether the app is in each (--search <text>: by name)
+magpie connection delete <connection_id>              # disconnect it: the saved token is deleted; refused while a step posts through it
 ```
 
 ## Watches
 
-A watch subscribes to feeds and runs an ordered chain of steps (actions) over each new item: typically a `semantic_filter` (your natural-language criteria) followed by a `webhook`, `bower` or `log` delivery. A watch starts from its feeds' newest posts and runs on what they collect from then on. To also run it on posts a feed already has, create it with `is_active: false` and start it with `--occurred-since`:
+A watch subscribes to feeds and runs an ordered chain of steps (actions) over each new item: typically a `semantic_filter` (your natural-language criteria) followed by a `webhook`, `bower`, `slack` or `log` delivery. A watch starts from its feeds' newest posts and runs on what they collect from then on. To also run it on posts a feed already has, create it with `is_active: false` and start it with `--occurred-since`:
 
 ```bash
 magpie watch template > watch.yaml
@@ -195,7 +196,33 @@ magpie webhook test <webhook_id>             # sends a sample; prints the HTTP s
 magpie watch action config <action_id> webhook_id <webhook_id>   # a webhook step sends to it (its own url, method, headers and auth are cleared)
 ```
 
-Saved webhooks read secrets back as `***`, and an edit that leaves one so keeps it. `magpie webhook list` / `get` / `edit` / `delete` manage them; `delete` refuses a webhook a step sends to (`magpie watch list --webhook <webhook_id>` shows which). `magpie watch action test <action_id>` sends a test from a webhook or OpenBower step as saved (the watch's newest item, or a sample) and prints what came back; it exits 1 without a 2xx, as `webhook test` does.
+Saved webhooks read secrets back as `***`, and an edit that leaves one so keeps it. `magpie webhook list` / `get` / `edit` / `delete` manage them; `delete` refuses a webhook a step sends to (`magpie watch list --webhook <webhook_id>` shows which). `magpie watch action test <action_id>` sends a test from a webhook, OpenBower or Slack step as saved (the watch's newest item, or a sample) and prints what came back; it exits 1 without a 2xx, as `webhook test` does.
+
+### To Slack
+
+A `slack` action posts each item to a Slack channel as a card: its title linked to the post, then each of its `fields` (a list of `{label, input}`, at most 10, shown in that order) as `Label: value`, under an optional `message` line. Its `channel_id` is the channel's ID (it starts with C or G); the step keeps the channel's name from Slack when it's saved. A digest posts one message of cards, 15 to a message. It posts through a Slack connection (above), in a channel its app is in:
+
+```bash
+magpie connection slack channels <connection_id> --search launch   # pick the channel's ID
+magpie watch action template > step.yaml     # the slack kind's options
+magpie watch action add --watch <watch_id> -f step.yaml
+magpie watch action test <action_id>         # posts one test card; says why Slack refused one
+```
+
+```yaml
+kind: slack
+config:
+  connection_id: <connection id>
+  channel_id: <channel id>
+  message: New launch
+  fields:
+    - {label: Company, input: {step: <extract step id>, field: company}}
+    - {label: Points, input: score}
+```
+
+The step keeps the channel's name as Slack gives it when the step is saved (`channel_name`), and shows the channel by it.
+
+A Slack connection a step posts through can't be deleted until the step points at another or is removed (`magpie watch list --connection <connection_id>`).
 
 ### To OpenBower
 

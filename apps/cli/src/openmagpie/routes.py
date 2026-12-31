@@ -253,9 +253,14 @@ class connections:
 
     @staticmethod
     def watches(connection_id: str) -> str:
-        # The watches with a step that runs on the LLM connection: the watch
-        # list's shape, so `watch list --connection` reads it (as `webhooks.watches`).
+        # The watches with a step that uses the connection: the watch list's
+        # shape, so `watch list --connection` reads it (as `webhooks.watches`).
         return f"{_CONNECTIONS}/{connection_id}/watches"
+
+    @staticmethod
+    def slack_channels(connection_id: str) -> str:
+        # The channels a Slack connection's bot can see, for a Slack step's `channel_id`.
+        return f"{_CONNECTIONS}/{connection_id}/slack-channels"
 
 
 class openbower_signals:

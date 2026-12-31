@@ -79,6 +79,7 @@ CONNECTION_KINDS: dict[ConnectionKind, ConnectionKindSpec] = {
         cardinality=ConnectionCardinality.SEVERAL,
         limit=CONNECTIONS_PER_KIND_MAX,
         report=SlackReport,
+        step_resource=ActionResourceKind.SLACK_CONNECTION,
     ),
 }
 

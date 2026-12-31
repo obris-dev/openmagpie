@@ -62,7 +62,9 @@ same change.
   arrives, and from then on every kind uses it rather than a copy
   (`ResourceUsedBy` and `ResourceDeleteOperation` in
   `watches/operations/resource_steps.py`, over the schema's `ActionResource`,
-  shared by saved webhooks, saved signals and LLM connections). Stored and wire shapes name
+  shared by saved webhooks, saved signals and LLM and Slack connections; the
+  connections as a step's resource are one `ConnectionResources` over their
+  kind). Stored and wire shapes name
   their kind from the first (`Connection.kind`, a `ConnectionKind`), so a
   second kind is additive and an older client can read around
   it. A kind is what the thing is for, not how it's reached: one thing
@@ -84,9 +86,9 @@ same change.
   web's resource kinds (`web/apps/app/src/app/_lib/resource-kinds.ts`). Each
   table is held to its enum: by its type where the language can
   (`STEP_EDITORS: Record<WatchActionKind, ...>`), else by a test
-  (`test_every_resource_kind_has_a_spec`). The web's resource kinds are three
-  constants (`WEBHOOK_RESOURCE`, `SIGNAL_RESOURCE`, `LLM_CONNECTION_RESOURCE`)
-  still to become one `Record<ActionResourceKind, ResourceKind>`, once the
+  (`test_every_resource_kind_has_a_spec`). The web's resource kinds are four
+  constants (`WEBHOOK_RESOURCE`, `SIGNAL_RESOURCE`, and `LLM_CONNECTION_RESOURCE`
+  and `SLACK_CONNECTION_RESOURCE` from `connectionResource`) still to become one `Record<ActionResourceKind, ResourceKind>`, once the
   contract carries `ActionResourceKind`.
 - **An unexpected kind fails loudly.** Logic or a write over our own kinds or
   states raises on one it doesn't handle, through the shared preflight check
@@ -156,6 +158,11 @@ same change.
   outside clients are classes (`OpenBowerClient`), and each owns its shape:
   `SecretBox` (`vault/box.py`) seals strings and never picks a stored format,
   which the service that stores them owns.
+- **A write readies its own input.** What a save needs done to what it
+  saves (a kind's save hook: a Slack step's channel named) is done by the
+  service write itself, first thing, never left to each caller
+  (`SavePrepMixin.prepared`, called by `WatchActionService.add` /
+  `set_config` and `WatchService.create` / `update`).
 - **Pass ids, not objects, when the object isn't read.**
   `ResourceDeleteOperation(account_id, resource)` takes ids; a helper takes
   the object only when it reads its fields.

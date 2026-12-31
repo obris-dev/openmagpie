@@ -2,7 +2,7 @@
 #
 # A watch subscribes to one or more feeds and runs an ordered chain of
 # actions over each new item. v1 chains start with a semantic_filter (an
-# LLM relevance gate) followed by delivery actions (webhook, bower, log).
+# LLM relevance gate) followed by delivery actions (webhook, bower, slack, log).
 # Save and run:
 #   magpie watch create -f watch.yaml
 #

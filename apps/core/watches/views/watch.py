@@ -79,7 +79,7 @@ class WatchListCreateView(WatchSvcMixin, AccountScopedAPIView):
 
         if wants_dry_run(request):
             try:
-                self.watch_svc.action_svc.preview_chain_models(None, actions)
+                actions = self.watch_svc.action_svc.preview_chain(None, actions)
             except StepInputError as exc:
                 return chain_step_input_refused(exc)
             preview = self.watch_svc.build(name=d["name"], is_active=d["is_active"])
@@ -170,10 +170,11 @@ class WatchDetailView(WatchScopedAPIView):
         serializer = WatchCreateSerializer(data=request.data, context={"account_id": request.account_id})
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
-        edit = {"name": d["name"], "is_active": d["is_active"], "feed_ids": d["feed_ids"], "actions": d["actions"]}
+        actions = d["actions"]
+        edit = {"name": d["name"], "is_active": d["is_active"], "feed_ids": d["feed_ids"], "actions": actions}
         try:
             if wants_dry_run(request):
-                self.watch_svc.action_svc.preview_chain_models(self.watch.initial_path_id, d["actions"])
+                actions = self.watch_svc.action_svc.preview_chain(self.watch.initial_path_id, actions)
                 body = watch_mutation(
                     self.watch,
                     feed_ids=d["feed_ids"],
@@ -181,7 +182,7 @@ class WatchDetailView(WatchScopedAPIView):
                     feeds=self.watch_svc.feeds_with_source_counts(d["feed_ids"]),
                     dry_run=True,
                 ).model_dump(mode="json")
-                body["actions"] = preview_actions(d["actions"], account_id=request.account_id)
+                body["actions"] = preview_actions(actions, account_id=request.account_id)
                 return Response(body, status=status.HTTP_200_OK)
             updated = self.watch_svc.update(self.watch, **edit)
             return Response(

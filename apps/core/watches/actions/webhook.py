@@ -56,7 +56,9 @@ class WebhookAction(HttpDeliveryAction[WebhookConfig]):
             url=target.url, method=target.method.value, headers_for=target.sent_headers, messages=messages
         )
 
-    def body(self, action: WatchAction, items: list[ActionItem], context: ActionContext) -> dict[str, Any]:
+    def body(
+        self, action: WatchAction, items: list[ActionItem], context: ActionContext, *, config: WebhookConfig
+    ) -> dict[str, Any]:
         # Dedup is uniform across cadences: every item carries its `key` in the
         # body (instant is a one-item batch), so there's no separate header.
         return build_payload(action, items, context).model_dump(mode="json")

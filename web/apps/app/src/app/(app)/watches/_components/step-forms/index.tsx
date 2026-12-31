@@ -109,6 +109,8 @@ export const STEP_EDITORS: Record<WatchActionKind, StepEditor | null> = {
   extract: editor(EXTRACT_FORM, ExtractFields, (config) => ({ kind: "extract", config })),
   webhook: editor(WEBHOOK_FORM, WebhookFields, (config) => ({ kind: "webhook", config })),
   bower: editor(BOWER_FORM, BowerFields, (config) => ({ kind: "bower", config }), { save: bowerSave }),
+  // Its form comes next; until then it's greyed in the menu and its steps have no Edit.
+  slack: null,
   log: editor(LOG_FORM, LogFields, (config) => ({ kind: "log", config })),
 };
 

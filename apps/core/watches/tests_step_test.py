@@ -177,6 +177,7 @@ class StepTestTests(TestCase):
 
 class TestableKindsTests(SimpleTestCase):
     def test_the_built_in_kinds_that_send_a_test_are_the_ones_the_web_offers_it_on(self) -> None:
-        # The web's `sendsTest` (STEP_EDITORS, pinned in its index.test.ts) is on these two.
+        # The web's `sendsTest` (STEP_EDITORS, pinned in its index.test.ts) is on these.
         testable = {kind.value for kind in WatchActionKind if delivery_action_for(kind.value) is not None}
-        self.assertEqual(testable, {WatchActionKind.WEBHOOK.value, WatchActionKind.BOWER.value})
+        sends = {WatchActionKind.WEBHOOK.value, WatchActionKind.BOWER.value, WatchActionKind.SLACK.value}
+        self.assertEqual(testable, sends)

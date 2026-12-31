@@ -71,8 +71,8 @@ class WatchActionRunView(BaseModel):
     chain: its runs outlive it, so it opens, but has no place in today's
     chain). Empty when the watch is gone.
 
-    `delivery` is the run's latest delivery attempt (a webhook or OpenBower
-    step's; null for a step that delivers nothing, or before its first
+    `delivery` is the run's latest delivery attempt (a webhook, OpenBower or
+    Slack step's; null for a step that delivers nothing, or before its first
     attempt), with what it carried for this run's item (`RunDelivery.item`)."""
 
     run: WatchActionRunWire

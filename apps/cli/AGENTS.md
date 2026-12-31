@@ -26,10 +26,10 @@ Default `local` env: `server_url = "http://localhost:8000"`. Any other env name 
 ## Layout
 
 ```
-cli/src/openmagpie/
+apps/cli/src/openmagpie/
   routes.py          # path constants (routes.auth.tokens.refresh, ...)
-  constants.py       # wire-level enums (DeviceSessionStatus, BEARER_TOKEN_TYPE)
-  http.py            # MagpieClient transport (auto-refresh inside _refresh)
+  constants.py       # wire-level enums (DeviceSessionStatus, BEARER_SCHEME)
+  http/              # MagpieClient transport (__init__.py, auto-refresh inside _refresh); errors.py, identity.py
   api/               # SDK-style resource clients with Pydantic models
   context.py         # AppContext (config + http + api)
   config.py          # Pydantic-validated config; concurrent-safe save()
@@ -48,7 +48,7 @@ Argument rule, uniform across every noun:
 - **A bare positional is the resource's OWN id.** It never changes meaning between verbs under one noun.
 - **A scope flag appears only when the command has no own id to act on** (`list` / `add` / bulk `set`). A verb that is meaningful on BOTH one row and the whole set (`feed source seek`: move the polling watermark), or on a row and on one not made yet (`watch action fields`: an action's id, or `--watch --kind` for one not added), accepts either the own-id positional or the scope flag, exactly one required, and refuses both / neither up front (a usage error, exit 2). See the short-flag map below. (`set` = declaratively replace a whole COLLECTION by scope, e.g. `feed source set --feed`; it is NOT the single-resource mutation, which is `edit` by own id. Don't name a one-resource edit `set`.) One value inside a resource's config is `config <own_id> [key] [value]` (`watch action config`): no key shows the config, a key and value change that one value through the same preview and confirm as `edit`, and `null` sets a setting back to its default (read off the schema's model; an entry of a map of text keeps `null` as text). Where a step sends is the one exception: its own `url` and its saved resource's id (`webhook_id`, `signal_id`) are two sides of one choice, so setting one clears the other (the schema's `RESOURCE_FIELD` / `OWN_TARGET_FIELDS`), said in a note, and its own `url` is always a secret. `--secret` marks a secret value: never taken from argv, only piped or typed hidden, kept as text. The caller says so (only they know a new value is secret); a key whose current value comes back masked is refused without it, a guard that never decides alone. A setting made of several values with one secret among them is its own verb, set as a unit (`watch action auth <id> bearer|basic|api-key|none`: the options name the plain values, the secret is read hidden).
 - **Own-id mutations (`get` / `edit` / `delete`) take only the own id; the server resolves the parent and guards account scope** (e.g. `feed source delete <source_id>` deletes by id, with the server confirming the source belongs to a feed you own). The confirm prompt names the resolved resource itself, not its parent, when the wire carries no parent label (e.g. `SourceWire` has no feed name). The parent is a guard, never an id you have to look up first.
-- **`delete` is the single destructive verb on every noun** (`feed` / `watch` / `feed source` / `watch action` / `webhook` / `connection` / `openbower signal`). There is no `remove`: a child belongs to exactly one parent and isn't detachable, so removing it from the set IS deleting its row. One verb, predictable for humans and LLM callers.
+- **`delete` is the single destructive verb on every noun** (`feed` / `watch` / `feed source` / `watch action` / `webhook` / `connection` / `openbower signal`). There is no `remove`: a child belongs to exactly one parent and isn't detachable, so removing it from the set IS deleting its row. One verb, predictable for humans and LLM callers. The one exception is `auth token revoke`: a token is revoked, not deleted.
 - A scope flag is also forced when a resource is not addressable by its own id in the data layer. `WatchAction` and `Source` are both id-addressable (`watch action delete <action_id>` / `feed source delete <source_id>` need no scope, resolved via `/v1/feed-sources/<id>`); for any future resource that isn't, prefer adding id-only resolution over forcing the caller to supply a scope id.
 
 Short flags are decided once here, not per command. A flag gets a short only when it is unambiguous and frequently typed; long-only is fine, and inventing a short for symmetry is not.
@@ -56,7 +56,7 @@ Short flags are decided once here, not per command. A flag gets a short only whe
 | flag | short | note |
 |---|---|---|
 | `--file` | `-f` | reserved for file / config input, everywhere |
-| `--output` | `-o` | reserved for the output-file destination (write to a file instead of stdout), everywhere; already live on `feed`/`watch` create + `feed source` export, and `watch connect-bower --template`. NOT a format selector |
+| `--output` | `-o` | reserved for the output-file destination (write to a file instead of stdout), everywhere; live on the `template` commands, `feed source export`, every `get` / `list`, and `watch connect-bower --template`. NOT a format selector |
 | `--watch` | `-w` | scope (config commands; observability is action-scoped only, see below) |
 | `--action` | `-a` | scope; on `watch connect-bower`, the action sent to the signal instead of adding one |
 | `--state` | `-s` | filter, on subcommands |
@@ -68,14 +68,15 @@ Short flags are decided once here, not per command. A flag gets a short only whe
 | `--feed` | none | no good short once `-f` is files; scope on `feed source` / `feed item` ops, and on `watch list` (the watches that read a feed, via `GET /v1/feeds/<id>/watches`) |
 | `--webhook` | none | scope on `watch list` (the watches with a step that sends to a saved webhook, via `GET /v1/webhooks/<id>/watches`); `-w` is `--watch` |
 | `--signal` | none | scope on `watch list` (the watches with a step that sends to a saved OpenBower signal, via `GET /v1/openbower/signals/<id>/watches`); one scope flag at a time |
-| `--connection` | none | scope on `watch list` (the watches with a step that runs on an LLM connection, the default's counting the steps that name none, via `GET /v1/connections/<id>/watches`) |
+| `--connection` | none | scope on `watch list` (the watches with a step that uses a connection: an LLM it runs on, the default's counting the steps that name none, or a Slack workspace it posts through, via `GET /v1/connections/<id>/watches`) |
+| `--search` | none | a name filter on an unpaged list, applied in the CLI (`connection slack channels`: Slack's list has no name filter); `-s` is `--state` / `--server` |
 | `--after` | none | cursor, rarely hand-typed; `-a` is `--action` |
 | `--window` | none | the `summary` preset; long-only (`-w` is `--watch`) |
 | `--format` | none | config-doc output serialization (`yaml`/`json`) on the `template` / `export` commands. NOT the observability format selector (that is `--jsonl`, a data-row stream, not a document) |
 
 `--list` is RETIRED by the reshape, freeing its short: the `summary` vs `list` subcommand split replaced it, so `-l` is now `--limit` everywhere.
 
-**Every read offers machine output.** Uniformly across `feed` / `watch` / `webhook` / `connection` / `llm` / `openbower signal` / `activity` / `delivery`, every `get` and `list` view renders a human table by default and accepts `--jsonl` (NDJSON: one object per row, or the single object for `get`) + `-o <file>` (write there instead of stdout). New read commands MUST carry both. Single-object `get` and the whole-set lists (`feed source`, `watch action`, `llm`) are single-shot: `watch action` and `llm` are one call each, and `feed source` reads every page (`FeedApi.list_sources`, `?limit=1000` following `next_cursor`) before rendering, since export -> set must see the whole set; the cursor-paginated lists (`feed`, `watch`, `webhook`, `connection`, `openbower signal`, `feed item`, `activity`, `delivery`, `backfill`) page as below. (`backfill` is a flat top-level async-job noun: `submit` scopes the action via `--action`/`-a`, `status <job_id>` / `list` address the job by its own id.)
+**Every read offers machine output.** Uniformly across `feed` / `watch` / `webhook` / `connection` / `llm` / `openbower signal` / `activity` / `delivery`, every `get` and `list` view renders a human table by default and accepts `--jsonl` (NDJSON: one object per row, or the single object for `get`) + `-o <file>` (write there instead of stdout). New read commands MUST carry both. Single-object `get` and the whole-set lists (`feed source`, `watch action`, `llm`, `connection slack channels`) are single-shot: `watch action`, `llm` and `connection slack channels` are one call each (the server reads Slack's pages itself, up to 1,000 channels, and says when the list isn't complete), and `feed source` reads every page (`FeedApi.list_sources`, `?limit=1000` following `next_cursor`) before rendering, since export -> set must see the whole set; the cursor-paginated lists (`feed`, `watch`, `webhook`, `connection`, `openbower signal`, `feed item`, `activity`, `delivery`, `backfill`) page as below. (`backfill` is a flat top-level async-job noun: `submit` scopes the action via `--action`/`-a`, `status <job_id>` / `list` address the job by its own id.)
 
 **Exception -- `activity export` is file-only.** An export is an *artifact* (hand a file to a spreadsheet / Claude), not a browseable read view, so it inverts the contract above: `-o <file>` is REQUIRED (it never streams to stdout), and `--jsonl` selects the file's FORMAT (NDJSON instead of the default CSV) rather than toggling a stdout stream. `magpie activity export -a X --jsonl | jq` is therefore intentionally unsupported -- use `magpie activity list -a X --jsonl` for the stdout-streamable view. A future `delivery export` follows this same file-only shape. This is the ONLY read-surface command exempt from the "accepts `--jsonl` + `-o`, streams to stdout" rule; new browseable views still MUST carry both.
 
@@ -90,7 +91,9 @@ file or `$EDITOR`, as `feed`, `watch` and `webhook` do). An operation beyond the
 is its own verb, as its route is (`import`: `/v1/openbower/signals/import`). The service's connection stays `magpie
 connection` (any kind: one OpenBower, several LLMs). What steps use from a kind's connections is a noun of its own,
 named for the service, beside them: `magpie llm list`, the models a step can run on, read from the LLM connections'
-reports (`GET /v1/engines`).
+reports (`GET /v1/engines`). What one connection of a kind lists from its service is a subgroup of `connection` named
+for the kind, its route nested under the connection: `magpie connection slack channels <connection_id>`
+(`GET /v1/connections/<id>/slack-channels`); it refuses a connection of another kind before any call.
 
 Every noun now follows this shape; new commands MUST too. The one exception is
 tool-level meta-verbs that act on the CLI ITSELF, not a server resource: `magpie
@@ -115,11 +118,11 @@ ac.sign_out()                    # returns bool: server-side revoke success
 
 ## HTTP transport
 
-- `MagpieClient` in `http.py` is pure transport. Adds the server base URL + Bearer header.
+- `MagpieClient` in `http/` is pure transport. Adds the server base URL + Bearer header.
 - **TLS verification is explicit** on the underlying `httpx.Client` (`verify=_VERIFY_TLS`). Don't rely on httpx's default. `MAGPIE_INSECURE_SKIP_TLS_VERIFY=1` opts out for corporate-MITM scenarios.
 - **Two refresh triggers, both transparent to callers:**
   1. **Proactive (local clock).** `_ensure_fresh_token` rotates when within `REFRESH_LEEWAY_SECONDS` of expiry.
-  2. **Reactive (server 401).** `_authed_call` does a single-shot refresh-and-replay when an authenticated request returns 401, covering server-side early revocation (admin force-logout, key rotation, user revoking from another device). Single attempt only; the absence of a loop is the guard.
+  2. **Reactive (server 401).** `_authed_request` does a single-shot refresh-and-replay when an authenticated request returns 401, covering server-side early revocation (admin force-logout, key rotation, user revoking from another device). Single attempt only; the absence of a loop is the guard.
 - **Unauthenticated POSTs (`with_auth=False`) skip the retry path** because there's no token to refresh. Used by `/tokens/refresh` itself (would loop) and pre-login endpoints.
 - **Refresh failure: only 401 clears local creds.** Other non-2xx raise `ApiError` without clearing; a network blip or 5xx shouldn't sign the user out.
 - **`ApiError.__str__` deliberately OMITS the body.** Response bodies can carry tokens (the refresh-rotation path echoes them on success, a misbehaving server might echo them on failure too). Callers that want body info access `e.body` and own the print/redact decision.
@@ -136,7 +139,7 @@ shapes from the CLI's own models, never by diving into the server.
 `Any` / `dict[str, Any]` is allowed in exactly three places, and only
 these:
 
-1. **The `http.py` transport seam.** `get` / `post` / `_handle` return
+1. **The `http/` transport seam.** `get` / `post` / `_handle` return
    `Any` because the raw layer genuinely can't know the shape. Typing
    happens one layer up, in the `api/` client. Don't fake a type here.
 2. **The opaque request body.** User-authored config (YAML → `dict`) is
@@ -178,7 +181,7 @@ aligned divider, truncation) for every tabular surface; don't hand-roll
 `console.log(f"  {a} | {b}")` rows. Two layers sit on it:
 
 - **List views** (feed / watch / webhook / connection / llm / feed item / feed source / watch action /
-  watch action fields / activity / delivery) render through the dot-path `--columns` mechanic in
+  watch action fields / activity / delivery / openbower signal / backfill / auth token / connection slack channels) render through the dot-path `--columns` mechanic in
   `commands/_shared/columns/` (`extract.py` parses a `HEADER:path` token and
   renders a cell from the row's JSON; `options.py` declares the flag family;
   `render.py` is the emit, `_emit_columns_paginated` / `_emit_columns_items`).

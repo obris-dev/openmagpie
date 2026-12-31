@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import cached_property
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -69,6 +70,9 @@ class WatchDigestFlushOperation:
         self.account_id = str(window.account_id)
         self.action_id = str(window.action_id)
         self.now = now or timezone.now()
+        # How many posts the window holds, read once its first slice is full
+        # (it takes more than one): each slice's context carries it.
+        self.window_total: int | None = None
 
     @cached_property
     def run_svc(self) -> WatchActionRunService:
@@ -158,6 +162,9 @@ class WatchDigestFlushOperation:
         if not runs:
             self._close()
             return _SliceResult(outcome=None, more=False, count=0)
+        cap = settings.DIGEST_MAX_BATCH_ITEMS if max_items is None else min(max_items, settings.DIGEST_MAX_BATCH_ITEMS)
+        if self.window_total is None and len(runs) >= cap:
+            self.window_total = self.run_svc.digest_pending_count(action_id=self.action_id)
 
         if impl_err is not None:
             self.run_svc.complete_batch(
@@ -209,6 +216,7 @@ class WatchDigestFlushOperation:
             delivery=DeliveryCadence.DIGEST,
             window_since=since,
             window_until=until,
+            window_total=self.window_total,
             step_inputs=step_inputs,
         )
 

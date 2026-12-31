@@ -44,6 +44,7 @@
                   "extract": "#/$defs/ExtractRunWire",
                   "log": "#/$defs/LogRunWire",
                   "semantic_filter": "#/$defs/SemanticFilterRunWire",
+                  "slack": "#/$defs/SlackRunWire",
                   "webhook": "#/$defs/WebhookRunWire"
                 },
                 "propertyName": "kind"
@@ -63,6 +64,9 @@
                 },
                 {
                   "$ref": "#/$defs/BowerRunWire"
+                },
+                {
+                  "$ref": "#/$defs/SlackRunWire"
                 }
               ]
             },
@@ -837,7 +841,7 @@
             }
           ],
           "default": null,
-          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM or Slack connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
           "title": "Resource Name"
         },
         "summary": {
@@ -1098,6 +1102,7 @@
                   "extract": "#/$defs/ExtractActionWire",
                   "log": "#/$defs/LogActionWire",
                   "semantic_filter": "#/$defs/SemanticFilterActionWire",
+                  "slack": "#/$defs/SlackActionWire",
                   "webhook": "#/$defs/WebhookActionWire"
                 },
                 "propertyName": "kind"
@@ -1117,6 +1122,9 @@
                 },
                 {
                   "$ref": "#/$defs/BowerActionWire"
+                },
+                {
+                  "$ref": "#/$defs/SlackActionWire"
                 }
               ]
             },
@@ -2034,7 +2042,7 @@
       "type": "object"
     },
     "DeliveryCadence": {
-      "description": "Cadence of a DELIVERY action (webhook / bower / log): emit per item, or\nbatch a window into one emission. A field in the action's config, not\na separate kind.",
+      "description": "Cadence of a DELIVERY action (webhook / bower / slack / log): emit per item, or\nbatch a window into one emission. A field in the action's config, not\na separate kind.",
       "enum": [
         "instant",
         "digest"
@@ -2313,7 +2321,7 @@
             }
           ],
           "default": null,
-          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM or Slack connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
           "title": "Resource Name"
         },
         "summary": {
@@ -3827,7 +3835,7 @@
             }
           ],
           "default": null,
-          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM or Slack connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
           "title": "Resource Name"
         },
         "summary": {
@@ -4960,7 +4968,7 @@
             }
           ],
           "default": null,
-          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM or Slack connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
           "title": "Resource Name"
         },
         "summary": {
@@ -5604,7 +5612,7 @@
             }
           ],
           "default": null,
-          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM or Slack connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
           "title": "Resource Name"
         },
         "summary": {
@@ -5821,6 +5829,105 @@
       "title": "SemanticFilterRunWire",
       "type": "object"
     },
+    "SlackActionInput": {
+      "properties": {
+        "config": {
+          "$ref": "#/$defs/SlackConfig"
+        },
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "slack",
+          "default": "slack",
+          "title": "Kind",
+          "type": "string"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rank"
+        }
+      },
+      "required": [
+        "config"
+      ],
+      "title": "SlackActionInput",
+      "type": "object"
+    },
+    "SlackActionWire": {
+      "properties": {
+        "config": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SlackConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "slack",
+          "default": "slack",
+          "title": "Kind",
+          "type": "string"
+        },
+        "rank": {
+          "title": "Rank",
+          "type": "integer"
+        },
+        "resource_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM or Slack connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
+          "title": "Resource Name"
+        },
+        "summary": {
+          "$ref": "#/$defs/WatchActionConfigSummary"
+        }
+      },
+      "required": [
+        "rank"
+      ],
+      "title": "SlackActionWire",
+      "type": "object"
+    },
     "SlackAppResponse": {
       "description": "`GET /v1/slack/app`: Slack's Create New App page with OpenMagpie's\napp manifest filled in (`create_url`, always https://api.slack.com),\nwhere the person picks the workspace and creates it, and the name the\napp's bot goes by there (`bot_name`, for `/invite @<it>`).",
       "properties": {
@@ -5891,6 +5998,257 @@
         "complete"
       ],
       "title": "SlackChannelListResponse",
+      "type": "object"
+    },
+    "SlackConfig": {
+      "description": "Config for a WatchAction with kind == 'slack'.\n\nPosts to channel `channel_id` of the workspace of Slack connection\n`connection_id`; the connection's app must be in the channel. `message`\nis an optional line above the cards. `fields` lists each line a card\nshows, in order: its label and the input that fills it (`SlackField`:\n`[{\"label\": \"Points\", \"input\": \"score\"}]`); an item lacking one leaves\nits line out. The title linked to the item is on every card, not a field.\n`channel_name` is the channel's name as Slack gave it when the step was\nlast saved, for showing the step: the server fills it (what a client\nsends is replaced), keeping the saved one for the same channel.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched.",
+      "properties": {
+        "channel_id": {
+          "description": "The channel to post to: its id as Slack lists it.",
+          "title": "Channel Id",
+          "type": "string"
+        },
+        "channel_name": {
+          "default": "",
+          "description": "The channel's name when the step was last saved: the server fills it, what a client sends is replaced.",
+          "maxLength": 255,
+          "readOnly": true,
+          "title": "Channel Name",
+          "type": "string"
+        },
+        "connection_id": {
+          "description": "The Slack connection to post through.",
+          "title": "Connection Id",
+          "type": "string"
+        },
+        "delivery": {
+          "$ref": "#/$defs/DeliveryCadence",
+          "default": "instant"
+        },
+        "digest_interval_seconds": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Digest Interval Seconds",
+          "type": "integer"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/SlackField"
+          },
+          "maxItems": 10,
+          "title": "Fields",
+          "type": "array"
+        },
+        "message": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "connection_id",
+        "channel_id"
+      ],
+      "title": "SlackConfig",
+      "type": "object"
+    },
+    "SlackConnectionInUseResponse": {
+      "description": "`DELETE /v1/connections/{id}` refused (409) while steps post through\nthe Slack connection: the newest few watches they're in (`next_cursor`\nreads the rest from `GET /v1/connections/{id}/used-by`); point their\nsteps at another connection, or remove them, first.",
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "error": {
+          "const": "slack_connection_in_use",
+          "default": "slack_connection_in_use",
+          "title": "Error",
+          "type": "string"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Cursor"
+        },
+        "watch_count": {
+          "default": 0,
+          "title": "Watch Count",
+          "type": "integer"
+        },
+        "watches": {
+          "items": {
+            "$ref": "#/$defs/ResourceUse"
+          },
+          "title": "Watches",
+          "type": "array"
+        }
+      },
+      "required": [
+        "detail"
+      ],
+      "title": "SlackConnectionInUseResponse",
+      "type": "object"
+    },
+    "SlackField": {
+      "additionalProperties": false,
+      "description": "One line of a card: its label and the input that fills it (`_inputs`:\nan item field, `\"score\"`, or another step's output, `{\"step\": <id>,\n\"field\": \"company\"}`).",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/InputRef"
+        },
+        "label": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "input"
+      ],
+      "title": "SlackField",
+      "type": "object"
+    },
+    "SlackResult": {
+      "description": "Result a slack run writes to WatchActionRun.result: the HTTP status\nof the post, and Slack's code when it refused it (`error`, cut to\nSLACK_REFUSAL_MAX_LENGTH: `not_in_channel`, `channel_not_found`, ...).\n`missing`: the inputs from other steps it went without (their lines\nleft out), and why.",
+      "properties": {
+        "error": {
+          "default": "",
+          "maxLength": 100,
+          "title": "Error",
+          "type": "string"
+        },
+        "http_status": {
+          "title": "Http Status",
+          "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/MissingInput"
+          },
+          "title": "Missing",
+          "type": "array"
+        }
+      },
+      "required": [
+        "http_status"
+      ],
+      "title": "SlackResult",
+      "type": "object"
+    },
+    "SlackRunWire": {
+      "properties": {
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "completed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completed At"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "error": {
+          "default": "",
+          "title": "Error",
+          "type": "string"
+        },
+        "feed_item_id": {
+          "title": "Feed Item Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "slack",
+          "default": "slack",
+          "title": "Kind",
+          "type": "string"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SlackResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scheduled_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scheduled At"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "state": {
+          "$ref": "#/$defs/WatchActionRunState"
+        },
+        "watch_id": {
+          "title": "Watch Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "watch_id",
+        "action_id",
+        "feed_item_id",
+        "state"
+      ],
+      "title": "SlackRunWire",
       "type": "object"
     },
     "SlackSettings": {
@@ -7075,12 +7433,13 @@
       "type": "object"
     },
     "WatchActionKind": {
-      "description": "The kind of node in a watch's action chain ; selects the impl + the\nconfig/result contract.\n\nIts families:\n  - FILTER:   semantic_filter ; gates the chain (a pass=false GATES).\n  - EXTRACT:  extract ; hydrates declared fields onto the run's result.\n              Gates nothing, delivers nothing ; always advances.\n  - DELIVERY: webhook, bower, log ; webhook and bower send the item\n              to a receiver, log writes it to the server log.\nDelivery cadence (instant vs digest), on webhook, bower and log, is a\n`delivery` field in the action's config, NOT a separate kind.",
+      "description": "The kind of node in a watch's action chain ; selects the impl + the\nconfig/result contract.\n\nIts families:\n  - FILTER:   semantic_filter ; gates the chain (a pass=false GATES).\n  - EXTRACT:  extract ; hydrates declared fields onto the run's result.\n              Gates nothing, delivers nothing ; always advances.\n  - DELIVERY: webhook, bower, slack, log ; webhook, bower and slack send\n              the item to a receiver, log writes it to the server log.\nDelivery cadence (instant vs digest), on every delivery kind, is a\n`delivery` field in the action's config, NOT a separate kind.",
       "enum": [
         "semantic_filter",
         "extract",
         "webhook",
         "bower",
+        "slack",
         "log"
       ],
       "title": "WatchActionKind",
@@ -7098,6 +7457,7 @@
                   "extract": "#/$defs/ExtractActionWire",
                   "log": "#/$defs/LogActionWire",
                   "semantic_filter": "#/$defs/SemanticFilterActionWire",
+                  "slack": "#/$defs/SlackActionWire",
                   "webhook": "#/$defs/WebhookActionWire"
                 },
                 "propertyName": "kind"
@@ -7117,6 +7477,9 @@
                 },
                 {
                   "$ref": "#/$defs/BowerActionWire"
+                },
+                {
+                  "$ref": "#/$defs/SlackActionWire"
                 }
               ]
             },
@@ -7150,6 +7513,7 @@
                   "extract": "#/$defs/ExtractActionWire",
                   "log": "#/$defs/LogActionWire",
                   "semantic_filter": "#/$defs/SemanticFilterActionWire",
+                  "slack": "#/$defs/SlackActionWire",
                   "webhook": "#/$defs/WebhookActionWire"
                 },
                 "propertyName": "kind"
@@ -7169,6 +7533,9 @@
                 },
                 {
                   "$ref": "#/$defs/BowerActionWire"
+                },
+                {
+                  "$ref": "#/$defs/SlackActionWire"
                 }
               ]
             },
@@ -7206,6 +7573,7 @@
                     "extract": "#/$defs/ExtractRunWire",
                     "log": "#/$defs/LogRunWire",
                     "semantic_filter": "#/$defs/SemanticFilterRunWire",
+                    "slack": "#/$defs/SlackRunWire",
                     "webhook": "#/$defs/WebhookRunWire"
                   },
                   "propertyName": "kind"
@@ -7225,6 +7593,9 @@
                   },
                   {
                     "$ref": "#/$defs/BowerRunWire"
+                  },
+                  {
+                    "$ref": "#/$defs/SlackRunWire"
                   }
                 ]
               },
@@ -7335,7 +7706,7 @@
       "type": "object"
     },
     "WatchActionRunView": {
-      "description": "`GET /v1/action-activity/<id>`: one run (\"activity entry\") in full, with\nthe joined item / feed / action so a reader sees WHAT it judged and under\nWHICH action without a second call. `run` is NESTED (not inherited the way\nWatchActionDeliveryView extends its wire) because the item / feed / action are\npeer joins onto the run, not extra columns on it. The list returns the same\njoin as keyed side tables; the detail inlines the one item + feed it needs.\n`feed_item` / `feed` are null when the item has been pruned by retention (the\nrun still renders by `run.feed_item_id`); `action` is null only if it was\nremoved.\n\n`excerpt` is the start of the post's own text (its `content`, whitespace\nfolded, cut near RUN_EXCERPT_LENGTH characters, at a word where one falls\nin the second half): \"\" when the post has no text of its own (a bare\nlink) or is gone.\n\n`journey` is the post's way through the watch: every step of the watch's\nchain as it is now, in order, each with the same post's run there (this\nrun in its own place, unless its step has since been removed from the\nchain: its runs outlive it, so it opens, but has no place in today's\nchain). Empty when the watch is gone.\n\n`delivery` is the run's latest delivery attempt (a webhook or OpenBower\nstep's; null for a step that delivers nothing, or before its first\nattempt), with what it carried for this run's item (`RunDelivery.item`).",
+      "description": "`GET /v1/action-activity/<id>`: one run (\"activity entry\") in full, with\nthe joined item / feed / action so a reader sees WHAT it judged and under\nWHICH action without a second call. `run` is NESTED (not inherited the way\nWatchActionDeliveryView extends its wire) because the item / feed / action are\npeer joins onto the run, not extra columns on it. The list returns the same\njoin as keyed side tables; the detail inlines the one item + feed it needs.\n`feed_item` / `feed` are null when the item has been pruned by retention (the\nrun still renders by `run.feed_item_id`); `action` is null only if it was\nremoved.\n\n`excerpt` is the start of the post's own text (its `content`, whitespace\nfolded, cut near RUN_EXCERPT_LENGTH characters, at a word where one falls\nin the second half): \"\" when the post has no text of its own (a bare\nlink) or is gone.\n\n`journey` is the post's way through the watch: every step of the watch's\nchain as it is now, in order, each with the same post's run there (this\nrun in its own place, unless its step has since been removed from the\nchain: its runs outlive it, so it opens, but has no place in today's\nchain). Empty when the watch is gone.\n\n`delivery` is the run's latest delivery attempt (a webhook, OpenBower or\nSlack step's; null for a step that delivers nothing, or before its first\nattempt), with what it carried for this run's item (`RunDelivery.item`).",
       "properties": {
         "action": {
           "anyOf": [
@@ -7346,6 +7717,7 @@
                   "extract": "#/$defs/ExtractActionWire",
                   "log": "#/$defs/LogActionWire",
                   "semantic_filter": "#/$defs/SemanticFilterActionWire",
+                  "slack": "#/$defs/SlackActionWire",
                   "webhook": "#/$defs/WebhookActionWire"
                 },
                 "propertyName": "kind"
@@ -7365,6 +7737,9 @@
                 },
                 {
                   "$ref": "#/$defs/BowerActionWire"
+                },
+                {
+                  "$ref": "#/$defs/SlackActionWire"
                 }
               ]
             },
@@ -7432,6 +7807,7 @@
                   "extract": "#/$defs/ExtractRunWire",
                   "log": "#/$defs/LogRunWire",
                   "semantic_filter": "#/$defs/SemanticFilterRunWire",
+                  "slack": "#/$defs/SlackRunWire",
                   "webhook": "#/$defs/WebhookRunWire"
                 },
                 "propertyName": "kind"
@@ -7451,6 +7827,9 @@
                 },
                 {
                   "$ref": "#/$defs/BowerRunWire"
+                },
+                {
+                  "$ref": "#/$defs/SlackRunWire"
                 }
               ]
             },
@@ -7553,6 +7932,7 @@
                     "extract": "#/$defs/ExtractActionWire",
                     "log": "#/$defs/LogActionWire",
                     "semantic_filter": "#/$defs/SemanticFilterActionWire",
+                    "slack": "#/$defs/SlackActionWire",
                     "webhook": "#/$defs/WebhookActionWire"
                   },
                   "propertyName": "kind"
@@ -7572,6 +7952,9 @@
                   },
                   {
                     "$ref": "#/$defs/BowerActionWire"
+                  },
+                  {
+                    "$ref": "#/$defs/SlackActionWire"
                   }
                 ]
               },
@@ -7690,6 +8073,7 @@
                     "extract": "#/$defs/ExtractActionInput",
                     "log": "#/$defs/LogActionInput",
                     "semantic_filter": "#/$defs/SemanticFilterActionInput",
+                    "slack": "#/$defs/SlackActionInput",
                     "webhook": "#/$defs/WebhookActionInput"
                   },
                   "propertyName": "kind"
@@ -7709,6 +8093,9 @@
                   },
                   {
                     "$ref": "#/$defs/BowerActionInput"
+                  },
+                  {
+                    "$ref": "#/$defs/SlackActionInput"
                   }
                 ]
               },
@@ -7784,6 +8171,7 @@
                     "extract": "#/$defs/ExtractActionWire",
                     "log": "#/$defs/LogActionWire",
                     "semantic_filter": "#/$defs/SemanticFilterActionWire",
+                    "slack": "#/$defs/SlackActionWire",
                     "webhook": "#/$defs/WebhookActionWire"
                   },
                   "propertyName": "kind"
@@ -7803,6 +8191,9 @@
                   },
                   {
                     "$ref": "#/$defs/BowerActionWire"
+                  },
+                  {
+                    "$ref": "#/$defs/SlackActionWire"
                   }
                 ]
               },
@@ -7895,6 +8286,7 @@
                   "extract": "#/$defs/ExtractRunWire",
                   "log": "#/$defs/LogRunWire",
                   "semantic_filter": "#/$defs/SemanticFilterRunWire",
+                  "slack": "#/$defs/SlackRunWire",
                   "webhook": "#/$defs/WebhookRunWire"
                 },
                 "propertyName": "kind"
@@ -7914,6 +8306,9 @@
                 },
                 {
                   "$ref": "#/$defs/BowerRunWire"
+                },
+                {
+                  "$ref": "#/$defs/SlackRunWire"
                 }
               ]
             },
@@ -8027,6 +8422,7 @@
                     "extract": "#/$defs/ExtractActionWire",
                     "log": "#/$defs/LogActionWire",
                     "semantic_filter": "#/$defs/SemanticFilterActionWire",
+                    "slack": "#/$defs/SlackActionWire",
                     "webhook": "#/$defs/WebhookActionWire"
                   },
                   "propertyName": "kind"
@@ -8046,6 +8442,9 @@
                   },
                   {
                     "$ref": "#/$defs/BowerActionWire"
+                  },
+                  {
+                    "$ref": "#/$defs/SlackActionWire"
                   }
                 ]
               },
@@ -8245,7 +8644,7 @@
             }
           ],
           "default": null,
-          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
+          "description": "A step that points at a resource (a saved webhook, its config's `webhook_id`; a saved OpenBower signal, its `signal_id`; an LLM or Slack connection, its `connection_id`): that resource's name, null when it's gone. Read only.",
           "title": "Resource Name"
         },
         "summary": {
@@ -9071,6 +9470,9 @@
       "$ref": "#/$defs/LLMConnectionInUseResponse"
     },
     {
+      "$ref": "#/$defs/SlackConnectionInUseResponse"
+    },
+    {
       "$ref": "#/$defs/OpenBowerSettings"
     },
     {
@@ -9225,6 +9627,12 @@
     },
     {
       "$ref": "#/$defs/BowerResult"
+    },
+    {
+      "$ref": "#/$defs/SlackConfig"
+    },
+    {
+      "$ref": "#/$defs/SlackResult"
     },
     {
       "$ref": "#/$defs/RedditSubredditSourceSpec"

@@ -95,12 +95,15 @@ class ConnectionNeeded(Exception):
         connection_id: str | None = None,
         fields: Sequence[str] = (),
         settings: type[ConnectionSettingsBase] | None = None,
+        blocked: str | None = None,
     ) -> None:
         cls = settings or CONNECTION_KINDS[kind].settings
         super().__init__(sentence(words))
         self.kind = kind
         self.problem = problem
         self.connection_id = connection_id
+        # Why policy refuses its address, when that's what's wrong with it.
+        self.blocked = blocked
         self.fields = tuple(fields) or ((cls.ADDRESS_FIELD, *cls.SECRET_FIELDS) if cls is not None else ())
 
     @classmethod
@@ -138,7 +141,7 @@ class ConnectionNeeded(Exception):
         cls, kind: ConnectionKind, connection_id: str, reason: str, settings: type[ConnectionSettingsBase] | None = None
     ) -> ConnectionNeeded:
         words = ADDRESS_BLOCKED.format(label=kind_label(kind), reason=reason)
-        return cls(kind, words, problem=_RECONNECT, connection_id=connection_id, settings=settings)
+        return cls(kind, words, problem=_RECONNECT, connection_id=connection_id, settings=settings, blocked=reason)
 
     @classmethod
     def key_not_accepted(cls, kind: ConnectionKind, connection_id: str, *, doing: str) -> ConnectionNeeded:

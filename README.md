@@ -32,7 +32,7 @@
 
 You scan social platforms and community sites looking for someone talking about your product, hitting a problem it solves, or asking a question you can answer well. Getting there while the conversation is happening is how you build a brand and a community around what you know: a mention answered the day it's posted beats one found in next month's report. OpenMagpie watches the threads for you so you spend your time on engagement instead of searching.
 
-You curate sources into a feed, write a natural-language description of what's relevant (for example, "someone frustrated with manual social monitoring and asking for alternatives"), and an LLM you choose, local (Ollama, vLLM, LM Studio) or a hosted OpenAI-compatible API, scores each new post against it. Matches go to a webhook, an [OpenBower](https://github.com/obris-dev/openbower) signal, or your logs (more integrations coming); everything else is dropped. You read the hits instead of the firehose.
+You curate sources into a feed, write a natural-language description of what's relevant (for example, "someone frustrated with manual social monitoring and asking for alternatives"), and an LLM you choose, local (Ollama, vLLM, LM Studio) or a hosted OpenAI-compatible API, scores each new post against it. Matches go to a webhook, a Slack channel, an [OpenBower](https://github.com/obris-dev/openbower) signal, or your logs (more integrations coming); everything else is dropped. You read the hits instead of the firehose.
 
 ## Why self-host it
 
@@ -101,13 +101,13 @@ magpie watch create                          # opens $EDITOR on a watch template
 magpie activity summary --action <action_id> # per-state run breakdown for any step
 ```
 
-A watch's chain usually starts with a `semantic_filter` (your natural-language criteria and a threshold) and ends with a `webhook`, `bower` or `log` step. A new watch runs on the posts its feeds collect from then on; [Watches](apps/cli/README.md#watches) covers starting one over posts they already have.
+A watch's chain usually starts with a `semantic_filter` (your natural-language criteria and a threshold) and ends with a `webhook`, `slack`, `bower` or `log` step. A new watch runs on the posts its feeds collect from then on; [Watches](apps/cli/README.md#watches) covers starting one over posts they already have.
 
 On a box with no browser, `magpie auth login --no-browser` prints a link to open on any device ([Sign in](apps/cli/README.md#sign-in) has tokens for scheduled jobs). Everything else the CLI does: the [magpie CLI reference](apps/cli/README.md). Every feed and watch field is in [config/README.md](config/README.md), and [examples/README.md](examples/README.md) has starter feeds and watches and a prompt for setting one up with an AI assistant.
 
 ## How it works
 
-A `Feed` is a reusable, curated stream (a set of sources plus an item log). A `Watch` subscribes to one or more feeds and runs an ordered **action chain** over each new item: a `semantic_filter` gates the chain (a score below threshold stops it), and downstream `webhook` / `bower` / `log` actions deliver what passes. One feed can back many watches, so you pay for source polling once.
+A `Feed` is a reusable, curated stream (a set of sources plus an item log). A `Watch` subscribes to one or more feeds and runs an ordered **action chain** over each new item: a `semantic_filter` gates the chain (a score below threshold stops it), and downstream `webhook` / `slack` / `bower` / `log` actions deliver what passes. One feed can back many watches, so you pay for source polling once.
 
 ```mermaid
 flowchart TD
@@ -116,7 +116,7 @@ flowchart TD
     WATCH["Watch<br/>subscribes to one or more feeds"]
     FILTER["semantic_filter<br/>scores each item against your description"]
     LLM["Your LLM<br/>any OpenAI-compatible /v1 API<br/>Ollama, vLLM, llama.cpp, LM Studio, OpenAI"]
-    DELIVER["webhook / bower / log<br/>instant or digest"]
+    DELIVER["webhook / slack / bower / log<br/>instant or digest"]
     DROPPED["dropped"]
 
     SOURCES -- "poll" --> FEED
@@ -127,14 +127,14 @@ flowchart TD
     FILTER -- "below threshold" --> DROPPED
 ```
 
-Delivery is **instant** (per item) or **digest** (a window of items batched into one emission). A `webhook` step sends one self-describing body (instant and digest the same shape), a `bower` step adds a row to an OpenBower signal, and a `log` step writes it to the server log. [Send matches somewhere](apps/cli/README.md#send-matches-somewhere) has the webhook payload and setting up each.
+Delivery is **instant** (per item) or **digest** (a window of items batched into one emission). A `webhook` step sends one self-describing body (instant and digest the same shape), a `slack` step posts a card to a Slack channel, a `bower` step adds a row to an OpenBower signal, and a `log` step writes it to the server log. [Send matches somewhere](apps/cli/README.md#send-matches-somewhere) has the webhook payload and setting up each.
 
 ## Features
 
 | Layer | Shipped |
 |---|---|
 | Interfaces | the web app, the `magpie` CLI, the REST API (`/v1`) |
-| Steps | `semantic_filter` (LLM-judged), `extract` (LLM-pulled fields), `webhook`, `bower` (OpenBower), `log` |
+| Steps | `semantic_filter` (LLM-judged), `extract` (LLM-pulled fields), `webhook`, `slack` (a Slack channel), `bower` (OpenBower), `log` |
 | Delivery modes | instant, digest |
 | Webhook methods | `POST`, `PUT`, `PATCH` |
 | Delivery audit | every webhook call recorded with the exact body sent (`magpie delivery`) |

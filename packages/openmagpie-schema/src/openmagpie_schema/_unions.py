@@ -2,7 +2,7 @@
 
 Two `kind`-keyed union families are extensible so a fork can add a typed member
 without editing this package: watch-action nodes/runs (`watch/_nodes.py`,
-`watch/_runs.py`) and source specs (`configs.py`). Each keeps its built-ins in a
+`watch/_node_inputs.py`, `watch/_runs.py`) and source specs (`configs.py`). Each keeps its built-ins in a
 discriminated union and falls through (left-to-right) to a plugin member whose
 `kind` is any NON-built-in string:
 

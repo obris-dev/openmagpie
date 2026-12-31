@@ -62,6 +62,30 @@ BOWER_SAVED_URL_GONE = (
 )
 # Its reason is the run's result's `error` code and `detail`, OpenBower's words, when it kept them.
 BOWER_REJECTED = "OpenBower refused the rows."
+# A Slack step's post. Its reason is the run's result's `error`, Slack's code, when it gave one.
+SLACK_CONNECTION_GONE = "The Slack connection this step posts through is gone: pick another in the step."
+SLACK_CONNECTION_UNUSABLE = (
+    "The Slack connection this step posts through can't be used as saved (its bot token or its settings): "
+    "enter its bot token again."
+)
+SLACK_ADDRESS_BLOCKED = (
+    "The API address of the Slack connection this step posts through is one this server doesn't call: "
+    "point the connection at an address it may call."
+)
+SLACK_BLOCKED = "The Slack connection's API address is not allowed by server policy."
+SLACK_REDIRECT = "The Slack connection's API address answered with a redirect: check it on the connection."
+SLACK_NOT_SLACK = "The Slack connection's API address didn't answer as Slack's API: check it on the connection."
+SLACK_NOT_IN_CHANNEL = "The Slack app isn't in this step's channel: invite it to the channel."
+SLACK_CHANNEL_GONE = "Slack can't find this step's channel (deleted or archived): pick another in the step."
+SLACK_TOKEN_REFUSED = (
+    "Slack no longer takes the bot token of the connection this step posts through: enter its current one."
+)
+SLACK_SCOPE_MISSING = (
+    "The Slack app is missing a permission it needs to post: reinstall it from OpenMagpie's manifest, "
+    "then enter its bot token again."
+)
+SLACK_REFUSED = "Slack refused the post."
+SLACK_RATE_LIMITED = "Slack asked to slow down."
 
 # Transient failures (run state FAILED) ; retried until attempts run out.
 # Only the cause: what happens next (a retry at its backoff, or nothing until

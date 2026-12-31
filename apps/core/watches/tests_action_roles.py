@@ -27,6 +27,7 @@ class BuiltinActionRolesTests(SimpleTestCase):
                 WatchActionKind.EXTRACT: ActionRole.EXTRACT,
                 WatchActionKind.WEBHOOK: ActionRole.DELIVERY,
                 WatchActionKind.BOWER: ActionRole.DELIVERY,
+                WatchActionKind.SLACK: ActionRole.DELIVERY,
                 WatchActionKind.LOG: ActionRole.DELIVERY,
             },
         )
@@ -35,13 +36,13 @@ class BuiltinActionRolesTests(SimpleTestCase):
         self.assertEqual(filter_kinds() & BUILTIN_ACTION_KINDS, {WatchActionKind.SEMANTIC_FILTER})
         self.assertEqual(
             delivery_kinds() & BUILTIN_ACTION_KINDS,
-            {WatchActionKind.WEBHOOK, WatchActionKind.BOWER, WatchActionKind.LOG},
+            {WatchActionKind.WEBHOOK, WatchActionKind.BOWER, WatchActionKind.SLACK, WatchActionKind.LOG},
         )
 
     def test_only_the_receivers_send_a_test(self) -> None:
         # The log delivers but has no receiver: no Send a test.
         testable = {kind for kind in BUILTIN_ACTION_KINDS if delivery_action_for(kind) is not None}
-        self.assertEqual(testable, {WatchActionKind.WEBHOOK, WatchActionKind.BOWER})
+        self.assertEqual(testable, {WatchActionKind.WEBHOOK, WatchActionKind.BOWER, WatchActionKind.SLACK})
 
 
 class _Plugin:

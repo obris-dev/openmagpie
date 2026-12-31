@@ -54,7 +54,14 @@ chain of actions over each new post. Its `feed_ids` is what links it to a feed.
   alongside the title; set `fetch_external_content: false` on the action to skip it.
 - `log`: prints the posts that clear the filter (the prefixed lines you see when
   the pipeline runs).
+- `extract`: your LLM pulls the fields you name out of each post, for the steps
+  after it to send.
 - `webhook` (optional): POSTs each match to a URL. See [examples/README.md](../examples/README.md).
+- `slack` (optional): posts each match to a Slack channel, through a Slack connection.
+- `bower` (optional): adds each match as a row to an OpenBower signal.
+
+Every action's options are in the [CLI reference](../apps/cli/README.md#send-matches-somewhere)
+and `magpie watch action template`.
 
 ## Editing and reusing
 

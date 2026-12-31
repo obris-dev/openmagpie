@@ -1,9 +1,11 @@
-"""One HTTP delivery attempt for the URL-bound delivery kinds (webhook, bower)
+"""One HTTP delivery attempt for the URL-bound delivery kinds (webhook, bower, slack)
 and every Send a test (`watches.operations.send_test`): the
 send-time SSRF re-check, the call, and the status classification. Each
 caller builds its own body and result; how a response maps to a run state is
 the same for every destination.
-  - 2xx                                  -> SUCCEEDED
+  - 2xx                                  -> SUCCEEDED, unless the caller
+    reads a refusal in its answer (`answer_refusal`: Slack's `ok: false`),
+    which picks the state and says why
   - 5xx / 408 / 429 / connect / timeout  -> FAILED (transient ; the run stays
     retryable, so a later attempt makes a NEW delivery row)
   - blocked destination / 3xx / other 4xx -> ERRORED (permanent)
@@ -45,11 +47,27 @@ ResultFor = Callable[[int, httpx.Response | None], dict[str, Any]]
 class DeliveryMessages:
     """A caller's errors for the permanent outcomes, in its own words (a
     step's are run_messages constants): a blocked destination, a redirect,
-    and a refusal by status, since what a 4xx means depends on the receiver."""
+    and a refusal by status, since what a 4xx means depends on the receiver;
+    and, for a receiver that asks to slow down with a 429, its words for that
+    (None: the run's `TRANSIENT`)."""
 
     blocked: str
     redirect: str
     rejected: Callable[[int], str]
+    slow_down: str | None = None
+
+
+@dataclass(frozen=True)
+class AnswerRefusal:
+    """A 2xx whose answer says the receiver refused the delivery: the run's
+    state (ERRORED, or FAILED to try again) and its words."""
+
+    state: WatchActionRunState
+    error: str
+
+
+# What reads a refusal in a 2xx answer, None when there's none.
+AnswerRefusalReader = Callable[[httpx.Response], AnswerRefusal | None]
 
 
 @dataclass(frozen=True)
@@ -69,7 +87,9 @@ class HttpDelivery:
     so an auth that signs the body signs what goes out. `timeout_seconds`
     (None: `WEBHOOK_TIMEOUT_SECONDS`) bounds each phase of the call; with
     `read_response` off only the status is read, never the body, and with a
-    `read_limit` the body is read only so far (a test, in a request)."""
+    `read_limit` the body is read only so far (a test, in a request).
+    `answer_refusal` reads a refusal in a 2xx answer, for a receiver that
+    refuses with one (it needs the body read)."""
 
     action_id: str
     log_label: str
@@ -82,6 +102,11 @@ class HttpDelivery:
     timeout_seconds: float | None = None
     read_response: bool = True
     read_limit: ReadLimit | None = None
+    answer_refusal: AnswerRefusalReader | None = None
+
+    def __post_init__(self) -> None:
+        if self.answer_refusal is not None and not self.read_response:
+            raise ValueError("a refusal is read in the answer, so the answer must be read (read_response)")
 
 
 _JSON = "application/json"
@@ -136,10 +161,17 @@ def deliver(delivery: HttpDelivery, result_for: ResultFor) -> OutboundActionResu
             state=WatchActionRunState.FAILED, error=run_messages.TRANSIENT, outbound=make_call(None)
         )
 
+    result = result_for(response.status_code, response)
+    refusal = delivery.answer_refusal(response) if delivery.answer_refusal is not None else None
+    if refusal is not None:
+        logger.warning(
+            "%s: action=%s refused in a %s answer", delivery.log_label, delivery.action_id, response.status_code
+        )
+        return OutboundActionResult(
+            state=refusal.state, result=result, error=refusal.error, outbound=make_call(response.status_code)
+        )
     return OutboundActionResult(
-        state=WatchActionRunState.SUCCEEDED,
-        result=result_for(response.status_code, response),
-        outbound=make_call(response.status_code),
+        state=WatchActionRunState.SUCCEEDED, result=result, outbound=make_call(response.status_code)
     )
 
 
@@ -212,6 +244,10 @@ def _classify_status(
         )
     # Transient with a status (5xx / 408 / 429): retryable FAILED.
     logger.warning("%s: action=%s transient %s", delivery.log_label, delivery.action_id, status)
+    slow_down = delivery.messages.slow_down if status == _TOO_MANY else None
     return OutboundActionResult(
-        state=WatchActionRunState.FAILED, error=run_messages.TRANSIENT, outbound=make_call(status)
+        state=WatchActionRunState.FAILED, error=slow_down or run_messages.TRANSIENT, outbound=make_call(status)
     )
+
+
+_TOO_MANY = 429

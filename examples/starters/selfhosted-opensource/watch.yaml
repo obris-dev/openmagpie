@@ -1,6 +1,5 @@
 # Companion watch for the self-hosted / open-source starter. See feed.yaml and
-# examples/README.md. The seed wires feed_ids to the created feed automatically;
-# hand-applying with `magpie watch create -f` needs the real feed id here.
+# examples/README.md. `magpie watch create -f` needs the real feed id here.
 name: "OSS alternative seekers (starter)"
 is_active: true
 feed_ids:

@@ -13,6 +13,7 @@ from openmagpie_schema.connections import (
     ConnectionMutationResponse,
     ConnectionWire,
 )
+from openmagpie_schema.slack import SlackChannelListResponse
 
 from .. import routes
 from ..http import MagpieClient
@@ -61,6 +62,11 @@ class ConnectionApi:
         """What the service says of these settings, saving nothing
         (`connection_id` set: a masked secret is that connection's)."""
         return ConnectionCheckResponse.model_validate(self._http.post(routes.connections.check, json_body=body))
+
+    def slack_channels(self, connection_id: str) -> SlackChannelListResponse:
+        """The channels a Slack connection's bot can see, by name (`complete`
+        false when that's not all of them)."""
+        return SlackChannelListResponse.model_validate(self._http.get(routes.connections.slack_channels(connection_id)))
 
     def check_now(self, connection_id: str) -> ConnectionStatusResponse:
         """Ask a saved connection's service now; the server keeps what it

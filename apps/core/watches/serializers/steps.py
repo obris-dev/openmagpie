@@ -1,6 +1,7 @@
 """One step's wire shape, for every read and preview of a step: its typed
 config redacted, its summary, and the resource it points at (the saved
-webhook or signal it sends to, the LLM connection it runs on) by name.
+webhook or signal it sends to, the LLM connection it runs on, the Slack
+connection it posts through) by name.
 Split from `serializers/watch.py`
 (the watch's own shapes) to keep each under the length cap; that module
 builds a watch's chain from these."""

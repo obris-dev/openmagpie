@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
 import { connectionActions } from "@magpie/api-utils";
 import type { ConnectionListResponse, ConnectionStatusListResponse, ConnectionWire } from "@magpie/schema";
@@ -23,24 +23,27 @@ import {
 import { CONNECTION_NOUN } from "@/app/_lib/connection-form";
 import { deletedTitle } from "@/app/_lib/form-copy";
 import { ROW_ICON_BUTTON } from "@/app/_lib/icon-button";
+import { SLACK_CONNECTION_RESOURCE } from "@/app/_lib/resource-kinds";
+import { onSlackConnectionSaved } from "@/app/_lib/slack-connection-channel";
 import { useDrawer } from "@/app/_lib/use-drawer";
 import { useKeysetList } from "@/app/_lib/use-keyset-list";
 import { ListFooter } from "../../../_components/list-footer";
 import { PAGE_WIDTH, PageFrame } from "../../../_components/page-frame";
 import { PageHeader } from "../../../_components/page-header";
 import { ConnectionStatusCell, StatusesReadFailed } from "../../_components/connection-status-cell";
-import { useDeleteTarget } from "../../_components/delete-in-use-dialog";
+import { DeleteInUseDialog, useDeleteTarget } from "../../_components/delete-in-use-dialog";
 import { SLACK_AREA, areaTitle } from "../../_lib/settings-areas";
 import { useConnectionStatuses } from "../../_lib/use-connection-statuses";
+import { useOpenAsked } from "../../_lib/use-open-asked";
 import { SLACK_KIND } from "../_lib/slack-connection-form";
-import { DeleteSlackConnectionDialog } from "./delete-slack-connection-dialog";
 import { SlackConnectionDrawer } from "./slack-connection-drawer";
 
 /** Settings | Slack: the account's Slack connections, newest first (the
  * server's first page, then more by keyset), each with the workspace and how
  * its last check went (`/v1/connections/statuses`, read with the page on the
  * server and again after a change here; it calls no service). A name opens
- * its Edit drawer; a row's ⋯ edits it, checks it now or deletes it. */
+ * its Edit drawer; a row's ⋯ edits it, checks it now or deletes it (refused
+ * while a step posts through it, which the dialog lists). */
 export function SlackConnectionsList({
   initialPage,
   initialStatuses,
@@ -57,6 +60,9 @@ export function SlackConnectionsList({
   const deleting = useDeleteTarget<ConnectionWire>();
   const { reload } = list;
   const statuses = useConnectionStatuses({ kind: SLACK_KIND, initial: initialStatuses, listed: list.items, gone });
+  // Another tab's save shows here too.
+  const heard = useEffectEvent(() => reload());
+  useEffect(() => onSlackConnectionSaved(() => heard()), []);
 
   function create() {
     setEditing(null);
@@ -67,6 +73,9 @@ export function SlackConnectionsList({
     setEditing(connection);
     drawer.show();
   }
+
+  // Opened from a link to its New or Edit drawer, in a new tab.
+  useOpenAsked({ kind: SLACK_CONNECTION_RESOURCE, make: create, listed: connections, edit });
 
   function gone(connection: ConnectionWire) {
     notify({ title: deletedTitle(connection.name) });
@@ -166,9 +175,11 @@ export function SlackConnectionsList({
         />
       )}
       {target && (
-        <DeleteSlackConnectionDialog
+        <DeleteInUseDialog
           key={`delete-${deleting.target?.opening}`}
-          connection={target}
+          kind={SLACK_CONNECTION_RESOURCE}
+          id={target.id}
+          name={target.name}
           open={deleting.open}
           onClose={deleting.close}
           onDeleted={() => reload()}

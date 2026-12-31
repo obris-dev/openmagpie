@@ -4,7 +4,7 @@ code."""
 
 from __future__ import annotations
 
-from .connection_refusals import LLMConnectionInUseResponse
+from .connection_refusals import LLMConnectionInUseResponse, SlackConnectionInUseResponse
 from .openbower import OpenBowerSignalInUseResponse
 from .resources import ResourceUsedByResponse
 from .watch_enums import ActionResourceKind
@@ -14,6 +14,7 @@ IN_USE_RESPONSES: dict[ActionResourceKind, type[ResourceUsedByResponse]] = {
     ActionResourceKind.WEBHOOK: WebhookInUseResponse,
     ActionResourceKind.OPENBOWER_SIGNAL: OpenBowerSignalInUseResponse,
     ActionResourceKind.LLM_CONNECTION: LLMConnectionInUseResponse,
+    ActionResourceKind.SLACK_CONNECTION: SlackConnectionInUseResponse,
 }
 
 

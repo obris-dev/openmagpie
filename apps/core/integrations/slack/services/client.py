@@ -1,6 +1,8 @@
 """Every call OpenMagpie makes to Slack's Web API, in one place
 (`SlackClient`): the methods, what each sends, the shape of each answer, and
-what each refusal means (`..exceptions`). Each goes out under the Slack
+what each refusal means (`..exceptions`). A post to a channel isn't one of
+them: it's a step's delivery (`.post`, sent by `watches.actions._http_delivery`
+and logged as one), read with `read_answer` here. Each goes out under the Slack
 outbound policy (checked first, no DNS lookup; where a name resolves is
 checked at connect time) through `common.safe_http.guarded_request`
 (pinned, redirects never followed, a bounded answer)."""
@@ -19,9 +21,11 @@ from pydantic import BaseModel, ValidationError
 from common.safe_http import SsrfBlocked, guarded_request, outbound_block_reason
 from integrations.outbound import policy_of
 from openmagpie_schema.connections import CONNECTION_NAME_MAX, ConnectionKind
-from openmagpie_schema.slack import SlackChannel, SlackChannelListResponse
+from openmagpie_schema.slack import SLACK_CHANNEL_NAME_MAX, SlackChannel, SlackChannelListResponse
+from openmagpie_schema.watch_actions.slack import SLACK_REFUSAL_MAX_LENGTH
 
 from ..exceptions import (
+    ARCHIVED,
     RATELIMITED,
     UNAVAILABLE_ERRORS,
     AddressBlocked,
@@ -37,6 +41,7 @@ logger = logging.getLogger("integrations.slack")
 
 AUTH_TEST = "auth.test"
 CONVERSATIONS_LIST = "conversations.list"
+CONVERSATIONS_INFO = "conversations.info"
 # The check runs on every connection save: short.
 CHECK_TIMEOUT_SECONDS = 5
 # The channel list is read while a person waits on a step's picker (the web
@@ -65,7 +70,7 @@ SCOPES_HEADER = "x-oauth-scopes"
 NEEDED_SCOPES = ("chat:write", "channels:read", "groups:read", "users:read")
 # What's kept of what Slack (or whatever answers at the API address) says:
 # a code or an id of Slack's shape, a few scopes, a name this long.
-_CODE = re.compile(r"[A-Za-z0-9_]{1,100}")
+_CODE = re.compile(rf"[A-Za-z0-9_]{{1,{SLACK_REFUSAL_MAX_LENGTH}}}")
 _SCOPE = re.compile(r"[a-z0-9_.:]{1,64}")
 SCOPES_RELAYED_MAX = 10
 NAME_MAX = CONNECTION_NAME_MAX
@@ -144,6 +149,17 @@ class SlackClient:
             if not cursor or len(channels) >= CHANNELS_MAX:
                 return _listed(channels, complete=not cursor and len(channels) <= CHANNELS_MAX)
 
+    def channel_name(self, channel_id: str, *, timeout: float) -> str:
+        """Channel `channel_id`'s name as Slack gives it now, or "" when its
+        answer names none. Raises the error Slack's answer is (a channel it
+        can't see: `SlackRefused`, `channel_not_found`), and an archived
+        channel, which Slack answers `ok`, as `SlackRefused` `is_archived`."""
+        body, _ = self._call(CONVERSATIONS_INFO, params={"channel": channel_id}, timeout=timeout)
+        channel = body.get("channel")
+        if isinstance(channel, dict) and channel.get("is_archived") is True:
+            raise SlackRefused(ARCHIVED)
+        return _name(channel.get("name"), most=SLACK_CHANNEL_NAME_MAX) if isinstance(channel, dict) else ""
+
     def _call(
         self, method: str, *, timeout: float, params: dict[str, Any] | None = None
     ) -> tuple[dict[str, Any], httpx.Headers]:
@@ -209,11 +225,11 @@ def _scopes(value: object) -> tuple[str, ...]:
     return tuple(scope for scope in scopes if _SCOPE.fullmatch(scope))[:SCOPES_RELAYED_MAX]
 
 
-def _name(value: object) -> str:
-    """A name Slack gave (a workspace's), as it can be kept: no control
-    characters, trimmed, bounded."""
+def _name(value: object, *, most: int = NAME_MAX) -> str:
+    """A name Slack gave (a workspace's, a channel's), as it can be kept: no control
+    characters, trimmed, bounded (a connection's name by default)."""
     text = "".join(char for char in str(value or "") if char.isprintable())
-    return text.strip()[:NAME_MAX]
+    return text.strip()[:most]
 
 
 def _missing(granted: str) -> tuple[str, ...]:

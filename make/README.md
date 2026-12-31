@@ -16,7 +16,7 @@ targets, so it never goes stale as commands are added or renamed).
 - `make local-lint` / `local-lint-fix`: ruff + whitespace (check / auto-fix)
 - `make local-types`: ty type check
 - `make local-test`: run the Django test suite
-- `make local-check`: lint + types + tests (the pre-push habit)
+- `make local-check`: lint + types + the CLI check + tests (the pre-push habit)
 
 > [!NOTE]
 > With the pre-commit hooks installed (`make hooks`), ruff,
@@ -25,7 +25,7 @@ targets, so it never goes stale as commands are added or renamed).
 
 ## Pipeline
 
-- `make local-tick`: run one pipeline pass now (poll -> trigger -> backfill -> drain -> flush -> email -> heartbeat -> clean deleted feeds -> check due LLM connections)
+- `make local-tick`: run one pipeline pass now (poll -> trigger -> backfill -> drain -> flush -> email -> heartbeat -> clean deleted feeds -> check due connections)
 - `make up-jobs` / `make down-jobs`: start / stop the background tickers (per-stage cadence; override inline, e.g. `make up-jobs DRAIN_INTERVAL=30`)
 
 ## CLI

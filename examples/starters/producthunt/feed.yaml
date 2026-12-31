@@ -1,7 +1,8 @@
 # OpenMagpie starter: new Product Hunt launches.
 # Uses the `producthunt_launches` source kind: Product Hunt's official GraphQL
-# API, read with YOUR developer token. Set PRODUCT_HUNT_TOKEN in apps/core/.env
-# first (create a token at https://www.producthunt.com/v2/oauth/applications).
+# API, read with YOUR developer token. Set PRODUCT_HUNT_TOKEN first:
+# `magpie-admin set PRODUCT_HUNT_TOKEN=...` on an install, apps/core/.env in a
+# checkout (create a token at https://www.producthunt.com/v2/oauth/applications).
 # Please read Product Hunt's API terms of service and use this connector within
 # them.
 # Apply by hand (this starter isn't wired into the quickstart seed script):

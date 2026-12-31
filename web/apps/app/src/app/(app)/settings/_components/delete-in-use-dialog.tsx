@@ -30,8 +30,8 @@ export function useDeleteTarget<T extends { id: string; name: string }>() {
   };
 }
 
-/** Delete `id` (`name`), one of `kind` (a webhook, a signal, an LLM
- * connection), after a yes or no. One a step uses can't be deleted: the dialog says so with the
+/** Delete `id` (`name`), one of `kind` (a webhook, a signal, an LLM or a
+ * Slack connection), after a yes or no. One a step uses can't be deleted: the dialog says so with the
  * steps to change, read when it opens (a failed read says so, with Retry,
  * above the question: Delete still sends, and the server refuses one in use)
  * (and from a refusal, coded the kind's

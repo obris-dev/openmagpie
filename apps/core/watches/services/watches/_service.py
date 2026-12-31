@@ -197,14 +197,13 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin, WatchResourceStepsMixin, 
         (pointed at by initial_path_id), one WatchFeed per feed, and the
         path's ordered WatchAction chain (dense rank 0..N-1).
 
-        The row, path, feeds and chain save in one transaction, so a chain it
-        refuses (an `id` not on the watch) takes the watch with it rather than
-        leave one behind; nobody else can see the new path, so its chain takes
-        no lock (`replace_chain_locked`).
-        `actions` are already checked (serializer); list order is the rank. Raises `FeedsGoneError`
-        (nothing saved) if a feed was deleted after the request was checked:
-        the feeds are locked before they're subscribed (see `_lock_feeds`).
-        Each subscription starts from now (see `_cursors.py`)."""
+        One transaction, so a refused chain (an `id` not on the watch) takes the
+        watch with it; nobody else sees the new path, so no lock (`replace_chain_locked`).
+        `actions` are already checked (serializer), list order the rank, readied by
+        their kinds first (`prepared`). Raises `FeedsGoneError` (nothing saved) if a
+        feed was deleted after the request was checked (`_lock_feeds`). Each
+        subscription starts from now (see `_cursors.py`)."""
+        actions = self.action_svc.prepared(actions)
         wanted = _subscription_ids(feed_ids)
         with transaction.atomic():
             watch = Watch(account_id=self.account_id, user_id=user_id, name=name, is_active=is_active)
@@ -233,12 +232,12 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin, WatchResourceStepsMixin, 
         actions: builtins.list[WatchActionInput],
     ) -> Watch:
         """Full-replace edit of the aggregate: watch scalars, the feed
-        subscription set, and the action chain. `actions` are pre-validated.
+        subscription set, and the action chain. `actions` are pre-validated, and
+        readied by their kinds first (`prepared`), before the lock.
 
-        NOTE the PUT wire is full-replace: its serializer defaults is_active to True,
-        so a PUT body that OMITS it resets the watch to active (as an omitted feed_ids
-        / actions empties them). The targeted change is patch() (PATCH /
-        `watch pause|start`, rename, the feed set), which leaves the chain untouched.
+        NOTE the PUT wire is full-replace: an omitted is_active resets the watch to
+        active (as omitted feed_ids / actions empty them); patch() is the targeted
+        change (pause / start, rename, the feed set), leaving the chain untouched.
 
         One scope: the path's chain lock (taken outside the transaction, so it outlives the
         commit), then one transaction for the scalars, the feeds and the chain; a refusal saves
@@ -251,6 +250,7 @@ class WatchService(WatchCursorsMixin, WatchFeedsMixin, WatchResourceStepsMixin, 
             raise ValueError(f"watch {watch.id} has no initial_path_id (corrupt; every watch gets one at create)")
         path_id = watch.initial_path_id
         _subscription_ids(feed_ids)  # the cap, before anything is written
+        actions = self.action_svc.prepared(actions)
         with path_chain_lock(path_id) as acquired:
             if not acquired:
                 raise ConcurrentChainError()

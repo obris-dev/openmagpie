@@ -16,6 +16,7 @@ from ..watch_actions import (
     ExtractResult,
     LogResult,
     SemanticFilterResult,
+    SlackResult,
     WebhookResult,
 )
 from ..watch_enums import (
@@ -128,6 +129,11 @@ class BowerRunWire(WatchActionRunFields):
     result: BowerResult | None = None
 
 
+class SlackRunWire(WatchActionRunFields):
+    kind: Literal[WatchActionKind.SLACK] = WatchActionKind.SLACK
+    result: SlackResult | None = None
+
+
 class WebhookRunWire(WatchActionRunFields):
     kind: Literal[WatchActionKind.WEBHOOK] = WatchActionKind.WEBHOOK
     result: WebhookResult | None = None
@@ -151,12 +157,12 @@ class PluginRunWire(WatchActionRunFields):
 # by `kind`: the built-ins as a discriminated union, then a left-to-right
 # fallthrough to the plugin member (same discipline as WatchActionWire).
 _BuiltinWatchActionRunWire = Annotated[
-    SemanticFilterRunWire | ExtractRunWire | LogRunWire | WebhookRunWire | BowerRunWire,
+    SemanticFilterRunWire | ExtractRunWire | LogRunWire | WebhookRunWire | BowerRunWire | SlackRunWire,
     Field(discriminator="kind"),
 ]
 WatchActionRunWire = Annotated[_BuiltinWatchActionRunWire | PluginRunWire, Field(union_mode="left_to_right")]
 
-# Import-time parity guard (see _nodes.py): the run union's built-in members must be
+# Import-time parity guard (see _node_inputs.py): the run union's built-in members must be
 # exactly the WatchActionKind enum, so _BUILTIN_KINDS can't drift from what it
 # discriminates. Loud at import for a fork; the activity-failsafe test also pins it.
 if builtin_union_kinds(_BuiltinWatchActionRunWire) != _BUILTIN_KINDS:
@@ -164,7 +170,7 @@ if builtin_union_kinds(_BuiltinWatchActionRunWire) != _BUILTIN_KINDS:
         f"WatchActionRunWire built-in members {sorted(builtin_union_kinds(_BuiltinWatchActionRunWire))} != "
         f"WatchActionKind {sorted(_BUILTIN_KINDS)}"
     )
-# Pin the fallback member name against `_unions._PLUGIN_MEMBER_LOC_NAMES` (see _nodes).
+# Pin the fallback member name against `_unions._PLUGIN_MEMBER_LOC_NAMES` (see _node_inputs).
 if PluginRunWire.__name__ not in _PLUGIN_MEMBER_LOC_NAMES:
     raise RuntimeError(f"{PluginRunWire.__name__} missing from _unions._PLUGIN_MEMBER_LOC_NAMES")
 

@@ -10,6 +10,8 @@ describe("a step's kind, when it can be edited", () => {
     expect(editableKind("log")).toBe("log");
     expect(editableKind("webhook")).toBe("webhook");
     expect(editableKind("bower")).toBe("bower");
+    // Its form comes next: until then a Slack step has no Edit.
+    expect(editableKind("slack")).toBeNull();
     expect(editableKind("acme_crm")).toBeNull();
     // Names every object has, which a key check (`in`) would take for a kind.
     expect(editableKind("constructor")).toBeNull();
@@ -18,18 +20,18 @@ describe("a step's kind, when it can be edited", () => {
 });
 
 describe("each step's role", () => {
-  it("delivers for a webhook, an OpenBower and a log step, and filters for a filter", () => {
+  it("delivers for a webhook, an OpenBower, a Slack and a log step, and filters for a filter", () => {
     // The server's `delivery_kinds` (its built-ins), and Activity's
     // "Add a delivery".
-    expect(kindsOf(STEP_ROLE.DELIVERY)).toEqual(["webhook", "bower", "log"]);
+    expect(kindsOf(STEP_ROLE.DELIVERY)).toEqual(["webhook", "bower", "slack", "log"]);
     expect(kindsOf(STEP_ROLE.FILTER)).toEqual(["semantic_filter"]);
   });
 });
 
 describe("which steps have Send test", () => {
-  it("is the ones that send to a receiver: a webhook and an OpenBower step, not the log", () => {
+  it("is the ones that send to a receiver: a webhook, an OpenBower and a Slack step, not the log", () => {
     // The server's `delivery_action_for`.
     const testable = Object.entries(STEP_KINDS).filter(([, kind]) => kind.testable);
-    expect(testable.map(([name]) => name)).toEqual(["webhook", "bower"]);
+    expect(testable.map(([name]) => name)).toEqual(["webhook", "bower", "slack"]);
   });
 });
