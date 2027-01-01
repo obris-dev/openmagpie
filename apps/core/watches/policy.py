@@ -6,6 +6,8 @@ the write validation seam (serializer -> 400 ; service). Idempotent; pure
 predicates over the already-shape-valid config.
 
 Guards today:
+  - every address a step sends to (a `DestinationUrl` field, on any kind) is
+    one the server may connect to (`delivery_url_refusal`, the webhook policy).
   - a semantic_filter's or extract's `connection_id`, when set, is one of
     the account's LLM connections (the step's resource, checked and locked as
     a saved webhook's), and a changed `engine.model` names its connection and
@@ -29,13 +31,7 @@ from django.conf import settings
 
 from common.delivery_policy import delivery_url_refusal
 from common.outbound_policy import WEBHOOK_POLICY
-from openmagpie_schema.watch_actions import (
-    BowerConfig,
-    DeliveryCadenceFields,
-    DeliveryConfigBase,
-    WatchActionConfigBase,
-    WebhookConfig,
-)
+from openmagpie_schema.watch_actions import DeliveryCadenceFields, DeliveryConfigBase, WatchActionConfigBase
 
 
 class PolicyError(ValueError):
@@ -58,14 +54,13 @@ def policy_error_body(exc: PolicyError) -> dict[str, Any]:
 
 def enforce_action_policy(config: WatchActionConfigBase) -> WatchActionConfigBase:
     """Apply every server policy guard on the action config; return it or
-    raise `PolicyError`. Idempotent. Dispatches per kind ; kinds with no
-    settings-coupled policy pass straight through."""
+    raise `PolicyError`. Idempotent. Every address a step sends to (its
+    `DestinationUrl` fields, on any kind) is checked against where we may
+    connect."""
     if isinstance(config, DeliveryConfigBase):
         enforce_digest_interval(config)
-    if isinstance(config, WebhookConfig) and (target := config.own_target()) is not None:
-        _enforce_url_safety(target.url)
-    if isinstance(config, BowerConfig) and config.url is not None:
-        _enforce_url_safety(config.url)
+    for url in config.destination_urls():
+        _enforce_url_safety(url)
     return config
 
 

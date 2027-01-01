@@ -24,12 +24,14 @@ silently omitted, no stale exclusion, and request/response mode parity.
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Literal
 
 from pydantic.json_schema import models_json_schema
+
+from openmagpie_schema.watch import ACTION_KINDS
 
 from . import guards
 from .guards import DEFAULT_DISCOVERY_PACKAGES
@@ -61,13 +63,27 @@ def _defs_for_mode(mode: Mode, input_models: Sequence[type[Any]] = INPUT_MODELS)
     return bundle.get(DEFS_KEY, {})
 
 
-def build_schema(contract_models: Sequence[type[Any]] = CONTRACT_MODELS) -> dict[str, Any]:
+# Each built-in step kind's facts a client lists them by (`x-action-kinds`),
+# from the schema's table. A fork extends it with its plugin kinds' facts.
+ACTION_KIND_FACTS: Mapping[str, Mapping[str, Any]] = {
+    kind.value: {"role": spec.role.value, "testable": spec.testable} for kind, spec in ACTION_KINDS.items()
+}
+
+
+def build_schema(
+    contract_models: Sequence[type[Any]] = CONTRACT_MODELS,
+    *,
+    action_kinds: Mapping[str, Mapping[str, Any]] = ACTION_KIND_FACTS,
+) -> dict[str, Any]:
     """Build the one bundled JSON Schema document over `contract_models`.
 
     Every model is keyed by its class name under `$defs`. The roots are listed
     under `x-roots` as an ANNOTATION, not a `oneOf`/`anyOf`: this document is a
     `$defs` library, not a schema a single instance validates against. Consumers
-    generate from `$defs` and read `x-roots` to find the top-level shapes."""
+    generate from `$defs` and read `x-roots` to find the top-level shapes.
+    `x-action-kinds` is each step kind's role and whether it can send a test
+    (`action_kinds`: the built-ins', from the schema's table, or a fork's
+    superset), for a client that lists the kinds."""
     keyed = [(model, SERIALIZATION_MODE) for model in contract_models]
     # `refs` is Pydantic's authoritative (model, mode) -> $ref map; use it rather
     # than rebuilding the ref by hand, so if two models ever share a class name
@@ -78,6 +94,7 @@ def build_schema(contract_models: Sequence[type[Any]] = CONTRACT_MODELS) -> dict
         "title": "OpenMagpie contract",
         DEFS_KEY: bundle.get(DEFS_KEY, {}),
         "x-roots": [refs[(model, SERIALIZATION_MODE)] for model in contract_models],
+        "x-action-kinds": {kind: dict(facts) for kind, facts in action_kinds.items()},
     }
 
 
@@ -129,6 +146,7 @@ def render(
     input_models: Sequence[type[Any]] = INPUT_MODELS,
     excluded: frozenset[str] = EXCLUDED_MODELS,
     discovery_packages: Sequence[ModuleType] = DEFAULT_DISCOVERY_PACKAGES,
+    action_kinds: Mapping[str, Mapping[str, Any]] = ACTION_KIND_FACTS,
 ) -> tuple[str, str | None]:
     """Render the deterministic schema JSON for `contract_models` and run the
     coverage guards; return `(rendered_json, failure_or_none)`.
@@ -138,7 +156,8 @@ def render(
     via `write_or_check`) with zero edits to this module. `discovery_packages` is
     what the completeness / stale-exclusion guards walk: a fork passes its own
     schema package alongside `openmagpie_schema` so its models get the same
-    coverage. Core calls it with the defaults, so `schema.json` stays
+    coverage, and `action_kinds` adds its plugin kinds' facts to core's
+    (`{**ACTION_KIND_FACTS, ...}`). Core calls it with the defaults, so `schema.json` stays
     byte-identical and deterministic.
 
     A fork's `excluded` must be a SUPERSET of core's EXCLUDED_MODELS (extend, don't
@@ -147,7 +166,7 @@ def render(
     the fork run too and false-fails the guard as "unaccounted" unless the fork carries
     core's exclusions forward. Same for `contract_models` / `input_models`: extend the
     core lists, don't supply a minimal fork-only list."""
-    schema = build_schema(contract_models)
+    schema = build_schema(contract_models, action_kinds=action_kinds)
     failure = guard_failure(schema, input_models=input_models, excluded=excluded, discovery_packages=discovery_packages)
     if failure:
         return "", failure  # skip serialization; the caller surfaces the failure and stops

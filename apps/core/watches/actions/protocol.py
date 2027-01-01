@@ -17,10 +17,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import StrEnum
 from typing import Any, ClassVar, Protocol
 
-from openmagpie_schema.watch_enums import DeliveryCadence, WatchActionRunState
+from openmagpie_schema.watch import action_kind
+from openmagpie_schema.watch_enums import ActionRole, DeliveryCadence, WatchActionRunState
 from watches.models import WatchAction
 
 
@@ -128,30 +128,20 @@ def batch_limit(action: object, name: str) -> int | None:
     return getattr(action, name, None)
 
 
-class ActionRole(StrEnum):
-    """What a kind does in its chain, one per kind: FILTER decides whether an
-    item goes on (a pass GATES the chain), EXTRACT hydrates fields onto the
-    run, DELIVERY sends the item to a receiver or writes it to the server
-    log. Activity reads FILTER and DELIVERY: its Delivered list and figures,
-    and its setup's filter and delivery steps (an empty list's "Add a ...").
-    Its Filtered out and Failed lists take every kind, with a role or not."""
-
-    FILTER = "filter"
-    EXTRACT = "extract"
-    DELIVERY = "delivery"
-
-
-# Optional: `role` as a class attribute, an `ActionRole`. Off the Action
-# protocol, as the batch limits are; `role_of` reads it and `register` checks
-# it. A kind with no role is never on Delivered: a succeeded run of it reads
-# Passed. Whether a kind can Send a test is a separate question
-# (`registry.delivery_action_for`).
+# A built-in kind's role is its entry's in the schema's `ACTION_KINDS`. A
+# plugin's is optional: `role` as a class attribute, an `ActionRole` (off the
+# Action protocol, as the batch limits are). `role_of` reads either and
+# `register` checks it. A kind with no role is never on Delivered: a succeeded
+# run of it reads Passed. Whether a kind can Send a test is a separate
+# question (`registry.delivery_action_for`).
 ROLE = "role"
 
 
 def role_of(action: object) -> ActionRole | None:
-    """An action's role, None when it sets none."""
-    return getattr(action, ROLE, None)
+    """An action's role: a built-in kind's from its table entry, a plugin's
+    from its `role`, None when it sets none."""
+    spec = action_kind(getattr(action, "kind", ""))
+    return spec.role if spec is not None else getattr(action, ROLE, None)
 
 
 class Action(Protocol):

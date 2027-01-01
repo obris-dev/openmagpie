@@ -20,7 +20,7 @@ from openmagpie_schema.text import StoredStr
 from openmagpie_schema.watch_enums import ActionResourceKind, WatchActionKind
 
 from ..masking import URL_MASKED_REFUSAL, SecretNotKeptError, looks_redacted_url, redact_url, restore_masked_url
-from ..urls import check_delivery_url
+from ..urls import DestinationUrl
 from ._delivery import DeliveryConfigBase
 from ._inputs import INPUT_MAP_MAX_ENTRIES, InputKey, InputRef, MissingInput
 from .base import RESOURCE_ID_MAX, ActionResource, WatchActionConfigBase, WatchActionConfigSummary
@@ -54,7 +54,7 @@ class BowerConfig(DeliveryConfigBase):
         "signal_id": "`signal_id: null` with a `url` to send to its own URL",
     }
 
-    url: str | None = None
+    url: DestinationUrl | None = None
     columns: dict[InputKey, InputRef] = Field(min_length=1, max_length=INPUT_MAP_MAX_ENTRIES)
     signal_id: StoredStr | None = Field(
         default=None,
@@ -64,11 +64,6 @@ class BowerConfig(DeliveryConfigBase):
     )
 
     model_config = {"extra": "ignore", "hide_input_in_errors": True}
-
-    @field_validator("url")
-    @classmethod
-    def _validate_url(cls, v: str | None) -> str | None:
-        return None if v is None else check_delivery_url(v)
 
     @field_validator("signal_id", mode="after")
     @classmethod

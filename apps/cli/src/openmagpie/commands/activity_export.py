@@ -15,21 +15,14 @@ duration (`7d`, `24h`) or an absolute ISO datetime.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from typing import Any, get_args, get_origin
 
 import typer
+from pydantic import ValidationError
 
-from openmagpie_schema.watch import WatchActionWire
-from openmagpie_schema.watch_actions import (
-    EXTRACTED_KEY,
-    BowerResult,
-    ExtractConfig,
-    ExtractResult,
-    LogResult,
-    SemanticFilterResult,
-    SlackResult,
-    WebhookResult,
-)
-from openmagpie_schema.watch_enums import WatchActionKind, WatchActionRunState, choices
+from openmagpie_schema.watch import WatchActionWire, action_kind
+from openmagpie_schema.watch_actions import WatchActionConfigBase
+from openmagpie_schema.watch_enums import WatchActionRunState, choices
 
 from .. import console
 from ..context import app_ctx
@@ -37,7 +30,6 @@ from ._shared import (
     _DEFAULT_WINDOW,
     WINDOW_DAY_HINT,
     WINDOW_VALUE_GRAMMAR,
-    _as_enum,
     _build_windows,
     _check_choice,
     _Col,
@@ -49,6 +41,7 @@ from ._shared import (
     _print_columns_option,
     col,
 )
+from ._shared.columns.extract import _render_leaf
 from .activity import _run_record, activity_app
 
 # Rows requested per page: chosen to match the server's pagination cap (MAX_LIMIT in
@@ -72,20 +65,14 @@ _LEADING_COLUMNS = [
     col("OCCURRED:feed_item.occurred_at"),
 ]
 _TRAILING_COLUMNS = [col("STATE:run.state"), col("COMPLETED:run.completed_at")]
-# Extract's result carries fixed completeness/provenance fields beyond the user's
-# declared values; surface them so a CSV can tell a full extraction from an empty
-# one (every declared cell blank). DERIVED from the model (minus the user-declared
-# `extracted` map) like the other kinds, so a field rename can't silently empty
-# them. STATE (always succeeded for extract) / COMPLETED still come from _TRAILING.
-_EXTRACT_RESULT_COLUMNS = [col(f"{f.upper()}:run.result.{f}") for f in ExtractResult.model_fields if f != EXTRACTED_KEY]
 
 
 def _result_columns(records: list[dict]) -> list[_Col]:
     """Expand the union of each run's `result` keys (across all rows) into columns,
     since the dot-path projector has no glob. A scalar value becomes one column; a
     NESTED dict expands one level (`result.<key>.<subkey>`), so any dict-shaped
-    result yields a column per sub-field. Generic on purpose -- the page-union path
-    serves non-extract kinds, so it special-cases no kind's result shape. Order is
+    result yields a column per sub-field. Generic on purpose: the page-union path
+    serves a plugin's or an unknown kind, so it special-cases no kind's result shape. Order is
     stable: first-seen across the rows, scalar keys before nested ones."""
     scalar: list[str] = []  # result.<key>
     nested: list[str] = []  # result.<key>.<subkey>, stored as "<key>.<subkey>"
@@ -104,43 +91,44 @@ def _result_columns(records: list[dict]) -> list[_Col]:
 
 
 def _page_union_columns(records: list[dict]) -> list[_Col]:
-    """Columns from the union of result keys seen in `records` (used for non-extract
-    actions, whose result shape this CLI doesn't know up front)."""
+    """Columns from the union of result keys seen in `records` (used for a plugin's
+    or an unknown kind, whose result shape this CLI doesn't know up front)."""
     return [*_LEADING_COLUMNS, *_result_columns(records), *_TRAILING_COLUMNS]
 
 
-# Each known kind's default columns come from exactly ONE source. USER-DECLARED: the
-# columns are named in the action's own config (extract's `config.fields`); today
-# extract is the only such kind. FIXED: the result shape is set by the kind, so the
-# columns come from its Result model's fields (deterministic, never page-1-dependent).
-# Both maps live in the CLI, not the schema -- the schema deliberately keeps the
-# kind->class mapping out (the server's watches.registry owns the config side).
-_USER_DECLARED_COLUMN_KINDS = {WatchActionKind.EXTRACT}
-_RESULT_MODELS = {
-    WatchActionKind.SEMANTIC_FILTER: SemanticFilterResult,
-    WatchActionKind.LOG: LogResult,
-    WatchActionKind.WEBHOOK: WebhookResult,
-    WatchActionKind.BOWER: BowerResult,
-    WatchActionKind.SLACK: SlackResult,
-}
-# Completeness (every known kind categorized into exactly one of these two maps) is
-# enforced by a test, not an import-time assert -- a kind the CLI doesn't know still
-# degrades to the page-union fallback at runtime, so this is a dev-time invariant.
+def _output_field_columns(action: WatchActionWire, config_class: type[WatchActionConfigBase]) -> list[_Col]:
+    """A column per output field the step declares (`output_fields`, an
+    Extract's `fields`), each reading its value off the run's result with the
+    kind's `output_values`, once per row (its columns share the read), each
+    value rendered as any cell is (`""`, a field it found nothing for, is
+    `-`). A result the kind can't read gives `-` in each, not a broken file. A
+    config that degraded to None (unreadable) declares none."""
+    config = action.config
+    names = [name for name in config.output_fields() if name] if isinstance(config, WatchActionConfigBase) else []
+    last: dict[str, Any] = {"result": None, "values": {}}
+
+    def values_of(result: dict[str, Any]) -> dict[str, Any]:
+        if last["result"] is not result:
+            try:
+                values = config_class.output_values(result)
+            except ValidationError:
+                values = {}
+            last.update(result=result, values=values)
+        return last["values"]
+
+    def value_of(name: str) -> Callable[[Any], str]:
+        def read(result: Any) -> str:
+            return _render_leaf(values_of(result).get(name) if isinstance(result, dict) else None)
+
+        return read
+
+    # Header uppercased (COMPANY), matching the fixed + page-union columns (STATE, SCORE).
+    return [col(f"{name.upper()}:run.result", fmt=value_of(name)) for name in names]
 
 
-def _user_declared_columns(action: WatchActionWire) -> list[_Col]:
-    """Columns the USER declared in the action's config: extract's `config.fields`,
-    each becoming its own `result.extracted.<name>`. Only extract declares its output
-    columns today (see _USER_DECLARED_COLUMN_KINDS)."""
-    # Typed access off the narrowed union member (not a dict dump): only extract
-    # declares fields, and a corrupt config that degraded to None both fail the
-    # isinstance and yield no declared columns.
-    if not isinstance(action.config, ExtractConfig):
-        return []
-    names = [field.name for field in action.config.fields if field.name]
-    # Header uppercased (COMPANY), matching the fixed + page-union columns (STATE,
-    # SCORE); the dot-path keeps the field's literal key.
-    return [col(f"{name.upper()}:run.result.{EXTRACTED_KEY}.{name}") for name in names]
+def _is_map(annotation: Any) -> bool:
+    """Whether a result field holds a map (`dict[...]`, also with `| None`)."""
+    return get_origin(annotation) is dict or any(get_origin(arg) is dict for arg in get_args(annotation))
 
 
 def _default_columns_for_action(action: WatchActionWire) -> Callable[[list[dict]], list[_Col]]:
@@ -148,33 +136,37 @@ def _default_columns_for_action(action: WatchActionWire) -> Callable[[list[dict]
     `--columns` overrides these downstream). Always a resolver, so callers never
     branch on the shape; per kind it reaches to the right SOURCE:
 
-      - a user-declared-columns kind (extract today): the declared fields from its
-        config plus extract's fixed result columns (status / enrichment).
-      - any other known kind: columns from its Result model's fields (fixed shape).
-      - an unknown/future kind: the page-union resolver (reflect the result keys
-        seen on the first page).
+      - a built-in kind (its entry in `ACTION_KINDS`): a column per output field
+        the step declares (an Extract's `fields`), then its Result model's other
+        fields (an Extract's status and enrichment, a webhook's HTTP status), so
+        a CSV can tell a full extraction from an empty one. A field holding a
+        map (an Extract's `extracted`, the output fields' values) is no column:
+        its values are the output fields' columns.
+      - a plugin's or unknown kind: the page-union resolver (the result keys seen
+        on the first page).
 
-    The first two are DETERMINISTIC -- their resolver ignores the page, so the CSV
-    header is never hostage to which runs land on page 1; only the unknown-kind
-    fallback actually inspects it. `action.kind` is normalized through `_as_enum`
-    (mirroring the activity formatter lookup), so an unknown value -> None -> the
-    page-union fallback. Declared-vs-fixed is a real split (per-instance user data
-    vs per-kind code); only this resolver is shared (the export dedupes any header
-    clash with the fixed columns)."""
-    kind = _as_enum(action.kind, WatchActionKind)
-    if kind in _USER_DECLARED_COLUMN_KINDS:
-        declared = _user_declared_columns(action)
-        if not declared:
-            # A corrupt at-rest config degrades to null (config=None), so it has no
-            # readable `fields`; we'd silently export only the fixed columns, so flag it.
-            console.warn(
-                "This extract action declares no readable fields (its config may be unreadable); exporting fixed columns only."
-            )
-        result_cols = [*declared, *_EXTRACT_RESULT_COLUMNS]
-    elif kind is not None and (model := _RESULT_MODELS.get(kind)) is not None:
-        result_cols = [col(f"{field.upper()}:run.result.{field}") for field in model.model_fields]
-    else:
+    A built-in's columns are DETERMINISTIC: its resolver ignores the page, so the
+    CSV header never depends on which runs land on page 1. The export dedupes any
+    header clash with the fixed columns."""
+    spec = action_kind(action.kind)
+    if spec is None:
         return _page_union_columns  # unknown shape: the resolver inspects page 1
+    gives = spec.config.has_output_fields()
+    outputs = _output_field_columns(action, spec.config) if gives else []
+    if gives and not outputs:
+        # A corrupt at-rest config degrades to null (config=None), so it has no
+        # readable output fields; we'd silently export only the fixed columns, so flag it.
+        console.warn(
+            "This step declares no readable output fields (its config may be unreadable); exporting fixed columns only."
+        )
+    # A kind with output fields keeps their values in a map on its result (an
+    # Extract's `extracted`): they're the columns above, so the map isn't one.
+    fixed_result = [
+        col(f"{name.upper()}:run.result.{name}")
+        for name, field in spec.result.model_fields.items()
+        if not (gives and _is_map(field.annotation))
+    ]
+    result_cols = [*outputs, *fixed_result]
     fixed = [*_LEADING_COLUMNS, *result_cols, *_TRAILING_COLUMNS]
     return lambda _page: fixed  # deterministic: same columns regardless of the page
 

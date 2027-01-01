@@ -8,12 +8,14 @@ a silent hole (a blank preview, a secret-leaking dump).
 
 from __future__ import annotations
 
+from abc import abstractmethod
 from collections.abc import Mapping
 from typing import Any, ClassVar, NamedTuple
 
 from pydantic import BaseModel
 
 from openmagpie_schema.text import ID_MAX
+from openmagpie_schema.urls import destination_urls
 from openmagpie_schema.watch_enums import ActionResourceKind
 
 from ._inputs import InputRef
@@ -84,6 +86,12 @@ class WatchActionConfigBase(BaseModel):
     RESOURCE_FIELD: ClassVar[str] = ""
     OWN_TARGET_FIELDS: ClassVar[tuple[str, ...]] = ()
 
+    def destination_urls(self) -> list[str]:
+        """Every address this step sends to: its set `DestinationUrl` fields
+        (`openmagpie_schema.urls`), which every save checks against where the
+        server may connect. None for a kind with no address of its own."""
+        return list(destination_urls(self))
+
     def redacted_dump(self) -> dict[str, Any]:
         raise NotImplementedError(
             f"{type(self).__name__} must implement redacted_dump() (no safe default: the fallback would leak secrets)"
@@ -127,14 +135,39 @@ class WatchActionConfigBase(BaseModel):
         its inputs in a list says its place."""
         return (self.INPUT_MAP_FIELD, key)
 
+    # Output fields (the named values a step's runs produce for later steps
+    # to take, `{"step": <id>, "field": <name>}`): none here. A kind with some
+    # is built on `OutputFieldsConfigBase`, which has it say both.
+
     def output_fields(self) -> list[str]:
-        """What this step produces for each item that other steps can take
-        (`{"step": <id>, "field": <name>}`): an Extract's field names. None by
-        default ; a kind that produces some overrides it and `output_values`."""
+        """The output fields this step declares, by name. None here."""
         return []
 
     @classmethod
     def output_values(cls, result: dict[str, Any], /) -> dict[str, Any]:
-        """What one of its runs produced, by field name, read off the run's
-        `result` (the values of `output_fields`). Empty by default."""
+        """What one of its runs produced, by output field name. None here."""
         return {}
+
+    @classmethod
+    def has_output_fields(cls) -> bool:
+        """Whether its kind produces output fields (it's an `OutputFieldsConfigBase`)."""
+        return issubclass(cls, OutputFieldsConfigBase)
+
+
+class OutputFieldsConfigBase(WatchActionConfigBase):
+    """A step kind whose runs produce output fields (an Extract's `fields`):
+    named values later steps take (`{"step": <id>, "field": <name>}`). Being
+    built on this is what makes a kind one with output fields; it says both
+    what a step declares and what one run produced."""
+
+    @abstractmethod
+    def output_fields(self) -> list[str]:
+        """The names this step declares, known before it runs (the input
+        picker, the save checks, an export's header)."""
+
+    @classmethod
+    @abstractmethod
+    def output_values(cls, result: dict[str, Any], /) -> dict[str, Any]:
+        """One run's values by output field name, read off its `result`.
+        Read only the values, so a result field a newer version changes (one
+        this version can't validate) doesn't hide them."""

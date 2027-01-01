@@ -1,9 +1,16 @@
 """Where an outbound call may go, shared by every kind of address the app
 calls (a webhook, an OpenBower signal, a connection's service): the
-structural check (`check_delivery_url`) and where a URL sends
-(`url_origin`), which decides whether a saved secret may follow it."""
+structural check (`check_delivery_url`), the type of a config field the
+server sends to (`DestinationUrl`), and where a URL sends (`url_origin`),
+which decides whether a saved secret may follow it."""
 
+from collections.abc import Iterator
+from typing import Annotated, Any, Union, get_args, get_origin
 from urllib.parse import urlsplit
+
+from pydantic import AfterValidator, BaseModel
+
+from .text import StoredStr
 
 
 def check_delivery_url(url: str, *, what: str = "url") -> str:
@@ -38,6 +45,43 @@ def check_delivery_url(url: str, *, what: str = "url") -> str:
     except ValueError:
         raise ValueError(f"{what} has an out-of-range port") from None
     return url
+
+
+class _Destination:
+    """Marks a `DestinationUrl` field in its type's metadata."""
+
+
+_DESTINATION = _Destination()
+
+# A config field holding an address the server sends to: checked as a URL as
+# it's read (`check_delivery_url`), and against where the server may connect
+# on every save (the core's `enforce_action_policy`, which finds each one by
+# this type, on any kind). An address field of any step kind, a plugin's too,
+# is typed with it; a field holding a URL it doesn't send to (a link shown in
+# a message) isn't.
+DestinationUrl = Annotated[StoredStr, AfterValidator(check_delivery_url), _DESTINATION]
+
+
+def _is_destination(annotation: Any) -> bool:
+    if get_origin(annotation) is Annotated:
+        return any(meta is _DESTINATION for meta in annotation.__metadata__) or _is_destination(get_args(annotation)[0])
+    return get_origin(annotation) in (Union, type(int | None)) and any(_is_destination(a) for a in get_args(annotation))
+
+
+def destination_urls(model: BaseModel) -> Iterator[str]:
+    """Every address `model` sends to: the set value of each `DestinationUrl`
+    field, in it or in a model it holds (a field, or one in a list or a map)."""
+    for name, field in type(model).model_fields.items():
+        value = getattr(model, name)
+        # A bare `DestinationUrl` field keeps its marker in the field's metadata;
+        # one in a union (`DestinationUrl | None`) keeps it in the annotation.
+        if isinstance(value, str) and (_DESTINATION in field.metadata or _is_destination(field.annotation)):
+            yield value
+        for held in (
+            value if isinstance(value, (list, tuple)) else value.values() if isinstance(value, dict) else [value]
+        ):
+            if isinstance(held, BaseModel):
+                yield from destination_urls(held)
 
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}

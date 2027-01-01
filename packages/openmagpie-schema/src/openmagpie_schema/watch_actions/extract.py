@@ -15,13 +15,13 @@ import re
 from enum import StrEnum
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
 from openmagpie_schema.watch_enums import WatchActionKind
 
 from ._engine import EngineActionConfigBase, ExternalContentStatus
 from ._inputs import INPUT_KEY_MAX_LENGTH
-from .base import WatchActionConfigBase, WatchActionConfigSummary
+from .base import OutputFieldsConfigBase, WatchActionConfigBase, WatchActionConfigSummary
 
 # A field name must be a safe, stable key: it becomes `extracted.<name>` (the
 # dot-path a report projects) and a JSON-schema property the engine fills, so
@@ -65,7 +65,11 @@ class ExtractField(BaseModel):
         return v
 
 
-class ExtractConfig(EngineActionConfigBase):
+# An extract run's output values (`ExtractResult.extracted`), read on their own.
+_EXTRACTED_VALUES: TypeAdapter[dict[str, str]] = TypeAdapter(dict[str, str])
+
+
+class ExtractConfig(OutputFieldsConfigBase, EngineActionConfigBase):
     """Config for a WatchAction with kind == 'extract'.
 
     Hydration only: the engine reads each item (optionally with its fetched
@@ -119,8 +123,10 @@ class ExtractConfig(EngineActionConfigBase):
     @classmethod
     def output_values(cls, result: dict[str, Any], /) -> dict[str, Any]:
         """The run's `extracted` map: every field declared when it ran ("" for
-        one it found nothing for); a field added since is absent."""
-        return ExtractResult.model_validate(result).extracted
+        one it found nothing for); a field added since is absent. Only the map
+        is read, so a result field this version doesn't know (a newer server's
+        `enrichment_status`) leaves the values readable."""
+        return _EXTRACTED_VALUES.validate_python(result.get("extracted", {}))
 
     def merge_preserving(self, prior: WatchActionConfigBase) -> ExtractConfig:
         """Nothing to carry forward: an extract config has no masked secrets
@@ -140,8 +146,8 @@ class ExtractStatus(StrEnum):
 class ExtractResult(BaseModel):
     """Result an extract run writes to WatchActionRun.result.
 
-    `extracted` is the `{field name: value}` map (string values in v1 ; the
-    report renders them as cells and projects `result.extracted.<name>`).
+    `extracted` is the `{field name: value}` map (string values in v1), what
+    `ExtractConfig.output_values` reads for later steps and the export's columns.
     `status` is how complete the extraction was: COMPLETE (every declared field
     filled), PARTIAL (some), EMPTY (none). The action always sets it explicitly ;
     the EMPTY default just covers a result built without one. `enrichment_status`
@@ -157,19 +163,6 @@ class ExtractResult(BaseModel):
     # results written before it was recorded.
     model: str | None = None
 
-
-# The key the field map lives under on a run result (`ExtractResult.extracted`).
-# A consumer projecting `result.<EXTRACTED_KEY>.<field>` (the report) imports this
-# instead of hardcoding the string. A test pins it to the model's field name so a
-# rename can't leave it stale (a module-level assert would be stripped under -O).
-EXTRACTED_KEY = "extracted"
-
-# The config keys a consumer reads off the opaque `config` blob to find the declared
-# fields (e.g. the export building its `extracted.<name>` columns). Pinned to the
-# model field names by tests -- like EXTRACTED_KEY -- so a rename can't silently
-# leave a consumer reading a dead key (-> zero declared columns).
-EXTRACT_FIELDS_KEY = "fields"  # ExtractConfig.fields
-EXTRACT_FIELD_NAME_KEY = "name"  # ExtractField.name
 
 # The extract-only fixed result key a consumer reads by NAME (the activity-get
 # detail). The shared `enrichment_status` key lives in `_engine` (it's on both

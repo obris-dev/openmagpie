@@ -1,5 +1,5 @@
 import { ADD_ASK, type AddAsk } from "@magpie/api-utils";
-import type { WatchActionKind } from "@magpie/schema";
+import { ACTION_KIND_FACTS, type WatchActionKind } from "@magpie/schema";
 import { formatCount } from "@magpie/ui";
 
 import type { StepConfig, StepForm } from "./view";
@@ -142,59 +142,46 @@ export function editedFields<D>(form: Pick<StepForm<D, unknown>, "fieldOf">, bef
 export const STEP_ROLE = { FILTER: "filter", DELIVERY: "delivery", OTHER: "other" } as const;
 export type StepRole = (typeof STEP_ROLE)[keyof typeof STEP_ROLE];
 
-/** Every built-in kind in the order the Add a step menu lists them, with the
- * line under its name, its role, and whether it sends to a receiver it can
- * Send a test to (`testable`: the log delivers, but to no receiver). Typed
- * over the generated kind enum, so a kind added to the contract fails the
- * type check here until it's listed. Which ones have a form yet is the form
- * registry's (`_components/step-forms`). */
-export const STEP_KINDS: Record<
-  WatchActionKind,
-  { description: string; noun: string; one: string; role: StepRole; testable: boolean }
-> = {
-  semantic_filter: {
-    description: "Keep the posts that match what you describe",
-    noun: "filter",
-    one: "a filter",
-    role: STEP_ROLE.FILTER,
-    testable: false,
-  },
-  extract: {
-    description: "Pull named fields out of each post",
-    noun: "extract step",
-    one: "an extract step",
-    role: STEP_ROLE.OTHER,
-    testable: false,
-  },
-  webhook: {
-    description: "Send each post to a URL",
-    noun: "webhook step",
-    one: "a webhook step",
-    role: STEP_ROLE.DELIVERY,
-    testable: true,
-  },
-  bower: {
-    description: "Send each post to an OpenBower signal",
-    noun: "OpenBower step",
-    one: "an OpenBower step",
-    role: STEP_ROLE.DELIVERY,
-    testable: true,
-  },
-  slack: {
-    description: "Send each post to a Slack channel",
-    noun: "Slack step",
-    one: "a Slack step",
-    role: STEP_ROLE.DELIVERY,
-    testable: true,
-  },
-  log: {
-    description: "Write each post to the server log",
-    noun: "log step",
-    one: "a log step",
-    role: STEP_ROLE.DELIVERY,
-    testable: false,
-  },
+/** A step's role as the contract names it (`ACTION_KIND_FACTS`), as this
+ * app groups it: an extract step neither filters nor delivers. */
+const ROLE_OF: Record<(typeof ACTION_KIND_FACTS)[WatchActionKind]["role"], StepRole> = {
+  filter: STEP_ROLE.FILTER,
+  delivery: STEP_ROLE.DELIVERY,
+  extract: STEP_ROLE.OTHER,
 };
+
+type StepWords = { description: string; noun: string; one: string };
+
+/** A built-in kind as the app lists it: its words, and its role and whether
+ * it can Send a test, as the contract gives them. */
+export type StepKind = StepWords & { role: StepRole; testable: boolean };
+
+/** Each built-in kind's words, in the order the Add a step menu lists them. */
+const STEP_WORDS: Record<WatchActionKind, StepWords> = {
+  semantic_filter: { description: "Keep the posts that match what you describe", noun: "filter", one: "a filter" },
+  extract: { description: "Pull named fields out of each post", noun: "extract step", one: "an extract step" },
+  webhook: { description: "Send each post to a URL", noun: "webhook step", one: "a webhook step" },
+  bower: { description: "Send each post to an OpenBower signal", noun: "OpenBower step", one: "an OpenBower step" },
+  slack: { description: "Send each post to a Slack channel", noun: "Slack step", one: "a Slack step" },
+  log: { description: "Write each post to the server log", noun: "log step", one: "a log step" },
+};
+
+/** Every built-in kind in the order the Add a step menu lists them: its
+ * words, and its role and whether it sends to a receiver it can Send a test
+ * to (`testable`: the log delivers, but to no receiver), both as the contract
+ * gives them. Typed over the generated kind enum, so a kind added to the
+ * contract fails the type check here until it has words. Which ones have a
+ * form yet is the form registry's (`_components/step-forms`). */
+function stepKind(kind: WatchActionKind): StepKind {
+  const facts = ACTION_KIND_FACTS[kind];
+  return { ...STEP_WORDS[kind], role: ROLE_OF[facts.role], testable: facts.testable };
+}
+
+// Typed per kind by `stepKind`: the cast only says every kind is a key, which
+// building from `STEP_WORDS` (a Record over the kinds) makes true.
+export const STEP_KINDS = Object.fromEntries(
+  (Object.keys(STEP_WORDS) as WatchActionKind[]).map((kind) => [kind, stepKind(kind)]),
+) as Record<WatchActionKind, StepKind>;
 
 /** The kinds of one role, in the Add a step menu's order. */
 export function kindsOf(role: StepRole): WatchActionKind[] {

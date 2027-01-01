@@ -14,6 +14,7 @@ EXCLUDED_MODELS = frozenset(
         "FeedConfig",
         "WatchActionConfigBase",
         "EngineActionConfigBase",
+        "OutputFieldsConfigBase",
         "DeliveryConfigBase",
         "DeliveryCadenceFields",
         "DeliveryItemFields",

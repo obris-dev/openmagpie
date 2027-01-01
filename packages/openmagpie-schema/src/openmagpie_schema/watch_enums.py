@@ -20,16 +20,10 @@ def choices(enum: type[StrEnum]) -> str:
 
 class WatchActionKind(StrEnum):
     """The kind of node in a watch's action chain ; selects the impl + the
-    config/result contract.
-
-    Its families:
-      - FILTER:   semantic_filter ; gates the chain (a pass=false GATES).
-      - EXTRACT:  extract ; hydrates declared fields onto the run's result.
-                  Gates nothing, delivers nothing ; always advances.
-      - DELIVERY: webhook, bower, slack, log ; webhook, bower and slack send
-                  the item to a receiver, log writes it to the server log.
-    Delivery cadence (instant vs digest), on every delivery kind, is a
-    `delivery` field in the action's config, NOT a separate kind.
+    config/result contract. Each kind's config, result, wire members and role
+    are its entry in `watch.ACTION_KINDS`. Delivery cadence (instant vs
+    digest), on every delivery kind, is a `delivery` field in the action's
+    config, NOT a separate kind.
     """
 
     SEMANTIC_FILTER = "semantic_filter"
@@ -47,6 +41,19 @@ class WatchActionKind(StrEnum):
 BUILTIN_ACTION_KINDS = frozenset(k.value for k in WatchActionKind)
 
 
+class ActionRole(StrEnum):
+    """What a kind does in its chain, one per kind: FILTER decides whether an
+    item goes on (a pass GATES the chain), EXTRACT hydrates fields onto the
+    run, DELIVERY sends the item to a receiver or writes it to the server
+    log. Activity reads FILTER and DELIVERY: its Delivered list and figures,
+    and its setup's filter and delivery steps (an empty list's "Add a ...").
+    Its Filtered out and Failed lists take every kind, with a role or not."""
+
+    FILTER = "filter"
+    EXTRACT = "extract"
+    DELIVERY = "delivery"
+
+
 class BowerColumnType(StrEnum):
     """OpenBower column types a bower connect derives and matches against
     (OpenBower's own vocabulary). A signal can hold others; a column of a
@@ -60,7 +67,7 @@ class BowerColumnType(StrEnum):
 
 
 class DeliveryCadence(StrEnum):
-    """Cadence of a DELIVERY action (webhook / bower / slack / log): emit per item, or
+    """Cadence of a DELIVERY action (`ActionRole.DELIVERY`): emit per item, or
     batch a window into one emission. A field in the action's config, not
     a separate kind."""
 

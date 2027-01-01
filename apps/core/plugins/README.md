@@ -82,7 +82,7 @@ for example, has two:
   Optionally, `max_batch_items` / `max_batch_bytes` cap what one digest run
   carries, when the receiver limits a request (each a positive int; `register`
   refuses anything else). Leave them off and a digest window flushes whole.
-  Optionally, `role`, an `ActionRole` from the same module, says what the
+  Optionally, `role`, an `ActionRole` (`openmagpie_schema.watch_enums`), says what the
   kind does in its chain: FILTER, EXTRACT or DELIVERY. Activity lists a
   DELIVERY kind's successes as delivered, and its setup reads FILTER and
   DELIVERY. `register` refuses anything that isn't an `ActionRole`, and a
@@ -134,7 +134,13 @@ protocol with a matching `kind`. The stored `kind` is a bare column (max 32 char
 migration) and must be distinct from a built-in kind: registering one that collides
 with a core kind raises rather than silently reshaping the built-in. (The two
 underlying registries, `watches.registry` for config and `watches.actions.registry`
-for the impl, are an internal split you don't need to touch.)
+for the impl, are an internal split you don't need to touch.) A plugin kind isn't in
+the schema's `ACTION_KINDS`, which lists the built-in kinds: it reads through each
+union's plugin member. Type each address its config sends to `DestinationUrl`
+(`openmagpie_schema.urls`), so every save checks it against where the server may connect;
+a URL it only shows (a link in a message) stays a plain `str`. If its runs produce values
+for later steps to take, build the config on `OutputFieldsConfigBase` (it says both
+`output_fields` and `output_values`).
 
 The optional `result=` (a Pydantic model) makes the run result ENFORCED: both terminal
 paths (the instant drain and the digest flush) validate a SUCCEEDED run's result against

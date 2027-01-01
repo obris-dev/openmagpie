@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
-from .._unions import _PLUGIN_MEMBER_LOC_NAMES, KIND_MAX_LENGTH, builtin_union_kinds, reject_builtin_kind
+from .._unions import _PLUGIN_MEMBER_LOC_NAMES, KIND_MAX_LENGTH, reject_builtin_kind
 from ..watch_actions import (
     BowerResult,
     ExtractResult,
@@ -36,8 +36,8 @@ _BUILTIN_KINDS = BUILTIN_ACTION_KINDS
 ResultBlob = dict[str, Any]
 """The raw kind-specific `result` dict as persisted on WatchActionRun.result.
 
-The typed per-kind projection is `SemanticFilterResult` / `ExtractResult` /
-`LogResult` / `WebhookResult`, carried on the wire by the run union below; this
+The typed per-kind projection is each kind's `result` in `ACTION_KINDS`,
+carried on the wire by the run union below; this
 alias is the pre-validation input the server hands the builder."""
 
 
@@ -162,14 +162,6 @@ _BuiltinWatchActionRunWire = Annotated[
 ]
 WatchActionRunWire = Annotated[_BuiltinWatchActionRunWire | PluginRunWire, Field(union_mode="left_to_right")]
 
-# Import-time parity guard (see _node_inputs.py): the run union's built-in members must be
-# exactly the WatchActionKind enum, so _BUILTIN_KINDS can't drift from what it
-# discriminates. Loud at import for a fork; the activity-failsafe test also pins it.
-if builtin_union_kinds(_BuiltinWatchActionRunWire) != _BUILTIN_KINDS:
-    raise RuntimeError(
-        f"WatchActionRunWire built-in members {sorted(builtin_union_kinds(_BuiltinWatchActionRunWire))} != "
-        f"WatchActionKind {sorted(_BUILTIN_KINDS)}"
-    )
 # Pin the fallback member name against `_unions._PLUGIN_MEMBER_LOC_NAMES` (see _node_inputs).
 if PluginRunWire.__name__ not in _PLUGIN_MEMBER_LOC_NAMES:
     raise RuntimeError(f"{PluginRunWire.__name__} missing from _unions._PLUGIN_MEMBER_LOC_NAMES")

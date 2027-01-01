@@ -12,10 +12,7 @@ from engine import registry as engine_registry
 from engine.engines import EngineRequestRejected, ExtractionResult, JudgmentResult
 from openmagpie_schema.watch_actions import (
     ENRICHMENT_STATUS_KEY,
-    EXTRACT_FIELD_NAME_KEY,
-    EXTRACT_FIELDS_KEY,
     EXTRACT_STATUS_KEY,
-    EXTRACTED_KEY,
     ExtractConfig,
     ExtractField,
     ExtractResult,
@@ -195,19 +192,6 @@ class ExtractFieldValidationTests(SimpleTestCase):
 
 
 class ExtractedKeyContractTests(SimpleTestCase):
-    def test_extracted_key_is_a_real_extract_result_field(self) -> None:
-        # EXTRACTED_KEY is what report consumers project (`result.<key>.<field>`); it
-        # must stay the actual ExtractResult field name (a -O-proof guard, vs the
-        # module-level assert that python -O would strip).
-        self.assertIn(EXTRACTED_KEY, ExtractResult.model_fields)
-
-    def test_config_keys_are_real_model_fields(self) -> None:
-        # The export reads these off the opaque config blob to find the declared
-        # fields; pin them to the real field names so a rename can't silently yield
-        # zero columns.
-        self.assertIn(EXTRACT_FIELDS_KEY, ExtractConfig.model_fields)
-        self.assertIn(EXTRACT_FIELD_NAME_KEY, ExtractField.model_fields)
-
     def test_summary_truncates_a_long_field_list(self) -> None:
         # A many-field config's summary stays one-line-ish: first few names + "+K more".
         cfg = ExtractConfig(fields=[ExtractField(name=f"f{i}", description="d") for i in range(8)])
