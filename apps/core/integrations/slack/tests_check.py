@@ -13,7 +13,7 @@ from common.safe_http import SsrfBlocked
 from integrations.slack.operations.check import SlackCheckOperation
 from integrations.slack.services.client import NEEDED_SCOPES
 from integrations.slack.words import RATE_LIMITED, TOKEN_REFUSED, TOKEN_REVOKED_WORDS, UNAVAILABLE
-from openmagpie_schema.connections import ConnectionCheckResponse
+from openmagpie_schema.connection_checks import SlackCheckResponse
 from openmagpie_schema.slack import SLACK_API_URL, SlackSettings
 
 TOKEN = "xoxb-test-token"
@@ -27,12 +27,15 @@ def refused(error: str, **extra: str) -> httpx.Response:
 
 
 class SlackCheckTests(SimpleTestCase):
-    def _check(self, answer: httpx.Response | Exception) -> tuple[ConnectionCheckResponse, mock.MagicMock]:
+    def _check(self, answer: httpx.Response | Exception) -> tuple[SlackCheckResponse, mock.MagicMock]:
         with (
             mock.patch("integrations.slack.services.client.outbound_block_reason", return_value=None),
             mock.patch("integrations.slack.services.client.guarded_request", side_effect=[answer]) as call,
         ):
-            return SlackCheckOperation(SETTINGS).run(), call
+            result = SlackCheckOperation(SETTINGS).run()
+        if not isinstance(result, SlackCheckResponse):
+            raise TypeError(f"a Slack check answered a {type(result).__name__}")
+        return result, call
 
     def test_a_working_token_is_ok_with_its_workspace(self) -> None:
         result, call = self._check(httpx.Response(200, json=WORKS, headers=SCOPES))

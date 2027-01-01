@@ -8,7 +8,8 @@ from django.test import SimpleTestCase
 
 from common.safe_http import SsrfBlocked
 from integrations.openbower.operations.check import KEY_REFUSED, OpenBowerCheckOperation
-from openmagpie_schema.connections import ConnectionCheckResponse, OpenBowerSettings
+from openmagpie_schema.connection_checks import ConnectionCheckResponse
+from openmagpie_schema.connections import OpenBowerSettings
 
 SETTINGS = OpenBowerSettings(server_url="https://openbower.example.com", api_key="obw_secret")
 

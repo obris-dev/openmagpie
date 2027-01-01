@@ -14,7 +14,8 @@ from integrations.models import Connection
 from integrations.operations import check_due
 from integrations.services import ConnectionService
 from integrations.testing import LLM_CHECK_OK, with_report_check
-from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionKind
+from openmagpie_schema.connection_checks import ConnectionCheckResponse
+from openmagpie_schema.connections import ConnectionKind
 
 from .tests_connection_report import DOWN, _Account
 

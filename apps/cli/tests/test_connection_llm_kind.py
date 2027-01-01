@@ -19,6 +19,7 @@ from openmagpie.commands._shared.connections import connection_fix
 from openmagpie.commands.connection import _check, _crud, _delete, _render
 from openmagpie.commands.connection._render import _CONNECTION_COLUMNS, connection_record
 from openmagpie.http.errors import ApiError
+from openmagpie_schema.connection_checks import LLMCheckResponse
 from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import ConnectionKind, ConnectionListResponse, ConnectionWire, ReasoningEffort
 
@@ -235,7 +236,7 @@ class LLMCheckTests(_Api):
 
     def test_a_server_older_than_check_now_still_lists_its_models(self) -> None:
         self.api.check_now.side_effect = ApiError(404, "<html>Not Found</html>")
-        self.api.check.return_value = mock.Mock(ok=True, duration_ms=12, models=["m", "m2"])
+        self.api.check.return_value = LLMCheckResponse(ok=True, duration_ms=12, models=["m", "m2"])
         with mock.patch.object(_check, "console") as console:
             _check.check.__wrapped__("c3")
         self.assertEqual(console.success.call_args.args[0], "LLM ollama works | 12 ms | models: m (default), m2")

@@ -9,15 +9,16 @@ under the setting it's about, with the models it serves."""
 from __future__ import annotations
 
 import logging
-import time
 
 import httpx
-from django.conf import settings
+from django.conf import settings as django_settings
 from pydantic import ValidationError
 
 from common.safe_http import GUARDED_MAX_BYTES, ResponseOutOfBounds, SsrfBlocked, guarded_request, outbound_block_reason
+from integrations.checks import ConnectionCheckBase
+from openmagpie_schema.connection_checks import ConnectionCheckResponse, LLMCheckResponse
 from openmagpie_schema.connection_reports import LLM_REPORT_MODELS_MAX, llm_serves
-from openmagpie_schema.connections import ConnectionCheckResponse, OpenAICompatSettings
+from openmagpie_schema.connections import OpenAICompatSettings
 
 from ..reach import reached_url
 from ..words import (
@@ -59,27 +60,35 @@ PAGES_MAX = 5
 SAID_MAX = 200
 
 
-class OpenAICompatCheckOperation:
-    """`OpenAICompatCheckOperation(llm).run()`: the models it serves, or
-    what's wrong under the field it's about. With `nearby`, an address that
-    can't be reached or isn't the API also says the nearby one that answers
-    (`answers_at`, `nearby.py`)."""
+class OpenAICompatCheckOperation(ConnectionCheckBase[OpenAICompatSettings]):
+    """The models it serves, or what's wrong under the field it's about.
+    After an address that can't be reached or isn't the API, `suggest_fix`
+    says the nearby one that answers (`answers_at`, `nearby.py`)."""
 
-    def __init__(self, llm: OpenAICompatSettings, *, nearby: bool = False) -> None:
-        self.llm = llm
-        self.nearby = nearby
-        # Where it's called (`reach`); every message names `llm.base_url`, as typed.
-        self.reached_url = reached_url(llm.base_url, settings.LLM_LOCALHOST_ALIAS)
+    SETTINGS = OpenAICompatSettings
 
-    def run(self) -> ConnectionCheckResponse:
-        started = time.monotonic()
-        result = self._check()
-        if self.nearby and isinstance(result, _AddressRefused):
-            result = result.model_copy(update={"answers_at": answers_at(nearby_addresses(self.llm.base_url))})
-        return result.model_copy(update={"duration_ms": int((time.monotonic() - started) * 1000)})
+    def __init__(self, settings: OpenAICompatSettings) -> None:
+        super().__init__(settings)
+        # Where it's called (`reach`); every message names `settings.base_url`, as typed.
+        self.reached_url = reached_url(settings.base_url, django_settings.LLM_LOCALHOST_ALIAS)
 
-    def _check(self) -> ConnectionCheckResponse:
-        server = self.llm.base_url
+    def run(self) -> LLMCheckResponse:
+        result = super().run()
+        if not isinstance(result, LLMCheckResponse):
+            raise TypeError(f"an LLM check answers an LLMCheckResponse, not a {type(result).__name__}")
+        return result
+
+    def suggest_fix(self, answer: ConnectionCheckResponse) -> LLMCheckResponse:
+        """An address refused in a way another near it could fix, with the
+        nearby one that answers (`answers_at`, None when none does)."""
+        if not isinstance(answer, LLMCheckResponse):
+            raise TypeError(f"an LLM check suggests a fix for an LLMCheckResponse, not a {type(answer).__name__}")
+        if not isinstance(answer, _AddressRefused):
+            return answer
+        return answer.model_copy(update={"answers_at": answers_at(nearby_addresses(self.settings.base_url))})
+
+    def _check(self) -> LLMCheckResponse:
+        server = self.settings.base_url
         url = self.reached_url + MODELS_PATH
         # The outbound rule judges the address as typed, as a run's does
         # (`usable_of`); the pinned connection judges where it's called.
@@ -91,7 +100,7 @@ class OpenAICompatCheckOperation:
         more = False
         for _ in range(PAGES_MAX):
             answer = self._get(url, params)
-            if isinstance(answer, ConnectionCheckResponse):
+            if isinstance(answer, LLMCheckResponse):
                 return answer
             if not httpx.codes.is_success(answer.status_code):
                 return self._said(answer)
@@ -106,12 +115,12 @@ class OpenAICompatCheckOperation:
             params = {"limit": PAGE_SIZE, "after_id": page.last_id or ""}
         return self._listed(sorted(set(served)), complete=not more)
 
-    def _get(self, url: str, params: dict[str, str | int]) -> httpx.Response | ConnectionCheckResponse:
+    def _get(self, url: str, params: dict[str, str | int]) -> httpx.Response | LLMCheckResponse:
         """One page of the list, or what's wrong when the server can't be asked."""
-        server = self.llm.base_url
+        server = self.settings.base_url
         headers = dict([ANTHROPIC_VERSION])
-        if self.llm.api_key:
-            headers["Authorization"] = f"Bearer {self.llm.api_key}"
+        if self.settings.api_key:
+            headers["Authorization"] = f"Bearer {self.settings.api_key}"
         try:
             return guarded_request(
                 "GET", url, timeout=CHECK_TIMEOUT_SECONDS, headers=headers, params=params, policy=POLICY
@@ -136,29 +145,27 @@ class OpenAICompatCheckOperation:
             logger.info("openai_compat check: %s at %s%s", type(exc).__name__, server, called)
             return _address_refused(unreachable(server, self.reached_url))
 
-    def _listed(self, served: list[str], *, complete: bool) -> ConnectionCheckResponse:
+    def _listed(self, served: list[str], *, complete: bool) -> LLMCheckResponse:
         """The models it serves; a list without the default model refuses it,
         with the list to pick from (a check with none picked yet just lists
         them), unless the list may be cut short and so can't say."""
-        server = self.llm.base_url
-        model = self.llm.default_model
+        server = self.settings.base_url
+        model = self.settings.default_model
         if complete and served and model and not llm_serves(served, model):
             error = MODEL_NOT_SERVED.format(server=server, model=model)
-            return ConnectionCheckResponse(
-                ok=False, answered=True, error=error, field=MODEL, models=served[:MODELS_MAX]
-            )
-        return ConnectionCheckResponse(ok=True, answered=True, models=served[:MODELS_MAX])
+            return LLMCheckResponse(ok=False, answered=True, error=error, field=MODEL, models=served[:MODELS_MAX])
+        return LLMCheckResponse(ok=True, answered=True, models=served[:MODELS_MAX])
 
-    def _said(self, response: httpx.Response) -> ConnectionCheckResponse:
+    def _said(self, response: httpx.Response) -> LLMCheckResponse:
         """What a server that didn't list its models answered, in words,
         under its field: a 4xx it won't take again says its own reason, and
         only a 429 or a server error says to try again."""
-        server, status = self.llm.base_url, response.status_code
+        server, status = self.settings.base_url, response.status_code
         if httpx.codes.is_redirect(status):
             location = response.headers.get("location", "") or "somewhere it didn't say"
             return _refused(REDIRECTS.format(server=server, location=location), ADDRESS, answered=True)
         if status in (httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN):
-            words = KEY_REFUSED if self.llm.api_key else KEY_NEEDED
+            words = KEY_REFUSED if self.settings.api_key else KEY_NEEDED
             return _refused(words.format(server=server), KEY, answered=True)
         if status == httpx.codes.NOT_FOUND:
             return _address_refused(NO_API.format(server=server), answered=True)
@@ -187,14 +194,14 @@ def _said_of(response: httpx.Response) -> str:
     return said if len(said) <= SAID_MAX else said[: SAID_MAX - 1] + "…"
 
 
-def _refused(error: str, field: str, *, answered: bool = False) -> ConnectionCheckResponse:
-    return ConnectionCheckResponse(ok=False, answered=answered, error=error, field=field)
+def _refused(error: str, field: str, *, answered: bool = False) -> LLMCheckResponse:
+    return LLMCheckResponse(ok=False, answered=answered, error=error, field=field)
 
 
-class _AddressRefused(ConnectionCheckResponse):
+class _AddressRefused(LLMCheckResponse):
     """A refusal of the address that another address near it could fix:
-    with `nearby`, the check then tries them (`run`). Read and sent as any
-    `ConnectionCheckResponse`."""
+    `suggest_fix` tries them. Read and sent as any
+    `LLMCheckResponse`."""
 
 
 def _address_refused(error: str, *, answered: bool = False) -> _AddressRefused:

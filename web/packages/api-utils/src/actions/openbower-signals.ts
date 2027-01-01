@@ -42,7 +42,7 @@ export const openbowerSignalActions = {
   /** Its columns read again from OpenBower. */
   refresh: (id: string) => http.post(apiRoutes.openbowerSignals.refresh(id), OpenBowerSignalMutationResponseSchema, {}),
   /** Delete the copy saved here (it stays in OpenBower); refused (409
-   * `openbower_signal_in_use`) while a step sends to it, the refusal's body on the error. */
+   * `openbower_signal_in_use`, a `ResourceInUseResponse`) while a step sends to it, the refusal's body on the error. */
   remove: (id: string) => http.delete(apiRoutes.openbowerSignals.detail(id)),
   /** The watches with a step that sends to it, newest first, each with how
    * many of its steps do: how many in all and the first few; with `after` (a

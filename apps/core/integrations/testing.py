@@ -10,7 +10,7 @@ from unittest import mock
 
 import ulid
 
-from openmagpie_schema.connections import ConnectionCheckResponse
+from openmagpie_schema.connection_checks import ConnectionCheckResponse, LLMCheckResponse, SlackCheckResponse
 from openmagpie_schema.slack import SLACK_API_URL
 from vault.services import SecretService
 
@@ -23,10 +23,10 @@ OPENBOWER_SERVER = "https://openbower.example.com"
 OPENBOWER_KEY = "obw_live_secret"
 CHECK_OK = ConnectionCheckResponse(ok=True)
 # An LLM's check, listing the models it serves.
-LLM_CHECK_OK = ConnectionCheckResponse(ok=True, models=["m1", "m2"])
+LLM_CHECK_OK = LLMCheckResponse(ok=True, models=["m1", "m2"])
 # A Slack connection's made-up bot token, and its check reaching the Acme workspace.
 SLACK_TOKEN = "xoxb-test-token"
-SLACK_CHECK_OK = ConnectionCheckResponse(ok=True, answered=True, workspace="Acme", workspace_id="T1")
+SLACK_CHECK_OK = SlackCheckResponse(ok=True, answered=True, workspace="Acme", workspace_id="T1")
 # What a check that keeps a report runs, for a test patching it its own way.
 REPORT_CHECK = "integrations.services._connection._report.ConnectionCheckOperation"
 
@@ -52,9 +52,11 @@ def slack_body(token: str = SLACK_TOKEN, **extra: Any) -> dict[str, Any]:
 
 def with_check(answer: ConnectionCheckResponse):
     """The connection check's operation faked: `check.call_args.args[0]` is
-    the settings it was built with; `check.assert_not_called()`, no check ran."""
+    the settings it was built with; `check.assert_not_called()`, no check ran;
+    its `suggest_fix` returns the answer it's given (`check.return_value.suggest_fix`)."""
     operation = mock.MagicMock()
     operation.return_value.run.return_value = answer
+    operation.return_value.suggest_fix.side_effect = lambda given: given
     return mock.patch("integrations.services._connection._service.ConnectionCheckOperation", operation)
 
 

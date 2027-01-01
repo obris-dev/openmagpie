@@ -21,11 +21,10 @@ from openmagpie_schema.configs import (
     RssSourceSpec,
     TwitterSearchSourceSpec,
 )
+from openmagpie_schema.connection_checks import ConnectionCheckResponse, LLMCheckResponse, SlackCheckResponse
 from openmagpie_schema.connection_refusals import (
     ConnectionDefaultDeleteRefusedResponse,
     ConnectionNeededResponse,
-    LLMConnectionInUseResponse,
-    SlackConnectionInUseResponse,
 )
 from openmagpie_schema.connection_status import (
     ConnectionStatusItem,
@@ -34,7 +33,6 @@ from openmagpie_schema.connection_status import (
 )
 from openmagpie_schema.connections import (
     ConnectionCheckInput,
-    ConnectionCheckResponse,
     ConnectionInput,
     ConnectionListResponse,
     ConnectionMutationResponse,
@@ -72,11 +70,11 @@ from openmagpie_schema.openbower import (
     OpenBowerSignalCreate,
     OpenBowerSignalEdit,
     OpenBowerSignalImport,
-    OpenBowerSignalInUseResponse,
     OpenBowerSignalListResponse,
     OpenBowerSignalMutationResponse,
     OpenBowerSignalWire,
 )
+from openmagpie_schema.resource_refusals import ResourceInUseResponse
 from openmagpie_schema.resources import ResourceUsedByResponse
 from openmagpie_schema.send_test import TestSendResponse
 from openmagpie_schema.slack import SlackAppResponse, SlackChannel, SlackChannelListResponse, SlackSettings
@@ -113,7 +111,6 @@ from openmagpie_schema.watch import (
 )
 from openmagpie_schema.webhooks import (
     WebhookInput,
-    WebhookInUseResponse,
     WebhookListResponse,
     WebhookMutationResponse,
     WebhookTestInput,
@@ -161,9 +158,9 @@ CONTRACT_MODELS = [
     WebhookTestResponse,
     # What any Send a test got back (the base of Settings' and a step's answer)
     TestSendResponse,
-    WebhookInUseResponse,
-    # What uses a step's resource (its Used by; each in-use refusal extends it)
+    # What uses a step's resource (its Used by), and a delete refused while steps use it
     ResourceUsedByResponse,
+    ResourceInUseResponse,
     # Connections (`/v1/connections`): read, write, a check, a request refused for
     # want of one, a refused delete; each kind's settings (secrets masked on read)
     ConnectionWire,
@@ -172,13 +169,13 @@ CONTRACT_MODELS = [
     ConnectionInput,
     ConnectionCheckInput,
     ConnectionCheckResponse,
+    LLMCheckResponse,
+    SlackCheckResponse,
     ConnectionStatusResponse,
     ConnectionStatusItem,
     ConnectionStatusListResponse,
     ConnectionNeededResponse,
     ConnectionDefaultDeleteRefusedResponse,
-    LLMConnectionInUseResponse,
-    SlackConnectionInUseResponse,
     OpenBowerSettings,
     OpenAICompatSettings,
     SlackSettings,
@@ -194,7 +191,6 @@ CONTRACT_MODELS = [
     OpenBowerSignalCreate,
     OpenBowerSignalImport,
     OpenBowerSignalEdit,
-    OpenBowerSignalInUseResponse,
     # Which source kinds this server can poll, and which need setup
     SourceKindListResponse,
     # Watch read + write

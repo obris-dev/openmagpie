@@ -17,8 +17,8 @@ import typer
 from openmagpie.commands._shared import secrets
 from openmagpie.commands.connection import _check, _crud
 from openmagpie.http.errors import ApiError
+from openmagpie_schema.connection_checks import ConnectionCheckResponse
 from openmagpie_schema.connections import (
-    ConnectionCheckResponse,
     ConnectionKind,
     ConnectionListResponse,
     ConnectionMutationResponse,

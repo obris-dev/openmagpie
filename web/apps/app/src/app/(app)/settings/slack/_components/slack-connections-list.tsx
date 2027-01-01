@@ -115,7 +115,7 @@ export function SlackConnectionsList({
             <TableBody>
               {connections.map((connection) => {
                 const status = statuses.statusOf(connection);
-                const workspace = statuses.of(connection.id)?.workspace ?? "";
+                const workspace = statuses.of(connection.id)?.service_name ?? "";
                 return (
                   <TableRow key={connection.id}>
                     <TableCell className="w-full max-w-0">

@@ -1,14 +1,17 @@
 """Every connection kind in one table (`CONNECTION_KINDS`): its name in
 messages, the settings model its settings are checked against, one per
 kind or, for a kind that speaks several APIs, the one its settings name
-(`api`), how many an account keeps (`ConnectionCardinality`), and what its
-service's report is kept as (`connection_reports`)."""
+(`api`), how many an account keeps (`ConnectionCardinality`), what its
+service's report is kept as (`connection_reports`), and which outbound rules
+its address follows (`ConnectionOutbound`), and what its check answers
+(`connection_checks`)."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from .connection_checks import ConnectionCheckResponse, LLMCheckResponse, SlackCheckResponse
 from .connection_reports import ConnectionReport, LLMReport, SlackReport
 from .connections import (
     API_FIELD,
@@ -33,6 +36,16 @@ class ConnectionCardinality(StrEnum):
     SEVERAL_WITH_DEFAULT = "several_with_default"
 
 
+class ConnectionOutbound(StrEnum):
+    """Which of the server's outbound rules a kind's address follows: the
+    webhook rules, which keep calls off the server's own network (`WEBHOOK`),
+    or the LLM's (`LLM`: `LLM_BLOCK_PRIVATE_IPS`, so a self-hosted server's
+    local LLM is reachable)."""
+
+    WEBHOOK = "webhook"
+    LLM = "llm"
+
+
 @dataclass(frozen=True)
 class ConnectionKindSpec:
     """A kind's name in messages and its settings: one model (`settings`), or
@@ -42,7 +55,10 @@ class ConnectionKindSpec:
     service last reported (`report`: its class; None, nothing kept), checked
     in the background for a client to show without calling it; and the
     resource kind a step names one as (`step_resource`; None: no step uses
-    the kind)."""
+    the kind); and the outbound rules its address follows (`outbound`);
+    and the class its check answers (`check_result`); and, for a kind whose
+    report names which of its service's accounts one is, what that account
+    is called (`account_noun`: a Slack workspace)."""
 
     label: str
     settings: type[ConnectionSettingsBase] | None = None
@@ -51,6 +67,9 @@ class ConnectionKindSpec:
     limit: int | None = None
     report: type[ConnectionReport] | None = None
     step_resource: ActionResourceKind | None = None
+    outbound: ConnectionOutbound = ConnectionOutbound.WEBHOOK
+    check_result: type[ConnectionCheckResponse] = ConnectionCheckResponse
+    account_noun: str | None = None
 
     def classes(self) -> tuple[type[ConnectionSettingsBase], ...]:  # every model the kind's settings can be
         return (self.settings,) if self.settings is not None else tuple(self.apis.values())
@@ -72,6 +91,8 @@ CONNECTION_KINDS: dict[ConnectionKind, ConnectionKindSpec] = {
         limit=CONNECTIONS_PER_KIND_MAX,
         report=LLMReport,
         step_resource=ActionResourceKind.LLM_CONNECTION,
+        outbound=ConnectionOutbound.LLM,
+        check_result=LLMCheckResponse,
     ),
     ConnectionKind.SLACK: ConnectionKindSpec(
         "Slack",
@@ -79,7 +100,9 @@ CONNECTION_KINDS: dict[ConnectionKind, ConnectionKindSpec] = {
         cardinality=ConnectionCardinality.SEVERAL,
         limit=CONNECTIONS_PER_KIND_MAX,
         report=SlackReport,
+        check_result=SlackCheckResponse,
         step_resource=ActionResourceKind.SLACK_CONNECTION,
+        account_noun="workspace",
     ),
 }
 
@@ -124,6 +147,14 @@ def kind_limit(kind: ConnectionKind) -> int | None:
 def step_resource_kind(kind: ConnectionKind) -> ActionResourceKind | None:
     """The resource kind a step names a `kind` connection as, or None when no step uses the kind."""
     return CONNECTION_KINDS[kind].step_resource
+
+
+def check_result_class(kind: ConnectionKind | str) -> type[ConnectionCheckResponse]:
+    """The class `kind`'s check answers; the base for a kind this version doesn't know."""
+    try:
+        return CONNECTION_KINDS[ConnectionKind(kind)].check_result
+    except ValueError:
+        return ConnectionCheckResponse
 
 
 def keeps_a_default(kind: ConnectionKind) -> bool:

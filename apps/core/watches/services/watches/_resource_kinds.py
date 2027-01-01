@@ -15,6 +15,7 @@ from typing import Any, Protocol
 from integrations.models import Connection, OpenBowerSignal
 from integrations.openbower.services.signals import OpenBowerSignalService
 from integrations.services import ConnectionResources
+from openmagpie_schema.connection_kinds import keeps_a_default, step_resource_kind
 from openmagpie_schema.connections import ConnectionKind
 from openmagpie_schema.watch_actions import ActionResource, EngineActionConfigBase
 from openmagpie_schema.watch_enums import ActionResourceKind
@@ -58,6 +59,43 @@ class _KindSpec[Row]:
     last_in_use_fix: str | None = None
 
 
+def _connection_spec(
+    kind: ConnectionKind,
+    *,
+    gone_message: str,
+    in_use_fix: str,
+    default_step_kinds: Callable[[Connection], frozenset[str]] | None = None,
+    last_in_use_fix: str | None = None,
+) -> tuple[ActionResourceKind, _KindSpec[Connection]]:
+    """A connection kind's spec, under the resource kind its entry in
+    `CONNECTION_KINDS` names (`step_resource`): what every one shares (its
+    service, over the kind, and the config field a step names it by) with
+    its own words and, for a kind with a default, its default rules (the
+    last one's delete is held by its service's `is_last`). Raises for a kind
+    no step uses, or a default kind's spec without its words."""
+    resource = step_resource_kind(kind)
+    if resource is None:
+        raise ValueError(f"no step uses {kind} connections: set step_resource in CONNECTION_KINDS first")
+    has_default = keeps_a_default(kind)
+    if has_default != (default_step_kinds is not None and last_in_use_fix is not None):
+        raise ValueError(
+            f"a {kind} spec gives default_step_kinds and last_in_use_fix when, and only when, it keeps a default"
+        )
+
+    def service(account_id: str) -> ConnectionResources:
+        return ConnectionResources(account_id=account_id, kind=kind)
+
+    return resource, _KindSpec[Connection](
+        service=service,
+        config_field="connection_id",
+        gone_message=gone_message,
+        in_use_fix=in_use_fix,
+        default_step_kinds=default_step_kinds,
+        is_last=(lambda account_id, connection: service(account_id).is_last(connection)) if has_default else None,
+        last_in_use_fix=last_in_use_fix,
+    )
+
+
 # Every kind of resource, one spec each (a kind with none raises in `_spec`;
 # `tests_bower_pointer` holds the table to `ActionResourceKind`). Any: the
 # table holds every kind; each entry names its own row, which its service is
@@ -75,28 +113,28 @@ _KIND_SPECS: dict[ActionResourceKind, _KindSpec[Any]] = {
         gone_message="there's no saved OpenBower signal {id}: pick one from Settings | OpenBower",
         in_use_fix="Point the steps that send to it at another signal or a URL of their own first.",
     ),
-    ActionResourceKind.LLM_CONNECTION: _KindSpec[Connection](
-        service=lambda account_id: ConnectionResources(account_id=account_id, kind=ConnectionKind.LLM),
-        config_field="connection_id",
-        gone_message="there's no LLM connection {id} in this account: pick another, or run the step on the default",
-        in_use_fix="Point the steps that run on it at another connection, or the default, first.",
-        default_step_kinds=lambda connection: _llm_step_kinds() if connection.is_default else frozenset(),
-        is_last=lambda account_id, connection: ConnectionResources(
-            account_id=account_id, kind=ConnectionKind.LLM
-        ).is_last(connection),
-        # Steps that name it count too: making another the default doesn't free those.
-        last_in_use_fix=(
-            "Add another LLM connection, make it the default and point the steps that name this one at it, "
-            "or remove those steps, first."
-        ),
-    ),
-    ActionResourceKind.SLACK_CONNECTION: _KindSpec[Connection](
-        service=lambda account_id: ConnectionResources(account_id=account_id, kind=ConnectionKind.SLACK),
-        config_field="connection_id",
-        gone_message="there's no Slack connection {id} in this account: pick another",
-        in_use_fix="Point the steps that post through it at another Slack connection, or remove them, first.",
-    ),
 }
+# A connection kind's spec sits under the resource kind its entry names.
+_KIND_SPECS.update(
+    [
+        _connection_spec(
+            ConnectionKind.LLM,
+            gone_message="there's no LLM connection {id} in this account: pick another, or run the step on the default",
+            in_use_fix="Point the steps that run on it at another connection, or the default, first.",
+            default_step_kinds=lambda connection: _llm_step_kinds() if connection.is_default else frozenset(),
+            # Steps that name it count too: making another the default doesn't free those.
+            last_in_use_fix=(
+                "Add another LLM connection, make it the default and point the steps that name this one at it, "
+                "or remove those steps, first."
+            ),
+        ),
+        _connection_spec(
+            ConnectionKind.SLACK,
+            gone_message="there's no Slack connection {id} in this account: pick another",
+            in_use_fix="Point the steps that post through it at another Slack connection, or remove them, first.",
+        ),
+    ]
+)
 
 
 def _llm_step_kinds() -> frozenset[str]:

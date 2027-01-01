@@ -5,9 +5,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from openmagpie_schema.connection_checks import ConnectionCheckResponse
+from openmagpie_schema.connection_kinds import check_result_class
 from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import (
-    ConnectionCheckResponse,
     ConnectionKind,
     ConnectionListResponse,
     ConnectionMutationResponse,
@@ -60,8 +61,10 @@ class ConnectionApi:
 
     def check(self, body: dict[str, Any]) -> ConnectionCheckResponse:
         """What the service says of these settings, saving nothing
-        (`connection_id` set: a masked secret is that connection's)."""
-        return ConnectionCheckResponse.model_validate(self._http.post(routes.connections.check, json_body=body))
+        (`connection_id` set: a masked secret is that connection's), read
+        as its kind's check answers (the shared answer for a kind it doesn't know)."""
+        answer = self._http.post(routes.connections.check, json_body=body)
+        return check_result_class(str(body.get("kind", ""))).model_validate(answer)
 
     def slack_channels(self, connection_id: str) -> SlackChannelListResponse:
         """The channels a Slack connection's bot can see, by name (`complete`

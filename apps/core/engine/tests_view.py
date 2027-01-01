@@ -14,7 +14,8 @@ from auth_api.operations.signup import SignupOperation
 from common.locks import connection_check_lock
 from integrations.services import ConnectionService
 from integrations.testing import LLM_CHECK_OK, REPORT_CHECK
-from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionKind, OpenAICompatSettings
+from openmagpie_schema.connection_checks import ConnectionCheckResponse, LLMCheckResponse
+from openmagpie_schema.connections import ConnectionKind, OpenAICompatSettings
 
 CHECK = REPORT_CHECK
 
@@ -32,7 +33,7 @@ class EngineListViewTests(TestCase):
     def test_lists_the_accounts_connection_as_last_checked_with_no_call(self) -> None:
         llm = OpenAICompatSettings(base_url="http://home.test/v1", default_model="m1")
         home = self.svc.seed(user_id=self.user_id, settings=llm)
-        checked = ConnectionCheckResponse(ok=True, models=["m1"])
+        checked = LLMCheckResponse(ok=True, models=["m1"])
         with mock.patch(CHECK, return_value=mock.Mock(run=mock.Mock(return_value=checked))):
             self.svc.reports.check_now(home)
         with mock.patch(CHECK) as check:

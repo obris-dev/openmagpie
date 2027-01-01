@@ -15,7 +15,7 @@ from typing import Self
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-from .connections import ConnectionCheckResponse
+from .connection_checks import ConnectionCheckResponse
 
 # The most model names an LLM's report keeps (its check's list).
 LLM_REPORT_MODELS_MAX = 500
@@ -115,7 +115,7 @@ class LLMReport(ConnectionReport):
         cls, result: ConnectionCheckResponse, *, at: AwareDatetime, prior: ConnectionReport | None = None
     ) -> Self:
         # The check already caps its list at LLM_REPORT_MODELS_MAX.
-        return super().of_check(result, at=at).model_copy(update={"models": result.models})
+        return super().of_check(result, at=at).model_copy(update={"models": result.listed()})
 
 
 class SlackReport(ConnectionReport):
@@ -126,6 +126,7 @@ class SlackReport(ConnectionReport):
     refuses a token for another workspace than this one (`service_id`);
     with none, nothing."""
 
+    # Stored under these names; read as any kind's through service_name() / service_id().
     workspace: str | None = None
     workspace_id: str | None = None
 
@@ -140,6 +141,6 @@ class SlackReport(ConnectionReport):
         cls, result: ConnectionCheckResponse, *, at: AwareDatetime, prior: ConnectionReport | None = None
     ) -> Self:
         report = super().of_check(result, at=at)
-        if result.workspace_id is None and isinstance(prior, SlackReport):
+        if result.service_id() is None and isinstance(prior, SlackReport):
             return report.model_copy(update={"workspace": prior.workspace, "workspace_id": prior.workspace_id})
-        return report.model_copy(update={"workspace": result.workspace, "workspace_id": result.workspace_id})
+        return report.model_copy(update={"workspace": result.service_name(), "workspace_id": result.service_id()})

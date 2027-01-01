@@ -31,6 +31,7 @@ from typing import Any, Literal
 
 from pydantic.json_schema import models_json_schema
 
+from openmagpie_schema.connection_kinds import CONNECTION_KINDS
 from openmagpie_schema.watch import ACTION_KINDS
 
 from . import guards
@@ -68,6 +69,16 @@ def _defs_for_mode(mode: Mode, input_models: Sequence[type[Any]] = INPUT_MODELS)
 ACTION_KIND_FACTS: Mapping[str, Mapping[str, Any]] = {
     kind.value: {"role": spec.role.value, "testable": spec.testable} for kind, spec in ACTION_KINDS.items()
 }
+# Each connection kind's facts a client reads instead of restating them
+# (`x-connection-kinds`): the model its check answers, and the resource kind a
+# step names one as (None: no step uses it), from the schema's table.
+CONNECTION_KIND_FACTS: Mapping[str, Mapping[str, Any]] = {
+    kind.value: {
+        "check_result": spec.check_result.__name__,
+        "step_resource": spec.step_resource.value if spec.step_resource is not None else None,
+    }
+    for kind, spec in CONNECTION_KINDS.items()
+}
 
 
 def build_schema(
@@ -83,7 +94,8 @@ def build_schema(
     generate from `$defs` and read `x-roots` to find the top-level shapes.
     `x-action-kinds` is each step kind's role and whether it can send a test
     (`action_kinds`: the built-ins', from the schema's table, or a fork's
-    superset), for a client that lists the kinds."""
+    superset), for a client that lists the kinds; `x-connection-kinds` is each
+    connection kind's check answer and step resource kind (`CONNECTION_KIND_FACTS`)."""
     keyed = [(model, SERIALIZATION_MODE) for model in contract_models]
     # `refs` is Pydantic's authoritative (model, mode) -> $ref map; use it rather
     # than rebuilding the ref by hand, so if two models ever share a class name
@@ -95,6 +107,7 @@ def build_schema(
         DEFS_KEY: bundle.get(DEFS_KEY, {}),
         "x-roots": [refs[(model, SERIALIZATION_MODE)] for model in contract_models],
         "x-action-kinds": {kind: dict(facts) for kind, facts in action_kinds.items()},
+        "x-connection-kinds": {kind: dict(facts) for kind, facts in CONNECTION_KIND_FACTS.items()},
     }
 
 

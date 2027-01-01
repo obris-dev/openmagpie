@@ -39,10 +39,11 @@ same change.
   with two exceptions, each refusing nothing when the record can't say. A
   step save refuses a new model choice that its connection's last complete
   list doesn't hold, since that run would fail anyway
-  (`ResourcesMixin.model_refusal`). An edit refuses a Slack token for
-  another workspace than the one its connection's last check reached
-  (`SlackReport.service_id`), since its steps' channels are that
-  workspace's. A choice nobody changed always
+  (`ResourcesMixin.model_refusal`). An edit refuses settings that reach
+  another account at their service than the one its connection's last
+  check reached (its report's `service_id()`, a Slack workspace), since its
+  steps' channels are that account's
+  (`integrations/services/_connection/_account.py`). A choice nobody changed always
   saves, and a list that can't say refuses nothing. A model belongs to its
   LLM: a changed model names its connection, and only "no model" follows
   the default.
@@ -89,10 +90,17 @@ same change.
   table is held to its enum: by its type where the language can
   (`STEP_EDITORS: Record<WatchActionKind, ...>`), by guards at import
   (`ACTION_KINDS` and the step unions, `watch/_kinds.py`), else by a test
-  (`test_every_resource_kind_has_a_spec`). The web's resource kinds are four
-  constants (`WEBHOOK_RESOURCE`, `SIGNAL_RESOURCE`, and `LLM_CONNECTION_RESOURCE`
-  and `SLACK_CONNECTION_RESOURCE` from `connectionResource`) still to become one `Record<ActionResourceKind, ResourceKind>`, once the
-  contract carries `ActionResourceKind`.
+  (`test_every_resource_kind_has_a_spec`). A connection kind is its
+  `CONNECTION_KINDS` entry (the schema's `connection_kinds.py`), read for its
+  outbound rules, the class its check answers and the resource kind a step
+  names it as (which keys its `_KIND_SPECS` entry, and which the web reads
+  from the contract's `x-connection-kinds`). Its check sits beside it, one per
+  settings model (`_CHECKS`, `integrations/operations/check.py`), held to
+  every model the entries name by a test. The web's resource kinds are four
+  constants (`WEBHOOK_RESOURCE`, `SIGNAL_RESOURCE`, and
+  `LLM_CONNECTION_RESOURCE` and `SLACK_CONNECTION_RESOURCE` from
+  `connectionResource`), still to become one
+  `Record<ActionResourceKind, ResourceKind>` in the web's connections pages.
 - **An unexpected kind fails loudly.** Logic or a write over our own kinds or
   states raises on one it doesn't handle, through the shared preflight check
   where there is one (`SourceService._assert_curated` in

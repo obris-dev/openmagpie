@@ -10,21 +10,22 @@ from django.test import SimpleTestCase
 
 from integrations.management.commands.check_llm import KEY_ENV, Command
 from integrations.services import ConnectionRefused
-from openmagpie_schema.connections import ConnectionCheckResponse
+from openmagpie_schema.connection_checks import LLMCheckResponse
 
 COMMAND = "integrations.management.commands.check_llm"
 KEY = "sk-test-not-a-real-key"
 
 
-def _run(*args: str, result: ConnectionCheckResponse | None = None, key: str = "") -> tuple[str, int, mock.Mock]:
+def _run(*args: str, result: LLMCheckResponse | None = None, key: str = "") -> tuple[str, int, mock.Mock]:
     """The command's output and exit code for `args`, its check answering
     `result`; and the check's class, to see what it was built with."""
     out = StringIO()
     with (
         mock.patch.dict(os.environ, {KEY_ENV: key}),
-        mock.patch(f"{COMMAND}.ConnectionCheckOperation") as check,
+        mock.patch(f"{COMMAND}.OpenAICompatCheckOperation") as check,
     ):
-        check.return_value.run.return_value = result or ConnectionCheckResponse(ok=True)
+        check.return_value.run.return_value = result or LLMCheckResponse(ok=True)
+        check.return_value.suggest_fix.side_effect = lambda given: given
         try:
             call_command("check_llm", *args, stdout=out)
             code = 0
@@ -35,19 +36,21 @@ def _run(*args: str, result: ConnectionCheckResponse | None = None, key: str = "
 
 class CheckLlmTests(SimpleTestCase):
     def test_an_llm_that_answers_says_ok_and_its_models(self) -> None:
-        out, code, _ = _run("http://localhost:11434/v1", result=ConnectionCheckResponse(ok=True, models=["a", "b"]))
+        out, code, check = _run("http://localhost:11434/v1", result=LLMCheckResponse(ok=True, models=["a", "b"]))
         self.assertEqual(out.splitlines(), ["ok", "model a", "model b"])
         self.assertEqual(code, 0)
+        # FAILS (setup probing ports for an LLM that answers) if a passing check is offered a fix.
+        check.return_value.suggest_fix.assert_not_called()
 
     def test_one_that_wants_a_key_says_so_and_exits_1(self) -> None:
-        refused = ConnectionCheckResponse(ok=False, answered=True, error="It needs an API key.", field="api_key")
+        refused = LLMCheckResponse(ok=False, answered=True, error="It needs an API key.", field="api_key")
         out, code, _ = _run("https://api.example.com/v1", result=refused)
         # FAILS (setup can't tell to ask for a key) if the field isn't printed.
         self.assertEqual(out.splitlines(), ["error It needs an API key.", "field api_key"])
         self.assertEqual(code, 1)
 
     def test_a_failure_says_where_it_answers_on_one_line(self) -> None:
-        refused = ConnectionCheckResponse(
+        refused = LLMCheckResponse(
             ok=False, error="Can't reach it.\nmodel injected", field="base_url", answers_at="http://h:11434/v1"
         )
         out, code, check = _run("http://h/v1", result=refused)
@@ -57,7 +60,7 @@ class CheckLlmTests(SimpleTestCase):
         )
         self.assertEqual(code, 1)
         # FAILS (setup never hears where it answers) if the check doesn't try nearby addresses.
-        self.assertEqual(check.call_args.kwargs, {"nearby": True})
+        check.return_value.suggest_fix.assert_called_once()
 
     def test_an_address_without_its_scheme_is_refused_and_says_where_it_answers(self) -> None:
         with mock.patch(f"{COMMAND}.answers_at", return_value="http://localhost:11434/v1") as tries:
@@ -86,7 +89,7 @@ class CheckLlmTests(SimpleTestCase):
         self.assertNotIn("sk-test", out)
 
     def test_a_model_id_with_a_line_break_is_left_out(self) -> None:
-        answered = ConnectionCheckResponse(ok=True, models=["a\nanswers_at http://x", "b"])
+        answered = LLMCheckResponse(ok=True, models=["a\nanswers_at http://x", "b"])
         out, _, _ = _run("http://localhost:11434/v1", result=answered)
         # FAILS (a server's id fakes a found address) if ids are printed as they come.
         self.assertEqual(out.splitlines(), ["ok", "model b"])
@@ -127,7 +130,7 @@ class CheckLlmTests(SimpleTestCase):
         self.assertEqual(Command.requires_system_checks, [])
 
     def test_a_server_echoing_the_key_doesnt_get_it_printed(self) -> None:
-        refused = ConnectionCheckResponse(ok=False, answered=True, error=f"Bad key {KEY}\x1b[2J.", field="api_key")
+        refused = LLMCheckResponse(ok=False, answered=True, error=f"Bad key {KEY}\x1b[2J.", field="api_key")
         out, _, _ = _run("https://api.example.com/v1", result=refused, key=KEY)
         # FAILS (the key shows on the terminal, an escape clears it) if values are printed as the server said.
         self.assertEqual(out.splitlines()[0], "error Bad key **** [2J.")

@@ -5,17 +5,15 @@ address follows LLM_BLOCK_PRIVATE_IPS rather than the webhook rules."""
 from typing import Any
 from unittest import mock
 
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
 from integrations.models import Connection
-from integrations.outbound import OUTBOUND_POLICIES
 from integrations.services import ConnectionNeeded, ConnectionService
 from integrations.testing import LLM_CHECK_OK, llm_body, with_check
 from openmagpie_schema.connection_refusals import ConnectionProblem
-from openmagpie_schema.connections import ConnectionKind
 
 LOCAL = "http://192.168.1.5:11434/v1"
 WEBHOOKS_LOCKED = {"WEBHOOK_BLOCK_PRIVATE_IPS": True, "WEBHOOK_REQUIRE_HTTPS": True}
@@ -97,16 +95,12 @@ class LLMConnectionTests(TestCase):
         found = LLM_CHECK_OK.model_copy(update={"ok": False, "answers_at": "http://ollama.test:11434/v1"})
         with with_check(found) as check:
             checked = self.client.post("/v1/connections/check", llm_body(), format="json").json()
-        # FAILS (the drawer never offers an address) if its check doesn't look nearby.
-        self.assertTrue(check.call_args.kwargs.get("nearby"))
+        # FAILS (the drawer never offers an address) if a failed check isn't offered its fix.
+        check.return_value.suggest_fix.assert_called_once_with(found)
         self.assertEqual(checked["answers_at"], "http://ollama.test:11434/v1")
-        self._create(llm_body())
-        with with_check(LLM_CHECK_OK) as check:
-            self.client.post("/v1/connections", llm_body(name="other"), format="json")
-        # FAILS (a save probing ports) if a save's check looks nearby too.
-        self.assertFalse(check.call_args.kwargs.get("nearby"))
-
-
-class OutboundPolicyTableTests(SimpleTestCase):
-    def test_every_kind_has_a_policy(self) -> None:
-        self.assertEqual(set(OUTBOUND_POLICIES), set(ConnectionKind))
+        refused = LLM_CHECK_OK.model_copy(update={"ok": False, "error": "Can't reach it.", "field": "base_url"})
+        with with_check(refused) as check:
+            saved = self.client.post("/v1/connections", llm_body(name="other"), format="json")
+        self.assertEqual(saved.status_code, 400)
+        # FAILS (a save probing ports) if a failed save's check is offered a fix too.
+        check.return_value.suggest_fix.assert_not_called()

@@ -30,10 +30,10 @@ from integrations.testing import (
     with_check,
     with_report_check,
 )
+from openmagpie_schema.connection_checks import ConnectionCheckResponse, LLMCheckResponse
 from openmagpie_schema.connection_reports import ConnectionReport, LLMReport
 from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import (
-    ConnectionCheckResponse,
     ConnectionInput,
     ConnectionKind,
     OpenAICompatSettings,
@@ -113,10 +113,10 @@ class ConnectionStatusTests(_Account, TestCase):
         assert kept is not None
         self.assertEqual((kept.available, kept.models), (True, ["m1", "m2"]))
 
-        with with_check(ConnectionCheckResponse(ok=True, models=["m1", "m3"])):
+        with with_check(LLMCheckResponse(ok=True, models=["m1", "m3"])):
             self.client.put(f"/v1/connections/{connection.id}", llm_body(name="renamed"), format="json")
         self.assertEqual(self._kept(connection), kept)  # a rename checks nothing, keeps what's kept
-        with with_check(ConnectionCheckResponse(ok=True, models=["m1", "m3"])):
+        with with_check(LLMCheckResponse(ok=True, models=["m1", "m3"])):
             body = llm_body(url="http://other.test:11434/v1", name="renamed")
             self.client.put(f"/v1/connections/{connection.id}", body, format="json")
         replaced = self._kept(connection)
@@ -294,7 +294,7 @@ class ConnectionStatusTests(_Account, TestCase):
 
     def test_a_server_that_answers_but_refuses_the_settings_is_reachable_with_a_problem(self) -> None:
         connection = self._seed()
-        refused = ConnectionCheckResponse(
+        refused = LLMCheckResponse(
             ok=False, answered=True, error="it doesn't serve m1", field="default_model", models=["m2"]
         )
         with with_report_check(refused):

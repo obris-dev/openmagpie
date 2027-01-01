@@ -201,7 +201,9 @@ class NearbyCheckTests(SimpleTestCase):
             mock.patch(REQUEST, **effect),
             mock.patch(NEARBY, return_value="http://192.168.0.10:11434/v1") as tried,
         ):
-            return OpenAICompatCheckOperation(llm, nearby=nearby).run(), tried
+            check = OpenAICompatCheckOperation(llm)
+            answer = check.run()
+            return (check.suggest_fix(answer) if nearby else answer), tried
 
     def test_an_address_another_could_fix_says_where_one_answers(self) -> None:
         for name, response in {
@@ -232,8 +234,8 @@ class NearbyCheckTests(SimpleTestCase):
                 self.assertIsNone(result.answers_at)
                 tried.assert_not_called()
 
-    def test_without_nearby_nothing_is_tried(self) -> None:
+    def test_a_check_alone_never_tries_nearby_addresses(self) -> None:
         result, tried = self._run(httpx.ConnectError("refused"), nearby=False)
-        # FAILS (Check now, a save, the background pass probing ports) if only the drawer's check doesn't gate it.
+        # FAILS (Check now, a save, the background pass probing ports) if `run` looks nearby itself.
         self.assertIsNone(result.answers_at)
         tried.assert_not_called()

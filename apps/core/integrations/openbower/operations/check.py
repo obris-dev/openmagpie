@@ -1,4 +1,4 @@
-"""`OpenBowerCheckOperation(settings).run()`: check an OpenBower connection
+"""`OpenBowerCheckOperation(settings, ask).run()`: check an OpenBower connection
 with one keyed read of the account's signal list
 (`OpenBowerClient.check_key`, the cheapest call an API key can make; the
 client applies the outbound policy), and say what it answered under the
@@ -6,11 +6,11 @@ setting it's about."""
 
 from __future__ import annotations
 
-import time
-
+from integrations.checks import ConnectionCheckBase
 from integrations.openbower import exceptions
 from integrations.openbower.services.client import KeyAnswer, KeyCheck, OpenBowerClient
-from openmagpie_schema.connections import ConnectionCheckResponse, OpenBowerSettings
+from openmagpie_schema.connection_checks import ConnectionCheckResponse
+from openmagpie_schema.connections import OpenBowerSettings
 
 # The settings a refusal is filed under (as a save's 400 names them).
 SERVER = OpenBowerSettings.ADDRESS_FIELD
@@ -30,22 +30,16 @@ UNREACHABLE = (
 )
 
 
-class OpenBowerCheckOperation:
-    """`OpenBowerCheckOperation(openbower).run()`: one keyed read of the
-    account's signal list, and what it said under the field it's about."""
+class OpenBowerCheckOperation(ConnectionCheckBase[OpenBowerSettings]):
+    """One keyed read of the account's signal list, and what it said under
+    the field it's about."""
 
-    def __init__(self, openbower: OpenBowerSettings) -> None:
-        self.openbower = openbower
-
-    def run(self) -> ConnectionCheckResponse:
-        started = time.monotonic()
-        result = self._check()
-        return result.model_copy(update={"duration_ms": int((time.monotonic() - started) * 1000)})
+    SETTINGS = OpenBowerSettings
 
     def _check(self) -> ConnectionCheckResponse:
-        server = self.openbower.server_url
+        server = self.settings.server_url
         try:
-            answer = OpenBowerClient(server_url=server, api_key=self.openbower.api_key).check_key()
+            answer = OpenBowerClient(server_url=server, api_key=self.settings.api_key).check_key()
         except exceptions.InvalidAddress:
             # One the address checks let through but the HTTP client won't
             # call (a row saved before a check got stricter): said, not a 500.

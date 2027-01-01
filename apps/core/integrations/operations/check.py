@@ -1,42 +1,43 @@
 """`ConnectionCheckOperation(settings).run()`: ask the connection's service
-whether its settings work, with the kind's own check. Answers what the
-service said (`ConnectionCheckResponse`), never raising for a service that
-says no; a kind with no check raises, so a new kind can't be saved
-unchecked."""
+whether its settings work, with the check for its settings model
+(`_CHECKS`, each its integration's own `ConnectionCheckBase`). Answers what
+the service said, as its kind's entry names it (`check_result`), never
+raising for a service that says no; settings with no check raise, so a new
+kind or API can't be saved unchecked. After a failed check, `suggest_fix`
+offers the check's fix, if it has one."""
 
 from __future__ import annotations
 
+from integrations.checks import ConnectionCheckBase
 from integrations.openai_compat.operations.check import OpenAICompatCheckOperation
 from integrations.openbower.operations.check import OpenBowerCheckOperation
 from integrations.slack.operations.check import SlackCheckOperation
-from openmagpie_schema.connections import (
-    ConnectionCheckResponse,
-    ConnectionSettingsBase,
-    OpenAICompatSettings,
-    OpenBowerSettings,
-)
-from openmagpie_schema.slack import SlackSettings
+from openmagpie_schema.connection_checks import ConnectionCheckResponse
+from openmagpie_schema.connection_kinds import check_result_class
+from openmagpie_schema.connections import ConnectionSettingsBase
+
+# Every settings model's check (held to every model `CONNECTION_KINDS` names by a test).
+_CHECKS: dict[type[ConnectionSettingsBase], type[ConnectionCheckBase]] = {
+    check.SETTINGS: check for check in (OpenBowerCheckOperation, OpenAICompatCheckOperation, SlackCheckOperation)
+}
 
 
 class ConnectionCheckOperation:
-    """With `nearby`, a kind that can also looks for where its service
-    answers when the address given isn't it (an LLM's, `answers_at`). With
-    `service_id`, which of its service's accounts a saved connection is (its
-    report's), a kind whose service has several refuses settings for
-    another (a Slack workspace's)."""
-
-    def __init__(
-        self, settings: ConnectionSettingsBase, *, nearby: bool = False, service_id: str | None = None
-    ) -> None:
+    def __init__(self, settings: ConnectionSettingsBase) -> None:
+        check = _CHECKS.get(type(settings))
+        if check is None:
+            raise ValueError(f"no check for {type(settings).__name__}: add one to _CHECKS")
         self.settings = settings
-        self.nearby = nearby
-        self.service_id = service_id
+        self.check = check(settings)
 
     def run(self) -> ConnectionCheckResponse:
-        if isinstance(self.settings, OpenBowerSettings):
-            return OpenBowerCheckOperation(self.settings).run()
-        if isinstance(self.settings, OpenAICompatSettings):
-            return OpenAICompatCheckOperation(self.settings, nearby=self.nearby).run()
-        if isinstance(self.settings, SlackSettings):
-            return SlackCheckOperation(self.settings, workspace_id=self.service_id).run()
-        raise ValueError(f"no check for connection kind {self.settings.KIND}")
+        result = self.check.run()
+        expected = check_result_class(self.settings.KIND)
+        if not isinstance(result, expected):
+            name = type(self.check).__name__
+            raise TypeError(f"{name} answered a {type(result).__name__}, not its kind's {expected.__name__}")
+        return result
+
+    def suggest_fix(self, answer: ConnectionCheckResponse) -> ConnectionCheckResponse:
+        """A failed `answer` with the check's fix to offer, if it has one."""
+        return self.check.suggest_fix(answer)

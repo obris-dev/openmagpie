@@ -76,7 +76,9 @@ def _check_settings_unsaved(cls: type[ConnectionSettingsBase], connection: Conne
     nothing kept."""
     result = app_ctx().api.connection.check(_check_body(connection))
     if result.ok:
-        console.success(f"{label(connection)} works | {result.duration_ms} ms{_models(cls, connection, result.models)}")
+        console.success(
+            f"{label(connection)} works | {result.duration_ms} ms{_models(cls, connection, result.listed())}"
+        )
         return
     console.error(f"{label(connection)}: {result.error or 'the check failed'} | {result.duration_ms} ms")
     if hint := _fix_for(cls, connection, result.field):

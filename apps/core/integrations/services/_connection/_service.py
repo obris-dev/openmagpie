@@ -14,8 +14,8 @@ is only ever sent where it was entered for.
 
 An account keeps one connection of most kinds and several of a kind that
 keeps several (an LLM's, a Slack workspace's), named, an LLM one the default
-(`ConnectionRules`). An edit of a Slack token is refused for another
-workspace than its report's (`_service_id`).
+(`ConnectionRules`). An edit is refused for another account at its service
+than its report's, a Slack token for another workspace (`held_to_its_account`).
 A step runs on the LLM connection it names, else the default. An LLM
 connection's delete goes through `watches`' `ResourceDeleteOperation`
 (refused while a step uses it), which calls `delete` here."""
@@ -32,10 +32,10 @@ from django.utils import timezone
 from pydantic import ValidationError
 
 from common.delivery_policy import delivery_url_refusal
+from openmagpie_schema.connection_checks import ConnectionCheckResponse
 from openmagpie_schema.connection_kinds import CONNECTION_KINDS, UnknownApiError, settings_class
 from openmagpie_schema.connections import (
     FOR_CHECK,
-    ConnectionCheckResponse,
     ConnectionInput,
     ConnectionKind,
     ConnectionSettingsBase,
@@ -57,8 +57,9 @@ from .._errors import (
     ConnectionGone,
     ConnectionRefused,
 )
+from ._account import held_to_its_account
 from ._reads import SECRET_OWNER_KIND, ConnectionReads
-from ._report import ConnectionReports, SaveCheck, checked_fields, report_of
+from ._report import ConnectionReports, SaveCheck, checked_fields
 from ._rules import DEFAULT_FIELD, NAME_FIELD, ConnectionRules
 
 _KIND = "kind"
@@ -120,9 +121,13 @@ class ConnectionService(ConnectionReads):
     def check(self, data: ConnectionSettingsInput, prior: Connection | None) -> ConnectionCheckResponse:
         """What the service says of `data`'s settings, saving nothing (read
         as its kind's check reads them: an LLM's with no default model yet),
-        with where it answers when that isn't the address given."""
+        held to the account at its service `prior` is, and, when it fails,
+        the check's fix to offer (an LLM's: where it answers when that isn't
+        the address given)."""
         resolved, _saved = self._resolve(data, prior, for_check=True)
-        return ConnectionCheckOperation(resolved, nearby=True, service_id=_service_id(prior)).run()
+        check = ConnectionCheckOperation(resolved)
+        answer = held_to_its_account(check.run(), resolved, prior)
+        return answer if answer.ok else check.suggest_fix(answer)
 
     def build(self, *, user_id: str, data: ConnectionInput) -> Connection:
         """A new connection from `data`, checked with the service, unsaved
@@ -225,7 +230,7 @@ class ConnectionService(ConnectionReads):
         self.connection_rules.refuse_create(data.kind, data.is_default)
         checked = self._refuse_unchecked(resolved)
         if data.name is None:
-            service_name = checked.result.workspace
+            service_name = checked.result.service_name()
             name = self.connection_rules.name_for(
                 data.kind, None, prior=None, address=address, service_name=service_name
             )
@@ -262,7 +267,7 @@ class ConnectionService(ConnectionReads):
             ConnectionKind(connection.kind), data.name, prior=connection, address=address
         )
         self.connection_rules.refuse_edit(connection, data.is_default)
-        checked = self._refuse_unchecked(resolved, service_id=_service_id(connection)) if resolved != prior else None
+        checked = self._refuse_unchecked(resolved, prior=connection) if resolved != prior else None
         connection.settings = resolved.public()
         connection.name = name
         if data.is_default:
@@ -313,22 +318,15 @@ class ConnectionService(ConnectionReads):
         return clear
 
     @staticmethod
-    def _refuse_unchecked(resolved: ConnectionSettingsBase, *, service_id: str | None = None) -> SaveCheck:
+    def _refuse_unchecked(resolved: ConnectionSettingsBase, *, prior: Connection | None = None) -> SaveCheck:
         """Save only what the service accepts (for an edit, of the account
-        at its service it already is: `service_id`): its refusal under the
-        field it's about; what it said and when, when it accepts."""
+        at its service `prior` already is): its refusal under the field it's
+        about; what it said and when, when it accepts."""
         at = timezone.now()
-        result = ConnectionCheckOperation(resolved, service_id=service_id).run()
+        result = held_to_its_account(ConnectionCheckOperation(resolved).run(), resolved, prior)
         if not result.ok:
             raise ConnectionRefused(result.error or "the check failed", result.field or resolved.ADDRESS_FIELD)
         return SaveCheck(result, at)
-
-
-def _service_id(connection: Connection | None) -> str | None:
-    """Which of its service's accounts a saved connection is, as its report
-    says (a Slack workspace's id); None for a new one, or with no report."""
-    report = report_of(connection) if connection is not None else None
-    return report.service_id() if report is not None else None
 
 
 def read_settings(kind: ConnectionKind, settings: dict, *, for_check: bool = False) -> ConnectionSettingsBase:

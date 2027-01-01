@@ -29,13 +29,13 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from pydantic import ValidationError
 
 from common.pydantic_errors import ROOT_KEY, pydantic_errors_to_drf
+from integrations.openai_compat.operations.check import OpenAICompatCheckOperation
 from integrations.openai_compat.operations.nearby import answers_at, local_addresses, typed_addresses
-from integrations.operations.check import ConnectionCheckOperation
 from integrations.services import ConnectionRefused, read_settings
 from integrations.services._errors import sentence
+from openmagpie_schema.connection_checks import LLMCheckResponse
 from openmagpie_schema.connections import (
     API_FIELD,
-    ConnectionCheckResponse,
     ConnectionKind,
     LLMApi,
     OpenAICompatSettings,
@@ -104,7 +104,7 @@ class Command(BaseCommand):
             raise CommandError(result.error or NOT_OK, returncode=1)
 
 
-def _checked(address: str, api_key: str) -> ConnectionCheckResponse:
+def _checked(address: str, api_key: str) -> LLMCheckResponse:
     """The check of `address`, or why its settings are refused before anyone
     is asked (an address that isn't one, a key with a line break), with where
     it answers when it was typed without its scheme."""
@@ -117,10 +117,14 @@ def _checked(address: str, api_key: str) -> ConnectionCheckResponse:
     except ConnectionRefused as exc:
         field, words = exc.field, str(exc)
     else:
-        return ConnectionCheckOperation(llm, nearby=True).run()
+        if not isinstance(llm, OpenAICompatSettings):
+            raise TypeError(f"an {LLMApi.OPENAI_COMPAT.value} LLM's settings read as {type(llm).__name__}")
+        check = OpenAICompatCheckOperation(llm)
+        answer = check.run()
+        return answer if answer.ok else check.suggest_fix(answer)
     refused = sentence(words.rstrip("."))
     found = answers_at(typed_addresses(address)) if field == ADDRESS else None
-    return ConnectionCheckResponse(ok=False, error=refused, field=field, answers_at=found)
+    return LLMCheckResponse(ok=False, error=refused, field=field, answers_at=found)
 
 
 def _one_line(value: str) -> str:

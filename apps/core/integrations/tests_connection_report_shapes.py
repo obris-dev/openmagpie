@@ -6,16 +6,16 @@ from datetime import UTC, datetime
 
 from django.test import SimpleTestCase
 
+from openmagpie_schema.connection_checks import ConnectionCheckResponse, LLMCheckResponse, SlackCheckResponse
 from openmagpie_schema.connection_reports import ConnectionReport, LLMReport, SlackReport
 from openmagpie_schema.connection_status import ConnectionStatusResponse
-from openmagpie_schema.connections import ConnectionCheckResponse
 
 NOW = datetime(2026, 1, 1, 12, tzinfo=UTC)
 
 
 class OfCheckTests(SimpleTestCase):
     def test_an_ok_check_is_available_with_its_models(self) -> None:
-        report = LLMReport.of_check(ConnectionCheckResponse(ok=True, models=["m1", "m2"]), at=NOW)
+        report = LLMReport.of_check(LLMCheckResponse(ok=True, models=["m1", "m2"]), at=NOW)
         self.assertEqual(
             (report.available, report.problem, report.unreachable_reason, report.models, report.reported_at),
             (True, None, None, ["m1", "m2"], NOW),
@@ -41,7 +41,7 @@ class OfCheckTests(SimpleTestCase):
 
 class MarkedTests(SimpleTestCase):
     def setUp(self) -> None:
-        self.checked = LLMReport.of_check(ConnectionCheckResponse(ok=True, models=["m1"]), at=NOW)
+        self.checked = LLMReport.of_check(LLMCheckResponse(ok=True, models=["m1"]), at=NOW)
 
     def test_a_mark_down_keeps_what_the_check_found(self) -> None:
         down = self.checked.marked(available=False, reason="timed out", field="base_url")
@@ -69,7 +69,7 @@ class ShownTests(SimpleTestCase):
         )
 
     def test_one_that_cant_be_reached_shows_no_models_and_its_reasons_field(self) -> None:
-        down = LLMReport.of_check(ConnectionCheckResponse(ok=True, models=["m1"]), at=NOW).marked(
+        down = LLMReport.of_check(LLMCheckResponse(ok=True, models=["m1"]), at=NOW).marked(
             available=False, reason="timed out", field="base_url"
         )
         shown = ConnectionStatusResponse.of(down, checking=False)
@@ -80,7 +80,7 @@ class ShownTests(SimpleTestCase):
         )
 
     def test_one_that_answers_with_a_problem_shows_it_under_its_setting(self) -> None:
-        refused = ConnectionCheckResponse(ok=False, answered=True, error="no m1", field="default_model", models=["m2"])
+        refused = LLMCheckResponse(ok=False, answered=True, error="no m1", field="default_model", models=["m2"])
         shown = ConnectionStatusResponse.of(LLMReport.of_check(refused, at=NOW), checking=False)
         self.assertEqual(
             (shown.available, shown.available_models, shown.problem, shown.field),
@@ -90,7 +90,7 @@ class ShownTests(SimpleTestCase):
 
 class SlackReportTests(SimpleTestCase):
     reached = SlackReport.of_check(
-        ConnectionCheckResponse(ok=True, answered=True, workspace="Acme", workspace_id="T1"), at=NOW
+        SlackCheckResponse(ok=True, answered=True, workspace="Acme", workspace_id="T1"), at=NOW
     )
 
     def test_a_check_that_didnt_reach_slack_keeps_the_workspace_last_reached(self) -> None:
@@ -100,7 +100,7 @@ class SlackReportTests(SimpleTestCase):
         self.assertEqual((report.available, report.workspace, report.service_id()), (False, "Acme", "T1"))
 
     def test_a_check_that_reached_another_workspace_replaces_it(self) -> None:
-        other = ConnectionCheckResponse(ok=True, answered=True, workspace="Beta", workspace_id="T2")
+        other = SlackCheckResponse(ok=True, answered=True, workspace="Beta", workspace_id="T2")
         report = SlackReport.of_check(other, at=NOW, prior=self.reached)
         self.assertEqual((report.workspace, report.workspace_id), ("Beta", "T2"))
 

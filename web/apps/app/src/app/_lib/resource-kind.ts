@@ -1,5 +1,5 @@
 import type { ApiResult } from "@magpie/api-utils";
-import type { ResourceUsedByResponse } from "@magpie/schema";
+import type { ActionResourceKind, ResourceUsedByResponse } from "@magpie/schema";
 
 /** How a kind's Used by is read: its first page, or the page after a cursor. */
 export type UsedByReader = (id: string, after?: string | null) => Promise<ApiResult<ResourceUsedByResponse>>;
@@ -7,8 +7,8 @@ export type UsedByReader = (id: string, after?: string | null) => Promise<ApiRes
 /** A kind of thing a step can point at (a saved webhook, a saved signal, an
  * LLM or a Slack connection), as
  * the app works with it everywhere: what it's called, how a list of them and
- * one are read, its Used by, how it's deleted and the code a delete refused
- * while in use carries, the word between tabs that one was saved, and where
+ * one are read, its Used by, how it's deleted, which of the server's
+ * resource kinds it is (what a delete refused while in use names), the word between tabs that one was saved, and where
  * it's made and edited in Settings. One constant per kind, in one table
  * (`resource-kinds.ts`, as the server's `_KIND_SPECS`), handed whole to what
  * needs it (Send to, Used by, the in-use delete, Settings' links), so a
@@ -19,7 +19,9 @@ export type ResourceKind<T extends { id: string } = { id: string }> = {
   get: (id: string) => Promise<ApiResult<T>>;
   usedBy: UsedByReader;
   remove: (id: string) => Promise<ApiResult<unknown>>;
-  inUseCode: string;
+  /** Which resource kind it is to the server: a delete refused while in use
+   * names it (`ResourceInUseResponse.kind`). */
+  resourceKind: ActionResourceKind;
   /** What its delete question says happens (`DeleteQuestion`'s, "This can't
    * be undone." when left out). */
   outcome?: string;

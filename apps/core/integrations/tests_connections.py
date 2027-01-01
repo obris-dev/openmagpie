@@ -19,7 +19,8 @@ from integrations.models import Connection
 from integrations.services import ConnectionService
 from integrations.services._connection._rules import ConnectionRules
 from integrations.testing import CHECK_OK, OPENBOWER_KEY, OPENBOWER_SERVER, llm_body, openbower_body, with_check
-from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionInput
+from openmagpie_schema.connection_checks import ConnectionCheckResponse
+from openmagpie_schema.connections import ConnectionInput
 from vault.models import Secret
 
 REFUSED = ConnectionCheckResponse(ok=False, answered=True, error="OpenBower didn't accept this key.", field="api_key")

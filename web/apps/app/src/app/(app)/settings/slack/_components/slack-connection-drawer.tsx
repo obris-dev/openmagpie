@@ -155,7 +155,13 @@ export function SlackConnectionDrawer({
     const field = checkedFieldOf(res.data, SLACK_SHOWN_FIELDS);
     if (field) setServerErrors({ [field]: res.data.error ?? "" });
     else if (res.data.ok) setServerErrors({});
-    notify(checkNotice(res.data, { saidUnderField: field !== null, worked: CHECK_WORDS.CONNECTION_WORKS }));
+    notify(
+      checkNotice(res.data, {
+        saidUnderField: field !== null,
+        worked: CHECK_WORDS.CONNECTION_WORKS,
+        account: res.data.workspace,
+      }),
+    );
   }
 
   const busy = saving || checking;

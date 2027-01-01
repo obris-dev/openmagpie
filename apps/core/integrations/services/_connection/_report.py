@@ -39,9 +39,10 @@ from django.utils import timezone
 from pydantic import ValidationError
 
 from common.locks import connection_check_lock, connection_checks_held
+from openmagpie_schema.connection_checks import ConnectionCheckResponse
 from openmagpie_schema.connection_kinds import keeps_report, kind_limit, report_class, settings_class
 from openmagpie_schema.connection_reports import ConnectionReport
-from openmagpie_schema.connections import ConnectionCheckResponse, ConnectionKind
+from openmagpie_schema.connections import ConnectionKind
 
 from ...models import Connection
 from ...operations.check import ConnectionCheckOperation

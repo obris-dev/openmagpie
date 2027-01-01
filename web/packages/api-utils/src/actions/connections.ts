@@ -1,6 +1,6 @@
 import {
+  CONNECTION_KIND_FACTS,
   ConnectionCheckInputSchema,
-  ConnectionCheckResponseSchema,
   ConnectionInputSchema,
   ConnectionListResponseSchema,
   ConnectionMutationResponseSchema,
@@ -24,6 +24,15 @@ export type ConnectionWrite = z.input<typeof ConnectionInputSchema>;
  * masked secret is that connection's (Manage checking before it saves). */
 export type ConnectionCheck = z.input<typeof ConnectionCheckInputSchema>;
 
+/** What a check of a `K` connection answers (an LLM's lists its models). */
+type CheckResult<K extends ConnectionKind> = z.infer<(typeof CONNECTION_KIND_FACTS)[K]["checkResult"]>;
+
+/** The schema a `kind` check's answer is read with, as its kind's entry names
+ * it (typed per kind, which an index by a generic kind can't narrow to). */
+function checkResultSchema<K extends ConnectionKind>(kind: K): z.ZodType<CheckResult<K>> {
+  return CONNECTION_KIND_FACTS[kind].checkResult as unknown as z.ZodType<CheckResult<K>>;
+}
+
 
 /** One function per connection endpoint, on the request funnel. */
 export const connectionActions = {
@@ -42,8 +51,10 @@ export const connectionActions = {
     http.put(apiRoutes.connections.detail(id), ConnectionMutationResponseSchema, connection),
   remove: (id: string) => http.delete(apiRoutes.connections.detail(id)),
   /** What the service says of these settings, saving nothing (a "no" is
-   * still a 200: `ok` false with what went wrong, under its setting). */
-  check: (body: ConnectionCheck) => http.post(apiRoutes.connections.check, ConnectionCheckResponseSchema, body),
+   * still a 200: `ok` false with what went wrong, under its setting), read
+   * as its kind's check answers. */
+  check: <K extends ConnectionKind>(body: ConnectionCheck & { kind: K }) =>
+    http.post(apiRoutes.connections.check, checkResultSchema(body.kind), body),
   /** Check now: ask a saved connection's service and keep what it says (a
    * check already running answers what's kept, `checking`). */
   checkNow: (id: string) => http.post(apiRoutes.connections.checkNow(id), ConnectionStatusResponseSchema),

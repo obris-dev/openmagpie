@@ -12,11 +12,9 @@ import {
   webhookActions,
 } from "@magpie/api-utils";
 import {
+  ActionResourceKindSchema,
+  CONNECTION_KIND_FACTS,
   ConnectionKindSchema,
-  LLMConnectionInUseResponseSchema,
-  OpenBowerSignalInUseResponseSchema,
-  SlackConnectionInUseResponseSchema,
-  WebhookInUseResponseSchema,
   type ConnectionKind,
   type ConnectionWire,
   type OpenBowerSignalWire,
@@ -30,15 +28,14 @@ import { announceSignalSaved, onSignalSaved } from "./signal-channel";
 import { announceSlackConnectionSaved, onSlackConnectionSaved } from "./slack-connection-channel";
 import { announceWebhookSaved, onWebhookSaved } from "./webhook-channel";
 
-/** A saved webhook (Settings | Webhooks). Its in-use code is the contract's
- * `error` literal. */
+/** A saved webhook (Settings | Webhooks). */
 export const WEBHOOK_RESOURCE: ResourceKind<WebhookWire> = {
   noun: { one: "webhook", many: "webhooks" },
   list: webhookActions.list,
   get: webhookActions.get,
   usedBy: webhookActions.usedBy,
   remove: webhookActions.remove,
-  inUseCode: WebhookInUseResponseSchema.shape.error.unwrap().value,
+  resourceKind: ActionResourceKindSchema.enum.webhook,
   inUseFix: "Point the steps that send to it at another webhook or a URL of their own",
   usedByNone: "No watch sends to this webhook",
   channel: { announce: announceWebhookSaved, on: onWebhookSaved },
@@ -51,14 +48,14 @@ export const WEBHOOK_RESOURCE: ResourceKind<WebhookWire> = {
 };
 
 /** A saved OpenBower signal (Settings | OpenBower). A delete removes only the
- * copy saved here. Its in-use code is the contract's `error` literal. */
+ * copy saved here. */
 export const SIGNAL_RESOURCE: ResourceKind<OpenBowerSignalWire> = {
   noun: { one: "signal", many: "signals" },
   list: openbowerSignalActions.list,
   get: openbowerSignalActions.get,
   usedBy: openbowerSignalActions.usedBy,
   remove: openbowerSignalActions.remove,
-  inUseCode: OpenBowerSignalInUseResponseSchema.shape.error.unwrap().value,
+  resourceKind: ActionResourceKindSchema.enum.openbower_signal,
   outcome: "The signal stays in OpenBower; only the copy saved here is deleted.",
   inUseFix: "Point the steps that send to it at another signal or a URL of their own",
   usedByNone: "No watch sends to this signal",
@@ -72,18 +69,22 @@ export const SIGNAL_RESOURCE: ResourceKind<OpenBowerSignalWire> = {
 };
 
 /** A connection of `kind` as a step's resource: the parts every connection
- * kind shares (its noun, its list of that kind, Used by and the delete
- * through `/v1/connections`), and what's its own. Its `get` reads only a
- * `kind` connection: an address naming another kind's id reads as gone. */
+ * kind shares (its noun, its resource kind as the contract pairs them, its
+ * list of that kind, Used by and the delete through `/v1/connections`), and
+ * what's its own. Its `get` reads only a `kind` connection: an address
+ * naming another kind's id reads as gone. A kind no step uses throws. */
 function connectionResource(
   kind: ConnectionKind,
-  own: Pick<ResourceKind<ConnectionWire>, "inUseCode" | "inUseFix" | "lastInUseFix" | "outcome" | "usedByNone" | "channel" | "routes"> & {
+  own: Pick<ResourceKind<ConnectionWire>, "inUseFix" | "lastInUseFix" | "outcome" | "usedByNone" | "channel" | "routes"> & {
     label: string;
   },
 ): ResourceKind<ConnectionWire> {
   const { label, ...rest } = own;
+  const resourceKind = CONNECTION_KIND_FACTS[kind].stepResource;
+  if (resourceKind === null) throw new Error(`No step uses ${label} connections, so they're no step's resource`);
   return {
     noun: CONNECTION_NOUN,
+    resourceKind,
     list: (after) => connectionActions.listOfKind(kind, after),
     get: async (id) => {
       const res = await connectionActions.get(id);
@@ -103,10 +104,9 @@ function connectionResource(
 }
 
 /** An LLM connection (Settings | LLM | Connections), which a filter or
- * Extract step runs on. Its in-use code is the contract's `error` literal. */
+ * Extract step runs on. */
 export const LLM_CONNECTION_RESOURCE = connectionResource(ConnectionKindSchema.enum.llm, {
   label: "LLM",
-  inUseCode: LLMConnectionInUseResponseSchema.shape.error.unwrap().value,
   inUseFix: "Point the steps that run on it at another connection, or the default",
   lastInUseFix:
     "Add another LLM connection, make it the default and point the steps that name this one at it, or remove those steps",
@@ -121,11 +121,9 @@ export const LLM_CONNECTION_RESOURCE = connectionResource(ConnectionKindSchema.e
 });
 
 /** A Slack connection (Settings | Slack), which a Slack step posts through.
- * A delete leaves the Slack app in the workspace. Its in-use code is the
- * contract's `error` literal. */
+ * A delete leaves the Slack app in the workspace. */
 export const SLACK_CONNECTION_RESOURCE = connectionResource(ConnectionKindSchema.enum.slack, {
   label: "Slack",
-  inUseCode: SlackConnectionInUseResponseSchema.shape.error.unwrap().value,
   outcome: "The Slack app stays in the workspace; remove it in Slack if you no longer need it.",
   inUseFix: "Point the steps that post through it at another Slack connection, or remove them",
   usedByNone: "No watch posts through this connection",
