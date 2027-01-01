@@ -36,10 +36,9 @@ KIND_MAX_LENGTH = 32
 def builtin_union_kinds(builtin_union: object) -> frozenset[str]:
     """The set of `kind` Literal values across a built-in discriminated union's members
     (each member's `kind` is a single-value Literal). Derives the kind set the fallback
-    rejects, so it can't drift from what the union dispatches on. Used by ALL THREE
-    built-in unions (the action + run unions in `watch/`, and the source union in
-    `configs.py`); the source union adds one source-specific piece on top, the
-    SOURCE_KIND cross-pin.
+    rejects, so it can't drift from what the union dispatches on. Used by the
+    source union (`configs.py`), which adds the SOURCE_KIND cross-pin on top; the
+    step unions are held to their table instead (`watch/_kinds.py`).
 
     A `kind` Literal may hold an enum member (the action unions use
     `Literal[WatchActionKind.LOG]`) or a plain string; normalize an enum to its value so

@@ -80,12 +80,15 @@ same change.
 - **All kinds in one table, each entry handed whole.** Everything known about a
   kind is one entry in one table, and code takes the kind's entry (or its key,
   to look the entry up) rather than its fields passed one by one, so a new kind
-  is one entry: `_KIND_SPECS` (`watches/services/watches/_resource_kinds.py`), the
+  is one entry: the step kinds' `ACTION_KINDS` (the schema's `watch/_kinds.py`,
+  which the server, the CLI and, through the contract's `x-action-kinds`, the
+  web read), `_KIND_SPECS` (`watches/services/watches/_resource_kinds.py`), the
   step form registry `STEP_EDITORS`
   (`web/apps/app/src/app/(app)/watches/_components/step-forms/index.tsx`), the
   web's resource kinds (`web/apps/app/src/app/_lib/resource-kinds.ts`). Each
   table is held to its enum: by its type where the language can
-  (`STEP_EDITORS: Record<WatchActionKind, ...>`), else by a test
+  (`STEP_EDITORS: Record<WatchActionKind, ...>`), by guards at import
+  (`ACTION_KINDS` and the step unions, `watch/_kinds.py`), else by a test
   (`test_every_resource_kind_has_a_spec`). The web's resource kinds are four
   constants (`WEBHOOK_RESOURCE`, `SIGNAL_RESOURCE`, and `LLM_CONNECTION_RESOURCE`
   and `SLACK_CONNECTION_RESOURCE` from `connectionResource`) still to become one `Record<ActionResourceKind, ResourceKind>`, once the

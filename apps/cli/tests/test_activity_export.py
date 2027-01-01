@@ -21,17 +21,16 @@ from unittest import mock
 
 import typer
 
+from openmagpie import console
 from openmagpie.commands._shared import _emit_columns_stream, col
+from openmagpie.commands._shared.columns.extract import _cell
 from openmagpie.commands.activity_export import (
-    _RESULT_MODELS,
-    _USER_DECLARED_COLUMN_KINDS,
     _default_columns_for_action,
     _iter_records,
     _result_columns,
 )
 from openmagpie_schema.watch import RunFeedItem, build_watch_action_run_wire, build_watch_action_wire
-from openmagpie_schema.watch_actions import LogResult, SemanticFilterResult, WebhookResult
-from openmagpie_schema.watch_enums import WatchActionKind
+from openmagpie_schema.watch_actions import ExtractConfig, LogResult, SemanticFilterResult, WebhookResult
 
 
 def _record(extracted: dict[str, str], *, title: str = "T") -> dict:
@@ -59,15 +58,56 @@ class ColumnsForActionTests(unittest.TestCase):
             config={"fields": [{"name": "company", "description": "x"}, {"name": "event", "description": "y"}]},
         )
         cols = _default_columns_for_action(action)([])  # deterministic resolver ignores the page
-        paths = [c.path for c in cols]
-        headers = [c.header for c in cols]
-        self.assertIn("run.result.extracted.company", paths)
-        self.assertIn("run.result.extracted.event", paths)
-        self.assertIn("COMPANY", headers)  # header uppercased, matching the fixed columns
-        # extract's fixed completeness/provenance columns are present (not just the
-        # declared fields), so an empty extraction is distinguishable from a full one.
-        self.assertIn("run.result.status", paths)
-        self.assertIn("run.result.enrichment_status", paths)
+        # Each output field (uppercased), then the rest of the result (its completeness,
+        # so an empty extraction reads apart from a full one), never the `extracted` map.
+        self.assertEqual(
+            [c.header for c in cols],
+            [
+                "TITLE",
+                "URL",
+                "EXTERNAL_URL",
+                "OCCURRED",
+                "COMPANY",
+                "EVENT",
+                "STATUS",
+                "ENRICHMENT_STATUS",
+                "MODEL",
+                "STATE",
+                "COMPLETED",
+            ],
+        )
+
+        def cells(result: object) -> dict[str, str]:
+            return {c.header: _cell({"run": {"result": result}}, c) for c in cols}
+
+        # A value as any cell renders it: "" (found nothing) and an absent field are `-`.
+        row = cells({"extracted": {"company": "Acme", "event": ""}, "status": "partial"})
+        self.assertEqual((row["COMPANY"], row["EVENT"], row["STATUS"]), ("Acme", console.EMPTY, "partial"))
+        self.assertEqual(cells({"extracted": {"company": "Acme"}})["EVENT"], console.EMPTY)
+        # A result field this version doesn't know (a newer server's) still shows the values.
+        self.assertEqual(cells({"extracted": {"company": "Acme"}, "enrichment_status": "newer"})["COMPANY"], "Acme")
+        # A pending run (no result) and one the kind can't read give `-`, not a broken file.
+        self.assertEqual(cells(None)["COMPANY"], console.EMPTY)
+        self.assertEqual(cells({"extracted": {"company": ["not", "a", "string"]}})["COMPANY"], console.EMPTY)
+
+    def test_an_extract_row_is_read_once_for_all_its_output_fields(self) -> None:
+        action = build_watch_action_wire(
+            kind="extract",
+            rank=0,
+            config={"fields": [{"name": n, "description": "x"} for n in ("a", "b", "c")]},
+        )
+        cols = _default_columns_for_action(action)([])
+        record = {"run": {"result": {"extracted": {"a": "1", "b": "2", "c": "3"}}}}
+        with mock.patch.object(ExtractConfig, "output_values", wraps=ExtractConfig.output_values) as read:
+            self.assertEqual([_cell(record, c) for c in cols if c.header in ("A", "B", "C")], ["1", "2", "3"])
+        self.assertEqual(read.call_count, 1)
+
+    def test_an_unreadable_extract_config_warns_it_exports_fixed_columns_only(self) -> None:
+        action = build_watch_action_wire(kind="extract", rank=0, config=None)
+        with mock.patch("openmagpie.commands.activity_export.console.warn") as warn:
+            headers = [c.header for c in _default_columns_for_action(action)([])]
+        warn.assert_called_once()
+        self.assertIn("STATUS", headers)
 
     def test_known_non_extract_kind_columns_from_result_model(self) -> None:
         # Deterministic from each kind's Result model -- every field projects, never
@@ -90,18 +130,6 @@ class ColumnsForActionTests(unittest.TestCase):
         self.assertEqual([c.path for c in known(page)], [c.path for c in known([])])  # ignores the page
         unknown = _default_columns_for_action(_action("future_kind"))
         self.assertIn("run.result.widget", {c.path for c in unknown(page)})  # reflects the page
-
-    def test_extract_is_the_only_user_declared_columns_kind(self) -> None:
-        # Locks the "only extract declares its own output columns" assumption; adding
-        # another must consciously update this.
-        self.assertEqual(_USER_DECLARED_COLUMN_KINDS, {WatchActionKind.EXTRACT})
-
-    def test_every_known_kind_is_categorized_exactly_once(self) -> None:
-        # Completeness tripwire (here, not a -O-strippable import-time assert): every
-        # kind is user-declared OR fixed-shape, with no overlap. A new kind that isn't
-        # slotted into one of the two maps (both enum-keyed) fails here.
-        self.assertEqual(_USER_DECLARED_COLUMN_KINDS | set(_RESULT_MODELS), set(WatchActionKind))
-        self.assertFalse(_USER_DECLARED_COLUMN_KINDS & set(_RESULT_MODELS))  # no kind in both
 
 
 class ResultColumnsTests(unittest.TestCase):

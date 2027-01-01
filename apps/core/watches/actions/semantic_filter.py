@@ -16,7 +16,7 @@ from openmagpie_schema.watch_enums import WatchActionKind, WatchActionRunState
 from watches.models import WatchAction
 
 from ._engine_action import EngineActionMixin, rejected_words
-from .protocol import Action, ActionContext, ActionItem, ActionResult, ActionRole
+from .protocol import Action, ActionContext, ActionItem, ActionResult
 
 logger = logging.getLogger("watches")
 
@@ -25,7 +25,6 @@ class SemanticFilterAction(EngineActionMixin, Action):
     """Runs the relevance engine against an item and gates on the score."""
 
     kind = WatchActionKind.SEMANTIC_FILTER.value
-    role = ActionRole.FILTER
 
     def run(self, action: WatchAction, *, items: list[ActionItem], context: ActionContext) -> ActionResult:
         # Shared prelude (load config, hydrate item, resolve engine, fetch external

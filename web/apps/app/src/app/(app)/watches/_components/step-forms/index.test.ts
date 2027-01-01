@@ -19,9 +19,15 @@ describe("a step's kind, when it can be edited", () => {
   });
 });
 
+describe("the Add a step menu", () => {
+  it("lists every kind in its order", () => {
+    expect(Object.keys(STEP_KINDS)).toEqual(["semantic_filter", "extract", "webhook", "bower", "slack", "log"]);
+  });
+});
+
 describe("each step's role", () => {
   it("delivers for a webhook, an OpenBower, a Slack and a log step, and filters for a filter", () => {
-    // The server's `delivery_kinds` (its built-ins), and Activity's
+    // As the contract gives them (`ACTION_KIND_FACTS`), and Activity's
     // "Add a delivery".
     expect(kindsOf(STEP_ROLE.DELIVERY)).toEqual(["webhook", "bower", "slack", "log"]);
     expect(kindsOf(STEP_ROLE.FILTER)).toEqual(["semantic_filter"]);
@@ -30,7 +36,7 @@ describe("each step's role", () => {
 
 describe("which steps have Send test", () => {
   it("is the ones that send to a receiver: a webhook, an OpenBower and a Slack step, not the log", () => {
-    // The server's `delivery_action_for`.
+    // As the contract gives them (`ACTION_KIND_FACTS`).
     const testable = Object.entries(STEP_KINDS).filter(([, kind]) => kind.testable);
     expect(testable.map(([name]) => name)).toEqual(["webhook", "bower", "slack"]);
   });

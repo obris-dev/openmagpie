@@ -158,6 +158,26 @@ for (const name of order) {
   out += `export type ${name} = z.infer<typeof ${name}Schema>;\n\n`;
 }
 
+// Each built-in step kind's role and whether it can send a test, as the
+// contract lists them (`x-action-kinds`, from the schema's ACTION_KINDS).
+const actionKinds = doc["x-action-kinds"];
+if (!actionKinds || typeof actionKinds !== "object" || Array.isArray(actionKinds)) {
+  process.stderr.write(
+    `Contract has no x-action-kinds (built by an older tools/schema_sync?): ${CONTRACT}\n` +
+      "Regenerate it with tools/schema_sync or fix OPENMAGPIE_SCHEMA_JSON.\n",
+  );
+  process.exit(1);
+}
+const badKind = Object.entries(actionKinds).find(
+  ([, facts]) => typeof facts?.role !== "string" || typeof facts?.testable !== "boolean",
+);
+if (badKind) {
+  process.stderr.write(`Contract's x-action-kinds entry ${badKind[0]} needs a role and testable: ${CONTRACT}\n`);
+  process.exit(1);
+}
+out += "/** Each step kind's role in its chain and whether a step of it can send a test. */\n";
+out += `export const ACTION_KIND_FACTS = ${JSON.stringify(actionKinds, null, 2)} as const;\n`;
+
 // Strip trailing whitespace the tool leaves on some lines so the committed
 // artifact passes the repo's whitespace check (formatting hygiene, not a
 // content rewrite).

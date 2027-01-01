@@ -1,14 +1,13 @@
 """Each kind's role (`ActionRole`), and which kinds send to a receiver: the
-registry's answers (Activity's lists and setup, a step's Send test), and what
-`register` holds a plugin's role to. The web lists each kind's role too
-(`STEP_KINDS` in `watches/_lib/step-forms`, held by its own test): its filter
-and delivery match these, and its other is extract. A kind moving between
-them changes both."""
+registry's answers (Activity's lists and setup, a step's Send test) held to
+the schema's table (`ACTION_KINDS`, which the contract gives the web as
+`ACTION_KIND_FACTS`), and what `register` holds a plugin's role to."""
 
 from unittest import mock
 
 from django.test import SimpleTestCase
 
+from openmagpie_schema.watch import ACTION_KINDS
 from openmagpie_schema.watch_actions import WebhookConfig
 from openmagpie_schema.watch_enums import BUILTIN_ACTION_KINDS, WatchActionKind
 from watches.actions import registry as actions_registry
@@ -18,19 +17,12 @@ from watches.actions.registry import delivery_action_for, delivery_kinds, filter
 
 
 class BuiltinActionRolesTests(SimpleTestCase):
-    def test_each_builtin_has_its_role(self) -> None:
-        roles = {kind: role_of(actions_registry.get(kind)) for kind in BUILTIN_ACTION_KINDS}
-        self.assertEqual(
-            roles,
-            {
-                WatchActionKind.SEMANTIC_FILTER: ActionRole.FILTER,
-                WatchActionKind.EXTRACT: ActionRole.EXTRACT,
-                WatchActionKind.WEBHOOK: ActionRole.DELIVERY,
-                WatchActionKind.BOWER: ActionRole.DELIVERY,
-                WatchActionKind.SLACK: ActionRole.DELIVERY,
-                WatchActionKind.LOG: ActionRole.DELIVERY,
-            },
-        )
+    def test_each_builtin_runs_as_the_table_says(self) -> None:
+        for kind, spec in ACTION_KINDS.items():
+            with self.subTest(kind=kind):
+                action = actions_registry.get(kind)
+                self.assertIs(role_of(action), spec.role)
+                self.assertEqual(delivery_action_for(kind) is not None, spec.testable)
 
     def test_the_builtin_filters_and_deliveries(self) -> None:
         self.assertEqual(filter_kinds() & BUILTIN_ACTION_KINDS, {WatchActionKind.SEMANTIC_FILTER})
@@ -38,11 +30,6 @@ class BuiltinActionRolesTests(SimpleTestCase):
             delivery_kinds() & BUILTIN_ACTION_KINDS,
             {WatchActionKind.WEBHOOK, WatchActionKind.BOWER, WatchActionKind.SLACK, WatchActionKind.LOG},
         )
-
-    def test_only_the_receivers_send_a_test(self) -> None:
-        # The log delivers but has no receiver: no Send a test.
-        testable = {kind for kind in BUILTIN_ACTION_KINDS if delivery_action_for(kind) is not None}
-        self.assertEqual(testable, {WatchActionKind.WEBHOOK, WatchActionKind.BOWER, WatchActionKind.SLACK})
 
 
 class _Plugin:

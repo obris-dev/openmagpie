@@ -46,6 +46,7 @@ from ._bower_connect import (
     bower_connect_input_adapter,
 )
 from ._change import WatchChangeInput, occurred_since_delta
+from ._kinds import ACTION_KINDS, ActionKindSpec, action_kind
 from ._limits import PATH_MAX_ACTIONS, WATCH_MAX_FEEDS, WATCH_OCCURRED_SINCE_MAX_HOURS
 from ._node_inputs import (
     BowerActionInput,
@@ -118,12 +119,14 @@ from ._summary import WatchRunSummary, WatchStepRunCounts
 # unions re-exported from `_nodes` and `_node_inputs`). Listed so the re-exports aren't seen as
 # unused and `from openmagpie_schema.watch import *` stays well-defined.
 __all__ = [
+    "ACTION_KINDS",
     "BOWER_CONNECT_ROUTES",
     "PATH_MAX_ACTIONS",
     "RUN_DELIVERED_ITEM_VALUE_LENGTH",
     "RUN_EXCERPT_LENGTH",
     "WATCH_MAX_FEEDS",
     "WATCH_OCCURRED_SINCE_MAX_HOURS",
+    "ActionKindSpec",
     "ActivityFigures",
     "ActivityItem",
     "ActivityListResponse",
@@ -201,6 +204,7 @@ __all__ = [
     "WebhookActionInput",
     "WebhookActionWire",
     "WebhookRunWire",
+    "action_kind",
     "bower_connect_input_adapter",
     "build_watch_action_input",
     "build_watch_action_run_wire",

@@ -2042,7 +2042,7 @@
       "type": "object"
     },
     "DeliveryCadence": {
-      "description": "Cadence of a DELIVERY action (webhook / bower / slack / log): emit per item, or\nbatch a window into one emission. A field in the action's config, not\na separate kind.",
+      "description": "Cadence of a DELIVERY action (`ActionRole.DELIVERY`): emit per item, or\nbatch a window into one emission. A field in the action's config, not\na separate kind.",
       "enum": [
         "instant",
         "digest"
@@ -2402,7 +2402,7 @@
       "type": "object"
     },
     "ExtractResult": {
-      "description": "Result an extract run writes to WatchActionRun.result.\n\n`extracted` is the `{field name: value}` map (string values in v1 ; the\nreport renders them as cells and projects `result.extracted.<name>`).\n`status` is how complete the extraction was: COMPLETE (every declared field\nfilled), PARTIAL (some), EMPTY (none). The action always sets it explicitly ;\nthe EMPTY default just covers a result built without one. `enrichment_status`\nrecords how the linked-article fetch fared (the article TEXT is never stored ;\nthe fetch is lazy + ephemeral).",
+      "description": "Result an extract run writes to WatchActionRun.result.\n\n`extracted` is the `{field name: value}` map (string values in v1), what\n`ExtractConfig.output_values` reads for later steps and the export's columns.\n`status` is how complete the extraction was: COMPLETE (every declared field\nfilled), PARTIAL (some), EMPTY (none). The action always sets it explicitly ;\nthe EMPTY default just covers a result built without one. `enrichment_status`\nrecords how the linked-article fetch fared (the article TEXT is never stored ;\nthe fetch is lazy + ephemeral).",
       "properties": {
         "enrichment_status": {
           "$ref": "#/$defs/ExternalContentStatus",
@@ -7433,7 +7433,7 @@
       "type": "object"
     },
     "WatchActionKind": {
-      "description": "The kind of node in a watch's action chain ; selects the impl + the\nconfig/result contract.\n\nIts families:\n  - FILTER:   semantic_filter ; gates the chain (a pass=false GATES).\n  - EXTRACT:  extract ; hydrates declared fields onto the run's result.\n              Gates nothing, delivers nothing ; always advances.\n  - DELIVERY: webhook, bower, slack, log ; webhook, bower and slack send\n              the item to a receiver, log writes it to the server log.\nDelivery cadence (instant vs digest), on every delivery kind, is a\n`delivery` field in the action's config, NOT a separate kind.",
+      "description": "The kind of node in a watch's action chain ; selects the impl + the\nconfig/result contract. Each kind's config, result, wire members and role\nare its entry in `watch.ACTION_KINDS`. Delivery cadence (instant vs\ndigest), on every delivery kind, is a `delivery` field in the action's\nconfig, NOT a separate kind.",
       "enum": [
         "semantic_filter",
         "extract",
@@ -9342,6 +9342,32 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "OpenMagpie contract",
+  "x-action-kinds": {
+    "bower": {
+      "role": "delivery",
+      "testable": true
+    },
+    "extract": {
+      "role": "extract",
+      "testable": false
+    },
+    "log": {
+      "role": "delivery",
+      "testable": false
+    },
+    "semantic_filter": {
+      "role": "filter",
+      "testable": false
+    },
+    "slack": {
+      "role": "delivery",
+      "testable": true
+    },
+    "webhook": {
+      "role": "delivery",
+      "testable": true
+    }
+  },
   "x-roots": [
     {
       "$ref": "#/$defs/FeedView"

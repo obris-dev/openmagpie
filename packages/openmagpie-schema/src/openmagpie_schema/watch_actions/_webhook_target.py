@@ -16,7 +16,6 @@ from typing import Annotated, Any, ClassVar
 
 from pydantic import AfterValidator, BaseModel, Field, ValidationInfo, field_validator
 
-from openmagpie_schema.text import StoredStr
 from openmagpie_schema.watch_enums import WebhookMethod
 
 from ..masking import (
@@ -27,7 +26,7 @@ from ..masking import (
     redact_url,
     restore_masked_url,
 )
-from ..urls import check_delivery_url, url_origin
+from ..urls import DestinationUrl, url_origin
 from ._webhook_auth import HEADER_NAME_PATTERN, WebhookAuth, _header_safe
 
 # A header's value: sent as it is, so plain ASCII with no line break (the
@@ -46,7 +45,7 @@ class TargetFields(BaseModel):
     # sign-in is a secret, and an error's text can reach a log.
     model_config = {"hide_input_in_errors": True}
 
-    url: StoredStr | None = None
+    url: DestinationUrl | None = None
     method: WebhookMethod = WebhookMethod.POST
     headers: dict[str, HeaderValue] = Field(default_factory=dict)
     auth: WebhookAuth | None = Field(
@@ -64,11 +63,6 @@ class TargetFields(BaseModel):
     # every step config built on it keeps it. A saved webhook instead keeps
     # whatever an edit leaves out (`webhooks` service, `KEPT_WHEN_OMITTED`).
     KEPT_WHEN_SAVED: ClassVar[Mapping[str, str]] = {"auth": "`auth: null` to remove it"}
-
-    @field_validator("url")
-    @classmethod
-    def _validate_url(cls, v: str | None) -> str | None:
-        return None if v is None else check_delivery_url(v)
 
     @field_validator("headers")
     @classmethod
@@ -97,7 +91,7 @@ class WebhookTarget(TargetFields):
     """A webhook's target: where it sends (`url`, required) and how, with the
     send rule and the masking and restoring of its secrets."""
 
-    url: StoredStr
+    url: DestinationUrl
 
     def sent_headers(self, body: bytes) -> dict[str, str]:
         """The headers a send of `body` (the exact bytes sent) carries:

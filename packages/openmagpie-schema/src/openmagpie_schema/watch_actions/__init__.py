@@ -40,7 +40,7 @@ from ._inputs import (
 )
 from ._webhook_auth import ApiKeyAuth, BasicAuth, BearerAuth, WebhookAuth
 from ._webhook_target import WebhookTarget
-from .base import ActionResource, WatchActionConfigBase, WatchActionConfigSummary
+from .base import ActionResource, OutputFieldsConfigBase, WatchActionConfigBase, WatchActionConfigSummary
 from .bower import (
     BOWER_REFUSAL_MAX_LENGTH,
     BowerConfig,
@@ -49,10 +49,7 @@ from .bower import (
     BowerRow,
 )
 from .extract import (
-    EXTRACT_FIELD_NAME_KEY,
-    EXTRACT_FIELDS_KEY,
     EXTRACT_STATUS_KEY,
-    EXTRACTED_KEY,
     ExtractConfig,
     ExtractField,
     ExtractResult,
@@ -74,9 +71,6 @@ from .webhook import (
 __all__ = [
     "BOWER_REFUSAL_MAX_LENGTH",
     "ENRICHMENT_STATUS_KEY",
-    "EXTRACTED_KEY",
-    "EXTRACT_FIELDS_KEY",
-    "EXTRACT_FIELD_NAME_KEY",
     "EXTRACT_STATUS_KEY",
     "INPUT_KEY_MAX_LENGTH",
     "INPUT_MAP_MAX_ENTRIES",
@@ -108,6 +102,7 @@ __all__ = [
     "LogResult",
     "MissingInput",
     "MissingReason",
+    "OutputFieldsConfigBase",
     "ScoreScale",
     "SecretNotKeptError",
     "SemanticFilterConfig",

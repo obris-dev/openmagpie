@@ -325,7 +325,7 @@ class InputsAndOutputsShapeTests(SimpleTestCase):
         for kind in known_kinds():
             check_config_class(get_config_class(kind))
 
-    def test_outputs_without_reading_them_are_refused(self) -> None:
+    def test_outputs_not_built_on_the_output_fields_base_are_refused(self) -> None:
         class GivesOnly(WebhookConfig):
             def output_fields(self) -> list[str]:
                 return ["x"]

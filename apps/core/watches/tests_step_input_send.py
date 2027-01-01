@@ -143,7 +143,9 @@ class StepInputRunTests(TestCase):
     def test_an_unreadable_result_costs_only_its_own_input(self) -> None:
         webhook = self._step("webhook", {"url": URL, "fields": {"who": self._company()}}, rank=1)
         broken, fine = self._feed_item("b"), self._feed_item("f")
-        self._run(self.extract, broken, result={"extracted": {"company": "Acme"}, "status": "not-a-status"})
+        # Its values themselves unreadable (a field that isn't text); another result
+        # field this version can't read (a newer status) wouldn't hide them.
+        self._run(self.extract, broken, result={"extracted": {"company": ["Acme"]}, "status": "complete"})
         self._extracted(fine, {"company": "Beta"})
         inputs = self._for_run(webhook, [broken, fine])  # never raises out of the run
         self.assertEqual(inputs[str(broken.id)].inputs, {"who": None})

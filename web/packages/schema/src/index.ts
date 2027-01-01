@@ -100,6 +100,9 @@ export type {
 export { EngineListResponseSchema } from "./generated";
 export type { EngineListResponse, EngineStatus } from "./generated";
 
+// Each built-in step kind's role and whether it can send a test.
+export { ACTION_KIND_FACTS } from "./generated";
+
 // Watches: the list, one watch with its steps (each kind's config) and feeds,
 // and a step's runs (each kind's result).
 export {

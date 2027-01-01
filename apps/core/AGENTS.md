@@ -101,7 +101,7 @@ watches/
                           own refusals
   actions/                EXECUTION registry: protocol.py (ONE Action interface: run(items, context) -> ActionResult
                           for every kind, uniform dispatch no branching ; OutboundActionResult adds the `outbound`
-                          OutboundCall record), registry.py (kind -> impl; the kinds that send to a receiver, `delivery_action_for` (Send a test: an `HttpDeliveryAction`); the kinds that deliver, `delivery_kinds`, and those that filter, `filter_kinds`, from each kind's optional `role`, an `ActionRole` in protocol.py, which `register` checks), the per-kind impls (semantic_filter.py /
+                          OutboundCall record), registry.py (kind -> impl; the kinds that send to a receiver, `delivery_action_for` (Send a test: an `HttpDeliveryAction`); the kinds that deliver, `delivery_kinds`, and those that filter, `filter_kinds`, from each kind's role, an `ActionRole` (`openmagpie_schema.watch_enums`): a built-in's from its `ACTION_KINDS` entry, a plugin's optional `role`, which `register` checks), the per-kind impls (semantic_filter.py /
                           extract.py / webhook.py / bower.py / slack.py / log.py) + shared bases (_engine_action.py the LLM kinds'
                           prepare, _delivery_action.py `HttpDeliveryAction` (the HTTP delivery kinds' run, on protocol.py's `DeliveryAction`, the base every delivery kind has, log included), _fetch.py / _external.py),
                           _config.py (load_typed). `HttpDeliveryAction` (webhook, bower, slack) loads the config, resolves where
@@ -151,9 +151,10 @@ watches/
                           run on it as the default, judged on the row under its lock, through its kind's service
                           and `in_use_fix` in `_KIND_SPECS`; the owning app's views call it: webhooks,
                           integrations/openbower, integrations for an LLM or a Slack connection)
-  registry.py             CONFIG registry: kind -> Pydantic config class (parse / validate / merge / load_config;
-                          check_config_class on every register: a kind's outputs, input map and kept settings fit)
-  policy.py               write-time guards (engine registered, digest interval bound, webhook / bower URL SSRF, an action's kind fixed,
+  registry.py             CONFIG registry: kind -> Pydantic config class, the built-ins from the schema's `ACTION_KINDS`
+                          (parse / validate / merge / load_config; check_config_class on every register: a kind's outputs,
+                          input map and kept settings fit, and output fields come from `OutputFieldsConfigBase`)
+  policy.py               write-time guards (engine registered, digest interval bound, every `DestinationUrl` field's SSRF, an action's kind fixed,
                           a delivery's saved `fields` map, a webhook's `auth` / `webhook_id` and an OpenBower step's `signal_id` kept: outdated_client_refusal)
   run_messages.py         operator-facing WatchActionRun.error + backfill-job.error strings (sanitized; raw cause -> logs)
   delivery_key.py         a post's key in a delivery body (webhook item `key` / OpenBower row `external_id`), built with the senders' inputs; the attempt records it per post (`entry_keys`)
@@ -246,6 +247,8 @@ WatchDigestFlushOperation(window, now=now).run()  # emit one digest batch
 
 ## Typed-blob pattern (Feed, WatchAction, WatchActionRun)
 
+**A built-in step kind is one entry in the schema's `ACTION_KINDS`** (`openmagpie_schema/watch/_kinds.py`: its config and result, its input / wire / run members, its `role`, whether it's `testable`). Core's config registry, the contract's models and `x-action-kinds`, the CLI's export columns and the web's `STEP_KINDS` read it; guards hold the three unions to it at import, and `tests_action_roles` holds the executors' roles and Send a test to it. A new kind adds: its `WatchActionKind` value, its config and result in `watch_actions/`, its three members and their place in each union, its entry, its action in `watches/actions/` (and `run_messages` words), and the web's read view (`STEP_VIEWS`), words (`STEP_WORDS`) and form (`STEP_EDITORS`). An address a kind sends to is typed `DestinationUrl` (`openmagpie_schema.urls`), so every save checks it; a kind whose runs produce output fields for later steps is built on `OutputFieldsConfigBase`; a built-in's executor takes its role from the entry.
+
 Each model carries queryable common fields top-level + a `data`/`config`/`result` `JSONField` whose schema is owned by a Pydantic class (registered per `kind`). The shared classes live in `packages/openmagpie-schema` so the server and CLI validate against one definition.
 
 **Convention for those Pydantic classes: a mutable field default is `Field(default_factory=...)`, never a bare `[]` / `{}` / `Model()`.** Pydantic v2 deep-copies bare defaults so they are not a shared-mutable-state bug, but the package is uniform on `default_factory` (see `watch.py`, `feed.py`); keep new fields consistent. Immutable defaults (`0`, `""`, `None`, a `Literal`) stay inline.
@@ -332,7 +335,7 @@ app/
 - Connector classes declare both `kind: str` and `payloads: list[type[SourcePayload]]`; the `register(...)` call references the class attrs (no string duplication).
 - A connector that can't poll without a server setting (an API token) declares `required_settings: ClassVar[dict[str, str]]` (setting name -> where its value comes from). Feed writes and the poll then refuse its sources while the setting is empty, with guidance from `sources/required_settings.py`; don't hand-roll a token check in the connector or client. Setup one setting can't express (X's sign-in cookies, which can come from several places) goes in an optional `setup_problem() -> str | None` on the connector: what's missing, or None when ready. It must be fast and local (settings and local files, never a network call): every drawer open, feed write and poll pass asks it, with no timeout. `sources.required_settings.setup_problem` combines both and is the one readiness answer feed writes, the poll and `GET /v1/source-kinds` share; a hook that raises reads as not ready.
 - App `ready()` hooks import the registry so plugins self-register at Django startup, not lazily.
-- **Action kinds have TWO registries, kept separate**: the CONFIG registry (`watches.registry`, kind -> Pydantic config class, validation) and the EXECUTION registry (`watches.actions.registry`, kind -> runnable `Action` impl). An action impl declares `kind` and implements `run(action, *, items, context)` (a uniform batch call: the instant drain passes a one-item list, the digest flush the whole slice), and optionally a `role` (an `ActionRole`) and the batch limits, in `watches/actions/protocol.py`, which `register` checks.
+- **Action kinds have TWO registries, kept separate**: the CONFIG registry (`watches.registry`, kind -> Pydantic config class, validation) and the EXECUTION registry (`watches.actions.registry`, kind -> runnable `Action` impl). An action impl declares `kind` and implements `run(action, *, items, context)` (a uniform batch call: the instant drain passes a one-item list, the digest flush the whole slice), and, for a plugin kind, optionally a `role` (an `ActionRole`, from `openmagpie_schema.watch_enums`; a built-in's is its `ACTION_KINDS` entry's) and the batch limits, as `watches/actions/protocol.py` describes, which `register` checks.
 
 ### The `plugins/` app (fork / third-party extensibility)
 

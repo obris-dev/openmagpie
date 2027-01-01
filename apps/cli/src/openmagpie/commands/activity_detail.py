@@ -25,8 +25,8 @@ def _score(run: WatchActionRunWire) -> str:
 
 # ── Per-kind run rendering ──────────────────────────────────────────────────
 #
-# A run's `result` is a per-kind blob (SemanticFilterResult, ExtractResult,
-# WebhookResult, BowerResult, LogResult), so the fields worth surfacing on the
+# A run's `result` is a per-kind blob (each kind's `result` in the schema's
+# `ACTION_KINDS`), so the fields worth surfacing on the
 # `get` detail are kind-specific. Each kind gets a RunFormatter contributing
 # its fields ; the base contributes none, so an unmapped / unknown kind still
 # renders the common skeleton. A registry, not an if/elif chain, so a new kind
