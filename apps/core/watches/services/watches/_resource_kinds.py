@@ -14,7 +14,8 @@ from typing import Any, Protocol
 
 from integrations.models import Connection, OpenBowerSignal
 from integrations.openbower.services.signals import OpenBowerSignalService
-from integrations.services import LLMConnectionResources
+from integrations.services import ConnectionResources
+from openmagpie_schema.connections import ConnectionKind
 from openmagpie_schema.watch_actions import ActionResource, EngineActionConfigBase
 from openmagpie_schema.watch_enums import ActionResourceKind
 from watches.registry import get_config_class, known_kinds
@@ -24,7 +25,7 @@ from webhooks.services import WebhookService
 
 class ResourceService[Row](Protocol):
     """What the checks, locks, names and a delete ask of one kind's
-    service (`WebhookService`, `OpenBowerSignalService`, `LLMConnectionResources`); `Row` is its model,
+    service (`WebhookService`, `OpenBowerSignalService`, `ConnectionResources`); `Row` is its model,
     so the delete takes the row its lock gave."""
 
     def find_by_id(self, row_id: str) -> Row | None: ...
@@ -75,17 +76,25 @@ _KIND_SPECS: dict[ActionResourceKind, _KindSpec[Any]] = {
         in_use_fix="Point the steps that send to it at another signal or a URL of their own first.",
     ),
     ActionResourceKind.LLM_CONNECTION: _KindSpec[Connection](
-        service=lambda account_id: LLMConnectionResources(account_id=account_id),
+        service=lambda account_id: ConnectionResources(account_id=account_id, kind=ConnectionKind.LLM),
         config_field="connection_id",
         gone_message="there's no LLM connection {id} in this account: pick another, or run the step on the default",
         in_use_fix="Point the steps that run on it at another connection, or the default, first.",
         default_step_kinds=lambda connection: _llm_step_kinds() if connection.is_default else frozenset(),
-        is_last=lambda account_id, connection: LLMConnectionResources(account_id=account_id).is_last(connection),
+        is_last=lambda account_id, connection: ConnectionResources(
+            account_id=account_id, kind=ConnectionKind.LLM
+        ).is_last(connection),
         # Steps that name it count too: making another the default doesn't free those.
         last_in_use_fix=(
             "Add another LLM connection, make it the default and point the steps that name this one at it, "
             "or remove those steps, first."
         ),
+    ),
+    ActionResourceKind.SLACK_CONNECTION: _KindSpec[Connection](
+        service=lambda account_id: ConnectionResources(account_id=account_id, kind=ConnectionKind.SLACK),
+        config_field="connection_id",
+        gone_message="there's no Slack connection {id} in this account: pick another",
+        in_use_fix="Point the steps that post through it at another Slack connection, or remove them, first.",
     ),
 }
 

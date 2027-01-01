@@ -70,6 +70,7 @@ def build_run_args(
     delivery: DeliveryCadence,
     window_since: datetime | None = None,
     window_until: datetime | None = None,
+    window_total: int | None = None,
     step_inputs: RunInputs,
 ) -> tuple[list[ActionItem], ActionContext]:
     """`(items, context)` for one run: one `(run, item)` pair for the drain, N
@@ -95,6 +96,7 @@ def build_run_args(
         delivery=delivery,
         window_since=window_since,
         window_until=window_until,
+        window_total=window_total,
     )
     return items, context
 

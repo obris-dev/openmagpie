@@ -247,7 +247,7 @@ def delete(
         if not typer.confirm("Delete?"):
             console.warn("Aborted.")
             raise typer.Exit(code=1)
-    with _refused_while_in_use(code=SIGNAL_IN_USE, list_command=f"magpie watch list --signal {signal_id}"):
+    with _refused_while_in_use(codes={SIGNAL_IN_USE}, list_command=f"magpie watch list --signal {signal_id}"):
         ac.api.openbower_signal.delete(signal_id)
     console.success(f"Deleted signal {signal.name} ({signal.id})")
 

@@ -100,9 +100,10 @@ class WatchActionsView(WatchScopedAPIView):
             # into the 400 body. Same shape validation, so if this passes the build below
             # can't fail on config; policy/merge stay the service's job (clean errors too).
             parse_config(str(body["kind"]), config)
+            action = build_watch_action_input(kind=str(body["kind"]), config=config)
             created = self.action_svc.add(
                 path_id=self.watch.initial_path_id,
-                action=build_watch_action_input(kind=str(body["kind"]), config=config),
+                action=action,
                 rank=rank,
                 dry_run=dry_run,
             )
@@ -167,9 +168,8 @@ class ActionDetailView(ActionScopedAPIView):
             # build_watch_action_input's union machinery can't leak into the 400 body.
             # Shape-only (accepts a masked secret); set_config's merge_config restores it.
             parse_config(str(body["kind"]), config)
-            updated = self.action_svc.set_config(
-                self.action, spec=build_watch_action_input(kind=str(body["kind"]), config=config), dry_run=dry_run
-            )
+            spec = build_watch_action_input(kind=str(body["kind"]), config=config)
+            updated = self.action_svc.set_config(self.action, spec=spec, dry_run=dry_run)
         except PydanticValidationError as exc:
             return Response({"config": pydantic_errors_to_drf(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except StepInputError as exc:

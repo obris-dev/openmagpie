@@ -19,6 +19,7 @@ from openmagpie_schema.watch_actions import (
     ExtractConfig,
     LogConfig,
     SemanticFilterConfig,
+    SlackConfig,
     WatchActionConfigBase,
     WebhookConfig,
 )
@@ -30,6 +31,7 @@ _REGISTRY: dict[str, type[WatchActionConfigBase]] = {
     ExtractConfig.CONFIG_KIND: ExtractConfig,
     WebhookConfig.CONFIG_KIND: WebhookConfig,
     BowerConfig.CONFIG_KIND: BowerConfig,
+    SlackConfig.CONFIG_KIND: SlackConfig,
     LogConfig.CONFIG_KIND: LogConfig,
 }
 

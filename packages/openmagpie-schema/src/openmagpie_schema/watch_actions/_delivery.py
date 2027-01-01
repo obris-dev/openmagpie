@@ -1,4 +1,4 @@
-"""Shared base for the DELIVERY kinds (webhook, bower, log): cadence + digest
+"""Shared base for the DELIVERY kinds (webhook, bower, slack, log): cadence + digest
 window length, and (`DeliveryItemFields`) what a delivery of the item's fields sends.
 The FILTER kind (semantic_filter) doesn't deliver, so it doesn't carry these."""
 

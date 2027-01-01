@@ -8,6 +8,7 @@ import { BOWER_VIEW } from "./bower";
 import { EXTRACT_VIEW } from "./extract";
 import { FILTER_VIEW } from "./filter";
 import { LOG_VIEW } from "./log";
+import { SLACK_VIEW } from "./slack";
 import {
   GENERIC_OUTCOMES,
   OUTCOME,
@@ -58,6 +59,7 @@ const STEP_VIEWS: Record<WatchActionKind, SealedStepView> = {
   log: LOG_VIEW,
   webhook: WEBHOOK_VIEW,
   bower: BOWER_VIEW,
+  slack: SLACK_VIEW,
 };
 
 /** The view for a built-in kind, or null for a plugin's (the web knows

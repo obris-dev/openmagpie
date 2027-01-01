@@ -5,7 +5,7 @@ import type { ResourceUsedByResponse } from "@magpie/schema";
 export type UsedByReader = (id: string, after?: string | null) => Promise<ApiResult<ResourceUsedByResponse>>;
 
 /** A kind of thing a step can point at (a saved webhook, a saved signal, an
- * LLM connection), as
+ * LLM or a Slack connection), as
  * the app works with it everywhere: what it's called, how a list of them and
  * one are read, its Used by, how it's deleted and the code a delete refused
  * while in use carries, the word between tabs that one was saved, and where

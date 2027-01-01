@@ -25,6 +25,7 @@ from openmagpie_schema.connection_refusals import (
     ConnectionDefaultDeleteRefusedResponse,
     ConnectionNeededResponse,
     LLMConnectionInUseResponse,
+    SlackConnectionInUseResponse,
 )
 from openmagpie_schema.connection_status import (
     ConnectionStatusItem,
@@ -123,6 +124,8 @@ from openmagpie_schema.watch_actions import (
     LogResult,
     SemanticFilterConfig,
     SemanticFilterResult,
+    SlackConfig,
+    SlackResult,
     WebhookConfig,
     WebhookResult,
 )
@@ -193,6 +196,7 @@ CONTRACT_MODELS = [
     ConnectionNeededResponse,
     ConnectionDefaultDeleteRefusedResponse,
     LLMConnectionInUseResponse,
+    SlackConnectionInUseResponse,
     OpenBowerSettings,
     OpenAICompatSettings,
     SlackSettings,
@@ -257,6 +261,8 @@ CONTRACT_MODELS = [
     WebhookResult,
     BowerConfig,
     BowerResult,
+    SlackConfig,
+    SlackResult,
     # Source specs (a discriminated union; also reached via SourceFields.spec)
     RedditSubredditSourceSpec,
     RssSourceSpec,

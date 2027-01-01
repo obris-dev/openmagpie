@@ -47,14 +47,20 @@ class ActionItem:
 @dataclass(frozen=True)
 class ActionContext:
     """Call-level context shared by every item in one run: which watch (id +
-    name, so a receiver can label the listener), the delivery cadence, and the
-    digest window bounds (both None for instant / filters)."""
+    name, so a receiver can label the listener), the delivery cadence, the
+    digest window bounds (both None for instant / filters), how many posts
+    the window holds in all when it's sent in more than one slice
+    (`window_total`, None when one slice carries it), and whether it's a
+    step's Send a test (`is_test`), for a kind whose receiver can't be told
+    by a header."""
 
     watch_id: str
     watch_name: str
     delivery: DeliveryCadence
     window_since: datetime | None = None
     window_until: datetime | None = None
+    window_total: int | None = None
+    is_test: bool = False
 
 
 @dataclass(frozen=True)

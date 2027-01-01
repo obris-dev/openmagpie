@@ -1,8 +1,8 @@
 # Examples: starter feeds and watches
 
 A starter is a ready-to-apply `feed.yaml` + `watch.yaml` pair under
-`examples/starters/<name>/`. Each one wires a curated feed (a couple of
-subreddits) to a watch that runs a semantic filter, then logs the matches.
+`examples/starters/<name>/`. Each one wires a curated feed (a few
+sources) to a watch that runs a semantic filter, then logs the matches.
 Apply one by hand, or copy it as a starting point for your own.
 
 Available starters:
@@ -71,10 +71,10 @@ Claude.ai) works too; you just run the commands it gives you. Paste this in:
 I want to set up OpenMagpie, an open-source social-listening tool, to watch for
 something. Read its docs at https://openmagpie.ai/llms-full.txt (or the README,
 config/README.md, and examples/ in this repo, if you have it cloned) for the
-config schema, the source kinds (Reddit, Hacker News, RSS), and worked examples.
+config schema, the source kinds (Reddit, Hacker News, RSS, X/Twitter, YouTube, Product Hunt), and worked examples.
 
 Interview me first: ask what I want to catch, which sources fit, how strict to be,
-and where matches should go (the logs or a webhook). Then, from my answers, write
+and where matches should go (the logs, a webhook, or a Slack channel). Then, from my answers, write
 a feed.yaml and a watch.yaml, using a semantic_filter with a clear plain-language
 instruction and keeping any source query tight.
 
@@ -104,3 +104,6 @@ point `url` at your notifier (ntfy, or a relay like a Slack/Discord webhook or
 openclaw-style instance) to get pushed instead of (or alongside) the log line. A
 webhook also records a delivery audit you can inspect with
 `magpie delivery list --action <action_id>`.
+
+To post matches to a Slack channel as cards, add a `slack` step instead,
+through a Slack connection ([To Slack](../apps/cli/README.md#to-slack)).

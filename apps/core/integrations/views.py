@@ -1,6 +1,6 @@
 """`/v1/connections`: an account's connections (list, create, read, edit,
 delete), a check, Check now (`<id>/check`), each one's status as last
-checked (`statuses`, per kind), and what runs on an LLM
+checked (`statuses`, per kind), and what uses an LLM or a Slack
 connection (`<id>/used-by`, `<id>/watches`; its delete refused while a step
 names it). A body is checked as the
 shared models say (`ConnectionInput`, `ConnectionCheckInput`, then its
@@ -119,9 +119,9 @@ class ConnectionListCreateView(_CallsOutThrottled, ConnectionSvcMixin, AccountSc
 
 class ConnectionDetailView(_CallsOutThrottled, ConnectionScopedAPIView):
     """GET / PUT / DELETE /v1/connections/<id>; a delete disconnects. A
-    delete of an LLM connection a step names, of the default while others of
-    its kind are left, and a PUT or DELETE another write came before, are
-    409s."""
+    delete of a connection a step names (an LLM, a Slack workspace), of the
+    default while others of its kind are left, and a PUT or DELETE another
+    write came before, are 409s."""
 
     def get(self, request, connection_id: str):
         return Response(connection_wire(self.connection).model_dump(mode="json"))
@@ -185,10 +185,11 @@ class _StepResourceMixin:
 
 class ConnectionUsedByView(_StepResourceMixin, ConnectionScopedAPIView):
     """GET /v1/connections/<id>/used-by: the watches with a step that names
-    the LLM connection, newest first, each with how many of its steps do, a
-    page at a time (`?after=<next_cursor>`, `?limit=`, at most
-    `MAX_WATCHES_PAGE`): the Edit drawer's Used by and the in-use delete.
-    The default's counts the steps that name no connection, which run on
+    the connection (an LLM it runs on, a Slack workspace it posts through),
+    newest first, each with how many of its steps do, a page at a time
+    (`?after=<next_cursor>`, `?limit=`, at most `MAX_WATCHES_PAGE`): the Edit
+    drawer's Used by and the in-use delete.
+    An LLM default's counts the steps that name no connection, which run on
     it. 404 for a connection no step can use."""
 
     def get(self, request, connection_id: str):
@@ -200,8 +201,8 @@ class ConnectionUsedByView(_StepResourceMixin, ConnectionScopedAPIView):
 
 class ConnectionWatchesView(_StepResourceMixin, ConnectionScopedAPIView):
     """GET /v1/connections/<id>/watches: the watches with a step that names
-    the LLM connection (or runs on it as the default, as Used by), newest first, a page at
-    a time (`?after=`, `?limit=`), as the watch list answers them, for
+    the connection (or runs on an LLM default, as Used by), newest first, a
+    page at a time (`?after=`, `?limit=`), as the watch list answers them, for
     `magpie watch list --connection`. 404 for a connection no step can use."""
 
     def get(self, request, connection_id: str):

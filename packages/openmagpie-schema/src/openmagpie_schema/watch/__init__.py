@@ -5,7 +5,7 @@ SHARED, zero-Django source of truth. The server builds every `/v1/watches`
 response THROUGH these (server is the authority) ; the magpie CLI imports
 the SAME classes and validates responses against them, so there's no
 hand-mirrored copy to drift. The per-kind action `config` / `result` are typed
-discriminated unions keyed by `kind` (in `_nodes` / `_runs`) ; their per-kind
+discriminated unions keyed by `kind` (in `_nodes` / `_node_inputs` / `_runs`) ; their per-kind
 shapes live in `watch_actions/`, validated server-side by a kind-keyed registry.
 
 Mirrors `feed.py` (envelope quartet: Wire / ListResponse / View /
@@ -16,7 +16,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-# The action-node discriminated unions live in `_nodes`, the audit read-path
+# The action-node discriminated unions live in `_nodes` (read) and `_node_inputs`
+# (write), the audit read-path
 # shapes in `_runs`, one run's full detail in `_run_view`, and Activity across
 # an account's watches in `_activity` (kept each module under the line cap);
 # re-exported here so `from openmagpie_schema.watch import X` keeps working
@@ -46,27 +47,31 @@ from ._bower_connect import (
 )
 from ._change import WatchChangeInput, occurred_since_delta
 from ._limits import PATH_MAX_ACTIONS, WATCH_MAX_FEEDS, WATCH_OCCURRED_SINCE_MAX_HOURS
-from ._nodes import (
+from ._node_inputs import (
     BowerActionInput,
-    BowerActionWire,
     ExtractActionInput,
-    ExtractActionWire,
     LogActionInput,
-    LogActionWire,
     PluginActionInput,
-    PluginActionWire,
     PluginConfigBlob,
     SemanticFilterActionInput,
-    SemanticFilterActionWire,
+    SlackActionInput,
     WatchActionInput,
     WatchActionInputFields,
+    WebhookActionInput,
+    build_watch_action_input,
+    watch_action_input_adapter,
+)
+from ._nodes import (
+    BowerActionWire,
+    ExtractActionWire,
+    LogActionWire,
+    PluginActionWire,
+    SemanticFilterActionWire,
+    SlackActionWire,
     WatchActionWire,
     WatchActionWireFields,
-    WebhookActionInput,
     WebhookActionWire,
-    build_watch_action_input,
     build_watch_action_wire,
-    watch_action_input_adapter,
     watch_action_wire_adapter,
 )
 from ._run_view import (
@@ -85,6 +90,7 @@ from ._runs import (
     RunFeed,
     RunFeedItem,
     SemanticFilterRunWire,
+    SlackRunWire,
     WatchActionDeliveryListResponse,
     WatchActionDeliveryView,
     WatchActionDeliveryWire,
@@ -109,7 +115,7 @@ from ._step_test import StepTestInput, StepTestResponse
 from ._summary import WatchRunSummary, WatchStepRunCounts
 
 # Public API of the watch package (the envelopes defined here + the action-node
-# unions re-exported from `_nodes`). Listed so the re-exports aren't seen as
+# unions re-exported from `_nodes` and `_node_inputs`). Listed so the re-exports aren't seen as
 # unused and `from openmagpie_schema.watch import *` stays well-defined.
 __all__ = [
     "BOWER_CONNECT_ROUTES",
@@ -157,6 +163,9 @@ __all__ = [
     "SemanticFilterActionInput",
     "SemanticFilterActionWire",
     "SemanticFilterRunWire",
+    "SlackActionInput",
+    "SlackActionWire",
+    "SlackRunWire",
     "StepInUseResponse",
     "StepInUseStep",
     "StepInputsResponse",

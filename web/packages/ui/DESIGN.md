@@ -1098,7 +1098,7 @@ chart reads in the reader's own time zone.
   control inside a field reads as the choice it makes ("Keep the saved
   one"). A test's confirmation keeps its button's verb ("Send test", then
   "Test sent").
-- **A step that sends to a receiver (Webhook, OpenBower) reads
+- **A step that sends to a receiver (Webhook, OpenBower, Slack) reads
   "delivered"** once the receiver answered with a success; while it's
   queued or retrying it reads Waiting. Log reads "logged" on its step's
   page, in its run's drawer and in a journey; an Activity row and its counts

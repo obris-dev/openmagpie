@@ -207,7 +207,7 @@ def delete(
         if not typer.confirm("Delete?"):
             console.warn("Aborted.")
             raise typer.Exit(code=1)
-    with _refused_while_in_use(code=FEED_IN_USE, list_command=f"magpie watch list --feed {feed_id}"):
+    with _refused_while_in_use(codes={FEED_IN_USE}, list_command=f"magpie watch list --feed {feed_id}"):
         ac.api.feed.delete(feed_id)
     console.success(f"Deleted feed {detail.name} ({detail.id})")
 

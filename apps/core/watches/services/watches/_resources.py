@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from functools import cached_property
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from integrations.services import ConnectionNeeded, ConnectionService, LLMModelLists
 from openmagpie_schema.connections import ConnectionKind
@@ -37,6 +37,10 @@ STEP_MODEL_FIELD = "engine.model"
 
 class ResourcesMixin:
     account_id: str
+
+    if TYPE_CHECKING:  # the chain service's own (SavePrepMixin), which it brings
+
+        def prepared(self, actions: Sequence[WatchActionInput]) -> list[WatchActionInput]: ...
 
     @cached_property
     def _resource_svcs(self) -> dict[ActionResourceKind, ResourceService[Any]]:
@@ -103,16 +107,19 @@ class ResourcesMixin:
             return str(ConnectionNeeded.no_llm())
         return None
 
-    def preview_chain_models(self, path_id: str | None, actions: Sequence[WatchActionInput]) -> None:
-        """A whole-watch dry run's model check (a write's is in
-        `replace_chain_locked`, against the rows it reads under the lock):
-        each submitted step against its saved config on `path_id`'s chain,
-        one query (None: a new watch's, every step new)."""
+    def preview_chain(self, path_id: str | None, actions: Sequence[WatchActionInput]) -> list[WatchActionInput]:
+        """A whole-watch dry run's steps as a save would keep them: readied by
+        their kinds (`prepared`, as `WatchService.create` / `update` do), then the
+        model check (a write's is in `replace_chain_locked`, against the rows it
+        reads under the lock), each step against its saved config on `path_id`'s
+        chain, one query (None: a new watch's, every step new)."""
+        actions = self.prepared(actions)
         saved: dict[str, Mapping[str, Any]] = {}
         if path_id is not None:
             rows = WatchAction.objects.filter(account_id=self.account_id, path_id=path_id).values_list("id", "config")
             saved = {str(row_id): config for row_id, config in rows}
         self.assert_chain_models([(spec.config, saved.get((spec.id or "").strip())) for spec in actions])
+        return actions
 
     def assert_chain_models(self, chain: Sequence[tuple[object, Mapping[str, Any] | None]]) -> None:
         """`model_refusal` for a whole chain, each step's config (a plugin

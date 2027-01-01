@@ -37,7 +37,7 @@ Run where there's already an install, it upgrades that install to the release in
 | `db` | Postgres 16; its data lives in the `openmagpie-selfhost_pgdata` volume (not published to the host) |
 | `setup` | once per start, before the rest: the migrations, the cache table, the CLI's sign-in app |
 | `core` | the API (gunicorn) |
-| `cron` | the background passes (polling feeds, running watches, sending, checking LLM connections, the cleanups), on the schedule in the image's `apps/core/crontab` |
+| `cron` | the background passes (polling feeds, running watches, sending, checking LLM and Slack connections, the cleanups), on the schedule in the image's `apps/core/crontab` |
 | `web` | the web app |
 | `address` | prints the address the install is opened at (`OpenMagpie is running at http://…`) in the logs each time it starts: the one service on the host's network, so the only one that sees this machine's address |
 | `flaresolverr` | optional: fetches pages behind anti-bot challenges. Turn it on with `magpie-admin set COMPOSE_PROFILES=challenge SOURCE_CHALLENGE_BYPASS_URL=http://flaresolverr:8191/v1`; off with `magpie-admin unset COMPOSE_PROFILES SOURCE_CHALLENGE_BYPASS_URL` |
@@ -74,11 +74,12 @@ Running the install is `magpie-admin` (on your PATH once installed, or `sh magpi
 | `ENGINE_BASE_URL`, `ENGINE_MODEL`, `ENGINE_API_KEY` | Ollama on this machine | the LLM the first account starts with, read once: any OpenAI-compatible `/v1` endpoint; one on this machine is `localhost`. On an upgrade, every account there gets it. After that an account's LLMs are its LLM connections (that one is its default, named for its host), and changing these changes no account |
 | `ENGINE_REASONING_EFFORT` | unset | the reasoning that first connection starts with: how much a thinking model (Qwen3.5, DeepSeek-R1) reasons before it answers; `none` turns its thinking off. Read once, like the three above |
 | `ACCOUNTS_SIGNUP` | `open` | `first`: only the server's first account, then sign-up closes |
-| `ALLOWED_HOSTS` | any | serve only these names (its internal ones, `core` and `localhost`, are always kept) |
+| `ALLOWED_HOSTS` | any | serve only these names (its internal ones, `core`, `localhost` and `127.0.0.1`, are always kept) |
 | `WEBHOOK_BLOCK_PRIVATE_IPS`, `SOURCE_BLOCK_PRIVATE_IPS`, `WEBHOOK_REQUIRE_HTTPS` | `false` | keep webhooks and sources off private and plain-HTTP addresses |
 | `LLM_BLOCK_PRIVATE_IPS` | `false` | keep accounts' LLM connections off private addresses; apart from the above, so a local LLM keeps working when webhooks are kept off your network |
 | `LLM_LOCALHOST_ALIAS` | `host.docker.internal` | the name core reaches this machine by: an LLM connection's address on `localhost`, `127.0.0.1`, `[::1]` or `0.0.0.0` is reached there, and shown as typed (other addresses, and webhooks, sources and OpenBower, as typed). On Linux an LLM there has to listen beyond 127.0.0.1 (Ollama: `OLLAMA_HOST=0.0.0.0`). An `https://` one has its certificate checked against this name. Empty: `localhost` is core's own container |
 | `PRODUCT_HUNT_TOKEN` | unset | your Product Hunt developer token; Product Hunt sources need it |
+| `TWITTER_COOKIE_AUTH_TOKEN`, `TWITTER_COOKIE_CT0` | unset | your x.com sign-in cookies (`auth_token`, `ct0`); X/Twitter sources need them |
 | `DO_NOT_TRACK` | unset | `1` turns off the anonymous usage telemetry |
 
 `magpie-admin set KEY=VALUE` changes one and applies it (`magpie-admin settings` lists them). Editing `.env` by hand works too: `magpie-admin start` applies it. `set` and `unset` refuse a few: `OPENMAGPIE_VERSION` (`upgrade` changes it), `SECRETS_ENCRYPTION_KEY` and `SECRETS_NEW_ENCRYPTION_KEY` (`rotate-key`), `POSTGRES_PASSWORD` (the database keeps the one it was made with), and `COMPOSE_PROJECT_NAME` and `COMPOSE_FILE` (the install's data lives under its own). A value is written as given, so `set` refuses one compose would read differently: with a line break, a `$`, a ` #`, or quotes or spaces at either end.

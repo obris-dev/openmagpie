@@ -22,7 +22,10 @@ import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
 import { MASKED } from "@/app/_lib/masked";
+import { announceSlackConnectionSaved } from "@/app/_lib/slack-connection-channel";
 import { CHECK_WORDS, checkNotice, checkedFieldOf } from "@/app/_lib/test-notice";
+import { SLACK_CONNECTION_RESOURCE } from "@/app/_lib/resource-kinds";
+import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
 import { SETTINGS_TITLE, SLACK_AREA, areaTitle } from "../../_lib/settings-areas";
 import {
   SLACK_FIELD,
@@ -66,6 +69,7 @@ export function SlackConnectionDrawer({
   /** The connection was deleted elsewhere: the list closes this and says so. */
   onGone: () => void;
 }) {
+  const tabs = useUsedByTabs(SLACK_CONNECTION_RESOURCE, connection?.id ?? null, open, onGone);
   const [values, setValues] = useState<SlackFormValues>(() =>
     connection ? slackFormOf(connection) : emptySlackForm(),
   );
@@ -124,6 +128,7 @@ export function SlackConnectionDrawer({
       refused(res.body, res.message);
       return;
     }
+    if (res.data.id) announceSlackConnectionSaved({ id: res.data.id, created: !connection });
     onSaved();
     onClose();
   }
@@ -176,6 +181,68 @@ export function SlackConnectionDrawer({
         ? "Creating…"
         : "Create connection";
 
+  const form = (
+    <form id={FORM_ID} onSubmit={(event) => void (reached ? save(event) : check(event))} noValidate>
+      {/* Off while saving: what's sent was read when it was pressed. */}
+      <fieldset disabled={busy} className="min-w-0 space-y-6">
+        {!connection && <SlackAppSteps />}
+        <FormField
+          label="Name"
+          htmlFor={id(SLACK_FIELD.NAME)}
+          optional={!connection}
+          error={errors[SLACK_FIELD.NAME]}
+          hint={connection ? undefined : "Left empty, it's named for its workspace."}
+        >
+          <Input
+            id={id(SLACK_FIELD.NAME)}
+            value={values.name}
+            maxLength={CONNECTION_NAME_MAX}
+            // The drawer's Dialog focuses this as it opens (Headless UI).
+            data-autofocus={!connection || undefined}
+            invalid={Boolean(errors[SLACK_FIELD.NAME])}
+            aria-describedby={fieldMessageId(id(SLACK_FIELD.NAME))}
+            onChange={(event) => change({ ...values, name: event.target.value })}
+          />
+        </FormField>
+        <FormField
+          label="Bot token"
+          htmlFor={id(SLACK_FIELD.TOKEN)}
+          error={errors[SLACK_FIELD.TOKEN]}
+          hint="Copy it from the app's OAuth & Permissions page in Slack."
+        >
+          <SavedOr
+            id={id(SLACK_FIELD.TOKEN)}
+            label="Bot token"
+            saved={hasSavedToken(connection ?? null) ? MASKED : null}
+            shown="Saved"
+            value={values.token}
+            type="password"
+            placeholder="xoxb-…"
+            invalid={Boolean(errors[SLACK_FIELD.TOKEN])}
+            describedBy={fieldMessageId(id(SLACK_FIELD.TOKEN))}
+            onChange={(token) => change({ ...values, token })}
+          />
+        </FormField>
+        <AdvancedSettings changed={apiChange(values)} open={Boolean(errors[SLACK_FIELD.API])}>
+          <FormField
+            label="API address"
+            htmlFor={id(SLACK_FIELD.API)}
+            error={errors[SLACK_FIELD.API]}
+            hint="Change it only for GovSlack, whose address is https://slack-gov.com/api."
+          >
+            <UrlInput
+              id={id(SLACK_FIELD.API)}
+              value={values.apiUrl}
+              invalid={Boolean(errors[SLACK_FIELD.API])}
+              aria-describedby={fieldMessageId(id(SLACK_FIELD.API))}
+              onChange={(apiUrl) => change({ ...values, apiUrl })}
+            />
+          </FormField>
+        </AdvancedSettings>
+      </fieldset>
+    </form>
+  );
+
   return (
     <Drawer
       open={open}
@@ -193,75 +260,26 @@ export function SlackConnectionDrawer({
       }
       title={connection ? connection.name : "New connection"}
       footer={
-        <FormActions note={note} secondary={secondary}>
-          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button type="submit" form={FORM_ID} loading={saving || (!reached && checking)} disabled={reached && checking}>
-            {primaryLabel}
-          </Button>
-        </FormActions>
+        !tabs.onSettings ? undefined : (
+          <FormActions note={note} secondary={secondary}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" form={FORM_ID} loading={saving || (!reached && checking)} disabled={reached && checking}>
+              {primaryLabel}
+            </Button>
+          </FormActions>
+        )
       }
     >
-      <form id={FORM_ID} onSubmit={(event) => void (reached ? save(event) : check(event))} noValidate>
-        {/* Off while saving: what's sent was read when it was pressed. */}
-        <fieldset disabled={busy} className="min-w-0 space-y-6">
-          {!connection && <SlackAppSteps />}
-          <FormField
-            label="Name"
-            htmlFor={id(SLACK_FIELD.NAME)}
-            optional={!connection}
-            error={errors[SLACK_FIELD.NAME]}
-            hint={connection ? undefined : "Left empty, it's named for its workspace."}
-          >
-            <Input
-              id={id(SLACK_FIELD.NAME)}
-              value={values.name}
-              maxLength={CONNECTION_NAME_MAX}
-              // The drawer's Dialog focuses this as it opens (Headless UI).
-              data-autofocus={!connection || undefined}
-              invalid={Boolean(errors[SLACK_FIELD.NAME])}
-              aria-describedby={fieldMessageId(id(SLACK_FIELD.NAME))}
-              onChange={(event) => change({ ...values, name: event.target.value })}
-            />
-          </FormField>
-          <FormField
-            label="Bot token"
-            htmlFor={id(SLACK_FIELD.TOKEN)}
-            error={errors[SLACK_FIELD.TOKEN]}
-            hint="Copy it from the app's OAuth & Permissions page in Slack."
-          >
-            <SavedOr
-              id={id(SLACK_FIELD.TOKEN)}
-              label="Bot token"
-              saved={hasSavedToken(connection ?? null) ? MASKED : null}
-              shown="Saved"
-              value={values.token}
-              type="password"
-              placeholder="xoxb-…"
-              invalid={Boolean(errors[SLACK_FIELD.TOKEN])}
-              describedBy={fieldMessageId(id(SLACK_FIELD.TOKEN))}
-              onChange={(token) => change({ ...values, token })}
-            />
-          </FormField>
-          <AdvancedSettings changed={apiChange(values)} open={Boolean(errors[SLACK_FIELD.API])}>
-            <FormField
-              label="API address"
-              htmlFor={id(SLACK_FIELD.API)}
-              error={errors[SLACK_FIELD.API]}
-              hint="Change it only for GovSlack, whose address is https://slack-gov.com/api."
-            >
-              <UrlInput
-                id={id(SLACK_FIELD.API)}
-                value={values.apiUrl}
-                invalid={Boolean(errors[SLACK_FIELD.API])}
-                aria-describedby={fieldMessageId(id(SLACK_FIELD.API))}
-                onChange={(apiUrl) => change({ ...values, apiUrl })}
-              />
-            </FormField>
-          </AdvancedSettings>
-        </fieldset>
-      </form>
+      <UsedByTabs
+        kind={SLACK_CONNECTION_RESOURCE}
+        id={connection?.id ?? null}
+        label={connection?.name ?? ""}
+        form={form}
+        busy={busy}
+        tabs={tabs}
+      />
     </Drawer>
   );
 }

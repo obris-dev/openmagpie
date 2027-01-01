@@ -26,9 +26,9 @@ class WatchActionKind(StrEnum):
       - FILTER:   semantic_filter ; gates the chain (a pass=false GATES).
       - EXTRACT:  extract ; hydrates declared fields onto the run's result.
                   Gates nothing, delivers nothing ; always advances.
-      - DELIVERY: webhook, bower, log ; webhook and bower send the item
-                  to a receiver, log writes it to the server log.
-    Delivery cadence (instant vs digest), on webhook, bower and log, is a
+      - DELIVERY: webhook, bower, slack, log ; webhook, bower and slack send
+                  the item to a receiver, log writes it to the server log.
+    Delivery cadence (instant vs digest), on every delivery kind, is a
     `delivery` field in the action's config, NOT a separate kind.
     """
 
@@ -36,12 +36,14 @@ class WatchActionKind(StrEnum):
     EXTRACT = "extract"
     WEBHOOK = "webhook"
     BOWER = "bower"
+    SLACK = "slack"
     LOG = "log"
 
 
-# The built-in action kinds as a plain-string set. Exported so the action unions
-# (`watch/_nodes.py`, `_runs.py`) and the CLI's error filter derive the plugin-fallback
-# reject-set from ONE place instead of re-deriving `frozenset(k.value ...)` each.
+# The built-in action kinds as a plain-string set. Exported so the action
+# unions (`watch/_nodes.py`, `_node_inputs.py`, `_runs.py`) and the CLI's error
+# filter derive the plugin-fallback reject-set from ONE place instead of
+# re-deriving `frozenset(k.value ...)` each.
 BUILTIN_ACTION_KINDS = frozenset(k.value for k in WatchActionKind)
 
 
@@ -58,7 +60,7 @@ class BowerColumnType(StrEnum):
 
 
 class DeliveryCadence(StrEnum):
-    """Cadence of a DELIVERY action (webhook / bower / log): emit per item, or
+    """Cadence of a DELIVERY action (webhook / bower / slack / log): emit per item, or
     batch a window into one emission. A field in the action's config, not
     a separate kind."""
 
@@ -132,8 +134,8 @@ class ActivityList(StrEnum):
         again only when a `replace` backfill deletes its entry; listed and counted by when the run was created, the other
         finished lists by when they finished.
       - FILTERED_OUT: a filter held it back (a gated run).
-      - DELIVERED: a delivery step succeeded on it (a webhook or OpenBower
-        run sent it, or a log step wrote it), wherever that step sits in the
+      - DELIVERED: a delivery step succeeded on it (a webhook, OpenBower or
+        Slack run sent it, or a log step wrote it), wherever that step sits in the
         chain. An item sent to two receivers is two deliveries.
       - FAILED: a step gave up on it (failed on its last try, or errored).
       - WAITING: still on its way (a run with no completion: queued,
@@ -276,8 +278,8 @@ BACKFILL_CLAIMABLE_STATES = frozenset({WatchActionBackfillState.PENDING, WatchAc
 class ActionResourceKind(StrEnum):
     """What a step can point at that's saved apart from it, set up once and
     shared (`WatchActionConfigBase.resource`): a delivery step's destination,
-    what its Send to picks (a saved webhook, a saved OpenBower signal), or the
-    LLM connection a filter or Extract step runs on. Recorded beside the step
+    what its Send to picks (a saved webhook, a saved OpenBower signal, a
+    Slack connection), or the LLM connection a filter or Extract step runs on. Recorded beside the step
     so the steps using one are one lookup (its Used by, its delete refused
     while any do); a step on the default LLM records none, and the
     default's Used by counts it."""
@@ -285,3 +287,4 @@ class ActionResourceKind(StrEnum):
     WEBHOOK = "webhook"
     OPENBOWER_SIGNAL = "openbower_signal"
     LLM_CONNECTION = "llm_connection"
+    SLACK_CONNECTION = "slack_connection"

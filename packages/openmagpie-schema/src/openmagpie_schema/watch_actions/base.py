@@ -1,6 +1,6 @@
 """Shared base for every per-kind WatchAction config + the CLI summary.
 
-Each concrete kind (semantic_filter, extract, webhook, bower, log) lives in its own
+Each concrete kind (semantic_filter, extract, webhook, bower, slack, log) lives in its own
 sibling module and subclasses `WatchActionConfigBase`. The base declares
 the read-path contract every kind MUST implement so a new kind can't ship
 a silent hole (a blank preview, a secret-leaking dump).
@@ -24,9 +24,8 @@ RESOURCE_ID_MAX = ID_MAX
 
 class ActionResource(NamedTuple):
     """What a step points at that's saved apart from it (`ActionResourceKind`:
-    a saved webhook, a saved OpenBower signal, an LLM connection), as the
-    step points at it: its
-    kind and id."""
+    a saved webhook, a saved OpenBower signal, an LLM or a Slack connection),
+    as the step points at it: its kind and id."""
 
     kind: ActionResourceKind
     id: str
@@ -121,6 +120,12 @@ class WatchActionConfigBase(BaseModel):
         """What the step takes in for each item, key -> an item field or another
         step's output (`_inputs`). Empty by default: the item as it is."""
         return {}
+
+    def input_loc(self, key: str) -> tuple[str | int, ...]:
+        """Where input `key` of `input_map` is in the config, as Pydantic's
+        errors place it: `(INPUT_MAP_FIELD, key)` for a map; a kind that keeps
+        its inputs in a list says its place."""
+        return (self.INPUT_MAP_FIELD, key)
 
     def output_fields(self) -> list[str]:
         """What this step produces for each item that other steps can take

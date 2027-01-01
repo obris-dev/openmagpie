@@ -180,6 +180,13 @@ export const STEP_KINDS: Record<
     role: STEP_ROLE.DELIVERY,
     testable: true,
   },
+  slack: {
+    description: "Send each post to a Slack channel",
+    noun: "Slack step",
+    one: "a Slack step",
+    role: STEP_ROLE.DELIVERY,
+    testable: true,
+  },
   log: {
     description: "Write each post to the server log",
     noun: "log step",

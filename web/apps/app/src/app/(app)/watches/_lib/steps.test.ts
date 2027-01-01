@@ -148,6 +148,42 @@ describe("bindStep display", () => {
     });
   });
 
+  it("shows a Slack step's channel, connection, delivery and fields, its channel by id until it's named", () => {
+    const config = {
+      connection_id: "01J00000000000000000000001",
+      channel_id: "C0123ABCD",
+      channel_name: "launches",
+      message: "New launch",
+      delivery: "instant",
+      fields: [
+        { label: "Company", input: { step: "01J00000000000000000000000", field: "company" } },
+        { label: "Points", input: "score" },
+      ],
+    };
+    const named = { ...step("slack", config), resource_name: "Acme" };
+    expect(showStep(named)).toEqual({
+      label: "Slack",
+      facts: ["#launches", "To Acme", "As each post comes", "2 fields"],
+      body: { kind: "quote", text: "New launch" },
+    });
+    const settings = bindStep(named).settings;
+    expect(settings.find((setting) => setting.label === "Connection")).toEqual({ label: "Connection", value: "Acme" });
+    // In the step's order, not by name.
+    expect(settings.find((setting) => setting.label === "Fields")).toEqual({
+      label: "Fields",
+      list: [
+        { name: "Company", detail: "From company from another step" },
+        { name: "Points", detail: "From score" },
+      ],
+    });
+    const unnamed = step("slack", { ...config, channel_name: "", message: "", fields: [] });
+    expect(showStep(unnamed)).toEqual({
+      label: "Slack",
+      facts: ["channel C0123ABCD", "To a Slack connection", "As each post comes"],
+      body: { kind: "none" },
+    });
+  });
+
   it("reports a built-in config that doesn't fit its contract, and shows the server's summary", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(showStep(step("webhook", {}, "POST hooks.example.com"))).toEqual({

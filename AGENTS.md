@@ -19,7 +19,7 @@ An open-source semantic listener. Tell it what to listen for; it picks out what 
 Three things stay pluggable across the codebase:
 - **Connectors** (Reddit, Hacker News, RSS, X, YouTube, Product Hunt, ...): yield typed `SourcePayload` subclasses from each source
 - **Engines** (any OpenAI-compatible `/v1` LLM: Ollama, vLLM, llama.cpp, LM Studio, OpenAI, ...; future keyword/other): BYO LLM that judges a `SourcePayload` for a semantic-filter action
-- **Action kinds** (semantic_filter, extract, webhook, bower, log, future keyword/Slack/email): the steps a Watch runs over each feed item, in three families: FILTER (gate the chain), EXTRACT (hydrate structured fields onto the run), DELIVER
+- **Action kinds** (semantic_filter, extract, webhook, bower, slack, log, future keyword/email): the steps a Watch runs over each feed item, in three families: FILTER (gate the chain), EXTRACT (hydrate structured fields onto the run), DELIVER
 
 The product is **only** a listener: watches, judges, learns, notifies. It does NOT auto-reply, post back to sources, run workflows, or generate new reports/analysis as a product surface. Exporting your OWN activity is in scope though -- e.g. `magpie activity export` dumping an action's runs (incl. extracted fields) to CSV is observability over data you already produced, not report generation. Scope test: if a feature isn't listening / learning / notifying (or surfacing what it already did), it's out.
 
@@ -31,7 +31,7 @@ apps/cli/                   magpie CLI (see apps/cli/AGENTS.md)
 packages/openmagpie-schema/ pure Pydantic models shared by core + cli
 web/                        pnpm workspace, Next.js (see web/AGENTS.md)
 make/                       Per-concern Makefile targets
-scripts/                    install.sh (the curl|sh self-hosted install), the dev quickstart (quickstart/{bootstrap,preflight,run,seed,tick}.sh), upgrade.sh, rotate-secrets-key.sh, ci/ (scripts the workflows call: changed-areas.sh, the one set of path rules for which tests run, which images build and whether the install runs; image-platforms.sh, the architectures images are published for; tests/ for them, in bats) + dev tooling (check-docker, hooks, lint/whitespace/branch checks, make-help)
+scripts/                    install.sh (the curl|sh self-hosted install), the dev quickstart (quickstart/{bootstrap,preflight,run,seed,tick}.sh), upgrade.sh, rotate-secrets-key.sh, install-local-cli.sh (the `magpie` CLI from this checkout), demo/ (the demo recordings), ci/ (scripts the workflows call: changed-areas.sh, the one set of path rules for which tests run, which images build and whether the install runs; image-platforms.sh, the architectures images are published for; tests/ for them, in bats) + dev tooling (check-docker, hooks, lint/whitespace/branch checks, make-help)
 selfhost/                   the self-hosted install's files (files.txt lists them: compose.yaml, Caddyfile, env.example, magpie-admin.sh and its lib/), plus tests/ (bats); DEPLOY.md documents it
 tools/                      Python dev tooling (schema_sync/: generate + guard packages/openmagpie-schema/schema.json)
 pyproject.toml + uv.lock    uv workspace root (one lock for all members)
@@ -45,7 +45,7 @@ pyproject.toml + uv.lock    uv workspace root (one lock for all members)
 - **Resource names qualify by parent only when dependent.** A first-class entity, a hub other resources are addressed relative to, is named bare (`Watch`, `Feed`, `WatchAction`). A dependent record or component, meaningless apart from its parent, is qualified by it (a feed's items / sources, an action's activity / deliveries). This drives both REST route names ([apps/core/AGENTS.md](apps/core/AGENTS.md)) and CLI command nouns ([apps/cli/AGENTS.md](apps/cli/AGENTS.md)).
 - Source connectors are named for the variant: **`RedditSubRedditConnector`** (kind=`"reddit_subreddit"`). Future Reddit variants get their own connector + kind.
 - Payloads from sources are named for *what happened*: **`NewRedditPostPayload`** (`PAYLOAD_KIND="new_post"`).
-- An action's typed result is a per-kind model: **`SemanticFilterResult`** (`{passed, score, reason, enrichment_status, threshold, model}`), `ExtractResult` (`{extracted, status, enrichment_status, model}`), `WebhookResult`, `BowerResult`, `LogResult`.
+- An action's typed result is a per-kind model: **`SemanticFilterResult`** (`{passed, score, reason, enrichment_status, threshold, model}`), `ExtractResult` (`{extracted, status, enrichment_status, model}`), `WebhookResult`, `BowerResult`, `SlackResult`, `LogResult`.
 
 ## Cross-cutting code rules
 
@@ -92,7 +92,7 @@ make local-lint           ruff + whitespace/trailing-newline
 make local-lint-fix       auto-fix
 make local-types          ty
 make local-schema         regenerate packages/openmagpie-schema/schema.json
-make local-check          lint + types + test
+make local-check          lint + types + CLI check + test
 make help               full list
 ```
 

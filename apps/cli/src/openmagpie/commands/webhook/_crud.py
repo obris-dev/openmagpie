@@ -134,7 +134,7 @@ def delete(
         if not typer.confirm("Delete?"):
             console.warn("Aborted.")
             raise typer.Exit(code=1)
-    with _refused_while_in_use(code=WEBHOOK_IN_USE, list_command=f"magpie watch list --webhook {webhook_id}"):
+    with _refused_while_in_use(codes={WEBHOOK_IN_USE}, list_command=f"magpie watch list --webhook {webhook_id}"):
         ac.api.webhook.delete(webhook_id)
     console.success(f"Deleted webhook {webhook.name} ({webhook.id})")
 

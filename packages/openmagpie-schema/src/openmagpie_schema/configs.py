@@ -231,7 +231,7 @@ class PluginSourceSpec(BaseModel):
 # as WatchActionWire).
 SourceSpec = Annotated[_BuiltinSourceSpec | PluginSourceSpec, Field(union_mode="left_to_right")]
 
-# Pin the fallback member name against `_unions._PLUGIN_MEMBER_LOC_NAMES` (see _nodes):
+# Pin the fallback member name against `_unions._PLUGIN_MEMBER_LOC_NAMES` (see watch/_node_inputs):
 # a rename that isn't mirrored there silently turns off clean_union_errors' stripping.
 if PluginSourceSpec.__name__ not in _PLUGIN_MEMBER_LOC_NAMES:
     raise RuntimeError(f"{PluginSourceSpec.__name__} missing from _unions._PLUGIN_MEMBER_LOC_NAMES")

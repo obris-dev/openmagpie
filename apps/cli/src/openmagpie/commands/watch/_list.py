@@ -1,10 +1,11 @@
 """`magpie watch list`: the account's watches, newest first, or with a scope
 flag only the ones using something: `--feed` (the watches that read a feed),
 `--webhook` / `--signal` (the watches with a step that sends to a saved
-webhook / OpenBower signal), `--connection` (a step that runs on an LLM
-connection), each its own route. The scoped lists are the full set behind a
-refused `feed delete` / `webhook delete` / `openbower signal delete` /
-`connection delete`, which name only the first few."""
+webhook / OpenBower signal), `--connection` (a step that uses a connection:
+an LLM it runs on, a Slack workspace it posts through), each its own route.
+The scoped lists are the full set behind a refused `feed delete` / `webhook
+delete` / `openbower signal delete` / `connection delete`, which name only
+the first few."""
 
 from __future__ import annotations
 
@@ -69,8 +70,8 @@ _SIGNAL = _Scope(
 )
 _CONNECTION = _Scope(
     "--connection",
-    "No watches have a step that runs on this LLM connection.",
-    "an LLM connection's",
+    "No watches have a step that uses this connection.",
+    "a connection's",
     lambda api, id_, after, limit: api.watch.list(after=after, limit=limit, connection_id=id_),
     None,
 )
@@ -89,8 +90,8 @@ def list_(
     connection: str | None = typer.Option(
         None,
         "--connection",
-        help="Only the watches with a step that runs on this LLM connection (a connection id; "
-        "the default's includes the steps that name none).",
+        help="Only the watches with a step that uses this connection: an LLM it runs on, or a Slack workspace "
+        "it posts through (a connection id; the default LLM's includes the steps that name none).",
     ),
     after: str | None = typer.Option(None, "--after", help="Cursor (watch id) to page after."),
     limit: int | None = typer.Option(None, "--limit", "-l", help="Rows per page."),
@@ -103,7 +104,8 @@ def list_(
     """List watches in the caller's account, newest first; with `--feed`, only
     the ones that read that feed; with `--webhook` / `--signal`, only the ones
     with a step that sends to that saved webhook / OpenBower signal; with
-    `--connection`, only the ones with a step that runs on that LLM connection.
+    `--connection`, only the ones with a step that uses that connection (runs
+    on that LLM, posts through that Slack workspace).
 
     Cursor-paginated: on a terminal it prompt-pages (Fetch next page? [Y/n]);
     piped/`-o` it emits one page plus the next cursor for a scripted loop."""

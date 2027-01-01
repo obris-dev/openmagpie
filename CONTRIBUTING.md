@@ -36,7 +36,7 @@ Set `ENGINE_MODEL` to the model you want to judge with. A 7B model judges in rou
 
 ### Running it continuously
 
-`make local-tick` runs one pass by hand. For ongoing operation, start the background tickers. Each stage runs on its own cadence (poll feeds, trigger watches, run backfills, drain runs, flush digests, send email), a job every minute deletes the items of deleted feeds (`clean_deleted_feeds`), another checks the LLM connections whose turn has come, a new one at once and then 15 minutes after each check (`check_due_connections`), and daily sweeps delete expired sign-in tokens and stored secrets nothing uses any more (`clean_orphaned_secrets`); `make/local.mk` lists each with its interval:
+`make local-tick` runs one pass by hand. For ongoing operation, start the background tickers. Each stage runs on its own cadence (poll feeds, trigger watches, run backfills, drain runs, flush digests, send email), a job every minute deletes the items of deleted feeds (`clean_deleted_feeds`), another checks the LLM and Slack connections whose turn has come, a new one at once and then 15 minutes after each check (`check_due_connections`), and daily sweeps delete expired sign-in tokens and stored secrets nothing uses any more (`clean_orphaned_secrets`); `make/local.mk` lists each with its interval:
 
 ```bash
 make up-jobs                  # start the tickers (a pid + log per stage under .jobs/)
@@ -177,10 +177,11 @@ make build            # build + start the stack (Django + Postgres + web)
 make local-migrate      # migrate, create cache table, bootstrap the OAuth app
 make hooks            # install the pre-commit hooks (once)
 
-make local-check        # the full local gate: lint + types + tests
+make local-check        # the full local gate: lint + types + the CLI check + tests
 ```
 
-`make local-check` mirrors CI: `ruff` (lint + format), `ty` (types),
-whitespace + file-length, `makemigrations --check`, and the Django test
-suite. See [Development setup](#development-setup) for the dev loop and
+`make local-check` runs most of CI: `ruff` (lint + format) and whitespace,
+`ty` (core, the schema package and the CLI), the CLI's tests, and the Django
+test suite. The file-length check runs in pre-commit and CI, and
+`makemigrations --check` only in CI. See [Development setup](#development-setup) for the dev loop and
 `make help` for every target.

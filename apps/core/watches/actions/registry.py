@@ -15,12 +15,13 @@ from common.models import reject_bad_plugin_kind
 from openmagpie_schema.watch_actions import WatchActionConfigBase
 from watches.delivered_item import check_delivered_item_hooks
 
-from ._delivery_action import HttpDeliveryAction
+from ._delivery_action import HttpDeliveryAction, check_body_signature
 from .bower import BowerAction
 from .extract import ExtractAction
 from .log import LogAction
 from .protocol import BATCH_LIMITS, ROLE, Action, ActionRole, DeliveryAction, batch_limit, role_of
 from .semantic_filter import SemanticFilterAction
+from .slack import SlackAction
 from .webhook import WebhookAction
 
 _REGISTRY: dict[str, Action] = {
@@ -28,6 +29,7 @@ _REGISTRY: dict[str, Action] = {
     ExtractAction.kind: ExtractAction(),
     WebhookAction.kind: WebhookAction(),
     BowerAction.kind: BowerAction(),
+    SlackAction.kind: SlackAction(),
     LogAction.kind: LogAction(),
 }
 
@@ -79,8 +81,8 @@ def action_kinds() -> frozenset[str]:
 def register(action: Action) -> None:
     """Register a plugin action impl by its `kind`. Raises if `kind` is empty (mirrors
     the config registry) or a built-in (a plugin can't silently replace a core
-    executor; pick a distinct kind), or if its role, a batch limit or a
-    `delivered_item` it has is the wrong shape."""
+    executor; pick a distinct kind), or if its role, a batch limit, a
+    `delivered_item` it has or an HTTP delivery's `body` is the wrong shape."""
     reject_bad_plugin_kind(
         action.kind, builtin_kinds=_BUILTIN_KINDS, noun="action", owner=f"{type(action).__name__}.kind"
     )
@@ -91,6 +93,7 @@ def register(action: Action) -> None:
         if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0):
             raise ValueError(f"{type(action).__name__}.{name} must be a positive int or None, got {limit!r}")
     check_delivered_item_hooks(action)
+    check_body_signature(action)
     existing = _REGISTRY.get(action.kind)
     if existing is not None and type(existing) is not type(action):
         # Fail loud on a collision (two plugins claiming the same kind); re-registering

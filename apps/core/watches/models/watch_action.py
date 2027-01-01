@@ -41,7 +41,7 @@ class WatchAction(BaseModel):
     rank = models.PositiveIntegerField(_("rank"), help_text=_("Dense 0-based position within the path"))
     # The resource the step points at (its config's `resource()`: a
     # saved webhook or a saved OpenBower signal it sends to, the LLM
-    # connection it runs on; "" for none), copied here on every save
+    # connection it runs on, the Slack connection it posts through; "" for none), copied here on every save
     # (`WatchActionService`, `ResourcesMixin`) so the steps using one
     # are one indexed lookup: its Used by, its delete refused while any do.
     # Both "" when it points at none (as the other optional char pointers,

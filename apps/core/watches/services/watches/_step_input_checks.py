@@ -144,7 +144,7 @@ def _step_problem(chain: Sequence[ChainStep], index: int, label: Label = _place_
     givers = {other.id: (place, other) for place, other in enumerate(chain) if other.id is not None}
     for key, ref in step_outputs(step.config.input_map()).items():
         if problem := _taken_output_problem(step, index, ref, givers, label):
-            path = loc_to_path((step.config.INPUT_MAP_FIELD, key))  # the grammar Pydantic's errors use
+            path = loc_to_path(step.config.input_loc(key))  # the grammar Pydantic's errors use
             return StepInputError(problem, index=index, path=path)
     return None
 

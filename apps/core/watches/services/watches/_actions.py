@@ -33,6 +33,7 @@ from ._chain_inputs import resolve_prior
 from ._chain_move import ChainMoveMixin
 from ._chain_place import StepLookupMixin
 from ._resources import ResourcesMixin
+from ._save_prep import SavePrepMixin
 from ._step_checks import check_new_step, check_step_edit
 from ._step_input_checks import ChainStep, chain_steps, problem, refuse_removal
 
@@ -47,7 +48,7 @@ class WatchActionGlobal:
         return {row["kind"]: row["n"] for row in rows}
 
 
-class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
+class WatchActionService(SavePrepMixin, ResourcesMixin, StepLookupMixin, ChainMoveMixin):
     """Account-scoped service for a path's WatchAction chain."""
 
     Global = WatchActionGlobal
@@ -231,13 +232,13 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
     def add(
         self, *, path_id: str, action: WatchActionInput, rank: int | None = None, dry_run: bool = False
     ) -> WatchAction:
-        """Insert one action into the chain. `rank=None` appends ; an
-        explicit rank inserts there, shifting later actions up. Renumbers
-        to keep the chain dense. Returns the created row. Raises
-        `ConcurrentChainError` if another chain mutation holds the path lock.
-        When `dry_run`, validate + build the would-be row in memory (at its
-        would-be rank) and return it WITHOUT a lock, save, or renumber -
-        nothing is persisted."""
+        """Insert one action into the chain, readied by its kind first (`prepared`).
+        `rank=None` appends; an explicit rank inserts there, shifting later actions
+        up, renumbered dense. Returns the created row. Raises `ConcurrentChainError`
+        if another chain mutation holds the path lock. When `dry_run`, validate +
+        build the would-be row in memory (at its would-be rank) and return it
+        WITHOUT a lock, save, or renumber."""
+        [action] = self.prepared([action])
         config = merge_config(action.kind, action.config.model_dump(mode="json"), None)
         row = WatchAction(account_id=self.account_id, path_id=path_id, kind=action.kind)
         resource = self.apply_config(row, config)
@@ -267,14 +268,13 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
 
     def set_config(self, action: WatchAction, /, *, spec: WatchActionInput, dry_run: bool = False) -> WatchAction:
         """Replace one action's config in place (same rank, same row). `action` is
-        the existing row ; `spec` is the new desired state.
+        the existing row; `spec` is the new desired state, readied by its kind
+        (`prepared`, with the row's id, so its hook reads what it has saved).
 
-        The new config is re-validated (shape + merge + policy) so the persisted
-        blob is normalized ; `kind` is the spec's top-level discriminator and must
-        match the action's (a step's kind is fixed once it exists; raises
-        `PolicyError` otherwise, see `enforce_kind_unchanged`). The prior config is
-        fed to `merge_preserving` so edit-round-trip state (a redacted secret
-        the operator left masked) is carried forward.
+        The new config is re-validated (shape + merge + policy), normalized; its
+        `kind` must match the action's (fixed once it exists: `PolicyError`, see
+        `enforce_kind_unchanged`). The prior config goes to `merge_preserving`, so
+        a redacted secret left masked is carried forward.
 
         It takes the chain lock (raising `ConcurrentChainError`), as add, remove
         and move do: its input-map check (`check_edit`) judges the chain's
@@ -283,10 +283,10 @@ class WatchActionService(ResourcesMixin, StepLookupMixin, ChainMoveMixin):
         digest can't strand runs behind a lingering window (claim_due skips a
         run while its action has one); an edit INTO digest leaves any alone.
 
-        When `dry_run`, apply the validated + merged config in memory and return the
-        row WITHOUT saving or clearing windows - nothing is persisted."""
+        When `dry_run`, apply it in memory and return the row WITHOUT saving."""
         if str(action.account_id) != self.account_id:
             raise ValueError(f"action account_id mismatch: {action.account_id!r} not in scope {self.account_id!r}")
+        [spec] = self.prepared([spec.model_copy(update={"id": str(action.id)})])
         path_id = str(action.path_id)
         if dry_run:  # validated + merged in memory; persist nothing, touch no window, take no lock
             edited = check_step_edit(self.list_for_path(path_id), action, spec)

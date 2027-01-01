@@ -233,10 +233,14 @@ def _ask(key: str, *, secret: bool) -> str:
 
 def _is_input(action: WatchActionWire, key: str) -> bool:
     """Whether `key` is one entry of the step's input map (`fields.company`,
-    `columns.c_who`), whose value is an item field or another step's output."""
+    `columns.c_who`), whose value is an item field or another step's output.
+    Only a map keyed by name: a list of entries (a Slack step's `fields`) is
+    set whole."""
     config = action.config
     map_key = config.INPUT_MAP_FIELD if isinstance(config, WatchActionConfigBase) else ""
-    return bool(map_key) and key.startswith(f"{map_key}.") and key.count(".") == 1
+    if not map_key or not isinstance(getattr(config, map_key, None), dict):
+        return False
+    return key.startswith(f"{map_key}.") and key.count(".") == 1
 
 
 def _input_typed(text: str) -> str | dict[str, Any]:

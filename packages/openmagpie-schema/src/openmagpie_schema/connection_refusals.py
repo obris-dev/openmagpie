@@ -1,7 +1,7 @@
 """What the server answers when it refuses a request over the account's
 connections, each told apart by its code: a request that needs a connection
 it can't use, a delete of the default while others are left, and a delete of
-an LLM connection steps run on."""
+an LLM connection steps run on or a Slack connection steps post through."""
 
 from __future__ import annotations
 
@@ -58,4 +58,14 @@ class LLMConnectionInUseResponse(ResourceUsedByResponse):
     `connection_`, which a `ConnectionNeededResponse`'s does."""
 
     error: Literal["llm_connection_in_use"] = "llm_connection_in_use"
+    detail: str
+
+
+class SlackConnectionInUseResponse(ResourceUsedByResponse):
+    """`DELETE /v1/connections/{id}` refused (409) while steps post through
+    the Slack connection: the newest few watches they're in (`next_cursor`
+    reads the rest from `GET /v1/connections/{id}/used-by`); point their
+    steps at another connection, or remove them, first."""
+
+    error: Literal["slack_connection_in_use"] = "slack_connection_in_use"
     detail: str

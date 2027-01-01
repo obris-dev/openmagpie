@@ -42,12 +42,14 @@ RESOURCE_WORDS: dict[ActionResourceKind, _ResourceWords] = {
     ActionResourceKind.WEBHOOK: _ResourceWords("a saved webhook", "sends to"),
     ActionResourceKind.OPENBOWER_SIGNAL: _ResourceWords("a saved OpenBower signal", "sends to"),
     ActionResourceKind.LLM_CONNECTION: _ResourceWords("an LLM connection", "runs on"),
+    ActionResourceKind.SLACK_CONNECTION: _ResourceWords("a Slack connection", "posts through"),
 }
 
 
 def resource_label(action: WatchActionWire) -> str | None:
     """The resource a step points at (a saved webhook or a saved OpenBower
-    signal it sends to, the LLM connection it runs on), as a line names it:
+    signal it sends to, the LLM connection it runs on, the Slack connection
+    it posts through), as a line names it:
     "Hiring alerts (wh1)", or, when the server names none (it's been
     deleted), "a saved webhook that's gone (wh1)". Its own config holds only
     the id. None when it points at none (sends to its own URL, runs on the

@@ -71,6 +71,16 @@ class SlackRefused(SlackError):
     def missing_scope(self) -> bool:
         return self.error == MISSING_SCOPE
 
+    @property
+    def not_in_channel(self) -> bool:
+        """The app isn't in the channel it was asked about."""
+        return self.error in NOT_IN_CHANNEL_ERRORS
+
+    @property
+    def channel_gone(self) -> bool:
+        """No such channel (deleted, or never in the workspace), or archived."""
+        return self.error in CHANNEL_GONE_ERRORS
+
 
 # Slack's codes for a token it won't take.
 TOKEN_REVOKED = "token_revoked"
@@ -78,6 +88,13 @@ TOKEN_REFUSED_ERRORS = frozenset(
     {"invalid_auth", "not_authed", "account_inactive", "token_expired", TOKEN_REVOKED, "not_allowed_token_type"}
 )
 MISSING_SCOPE = "missing_scope"
+# Slack's codes for a channel a call can't reach, by what they mean.
+NOT_IN_CHANNEL_ERRORS = frozenset({"not_in_channel"})
+# `channel_not_found`: either call's; `is_archived`: `chat.postMessage`'s
+# refusal, and `conversations.info`'s `is_archived` flag read as one
+# (`ARCHIVED`), since that call answers an archived channel `ok`.
+ARCHIVED = "is_archived"
+CHANNEL_GONE_ERRORS = frozenset({"channel_not_found", ARCHIVED})
 RATELIMITED = "ratelimited"
 # Slack's codes for its own trouble, not the call's: try again later.
 UNAVAILABLE_ERRORS = frozenset({"internal_error", "fatal_error", "service_unavailable", "request_timeout"})

@@ -51,11 +51,10 @@ pick by how the plugin ships:
    ```
    `OPENMAGPIE_PLUGIN_ALLOW` (comma-separated entry-point names) restricts which
    installed plugins load. When it is unset (or empty), the `local` (development)
-   env loads every installed plugin and the `cloud` env loads none, because
-   loading an entry point runs arbitrary code at boot and the hosted default
-   fails safe. Note there is no separate "self-host production" settings module:
-   any production deploy runs `DJANGO_ENV=cloud`, so a self-hosted **production**
-   instance also defaults to none and must name the plugins it wants in
+   env loads every installed plugin and every other env (`selfhost`, `cloud`)
+   loads none, because loading an entry point runs arbitrary code at boot and
+   the default fails safe. A self-hosted instance runs `DJANGO_ENV=selfhost`,
+   so it also defaults to none and must name the plugins it wants in
    `OPENMAGPIE_PLUGIN_ALLOW`. Only `local` loads all by default. An empty value
    is treated as unset (falls through to the env default) so a stray
    `OPENMAGPIE_PLUGIN_ALLOW=""` doesn't silently disable everything; set it to a
@@ -88,7 +87,10 @@ for example, has two:
   DELIVERY kind's successes as delivered, and its setup reads FILTER and
   DELIVERY. `register` refuses anything that isn't an `ActionRole`, and a
   kind that sends over HTTP (`HttpDeliveryAction`) must be DELIVERY. Leave it
-  off and the kind's successes read as passed.
+  off and the kind's successes read as passed. An `HttpDeliveryAction`'s
+  `body` takes `(action, items, context, *, config)`, its typed config read
+  once for the run; `register` refuses one that can't. One whose receiver
+  refuses in a 2xx answer sets `answer_refusal` (and `test_reads_answer`).
 - **Config/validation:** a Pydantic `WatchActionConfigBase` subclass, validated
   through the single `watches.registry.parse_config` / `validate_config`
   chokepoint. Reusing that base and path means there is no second schema to drift.
@@ -105,13 +107,14 @@ the web app / CLI typed knowledge of a plugin's shapes, the fork runs the same
 
 **What's pluggable today.** A **new category** you define with `Registry[T]` is
 fully drop-in. Two existing categories are ALSO extensible with a typed kind: the
-**watch-action** kinds (`watch/_nodes.py` + `_runs.py` unions, `watches.registry`)
+**watch-action** kinds (`watch/_nodes.py`, `_node_inputs.py` and `_runs.py` unions, `watches.registry`)
 and the **source/connector** kinds (`configs.py` `SourceSpec`). Each union carries
 a generic plugin fallback member so the server can build/emit any registered kind
 and the CLI can parse it; the config registries expose `register` / `known_kinds`
 (actions) or already read the registry live (sources). See the recipes below.
-Adding a kind to the `engine` category is not wired (the engine is a single
-env-driven backend); use `Registry[T]` for genuinely new categories.
+Adding a kind to the `engine` category is not wired (an engine is built for
+each LLM connection from the API its settings name, one entry per API in
+`ENGINES` in `engine/registry.py`); use `Registry[T]` for genuinely new categories.
 
 ### Recipe: a plugin watch-action kind
 One call in a hook (`OPENMAGPIE_PLUGIN_HOOKS`) registers both halves; the drain then
@@ -340,7 +343,7 @@ fork must pick non-overlapping segments.
 | Env var | Meaning |
 | --- | --- |
 | `OPENMAGPIE_PLUGIN_HOOKS` | comma-separated `module:function` hook paths |
-| `OPENMAGPIE_PLUGIN_ALLOW` | allowlist of `openmagpie.plugins` entry-point names (unset/empty: all on self-host, none on cloud) |
+| `OPENMAGPIE_PLUGIN_ALLOW` | allowlist of `openmagpie.plugins` entry-point names (unset/empty: all on local, none on selfhost and cloud) |
 | `OPENMAGPIE_EXTRA_APPS` | comma-separated apps to add to `INSTALLED_APPS` |
 | `OPENMAGPIE_DB_CONFIG` | path to a JSON file of extra `databases` + app->alias `routing` |
 | `OPENMAGPIE_PLUGIN_API_URLS` | comma-separated dotted urlconf module paths a fork mounts under the API version prefix |

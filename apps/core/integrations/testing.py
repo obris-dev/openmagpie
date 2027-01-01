@@ -11,6 +11,7 @@ from unittest import mock
 import ulid
 
 from openmagpie_schema.connections import ConnectionCheckResponse
+from openmagpie_schema.slack import SLACK_API_URL
 from vault.services import SecretService
 
 from .models import Connection, OpenBowerSignal
@@ -75,6 +76,13 @@ def stored_connection(
     )
     connection.save(force_insert=True)
     return connection
+
+
+def stored_slack_connection(account_id: str) -> Connection:
+    """A saved Slack connection of the account, at Slack's own address with `SLACK_TOKEN`."""
+    return stored_connection(
+        account_id=account_id, kind="slack", settings={"api_url": SLACK_API_URL}, secrets={"bot_token": SLACK_TOKEN}
+    )
 
 
 def stored_signal(

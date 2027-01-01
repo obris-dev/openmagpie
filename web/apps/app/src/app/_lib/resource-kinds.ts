@@ -15,7 +15,9 @@ import {
   ConnectionKindSchema,
   LLMConnectionInUseResponseSchema,
   OpenBowerSignalInUseResponseSchema,
+  SlackConnectionInUseResponseSchema,
   WebhookInUseResponseSchema,
+  type ConnectionKind,
   type ConnectionWire,
   type OpenBowerSignalWire,
   type WebhookWire,
@@ -25,6 +27,7 @@ import { CONNECTION_NOUN } from "./connection-form";
 import { announceLlmConnectionSaved, onLlmConnectionSaved } from "./llm-connection-channel";
 import type { ResourceKind } from "./resource-kind";
 import { announceSignalSaved, onSignalSaved } from "./signal-channel";
+import { announceSlackConnectionSaved, onSlackConnectionSaved } from "./slack-connection-channel";
 import { announceWebhookSaved, onWebhookSaved } from "./webhook-channel";
 
 /** A saved webhook (Settings | Webhooks). Its in-use code is the contract's
@@ -68,25 +71,41 @@ export const SIGNAL_RESOURCE: ResourceKind<OpenBowerSignalWire> = {
   },
 };
 
+/** A connection of `kind` as a step's resource: the parts every connection
+ * kind shares (its noun, its list of that kind, Used by and the delete
+ * through `/v1/connections`), and what's its own. Its `get` reads only a
+ * `kind` connection: an address naming another kind's id reads as gone. */
+function connectionResource(
+  kind: ConnectionKind,
+  own: Pick<ResourceKind<ConnectionWire>, "inUseCode" | "inUseFix" | "lastInUseFix" | "outcome" | "usedByNone" | "channel" | "routes"> & {
+    label: string;
+  },
+): ResourceKind<ConnectionWire> {
+  const { label, ...rest } = own;
+  return {
+    noun: CONNECTION_NOUN,
+    list: (after) => connectionActions.listOfKind(kind, after),
+    get: async (id) => {
+      const res = await connectionActions.get(id);
+      if (res.status !== RESULT.OK || res.data.kind === kind) return res;
+      return {
+        status: RESULT.ERROR,
+        reason: FAILURE.MISSING,
+        message: `No ${label} connection ${id}`,
+        code: NOT_FOUND_CODE,
+        httpStatus: 404,
+      };
+    },
+    usedBy: connectionActions.usedBy,
+    remove: connectionActions.remove,
+    ...rest,
+  };
+}
+
 /** An LLM connection (Settings | LLM | Connections), which a filter or
  * Extract step runs on. Its in-use code is the contract's `error` literal. */
-export const LLM_CONNECTION_RESOURCE: ResourceKind<ConnectionWire> = {
-  noun: CONNECTION_NOUN,
-  list: (after) => connectionActions.listOfKind(ConnectionKindSchema.enum.llm, after),
-  // Only an LLM connection: an address naming another kind's id reads as gone.
-  get: async (id) => {
-    const res = await connectionActions.get(id);
-    if (res.status !== RESULT.OK || res.data.kind === ConnectionKindSchema.enum.llm) return res;
-    return {
-      status: RESULT.ERROR,
-      reason: FAILURE.MISSING,
-      message: `No LLM connection ${id}`,
-      code: NOT_FOUND_CODE,
-      httpStatus: 404,
-    };
-  },
-  usedBy: connectionActions.usedBy,
-  remove: connectionActions.remove,
+export const LLM_CONNECTION_RESOURCE = connectionResource(ConnectionKindSchema.enum.llm, {
+  label: "LLM",
   inUseCode: LLMConnectionInUseResponseSchema.shape.error.unwrap().value,
   inUseFix: "Point the steps that run on it at another connection, or the default",
   lastInUseFix:
@@ -99,4 +118,22 @@ export const LLM_CONNECTION_RESOURCE: ResourceKind<ConnectionWire> = {
     makeParam: NEW_PARAM,
     edit: webRoutes.settingsLlmEdit,
   },
-};
+});
+
+/** A Slack connection (Settings | Slack), which a Slack step posts through.
+ * A delete leaves the Slack app in the workspace. Its in-use code is the
+ * contract's `error` literal. */
+export const SLACK_CONNECTION_RESOURCE = connectionResource(ConnectionKindSchema.enum.slack, {
+  label: "Slack",
+  inUseCode: SlackConnectionInUseResponseSchema.shape.error.unwrap().value,
+  outcome: "The Slack app stays in the workspace; remove it in Slack if you no longer need it.",
+  inUseFix: "Point the steps that post through it at another Slack connection, or remove them",
+  usedByNone: "No watch posts through this connection",
+  channel: { announce: announceSlackConnectionSaved, on: onSlackConnectionSaved },
+  routes: {
+    page: webRoutes.settingsSlack,
+    make: webRoutes.settingsSlackNew,
+    makeParam: NEW_PARAM,
+    edit: webRoutes.settingsSlackEdit,
+  },
+});

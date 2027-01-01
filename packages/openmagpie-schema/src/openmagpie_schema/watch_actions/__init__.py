@@ -5,7 +5,7 @@ SHARED, zero-Django source of truth. The DB columns store the PURE kind-specific
 dict (no discriminator nested) ; these are the strict models the server
 validates a `config` against at the API write boundary, and the strict
 `result` the runner writes when it persists a run. On the wire they are carried
-as discriminated unions keyed by `kind` (`watch/_nodes.py` for the action config,
+as discriminated unions keyed by `kind` (`watch/_nodes.py` / `watch/_node_inputs.py` for the action config,
 `watch/_runs.py` for the run result). Settings-coupled policy
 (engine kind registered, threshold bounds beyond the structural gt/le,
 SSRF on webhook URLs) lives server-side (`watches.policy`), not here.
@@ -60,6 +60,7 @@ from .extract import (
 )
 from .log import LogConfig, LogResult
 from .semantic_filter import ScoreScale, SemanticFilterConfig, SemanticFilterResult
+from .slack import SLACK_FIELDS_MAX, SLACK_MESSAGE_MAX, SlackConfig, SlackField, SlackResult
 from .webhook import (
     WebhookConfig,
     WebhookItem,
@@ -80,6 +81,8 @@ __all__ = [
     "INPUT_KEY_MAX_LENGTH",
     "INPUT_MAP_MAX_ENTRIES",
     "MISSING_INPUTS_KEY",
+    "SLACK_FIELDS_MAX",
+    "SLACK_MESSAGE_MAX",
     "ActionResource",
     "ApiKeyAuth",
     "BasicAuth",
@@ -109,6 +112,9 @@ __all__ = [
     "SecretNotKeptError",
     "SemanticFilterConfig",
     "SemanticFilterResult",
+    "SlackConfig",
+    "SlackField",
+    "SlackResult",
     "StepOutput",
     "WatchActionConfigBase",
     "WatchActionConfigSummary",

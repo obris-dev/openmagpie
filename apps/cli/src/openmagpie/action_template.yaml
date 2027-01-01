@@ -8,7 +8,7 @@
 # per kind. A chain usually starts with a semantic_filter (an LLM relevance
 # gate: an item scored below `threshold` goes no further), then an extract
 # (pull structured fields onto the run), then delivery actions (webhook,
-# bower, log). Every kind is below, each option with its default; leave an
+# bower, slack, log). Every kind is below, each option with its default; leave an
 # option out to take its default. `magpie watch template` shows a whole
 # chain, and `magpie watch action get <id>` a live action.
 
@@ -31,7 +31,7 @@ config:
 #   `magpie llm list` lists each LLM connection's id and the models it serves.
 #   fetch_external_content: true   # also read the item's linked article (default true)
 #
-# Options the delivery kinds share (webhook, bower, log):
+# Options the delivery kinds share (webhook, bower, slack, log):
 #   delivery: instant              # instant: each item as it passes; digest: batched (default instant)
 #   digest_interval_seconds: 300   # with digest, required: one batch per window this long (5 minutes here);
 #                                  # 60 to 604800 (7 days) unless the server sets other bounds
@@ -107,3 +107,20 @@ config:
 # (`magpie connection create --kind openbower --url <address>`); --dry-run
 # lists the match, --fields title,url sends only those. It gives the step
 # the signal's webhook URL.
+#
+# slack: post each item to a Slack channel as a card (its title linked to
+# it, then each of `fields` as `Label: value`), through a Slack connection
+# (`magpie connection create --kind slack`). A digest posts one message of
+# cards. The connection's app posts only in channels it's in: invite it first.
+# kind: slack
+# config:
+#   connection_id: <connection id>  # the Slack connection (`magpie connection list --kind slack`)
+#   channel_id: <channel id>        # where it posts, its ID (starts with C or G) from
+#                                   # `magpie connection slack channels <connection id>`; its name
+#                                   # is read from Slack when the step is saved, as channel_name
+#   message: ""                     # a line above the cards (default none)
+#   fields:                         # each card's lines, in this order: a label each, and what fills
+#                                   # it (see the maps above); at most 10 (default none)
+#     - {label: Company, input: {step: <extract step id>, field: company}}
+#     - {label: Points, input: score}
+#   # delivery and digest_interval_seconds: as above

@@ -118,6 +118,8 @@ export {
   NewSignalColumnSchema,
   SemanticFilterConfigSchema,
   SemanticFilterResultSchema,
+  SlackConfigSchema,
+  SlackResultSchema,
   StepInputsResponseSchema,
   StepMoveInputSchema,
   StepOutOfOrderResponseSchema,
@@ -155,6 +157,7 @@ export type {
   LogConfig,
   PluginRunWire,
   SemanticFilterConfig,
+  SlackConfig,
   StepInputsResponse,
   StepMoveInput,
   StepOutOfOrderResponse,
@@ -234,6 +237,7 @@ export {
   OpenAICompatSettingsSchema,
   ReasoningEffortSchema,
   SlackAppResponseSchema,
+  SlackConnectionInUseResponseSchema,
   SlackSettingsSchema,
 } from "./generated";
 export type {
@@ -252,6 +256,7 @@ export type {
   LLMConnectionInUseResponse,
   ReasoningEffort,
   SlackAppResponse,
+  SlackConnectionInUseResponse,
   SlackSettings,
 } from "./generated";
 

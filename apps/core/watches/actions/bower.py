@@ -63,7 +63,9 @@ class BowerAction(HttpDeliveryAction[BowerConfig]):
             raise TargetUnavailableError(_UNAVAILABLE[exc.reason]) from exc
         return SendTarget(url=url, method=SignalPush.METHOD, headers_for=SignalPush.headers, messages=words)
 
-    def body(self, action: WatchAction, items: list[ActionItem], context: ActionContext) -> dict[str, Any]:
+    def body(
+        self, action: WatchAction, items: list[ActionItem], context: ActionContext, *, config: BowerConfig
+    ) -> dict[str, Any]:
         return SignalPush.body(str(action.id), items)
 
     def result_for(self, http_status: int, response: httpx.Response | None) -> dict[str, Any]:

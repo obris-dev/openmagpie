@@ -217,6 +217,15 @@ class ConnectionReports:
             # A record, never a decision: a run doesn't fail for want of it.
             logger.warning("connection report not kept for connection=%s", connection_id, exc_info=True)
 
+    def due_now(self, kind: ConnectionKind, connection_id: str) -> None:
+        """What a run learned that only a check can report (the service no
+        longer takes the saved key): the connection is made due, for the
+        background pass to check it next. A record, never a decision."""
+        try:
+            self._rows(kind).filter(id=connection_id).update(**{REPORT_DUE_FIELD: timezone.now()})
+        except DatabaseError:
+            logger.warning("connection not made due for connection=%s", connection_id, exc_info=True)
+
     def postpone(self, connection: Connection) -> None:
         """A check that failed: the connection waits a refresh for its next
         turn, keeping what's kept; not after an edit made meanwhile (its own

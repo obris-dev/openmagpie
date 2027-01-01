@@ -308,6 +308,10 @@ export const webRoutes = {
   settingsWebhookEdit: (id: string) => `/settings/webhooks?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
   /** Settings | Slack: the account's Slack connections. */
   settingsSlack: "/settings/slack",
+  /** Settings | Slack with its New connection drawer open. */
+  settingsSlackNew: `/settings/slack?${NEW_PARAM}=1`,
+  /** Settings | Slack with one connection's Edit drawer open. */
+  settingsSlackEdit: (id: string) => `/settings/slack?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
   /** Settings | OpenBower: the account's OpenBower connection. */
   settingsOpenBower: "/settings/openbower",
   /** Settings | OpenBower with Import signal open (an OpenBower step's Send

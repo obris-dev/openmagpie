@@ -111,10 +111,11 @@ class StepTestOperation:
             delivery=self.config.delivery,
             window_since=now - timedelta(seconds=self.config.digest_interval_seconds) if digest else None,
             window_until=now if digest else None,
+            is_test=True,
         )
         newest = self._newest_item()
         item, missing = self._as_taken_in(newest) if newest is not None else self._sample_item()
-        body = self.action.body(step, [item], context)
+        body = self.action.body(step, [item], context, config=self.config)
         answer = send_test(target, body, reader=self.action, log_label=f"{self.action.log_label} test")
         return answer.model_copy(update={"missing": missing, "went_empty": self._went_empty(missing)})
 
