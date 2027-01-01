@@ -3,7 +3,7 @@ import { STATUS_TONE, type StatusTone } from "@magpie/ui";
 
 /** A connection's status as its row says it: the word, its tone, and the
  * reason behind it (what it couldn't reach, the problem it answered with).
- * Every kind's list says it the same (Settings | LLM, Settings | Slack). */
+ * Every kind's list says it the same (each kind's Settings page). */
 export type ConnectionStatus = { label: string; tone: StatusTone; reason: string | null };
 
 export const CONNECTION_STATUS = {

@@ -1,6 +1,6 @@
 "use client";
 
-import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
+import { RESOURCE_KINDS } from "@/app/_lib/resource-kinds";
 import {
   BOWER_FIELD,
   NEW_SIGNAL_START,
@@ -26,14 +26,14 @@ export function BowerFields({ values, onChange, errors, idPrefix, autoFocus, wat
   const id = (field: string) => `${idPrefix}-${field}`;
   // One made in Settings (Import) comes from the read that holds it, so its
   // columns are known here even before `saved` shows it.
-  const { saved, unread, retry, openedNew, choseOther, replace } = useSavedList(SIGNAL_RESOURCE, values.signalId, (signal) =>
+  const { saved, unread, retry, openedNew, choseOther, replace } = useSavedList(RESOURCE_KINDS.openbower_signal, values.signalId, (signal) =>
     onChange(withSignal(values, signal)),
   );
   const signal = saved.find((one) => one.id === values.signalId) ?? null;
 
   function openImport() {
     openedNew();
-    window.open(SIGNAL_RESOURCE.routes.make, "_blank", "noopener");
+    window.open(RESOURCE_KINDS.openbower_signal.routes.make, "_blank", "noopener");
   }
 
   return (

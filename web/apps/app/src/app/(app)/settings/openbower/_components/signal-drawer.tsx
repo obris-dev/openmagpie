@@ -15,7 +15,7 @@ import { REQUIRED } from "@/app/_lib/form-copy";
 import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
 import { OPENBOWER_AREA, SETTINGS_TITLE } from "../../_lib/settings-areas";
 import { REFRESHED, refreshSignalColumns } from "@/app/_lib/signal-refresh";
-import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
+import { RESOURCE_KINDS } from "@/app/_lib/resource-kinds";
 import {
   SIGNAL_FIELD,
   SIGNAL_NAME_MAX,
@@ -68,7 +68,7 @@ export function SignalDrawer({
   // What the last Refresh columns found: a line beside it, or its failure.
   const [refreshed, setRefreshed] = useState({ said: "", failed: false });
   // An edit's Used by tab, and which tab shows.
-  const tabs = useUsedByTabs(SIGNAL_RESOURCE, signal?.id ?? null, open, onGone);
+  const tabs = useUsedByTabs(RESOURCE_KINDS.openbower_signal, signal?.id ?? null, open, onGone);
 
   const formCheck = checkSignalForm(values);
   const errors: Record<string, string> = {
@@ -222,7 +222,7 @@ export function SignalDrawer({
       }
     >
       <UsedByTabs
-        kind={SIGNAL_RESOURCE}
+        kind={RESOURCE_KINDS.openbower_signal}
         id={signal?.id ?? null}
         label={signal?.name ?? ""}
         form={form}

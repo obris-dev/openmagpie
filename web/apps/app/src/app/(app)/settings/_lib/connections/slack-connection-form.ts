@@ -6,7 +6,7 @@ import { newCheck, splitRefusalBy, type FormCheck } from "@/app/_lib/form-check"
 import { MASKED } from "@/app/_lib/masked";
 import { shownHost } from "@/app/_lib/webhook-target";
 
-/** This page's kind of connection, as the contract names it. */
+/** A Slack connection's kind, as the contract names it. */
 export const SLACK_KIND = ConnectionKindSchema.enum.slack;
 
 /** A Slack connection's fields, by the names the server files a refusal

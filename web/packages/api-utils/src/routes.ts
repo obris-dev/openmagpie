@@ -14,6 +14,8 @@
 // The API version prefix is read from NEXT_PUBLIC_API_VERSION at build /
 // runtime, so a future `/v2` bump only needs the env change.
 
+import type { ConnectionKind } from "@magpie/schema";
+
 import type { ActivityList, StepRunsFilter } from "./types";
 
 /** A time range as a page's URL and the watch summary take it: `since` /
@@ -290,14 +292,16 @@ export const webRoutes = {
   watchStep: (id: string, stepId: string, view: StepView = {}) =>
     withView(`/watches/${encodeURIComponent(id)}/steps/${encodeURIComponent(stepId)}`, view),
   settings: "/settings",
-  /** Settings | LLM | Connections: the account's LLM connections. */
-  settingsLlm: "/settings/llm",
-  /** Settings | LLM | Connections with its New connection drawer open (a
-   * step's Add a connection opens it in a new tab). */
-  settingsLlmNew: `/settings/llm?${NEW_PARAM}=1`,
-  /** Settings | LLM | Connections with one connection's Edit drawer open (a
-   * step's "Edit in Settings", in a new tab). */
-  settingsLlmEdit: (id: string) => `/settings/llm?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
+  /** Settings | a connection kind's page (`/settings/llm`, `/settings/slack`):
+   * the account's connections of that kind. */
+  settingsConnections: (kind: ConnectionKind) => `/settings/${encodeURIComponent(kind)}`,
+  /** That page with its New connection drawer open (a step's Add a
+   * connection opens it in a new tab). */
+  settingsConnectionsNew: (kind: ConnectionKind) => `/settings/${encodeURIComponent(kind)}?${NEW_PARAM}=1`,
+  /** That page with one connection's Edit drawer open (a step's "Edit in
+   * Settings", in a new tab). */
+  settingsConnectionEdit: (kind: ConnectionKind, id: string) =>
+    `/settings/${encodeURIComponent(kind)}?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
   /** Settings | Webhooks: the account's saved webhooks. */
   settingsWebhooks: "/settings/webhooks",
   /** Settings | Webhooks with its New webhook drawer open (a step's Send to
@@ -306,12 +310,6 @@ export const webRoutes = {
   /** Settings | Webhooks with one webhook's Edit drawer open (a step's "Edit
    * in Settings", in a new tab). */
   settingsWebhookEdit: (id: string) => `/settings/webhooks?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
-  /** Settings | Slack: the account's Slack connections. */
-  settingsSlack: "/settings/slack",
-  /** Settings | Slack with its New connection drawer open. */
-  settingsSlackNew: `/settings/slack?${NEW_PARAM}=1`,
-  /** Settings | Slack with one connection's Edit drawer open. */
-  settingsSlackEdit: (id: string) => `/settings/slack?${new URLSearchParams({ [EDIT_PARAM]: id })}`,
   /** Settings | OpenBower: the account's OpenBower connection. */
   settingsOpenBower: "/settings/openbower",
   /** Settings | OpenBower with Import signal open (an OpenBower step's Send

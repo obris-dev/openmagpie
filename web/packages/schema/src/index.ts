@@ -100,8 +100,10 @@ export type {
 export { EngineListResponseSchema } from "./generated";
 export type { EngineListResponse, EngineStatus } from "./generated";
 
-// Each built-in step kind's role and whether it can send a test.
-export { ACTION_KIND_FACTS } from "./generated";
+// Each built-in step kind's role and whether it can send a test, and every
+// role there is.
+export { ACTION_KIND_FACTS, ACTION_ROLES } from "./generated";
+export type { ActionRole } from "./generated";
 
 // Watches: the list, one watch with its steps (each kind's config) and feeds,
 // and a step's runs (each kind's result).
@@ -226,14 +228,15 @@ export type {
   WebhookWire,
 } from "./generated";
 
-// An account's connections (Settings | OpenBower, Settings | LLM): read
-// masked, written by kind and settings, checked with the service, an LLM's
-// status as last checked (Check now, and each of a kind's for Settings |
-// Slack, with its workspace); Slack's settings and the link that makes its
+// An account's connections (each kind's Settings page) and each kind's facts,
+// with every cardinality there is: read masked, written by kind and settings,
+// checked with the service, each one's status as last checked (Check now,
+// with the account it reached); Slack's settings and the link that makes its
 // app; the coded 409s: a request needing one
 // it can't use, a delete of one in use (a delete of the default shows the
 // server's words, as any other coded refusal of a delete).
 export {
+  CONNECTION_CARDINALITIES,
   CONNECTION_KIND_FACTS,
   ConnectionCheckInputSchema,
   ConnectionCheckResponseSchema,
@@ -255,6 +258,7 @@ export {
   SlackSettingsSchema,
 } from "./generated";
 export type {
+  ConnectionCardinality,
   ConnectionCheckInput,
   ConnectionCheckResponse,
   ConnectionInput,

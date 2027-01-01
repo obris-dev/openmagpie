@@ -2,7 +2,7 @@
 
 import { Button, Dialog } from "@magpie/ui";
 
-/** A delete of the default LLM connection while others are left: refused
+/** A delete of the default connection of its kind while others are left: refused
  * (the server's `default_delete_refused`), so the dialog says what to do
  * first instead of asking. */
 export function DefaultDeleteDialog({ name, open, onClose }: { name: string; open: boolean; onClose: () => void }) {

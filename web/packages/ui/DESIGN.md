@@ -204,8 +204,10 @@ name (a hairline box, muted 12px, never a filled pill). Its status is a
 "Reachable" (positive), "Problem" (warning: it answered but refused a
 setting, what it said on hover), "Can't reach" (warning, why on hover), and
 "Not checked yet" or "Checking…" (neutral, the latter while its Check now
-runs). A status that couldn't be read says so above the table, with Retry.
-A row's ⋯ holds Edit, Make default (off on the default, "Already the
+runs). A kind whose service has accounts (a Slack workspace) shows the one
+its last check reached in a column right after the name, headed by what the
+service calls one ("Workspace"). A status that couldn't be read says so
+above the table, with Retry. A row's ⋯ holds Edit, Make default (off on the default, "Already the
 default"), Check now and Delete; Check now says how it went in a
 notification. The default can't be deleted while others are left: its
 Delete opens a dialog saying to make another the default first, with only
@@ -236,8 +238,8 @@ with the one action that applies it: a hairline box on the wash, its words on
 the left (wrapping), the action at the right centered against them, no icon
 and no colour of its own.
 
-**Slack connections** (Settings | Slack) are such a list without a
-default: name, workspace (as its last check reached it) and status, a row's
+**Slack connections** (Settings | Sending | Slack) are such a list without a
+default: name, workspace and status, a row's
 ⋯ holding Edit, Check now and Delete. Its delete says the Slack app stays in
 the workspace.
 

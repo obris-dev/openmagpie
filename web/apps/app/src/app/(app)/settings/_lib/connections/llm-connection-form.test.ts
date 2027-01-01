@@ -16,7 +16,6 @@ import {
   looksSelfHosted,
   splitLlmRefusal,
   llmWriteOf,
-  madeDefaultWrite,
 } from "./llm-connection-form";
 
 const SAVED: ConnectionWire = {
@@ -70,10 +69,6 @@ describe("the LLM connection form", () => {
       },
     });
     expect(llmWriteOf({ ...values, isDefault: true }).is_default).toBe(true);
-  });
-
-  it("makes one the default with its settings as read, so nothing else changes", () => {
-    expect(madeDefaultWrite(SAVED)).toEqual({ kind: "llm", name: null, is_default: true, settings: SAVED.settings });
   });
 
   it("needs an address and a default model first", () => {

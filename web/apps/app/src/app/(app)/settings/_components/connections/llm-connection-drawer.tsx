@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { RESULT, connectionActions, fieldErrors, isGone } from "@magpie/api-utils";
-import { ReasoningEffortSchema, type ConnectionWire } from "@magpie/schema";
+import { ReasoningEffortSchema } from "@magpie/schema";
 import {
   AdvancedSettings,
   Button,
@@ -26,13 +26,13 @@ import { CONNECTION_NAME_MAX } from "@/app/_lib/connection-form";
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
-import { announceLlmConnectionSaved } from "@/app/_lib/llm-connection-channel";
 import { MASKED } from "@/app/_lib/masked";
-import { LLM_CONNECTION_RESOURCE } from "@/app/_lib/resource-kinds";
+import { connectionResourceOf } from "@/app/_lib/resource-kinds";
 import { CHECK_WORDS, checkNotice, checkedFieldOf } from "@/app/_lib/test-notice";
 import { TOUCH_TARGET } from "@/app/_lib/touch";
 import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
-import { LLM_AREA, SETTINGS_TITLE, areaTitle } from "../../_lib/settings-areas";
+import type { ConnectionDrawerProps } from "../../_lib/connection-drawer";
+import { SETTINGS_TITLE, areaTitle, connectionArea } from "../../_lib/settings-areas";
 import {
   LLM_FIELD,
   LLM_KIND,
@@ -50,7 +50,7 @@ import {
   llmWriteOf,
   splitLlmRefusal,
   type LlmFormValues,
-} from "../_lib/llm-connection-form";
+} from "../../_lib/connections/llm-connection-form";
 
 const FORM_ID = "llm-connection";
 // Which button was pressed with a required box empty.
@@ -77,30 +77,22 @@ type LastCheck = { of: { address: string; apiKey: string }; models: string[] };
  * its name, address and key until a check reaches it. Without `connection`
  * it creates one (`first`: the account has none, so it's the default
  * whatever's ticked); an edit opens on what its last check listed
- * (`reportedModels`). An edit's Used by is a tab. Mount it only while it's
+ * (its `status`'s models). An edit's Used by is a tab. Mount it only while it's
  * wanted, so each opening starts fresh. */
 export function LlmConnectionDrawer({
+  kind,
   open,
   onClose,
   afterLeave,
   connection,
-  reportedModels = [],
+  status,
   first,
   onSaved,
   onGone,
-}: {
-  open: boolean;
-  onClose: () => void;
-  afterLeave: () => void;
-  connection?: ConnectionWire;
-  reportedModels?: string[];
-  first: boolean;
-  onSaved: () => void;
-  /** The connection was deleted elsewhere (a save or its Used by found it
-   * gone): the list closes this and says so. */
-  onGone: () => void;
-}) {
-  const tabs = useUsedByTabs(LLM_CONNECTION_RESOURCE, connection?.id ?? null, open, onGone);
+}: ConnectionDrawerProps<"llm">) {
+  const resource = connectionResourceOf(kind);
+  const reportedModels = status?.available_models ?? [];
+  const tabs = useUsedByTabs(resource, connection?.id ?? null, open, onGone);
   const [values, setValues] = useState<LlmFormValues>(() =>
     connection ? llmFormOf(connection) : emptyLlmForm({ first }),
   );
@@ -189,7 +181,7 @@ export function LlmConnectionDrawer({
       return;
     }
     // The list showing it is the confirmation; the list in another tab hears it.
-    if (res.data.id) announceLlmConnectionSaved({ id: res.data.id, created: !connection });
+    if (res.data.id) resource.channel.announce({ id: res.data.id, created: !connection });
     onSaved();
     onClose();
   }
@@ -439,7 +431,7 @@ export function LlmConnectionDrawer({
           className="text-sm text-muted"
           items={[
             { key: "settings", content: SETTINGS_TITLE },
-            { key: "area", content: areaTitle(LLM_AREA) },
+            { key: "area", content: areaTitle(connectionArea(kind)) },
           ]}
         />
       }
@@ -458,7 +450,7 @@ export function LlmConnectionDrawer({
       }
     >
       <UsedByTabs
-        kind={LLM_CONNECTION_RESOURCE}
+        kind={resource}
         id={connection?.id ?? null}
         label={connection?.name ?? ""}
         form={form}

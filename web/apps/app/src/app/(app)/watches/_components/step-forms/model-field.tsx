@@ -15,7 +15,7 @@ import {
 } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
-import { LLM_CONNECTION_RESOURCE } from "@/app/_lib/resource-kinds";
+import { RESOURCE_KINDS } from "@/app/_lib/resource-kinds";
 import { OutboundLink } from "../../../_components/outbound-link";
 import { ReadFailed } from "../../../_components/read-failed";
 import { choiceOf } from "../../_lib/step-forms/engine";
@@ -67,7 +67,7 @@ export function ModelField({
     }
     void read();
     reread.current = read;
-    const stop = LLM_CONNECTION_RESOURCE.channel.on(() => void read());
+    const stop = RESOURCE_KINDS.llm_connection.channel.on(() => void read());
     const shown = () => {
       if (document.visibilityState === "visible") void read();
     };
@@ -107,7 +107,7 @@ export function ModelField({
           {
             key: "edit",
             content: (
-              <OutboundLink href={LLM_CONNECTION_RESOURCE.routes.edit(runsOn)} className="text-accent">
+              <OutboundLink href={RESOURCE_KINDS.llm_connection.routes.edit(runsOn)} className="text-accent">
                 Edit in Settings
               </OutboundLink>
             ),
@@ -117,7 +117,7 @@ export function ModelField({
     {
       key: "add",
       content: (
-        <OutboundLink href={LLM_CONNECTION_RESOURCE.routes.make} className="text-accent">
+        <OutboundLink href={RESOURCE_KINDS.llm_connection.routes.make} className="text-accent">
           Add a connection
         </OutboundLink>
       ),

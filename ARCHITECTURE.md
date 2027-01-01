@@ -93,14 +93,18 @@ same change.
   (`test_every_resource_kind_has_a_spec`). A connection kind is its
   `CONNECTION_KINDS` entry (the schema's `connection_kinds.py`), read for its
   outbound rules, the class its check answers and the resource kind a step
-  names it as (which keys its `_KIND_SPECS` entry, and which the web reads
-  from the contract's `x-connection-kinds`). Its check sits beside it, one per
-  settings model (`_CHECKS`, `integrations/operations/check.py`), held to
-  every model the entries name by a test. The web's resource kinds are four
-  constants (`WEBHOOK_RESOURCE`, `SIGNAL_RESOURCE`, and
-  `LLM_CONNECTION_RESOURCE` and `SLACK_CONNECTION_RESOURCE` from
-  `connectionResource`), still to become one
-  `Record<ActionResourceKind, ResourceKind>` in the web's connections pages.
+  names it as (which keys its `_KIND_SPECS` entry). Its check sits beside
+  it, one per settings model (`_CHECKS`, `integrations/operations/check.py`),
+  held to every model the entries name by a test. The web reads a kind's
+  label, cardinality, account noun, check answer and step resource from the
+  contract's `x-connection-kinds`, each checked at codegen against the
+  contract's enums (`x-connection-cardinalities`, and `x-action-roles` for
+  the step kinds), and keeps its own words and page for a kind an account
+  keeps several of and a step names in two tables typed over those kinds
+  (`CONNECTION_KINDS_WEB`, `CONNECTION_PAGES`, each drawer pinned to its
+  kind), read by one Settings page (`settings/[kind]`). The web's resource
+  kinds are one table keyed by the server's resource kind (`RESOURCE_KINDS`,
+  held by `satisfies Record<ActionResourceKind, ResourceKind>`).
 - **An unexpected kind fails loudly.** Logic or a write over our own kinds or
   states raises on one it doesn't handle, through the shared preflight check
   where there is one (`SourceService._assert_curated` in
