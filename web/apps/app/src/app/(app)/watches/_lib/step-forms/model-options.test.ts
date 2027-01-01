@@ -23,7 +23,7 @@ const engine = (connectionId: string, name: string, models: string[], defaultMod
   field: null,
   checked_at: "2026-12-28T12:00:00Z",
   checking: false,
-  workspace: null,
+  service_name: null,
 });
 const home = engine("c-home", "Home Ollama", ["qwen3.5:9b", "llama3.2:3b"], "qwen3.5:9b");
 const openai = engine("c-openai", "OpenAI", ["gpt-5.4-mini"], "gpt-5.4-mini");

@@ -313,21 +313,3 @@ class ConnectionMutationResponse(ConnectionWire):
 
     id: str | None = None
     dry_run: bool
-
-
-class ConnectionCheckResponse(BaseModel):
-    """What the service said: `ok`, else `error` (about `field`), and how long; `answered`: it
-    replied, ok or not, vs never reached; `models`: an LLM's (empty for other kinds);
-    `workspace`, `workspace_id`: a Slack connection's workspace, its name and id (None for other kinds);
-    `answers_at`: when a check of unsaved settings couldn't reach the address or found no API
-    there, a nearby address that answers as one (an LLM's), else None."""
-
-    ok: bool
-    answered: bool = False
-    error: str | None = None
-    field: str | None = None
-    duration_ms: int = 0
-    models: list[str] = Field(default_factory=list)
-    workspace: str | None = None
-    workspace_id: str | None = None
-    answers_at: str | None = None

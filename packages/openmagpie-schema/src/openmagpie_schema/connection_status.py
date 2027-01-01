@@ -40,7 +40,7 @@ class ConnectionStatusResponse(BaseModel):
     # What the service calls the account a check last reached (a Slack
     # workspace's name, kept by a check that didn't reach one); None for a
     # kind whose service has one, or before any check reached it.
-    workspace: str | None = None
+    service_name: str | None = None
 
     @classmethod
     def of(cls, report: ConnectionReport | None, *, checking: bool) -> ConnectionStatusResponse:
@@ -60,7 +60,7 @@ class ConnectionStatusResponse(BaseModel):
             field=report.field if up else report.unreachable_field,
             checked_at=report.reported_at,
             checking=checking,
-            workspace=report.service_name(),
+            service_name=report.service_name(),
         )
 
 

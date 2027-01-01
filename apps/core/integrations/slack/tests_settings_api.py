@@ -16,7 +16,7 @@ from auth_api.operations.signup import SignupOperation
 from integrations.models import Connection
 from integrations.slack.manifest import bot_name
 from integrations.testing import SLACK_CHECK_OK, llm_body, slack_body, with_check
-from openmagpie_schema.connections import ConnectionCheckResponse
+from openmagpie_schema.connection_checks import ConnectionCheckResponse, LLMCheckResponse
 
 
 def _signed_in(email: str) -> APIClient:
@@ -72,15 +72,15 @@ class ConnectionStatusesTests(TestCase):
         # By name: Quiet before Zeta, though Zeta was made first.
         self.assertEqual([item["connection_id"] for item in items], [quiet["id"], zeta["id"]])
         checked = items[1]
-        self.assertEqual((checked["available"], checked["workspace"]), (True, "Acme"))
+        self.assertEqual((checked["available"], checked["service_name"]), (True, "Acme"))
         self.assertIsNotNone(checked["checked_at"])
         # Never checked: not available, with nothing to say yet.
-        self.assertEqual((items[0]["checked_at"], items[0]["workspace"]), (None, None))
+        self.assertEqual((items[0]["checked_at"], items[0]["service_name"]), (None, None))
 
     def test_llm_connections_list_the_default_first(self) -> None:
-        first = self._create(llm_body(name="b-first"), ConnectionCheckResponse(ok=True, models=["m1"]))
+        first = self._create(llm_body(name="b-first"), LLMCheckResponse(ok=True, models=["m1"]))
         second = self._create(
-            {**llm_body(name="a-second"), "is_default": True}, ConnectionCheckResponse(ok=True, models=["m1"])
+            {**llm_body(name="a-second"), "is_default": True}, LLMCheckResponse(ok=True, models=["m1"])
         )
         items = self._statuses("llm").json()["items"]
         self.assertEqual([item["connection_id"] for item in items], [second["id"], first["id"]])

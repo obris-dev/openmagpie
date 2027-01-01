@@ -21,7 +21,7 @@ from typing import Any
 
 from django.db import transaction
 
-from openmagpie_schema.resource_refusals import in_use_response
+from openmagpie_schema.resource_refusals import ResourceInUseResponse, in_use_response
 from openmagpie_schema.resources import ResourceUse, ResourceUsedByResponse
 from openmagpie_schema.watch import WatchListResponse
 from openmagpie_schema.watch_actions import ActionResource
@@ -61,7 +61,7 @@ class ResourceInUseError(Exception):
         self.used = used
         self.kind = kind
 
-    def refusal(self) -> ResourceUsedByResponse:
+    def refusal(self) -> ResourceInUseResponse:
         return in_use_response(self.kind, self.used, str(self))
 
 

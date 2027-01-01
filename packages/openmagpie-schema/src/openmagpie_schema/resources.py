@@ -1,10 +1,8 @@
 """What uses a saved resource a step points at (a saved webhook, a saved
 OpenBower signal, an LLM or a Slack connection: `ActionResourceKind`): its
-Used by, the watches with a step that points at it, newest first. Each
-kind's delete refused while any do is this shape with its own code
-(`WebhookInUseResponse`, `OpenBowerSignalInUseResponse`,
-`LLMConnectionInUseResponse`, `SlackConnectionInUseResponse`, one per kind
-in `resource_refusals.IN_USE_RESPONSES`)."""
+Used by, the watches with a step that points at it, newest first. A
+delete refused while any do is this shape with its kind and code
+(`resource_refusals.ResourceInUseResponse`)."""
 
 from __future__ import annotations
 

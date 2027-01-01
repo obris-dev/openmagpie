@@ -11,7 +11,7 @@ describe("a connection's status", () => {
     field: null,
     problem: null,
     unreachable_reason: null,
-    workspace: null,
+    service_name: null,
   };
   const checked: ConnectionStatusResponse = { ...unchecked, available: true, checked_at: "2026-12-29T10:00:00Z" };
 

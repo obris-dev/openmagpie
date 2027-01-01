@@ -11,7 +11,8 @@ import sys
 import typer
 import yaml
 
-from openmagpie_schema.webhooks import WebhookInUseResponse
+from openmagpie_schema.resource_refusals import in_use_code
+from openmagpie_schema.watch_enums import ActionResourceKind
 
 from ... import console
 from ...api.webhook import WebhookInput, WebhookMutationResponse, WebhookWire
@@ -36,8 +37,8 @@ from .._shared import (
 from ._apps import WEBHOOK_TEMPLATE_YAML, webhook_app
 from ._render import _WEBHOOK_COLUMNS, _print_webhook
 
-# The refused delete's code, from the contract (as `feed delete`'s).
-WEBHOOK_IN_USE = WebhookInUseResponse.model_fields["error"].default
+# The refused delete's code (`in_use_code`, shared with the server).
+WEBHOOK_IN_USE = in_use_code(ActionResourceKind.WEBHOOK)
 
 # ── Template ───────────────────────────────────────────────────────────
 

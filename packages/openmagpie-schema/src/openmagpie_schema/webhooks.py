@@ -8,14 +8,12 @@ masked value back keeps the saved one (`target_restored`).
 """
 
 from datetime import datetime
-from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from openmagpie_schema.text import StoredStr
 from openmagpie_schema.watch_enums import WebhookMethod
 
-from .resources import ResourceUsedByResponse
 from .send_test import TestSendResponse
 from .watch_actions import WebhookAuth, WebhookTarget
 
@@ -88,13 +86,3 @@ class WebhookTestInput(WebhookTarget):
 class WebhookTestResponse(TestSendResponse):
     """What Settings' test of a webhook got back: a test send's answer, the
     status only (nothing the receiver said is read)."""
-
-
-class WebhookInUseResponse(ResourceUsedByResponse):
-    """`DELETE /v1/webhooks/{id}` refused (409) while steps send to it: the
-    newest few watches they're in (`next_cursor` reads the rest from
-    `GET /v1/webhooks/{id}/used-by`); point their steps at another webhook,
-    or a URL of their own, first."""
-
-    error: Literal["webhook_in_use"] = "webhook_in_use"
-    detail: str

@@ -192,14 +192,25 @@ export type {
 // name, or another step's output (`{step, field}`).
 export type { InputRef } from "./generated";
 
-// What uses a saved resource a step points at (a saved webhook or signal):
-// its Used by, the shape each kind's in-use delete refusal extends.
-export { ResourceUsedByResponseSchema } from "./generated";
-export type { ResourceUse, ResourceUsedByResponse } from "./generated";
+// What uses a resource a step points at (a saved webhook or signal, an LLM
+// or a Slack connection): its Used by, and its delete refused while steps use
+// it (the Used by shape with its kind).
+export {
+  ActionResourceKindSchema,
+  ResourceInUseCodeSchema,
+  ResourceInUseResponseSchema,
+  ResourceUsedByResponseSchema,
+} from "./generated";
+export type {
+  ActionResourceKind,
+  ResourceInUseCode,
+  ResourceInUseResponse,
+  ResourceUse,
+  ResourceUsedByResponse,
+} from "./generated";
 
 export {
   WebhookInputSchema,
-  WebhookInUseResponseSchema,
   WebhookListResponseSchema,
   WebhookMutationResponseSchema,
   WebhookTestInputSchema,
@@ -208,7 +219,6 @@ export {
 } from "./generated";
 export type {
   WebhookInput,
-  WebhookInUseResponse,
   WebhookListResponse,
   WebhookMutationResponse,
   WebhookTestInput,
@@ -224,6 +234,7 @@ export type {
 // it can't use, a delete of one in use (a delete of the default shows the
 // server's words, as any other coded refusal of a delete).
 export {
+  CONNECTION_KIND_FACTS,
   ConnectionCheckInputSchema,
   ConnectionCheckResponseSchema,
   ConnectionInputSchema,
@@ -236,17 +247,19 @@ export {
   ConnectionStatusListResponseSchema,
   ConnectionStatusResponseSchema,
   ConnectionWireSchema,
-  LLMConnectionInUseResponseSchema,
+  LLMCheckResponseSchema,
+  SlackCheckResponseSchema,
   OpenAICompatSettingsSchema,
   ReasoningEffortSchema,
   SlackAppResponseSchema,
-  SlackConnectionInUseResponseSchema,
   SlackSettingsSchema,
 } from "./generated";
 export type {
   ConnectionCheckInput,
   ConnectionCheckResponse,
   ConnectionInput,
+  LLMCheckResponse,
+  SlackCheckResponse,
   ConnectionKind,
   ConnectionListResponse,
   ConnectionMutationResponse,
@@ -256,10 +269,8 @@ export type {
   ConnectionStatusListResponse,
   ConnectionStatusResponse,
   ConnectionWire,
-  LLMConnectionInUseResponse,
   ReasoningEffort,
   SlackAppResponse,
-  SlackConnectionInUseResponse,
   SlackSettings,
 } from "./generated";
 
@@ -273,7 +284,6 @@ export {
   OpenBowerSignalCreateSchema,
   OpenBowerSignalEditSchema,
   OpenBowerSignalImportSchema,
-  OpenBowerSignalInUseResponseSchema,
   OpenBowerSignalListResponseSchema,
   OpenBowerSignalMutationResponseSchema,
   OpenBowerSignalWireSchema,
@@ -285,7 +295,6 @@ export type {
   OpenBowerSignalCreate,
   OpenBowerSignalEdit,
   OpenBowerSignalImport,
-  OpenBowerSignalInUseResponse,
   OpenBowerSignalListResponse,
   OpenBowerSignalMutationResponse,
   OpenBowerSignalWire,

@@ -25,8 +25,9 @@ from openmagpie_schema.openbower import (
     OpenBowerSignalCreate,
     OpenBowerSignalEdit,
     OpenBowerSignalImport,
-    OpenBowerSignalInUseResponse,
 )
+from openmagpie_schema.resource_refusals import in_use_code
+from openmagpie_schema.watch_enums import ActionResourceKind
 
 from ... import console
 from ...api.openbower import OpenBowerSignalMutationResponse, OpenBowerSignalWire
@@ -60,8 +61,8 @@ from ._render import _SIGNAL_COLUMNS, _print_signal
 URL_FLAG = "--webhook-url"
 _URL_PROMPT = "Webhook URL"
 
-# The refused delete's code, from the contract (as `webhook delete`'s).
-SIGNAL_IN_USE = OpenBowerSignalInUseResponse.model_fields["error"].default
+# The refused delete's code (`in_use_code`, shared with the server).
+SIGNAL_IN_USE = in_use_code(ActionResourceKind.OPENBOWER_SIGNAL)
 
 
 class _Write(StrEnum):

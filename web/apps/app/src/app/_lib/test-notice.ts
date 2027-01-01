@@ -49,15 +49,19 @@ export function checkedFieldOf(result: ConnectionCheckResponse, shown: readonly 
 }
 
 /** A connection's Check key (Check connection: `worked` "Connection works"),
- * the facts led by the account it reached when its service has several (a
- * Slack workspace: "Acme | 212 ms"). A failure about a setting the form
- * shows is said under its box too (`saidUnderField`), so the notification
- * only says the check failed. */
+ * the facts led by the account it reached when its kind's check says one
+ * (`account`, a Slack workspace: "Acme | 212 ms"). A failure about a setting
+ * the form shows is said under its box too (`saidUnderField`), so the
+ * notification only says the check failed. */
 export function checkNotice(
   result: ConnectionCheckResponse,
-  { saidUnderField, worked = CHECK_WORDS.KEY_WORKS }: { saidUnderField: boolean; worked?: string },
+  {
+    saidUnderField,
+    worked = CHECK_WORDS.KEY_WORKS,
+    account = null,
+  }: { saidUnderField: boolean; worked?: string; account?: string | null },
 ): NotifyOptions {
-  const meta = [result.workspace ?? "", facts(null, result.duration_ms) ?? ""].filter(Boolean).join(" | ") || undefined;
+  const meta = [account ?? "", facts(null, result.duration_ms) ?? ""].filter(Boolean).join(" | ") || undefined;
   if (result.ok) return { title: worked, meta };
   const body = saidUnderField ? undefined : (result.error ?? undefined);
   return { title: CHECK_WORDS.FAILED, body, meta, isError: true };

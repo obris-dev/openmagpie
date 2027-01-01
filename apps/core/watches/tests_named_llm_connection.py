@@ -24,10 +24,10 @@ from integrations.models import Connection
 from integrations.services import ConnectionService
 from openmagpie_schema.connection_reports import LLM_REPORT_MODELS_MAX, LLMReport, llm_serves
 from openmagpie_schema.connections import OpenAICompatSettings, OpenBowerSettings
-from openmagpie_schema.resource_refusals import IN_USE_RESPONSES
+from openmagpie_schema.resource_refusals import ResourceInUseResponse
 from openmagpie_schema.watch import build_watch_action_input
 from openmagpie_schema.watch_actions import SemanticFilterConfig
-from openmagpie_schema.watch_enums import ActionResourceKind, WatchActionRunState
+from openmagpie_schema.watch_enums import WatchActionRunState
 from watches import run_messages
 from watches.actions.semantic_filter import SemanticFilterAction
 from watches.models import Watch, WatchAction
@@ -291,15 +291,15 @@ class StepConnectionUseTests(_Steps):
         self.assertEqual(self.client.delete(f"/v1/connections/{theirs}").status_code, 404)
         self.assertTrue(Connection.objects.filter(id=theirs).exists())
 
-    def test_every_resource_kind_has_its_in_use_refusal(self) -> None:
-        self.assertEqual(set(IN_USE_RESPONSES), set(ActionResourceKind))
-
     def test_its_delete_is_refused_while_a_step_names_it_then_it_goes(self) -> None:
         made = self._watch(_filter(connection_id=self.lab), name="Hiring").json()
         refused = self.client.delete(f"/v1/connections/{self.lab}")
         self.assertEqual(refused.status_code, 409, refused.content)
         body = refused.json()
-        self.assertEqual((body["error"], body["watch_count"]), ("llm_connection_in_use", 1))
+        self.assertEqual(
+            (body["error"], body["resource_kind"], body["watch_count"]), ("llm_connection_in_use", "llm_connection", 1)
+        )
+        ResourceInUseResponse.model_validate(body)
         self.assertEqual(
             body["detail"],
             "Used in 1 watch (Hiring). Point the steps that run on it at another connection, or the default, first.",

@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { RESULT, isGone } from "@magpie/api-utils";
-import { ResourceUsedByResponseSchema, type ResourceUsedByResponse } from "@magpie/schema";
+import type { ResourceUsedByResponse } from "@magpie/schema";
 import { Button, DeleteQuestion, Dialog, Skeleton, formatCount, useNotification } from "@magpie/ui";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
+import { inUseRefusalOf } from "@/app/_lib/in-use-refusal";
 import { SLOW_READ_MS } from "@/app/_lib/slow-read";
 import type { ResourceKind } from "@/app/_lib/resource-kind";
 import { ReadFailed } from "../../_components/read-failed";
@@ -34,8 +35,7 @@ export function useDeleteTarget<T extends { id: string; name: string }>() {
  * Slack connection), after a yes or no. One a step uses can't be deleted: the dialog says so with the
  * steps to change, read when it opens (a failed read says so, with Retry,
  * above the question: Delete still sends, and the server refuses one in use)
- * (and from a refusal, coded the kind's
- * `inUseCode`, should a step have picked it since). Another coded refusal
+ * (and from a refusal naming the kind, should a step have picked it since). Another coded refusal
  * (the default LLM connection while others are left) lands on the server's
  * words, with Close. The question says what
  * happens (the kind's `outcome`). One deleted meanwhile (another tab) is the
@@ -88,11 +88,9 @@ export function DeleteInUseDialog({
       onDeleted();
       return;
     }
-    const refusal = res.code === kind.inUseCode ? ResourceUsedByResponseSchema.safeParse(res.body) : null;
-    if (refusal?.success) {
-      // A refusal means at least one watch, whatever an older API's body says.
-      const watches = refusal.data.watches ?? [];
-      setRefused({ ...refusal.data, watches, watch_count: Math.max(refusal.data.watch_count ?? 0, watches.length, 1) });
+    const refusal = inUseRefusalOf(res.body, kind.resourceKind);
+    if (refusal) {
+      setRefused(refusal);
       return;
     }
     if (res.code) {

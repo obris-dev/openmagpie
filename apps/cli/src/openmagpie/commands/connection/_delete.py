@@ -18,7 +18,7 @@ from openmagpie_schema.connection_kinds import CONNECTION_KINDS
 from openmagpie_schema.connection_refusals import (
     ConnectionDefaultDeleteRefusedResponse,
 )
-from openmagpie_schema.resource_refusals import IN_USE_RESPONSES
+from openmagpie_schema.resource_refusals import in_use_code
 
 from ... import console
 from ...api.connection import ConnectionWire
@@ -33,9 +33,7 @@ from ._kinds import known_kind, label
 _DEFAULT_DELETE_REFUSED = ConnectionDefaultDeleteRefusedResponse.model_fields["error"].default
 # The codes of the refusal a connection's delete gets while a step uses it.
 _IN_USE = frozenset(
-    IN_USE_RESPONSES[resource].model_fields["error"].default
-    for spec in CONNECTION_KINDS.values()
-    if (resource := spec.step_resource) is not None
+    in_use_code(resource) for spec in CONNECTION_KINDS.values() if (resource := spec.step_resource) is not None
 )
 
 

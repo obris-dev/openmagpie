@@ -178,6 +178,35 @@ if (badKind) {
 out += "/** Each step kind's role in its chain and whether a step of it can send a test. */\n";
 out += `export const ACTION_KIND_FACTS = ${JSON.stringify(actionKinds, null, 2)} as const;\n`;
 
+// Each connection kind's check answer and the resource kind a step names one
+// as, as the contract lists them (`x-connection-kinds`, from CONNECTION_KINDS).
+const connectionKinds = doc["x-connection-kinds"];
+if (!connectionKinds || typeof connectionKinds !== "object" || Array.isArray(connectionKinds)) {
+  process.stderr.write(
+    `Contract has no x-connection-kinds (built by an older tools/schema_sync?): ${CONTRACT}\n` +
+      "Regenerate it with tools/schema_sync or fix OPENMAGPIE_SCHEMA_JSON.\n",
+  );
+  process.exit(1);
+}
+const badConnection = Object.entries(connectionKinds).find(
+  ([, facts]) =>
+    typeof facts?.check_result !== "string" ||
+    !(facts.check_result in defs) ||
+    !(facts.step_resource === null || typeof facts.step_resource === "string"),
+);
+if (badConnection) {
+  process.stderr.write(
+    `Contract's x-connection-kinds entry ${badConnection[0]} needs a check_result it defines and a step_resource: ${CONTRACT}\n`,
+  );
+  process.exit(1);
+}
+out += "/** Each connection kind's check answer and the resource kind a step names one as (null: none). */\n";
+out += "export const CONNECTION_KIND_FACTS = {\n";
+for (const [kind, facts] of Object.entries(connectionKinds)) {
+  out += `  ${JSON.stringify(kind)}: { checkResult: ${facts.check_result}Schema, stepResource: ${JSON.stringify(facts.step_resource)} },\n`;
+}
+out += "} as const;\n";
+
 // Strip trailing whitespace the tool leaves on some lines so the committed
 // artifact passes the repo's whitespace check (formatting hygiene, not a
 // content rewrite).

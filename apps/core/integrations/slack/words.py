@@ -41,7 +41,6 @@ NOT_SLACK = "{address} answered, but not as Slack's API. Check the API address."
 UNREACHABLE = "Can't reach Slack's API at {address}. Check the API address, and that this server can reach it."
 NOT_CALLABLE = "{address} isn't an address this server can call. Check it."
 BLOCKED = "This server can't connect to {address}: {reason}."
-ANOTHER_WORKSPACE = "This bot token is for another workspace ({workspace}). Add it as a new Slack connection."
 OTHER = "Slack refused the bot token ({error}). Copy the app's Bot User OAuth Token again."
 
 # The coded 409's (`ConnectionNeeded`): what's wrong, no page or command.

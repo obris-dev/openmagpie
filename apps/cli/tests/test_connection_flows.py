@@ -26,9 +26,9 @@ from openmagpie.commands._shared.upgrade import UPGRADE_HINT
 from openmagpie.commands.connection import _check, _crud, _delete, _kinds
 from openmagpie.commands.watch import _bower
 from openmagpie.http.errors import ApiError
+from openmagpie_schema.connection_checks import ConnectionCheckResponse
 from openmagpie_schema.connection_status import ConnectionStatusResponse
 from openmagpie_schema.connections import (
-    ConnectionCheckResponse,
     ConnectionKind,
     ConnectionListResponse,
     ConnectionWire,

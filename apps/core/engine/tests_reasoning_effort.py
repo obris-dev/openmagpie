@@ -21,7 +21,8 @@ from engine.tests import PAYLOAD, _client, _patch_client
 from engine.tests import _engine as _shared_engine
 from integrations.services import ConnectionService
 from integrations.testing import with_report_check
-from openmagpie_schema.connections import ConnectionCheckResponse, OpenAICompatSettings, ReasoningEffort
+from openmagpie_schema.connection_checks import LLMCheckResponse
+from openmagpie_schema.connections import OpenAICompatSettings, ReasoningEffort
 from openmagpie_schema.watch_actions import ExtractField
 
 JUDGED = json.dumps({"score": 0.9, "reason": "asks for one"})
@@ -146,7 +147,7 @@ class EngineStatusTests(TestCase):
         llm = OpenAICompatSettings(base_url="http://llm.test/v1", default_model="m", reasoning_effort=effort)
         ConnectionService(account_id=account_id).seed(user_id=str(user.id), settings=llm)
         out = StringIO()
-        with with_report_check(ConnectionCheckResponse(ok=True, models=["m"])):
+        with with_report_check(LLMCheckResponse(ok=True, models=["m"])):
             call_command("engine_status", stdout=out)
         return out.getvalue()
 
@@ -163,7 +164,7 @@ class EngineStatusTests(TestCase):
     def test_an_email_names_its_account_and_one_without_a_connection_exits_1(self) -> None:
         self._status(None)
         SignupOperation(email="other@example.com", password="Str0ng-Passw0rd!").run()
-        with with_report_check(ConnectionCheckResponse(ok=True, models=["m"])):
+        with with_report_check(LLMCheckResponse(ok=True, models=["m"])):
             call_command("engine_status", "--email", "Status@Example.com", stdout=StringIO())
             with self.assertRaisesMessage(CommandError, "has no LLM connection"):
                 call_command("engine_status", "--email", "other@example.com", stdout=StringIO())

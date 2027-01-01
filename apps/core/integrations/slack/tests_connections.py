@@ -11,10 +11,9 @@ from rest_framework.test import APIClient
 
 from accounts.services import AccountService
 from auth_api.operations.signup import SignupOperation
-from integrations.slack.words import ANOTHER_WORKSPACE
 from integrations.testing import SLACK_CHECK_OK as ACME
 from integrations.testing import llm_body, slack_body, with_check
-from openmagpie_schema.connections import ConnectionCheckResponse
+from openmagpie_schema.connection_checks import ConnectionCheckResponse, LLMCheckResponse
 
 CLIENT = "integrations.slack.services.client"
 
@@ -72,10 +71,18 @@ class SlackConnectionTests(TestCase):
         url = f"/v1/connections/{created['id']}"
         resp = self._save("put", url, slack_body("xoxb-globex-token"), workspace("Globex", "T2"))
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertEqual(resp.json(), {"bot_token": [ANOTHER_WORKSPACE.format(workspace="Globex")]})
+        words = "This bot token is for another workspace (Globex). Add it as a new Slack connection."
+        self.assertEqual(resp.json(), {"bot_token": [words]})
         # A new token for the same workspace (a reinstalled app) saves.
         resp = self._save("put", url, slack_body("xoxb-new-token"), workspace("Acme", "T1"))
         self.assertEqual(resp.status_code, 200, resp.content)
+
+    def test_checking_a_token_for_another_workspace_says_so_under_it(self) -> None:
+        created = self._save("post", "/v1/connections", slack_body(), workspace("Acme", "T1")).json()
+        body = {**slack_body("xoxb-globex-token"), "connection_id": created["id"]}
+        checked = self._save("post", "/v1/connections/check", body, workspace("Globex", "T2")).json()
+        # FAILS (the drawer says Works, then the save is refused) if only a save holds the edit to its workspace.
+        self.assertEqual((checked["ok"], checked["field"], checked["workspace"]), (False, "bot_token", "Globex"))
 
     def test_a_check_slack_refuses_isnt_saved_and_says_why_under_its_setting(self) -> None:
         no = ConnectionCheckResponse(ok=False, answered=True, error="Slack didn't accept it.", field="bot_token")
@@ -122,7 +129,7 @@ class SlackConnectionTests(TestCase):
         self.assertIn("Can't reach Slack's API", resp.json()["detail"])
 
     def test_a_connection_that_isnt_slacks_has_no_channels(self) -> None:
-        with with_check(ConnectionCheckResponse(ok=True, models=["m1"])):
+        with with_check(LLMCheckResponse(ok=True, models=["m1"])):
             llm = self.client.post("/v1/connections", llm_body(), format="json").json()
         self.assertEqual(self._channels(llm["id"]).status_code, 404)
 

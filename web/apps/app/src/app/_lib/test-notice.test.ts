@@ -64,16 +64,16 @@ describe("a test's notification", () => {
 });
 
 describe("a check's notification", () => {
-  const failed: ConnectionCheckResponse = { ok: false, answered: true, error: "That key isn't valid.", field: "api_key", duration_ms: 210, answers_at: null, workspace: null, workspace_id: null };
+  const failed: ConnectionCheckResponse = { ok: false, answered: true, error: "That key isn't valid.", field: "api_key", duration_ms: 210 };
 
-  const works: ConnectionCheckResponse = { ok: true, answered: true, error: null, field: null, duration_ms: 180, answers_at: null, workspace: null, workspace_id: null };
+  const works: ConnectionCheckResponse = { ok: true, answered: true, error: null, field: null, duration_ms: 180 };
 
   it("says the key works, and how long the check took", () => {
     expect(checkNotice(works, { saidUnderField: false })).toEqual({ title: "Key works", meta: "180 ms" });
   });
 
-  it("names the workspace a check reached, before how long it took", () => {
-    expect(checkNotice({ ...works, workspace: "Acme" }, { saidUnderField: false })).toEqual({
+  it("names the account a check reached (a Slack workspace), before how long it took", () => {
+    expect(checkNotice(works, { saidUnderField: false, account: "Acme" })).toEqual({
       title: "Key works",
       meta: "Acme | 180 ms",
     });
