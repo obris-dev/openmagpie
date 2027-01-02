@@ -57,7 +57,16 @@ from .extract import (
 )
 from .log import LogConfig, LogResult
 from .semantic_filter import ScoreScale, SemanticFilterConfig, SemanticFilterResult
-from .slack import SLACK_FIELDS_MAX, SLACK_MESSAGE_MAX, SlackConfig, SlackField, SlackResult
+from .slack import (
+    SLACK_FIELDS_MAX,
+    SLACK_MESSAGE_MAX,
+    SlackChannelRecipient,
+    SlackConfig,
+    SlackField,
+    SlackRecipient,
+    SlackResult,
+    SlackUserRecipient,
+)
 from .webhook import (
     WebhookConfig,
     WebhookItem,
@@ -107,9 +116,12 @@ __all__ = [
     "SecretNotKeptError",
     "SemanticFilterConfig",
     "SemanticFilterResult",
+    "SlackChannelRecipient",
     "SlackConfig",
     "SlackField",
+    "SlackRecipient",
     "SlackResult",
+    "SlackUserRecipient",
     "StepOutput",
     "WatchActionConfigBase",
     "WatchActionConfigSummary",

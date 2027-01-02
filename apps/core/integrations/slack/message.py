@@ -1,7 +1,7 @@
 """A Slack message of cards, as `chat.postMessage` takes it (Block Kit):
 the card for one item (`SlackCard`: its title linked to it, its fields as
 `Label: value`, where it came from), and the message one post carries
-(`SlackMessage`: the channel, an optional line, the cards; a digest's
+(`SlackMessage`: the channel or user, an optional line, the cards; a digest's
 also says how many and over which window; a test's says it's one). What's
 in it is the caller's (a watch step's); its shape, Slack's escaping and its
 limits are here. Every text from a post is escaped, and every mrkdwn text
@@ -55,8 +55,8 @@ class SlackCard:
 
 @dataclass(frozen=True)
 class SlackMessage:
-    """What one post carries: `channel` (its id), `line` above the cards
-    (none when empty), the `cards` (at most `CARDS_MAX`), and the watch
+    """What one post carries: `channel` (the channel's or the user's id:
+    `chat.postMessage` takes either), `line` above the cards (none when empty), the `cards` (at most `CARDS_MAX`), and the watch
     they're from. A digest's (`window`: its start and end) says how many and
     over which window at the top, of how many in all (`window_total`) when
     the window takes more than one message; an instant one names the watch

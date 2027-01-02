@@ -1,26 +1,34 @@
-"""The slack kind: delivery to a Slack channel through a Slack connection.
+"""The slack kind: delivery to a Slack channel, or to a user, through a
+Slack connection.
 
 Each item becomes a card in a message the connection's app posts: the
 step's message line, the item's title linked to it, and the fields its
 `fields` list names, each as `Label: value` in the list's order (a list, as
 a map's keys aren't kept in order once saved). A digest is one
 message of cards. Where it posts is a saved Slack connection
-(`connection_id`, its bot token read from the vault at send time) and a
-channel of its workspace (`channel_id`, and its name as Slack gave it when
-the step was saved, `channel_name`). No secret is in a step's config.
+(`connection_id`, its bot token read from the vault at send time) and its
+`recipient`: a channel of its workspace or one of its users (the post goes
+to the app's messages with them), by id, with its name as Slack gave it
+when the step was saved. No secret is in a step's config.
 """
 
 from __future__ import annotations
 
-import re
-from typing import Any, ClassVar
+from typing import Annotated, Any, ClassVar, Literal, cast
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from openmagpie_schema.text import StoredStr
 from openmagpie_schema.watch_enums import ActionResourceKind, WatchActionKind
 
-from ..slack import SLACK_CHANNEL_ID_MAX, SLACK_CHANNEL_NAME_MAX
+from ..slack import (
+    SLACK_CHANNEL_NAME_MAX,
+    SLACK_USER_NAME_MAX,
+    SlackRecipientKind,
+    is_channel_id,
+    is_dm_id,
+    is_user_id,
+)
 from ._delivery import DeliveryConfigBase
 from ._inputs import InputKey, InputRef, MissingInput
 from .base import RESOURCE_ID_MAX, ActionResource, WatchActionConfigBase, WatchActionConfigSummary
@@ -31,10 +39,87 @@ SLACK_REFUSAL_MAX_LENGTH = 100
 # The most fields a card shows, and the longest message line above the cards.
 SLACK_FIELDS_MAX = 10
 SLACK_MESSAGE_MAX = 300
-# A channel's id as Slack writes one: C (or G, an older private channel),
-# then capitals and digits (C0123ABCD). A person's (U, W) or a DM's (D) id
-# isn't a channel's.
-_CHANNEL_ID = re.compile(r"[CG][A-Z0-9]+")
+# The description of a recipient's `name`: the server fills it.
+_NAME_FILLED = "Its name when the step was last saved: the server fills it, what a client sends is replaced."
+
+
+def _stripped(v: object) -> object:
+    return v.strip() if isinstance(v, str) else v
+
+
+class SlackChannelRecipient(BaseModel):
+    """A channel of the connection's workspace, by id (the connection's app
+    must be in it), and its name as Slack gave it when the step was saved."""
+
+    kind: Literal[SlackRecipientKind.CHANNEL]
+    id: str = Field(description="The channel's id as Slack lists it (it starts with C or G).")
+    name: StoredStr = Field(
+        default="", max_length=SLACK_CHANNEL_NAME_MAX, description=_NAME_FILLED, json_schema_extra={"readOnly": True}
+    )
+
+    # Forbid, not ignore as `auth` does: a recipient an older reader can't
+    # fit reads as unreadable (`config_unreadable`) without failing the
+    # watch, while ignore would let that reader's edit drop a setting added
+    # later, which nothing guards inside `recipient`.
+    model_config = {"extra": "forbid", "hide_input_in_errors": True}
+
+    @field_validator("id", "name", mode="before")
+    @classmethod
+    def _strip(cls, v: object) -> object:
+        return _stripped(v)
+
+    @field_validator("id")
+    @classmethod
+    def _check_id(cls, v: str) -> str:
+        if is_channel_id(v):
+            return v
+        if is_user_id(v):
+            raise ValueError("that's a person's id: use `kind: user`")
+        if is_dm_id(v):
+            raise ValueError("that's a direct message's id: use `kind: user` with the person's id")
+        raise ValueError("use the channel's id as Slack lists it (it starts with C or G), not its name")
+
+    def label(self) -> str:
+        """The channel as a person reads it: `#name`, or its id while its name isn't known."""
+        return f"#{self.name}" if self.name else f"channel {self.id}"
+
+
+class SlackUserRecipient(BaseModel):
+    """One of the workspace's users, by id (the post goes to the app's
+    messages with them), and the name people saw them by when the step was
+    saved."""
+
+    kind: Literal[SlackRecipientKind.USER]
+    id: str = Field(description="The person's id as Slack lists it (it starts with U or W).")
+    name: StoredStr = Field(
+        default="", max_length=SLACK_USER_NAME_MAX, description=_NAME_FILLED, json_schema_extra={"readOnly": True}
+    )
+
+    model_config = {"extra": "forbid", "hide_input_in_errors": True}  # as `SlackChannelRecipient`'s
+
+    @field_validator("id", "name", mode="before")
+    @classmethod
+    def _strip(cls, v: object) -> object:
+        return _stripped(v)
+
+    @field_validator("id")
+    @classmethod
+    def _check_id(cls, v: str) -> str:
+        if is_user_id(v):
+            return v
+        if is_channel_id(v):
+            raise ValueError("that's a channel's id: use `kind: channel`")
+        if is_dm_id(v):
+            raise ValueError("that's a direct message's id: give the person's id (it starts with U or W)")
+        raise ValueError("use the person's id as Slack lists it (it starts with U or W), not their name")
+
+    def label(self) -> str:
+        """The user as a person reads them: `@name`, or their id while their name isn't known."""
+        return f"@{self.name}" if self.name else f"person {self.id}"
+
+
+# Where a Slack step posts: one channel or one user, told apart by `kind`.
+SlackRecipient = Annotated[SlackChannelRecipient | SlackUserRecipient, Field(discriminator="kind")]
 
 
 class SlackField(BaseModel):
@@ -51,15 +136,17 @@ class SlackField(BaseModel):
 class SlackConfig(DeliveryConfigBase):
     """Config for a WatchAction with kind == 'slack'.
 
-    Posts to channel `channel_id` of the workspace of Slack connection
-    `connection_id`; the connection's app must be in the channel. `message`
-    is an optional line above the cards. `fields` lists each line a card
-    shows, in order: its label and the input that fills it (`SlackField`:
-    `[{"label": "Points", "input": "score"}]`); an item lacking one leaves
-    its line out. The title linked to the item is on every card, not a field.
-    `channel_name` is the channel's name as Slack gave it when the step was
-    last saved, for showing the step: the server fills it (what a client
-    sends is replaced), keeping the saved one for the same channel.
+    Posts through Slack connection `connection_id` to its `recipient`: one
+    of its workspace's channels (`{"kind": "channel", "id": "C0123ABCD"}`;
+    the connection's app must be in it) or one of its users (`{"kind":
+    "user", "id": "U0123ABCD"}`, in the app's messages with them). The
+    recipient's `name` is as Slack gave it when the step was last saved,
+    for showing the step: the server fills it (what a client sends is
+    replaced), keeping the saved one for the same recipient. `message` is an
+    optional line above the cards. `fields` lists each line a card shows, in
+    order: its label and the input that fills it (`SlackField`: `[{"label":
+    "Points", "input": "score"}]`); an item lacking one leaves its line out.
+    The title linked to the item is on every card, not a field.
     `delivery` / `digest_interval_seconds` (from the base) pick instant vs
     batched."""
 
@@ -67,13 +154,7 @@ class SlackConfig(DeliveryConfigBase):
     INPUT_MAP_FIELD: ClassVar[str] = "fields"
 
     connection_id: StoredStr = Field(description="The Slack connection to post through.")
-    channel_id: str = Field(description="The channel to post to: its id as Slack lists it.")
-    channel_name: StoredStr = Field(
-        default="",
-        max_length=SLACK_CHANNEL_NAME_MAX,
-        description="The channel's name when the step was last saved: the server fills it, what a client sends is replaced.",
-        json_schema_extra={"readOnly": True},
-    )
+    recipient: SlackRecipient = Field(description="The channel or the person to post to.")
     message: StoredStr = Field(default="", max_length=SLACK_MESSAGE_MAX)
     fields: list[SlackField] = Field(default_factory=list, max_length=SLACK_FIELDS_MAX)
 
@@ -86,18 +167,22 @@ class SlackConfig(DeliveryConfigBase):
             raise ValueError("`connection_id` isn't a Slack connection's id; pick one of the account's")
         return v
 
-    @field_validator("channel_id")
+    @field_validator("recipient", mode="before")
     @classmethod
-    def _check_channel_id(cls, v: str) -> str:
-        v = v.strip()
-        if not v or len(v) > SLACK_CHANNEL_ID_MAX or not _CHANNEL_ID.fullmatch(v):
-            raise ValueError("use the channel's id as Slack lists it (it starts with C or G), not its name")
+    def _check_recipient_kind(cls, v: object) -> object:
+        """A recipient it can't tell the kind of is refused in its own words,
+        before the union's (which would name its tags as Python writes them)."""
+        kinds = " or ".join(f"`{kind.value}`" for kind in SlackRecipientKind)
+        if not isinstance(v, dict):
+            raise ValueError(f"give the recipient as an object: its `kind` ({kinds}) and `id`")
+        if cast("dict[str, object]", v).get("kind") not in {kind.value for kind in SlackRecipientKind}:
+            raise ValueError(f"the recipient's `kind` is {kinds} (a person is `user`)")
         return v
 
-    @field_validator("message", "channel_name", mode="before")
+    @field_validator("message", mode="before")
     @classmethod
     def _strip(cls, v: object) -> object:
-        return v.strip() if isinstance(v, str) else v
+        return _stripped(v)
 
     @model_validator(mode="after")
     def _labels_once(self) -> SlackConfig:
@@ -123,23 +208,19 @@ class SlackConfig(DeliveryConfigBase):
         return self.model_dump(mode="json")  # no secret: the bot token is the connection's
 
     def summary(self) -> WatchActionConfigSummary:
-        return WatchActionConfigSummary(detail=f"Slack {self.channel_label()} ({self.delivery_label()})")
-
-    def channel_label(self) -> str:
-        """The channel as a person reads it: `#name`, or its id while its
-        name isn't known."""
-        return f"#{self.channel_name}" if self.channel_name else f"channel {self.channel_id}"
+        return WatchActionConfigSummary(detail=f"Slack {self.recipient.label()} ({self.delivery_label()})")
 
     def merge_preserving(self, prior: WatchActionConfigBase) -> SlackConfig:
-        """Nothing masked to restore: the server settles `channel_name` before
-        the save (kept for the same channel, or as Slack gives it now)."""
+        """Nothing masked to restore: the server settles the recipient's
+        `name` before the save (kept for the same recipient, or as Slack
+        gives it now)."""
         return self
 
 
 class SlackResult(BaseModel):
     """Result a slack run writes to WatchActionRun.result: the HTTP status
     of the post, and Slack's code when it refused it (`error`, cut to
-    SLACK_REFUSAL_MAX_LENGTH: `not_in_channel`, `channel_not_found`, ...).
+    SLACK_REFUSAL_MAX_LENGTH: `not_in_channel`, `channel_not_found`, `user_not_found`, ...).
     `missing`: the inputs from other steps it went without (their lines
     left out), and why."""
 

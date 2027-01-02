@@ -148,11 +148,10 @@ describe("bindStep display", () => {
     });
   });
 
-  it("shows a Slack step's channel, connection, delivery and fields, its channel by id until it's named", () => {
+  it("shows a Slack step's channel or person, connection, delivery and fields, by id until it's named", () => {
     const config = {
       connection_id: "01J00000000000000000000001",
-      channel_id: "C0123ABCD",
-      channel_name: "launches",
+      recipient: { kind: "channel", id: "C0123ABCD", name: "launches" },
       message: "New launch",
       delivery: "instant",
       fields: [
@@ -176,12 +175,24 @@ describe("bindStep display", () => {
         { name: "Points", detail: "From score" },
       ],
     });
-    const unnamed = step("slack", { ...config, channel_name: "", message: "", fields: [] });
+    const unnamed = step("slack", {
+      ...config,
+      recipient: { kind: "channel", id: "C0123ABCD", name: "" },
+      message: "",
+      fields: [],
+    });
     expect(showStep(unnamed)).toEqual({
       label: "Slack",
       facts: ["channel C0123ABCD", "To a Slack connection", "As each post comes"],
       body: { kind: "none" },
     });
+    // To a person: by their name, or their id until it's named.
+    const dm = { ...config, recipient: { kind: "user", id: "U0123ABCD", name: "Ada" } };
+    expect(showStep(step("slack", dm)).facts[0]).toBe("@Ada");
+    expect(bindStep(step("slack", dm)).settings[0]).toEqual({ label: "Person", value: "@Ada" });
+    expect(bindStep(named).settings[0]).toEqual({ label: "Channel", value: "#launches" });
+    const unnamedDm = { ...config, recipient: { kind: "user", id: "U0123ABCD", name: "" } };
+    expect(showStep(step("slack", unnamedDm)).facts[0]).toBe("person U0123ABCD");
   });
 
   it("reports a built-in config that doesn't fit its contract, and shows the server's summary", () => {

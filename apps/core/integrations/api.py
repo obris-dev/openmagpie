@@ -80,7 +80,7 @@ class ConnectionScopedAPIView(ConnectionSvcMixin, AccountScopedAPIView):
 
 class CallsOutThrottled(APIView):
     """A view whose methods call an outside service (a connection's check,
-    OpenBower's columns, a Slack connection's channel list): the `calls_out`
+    OpenBower's columns, a Slack connection's channel or user list): the `calls_out`
     methods add the `throttle_scope` throttle, per user, to whatever the
     view has; the others don't. Each view module sets both."""
 

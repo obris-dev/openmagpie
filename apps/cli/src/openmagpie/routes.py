@@ -259,8 +259,13 @@ class connections:
 
     @staticmethod
     def slack_channels(connection_id: str) -> str:
-        # The channels a Slack connection's bot can see, for a Slack step's `channel_id`.
+        # The channels a Slack connection's bot can see, for a Slack step's channel recipient.
         return f"{_CONNECTIONS}/{connection_id}/slack-channels"
+
+    @staticmethod
+    def slack_users(connection_id: str) -> str:
+        # The users in a Slack connection's workspace, for a Slack step's user recipient.
+        return f"{_CONNECTIONS}/{connection_id}/slack-users"
 
 
 class openbower_signals:

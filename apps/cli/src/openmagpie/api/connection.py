@@ -14,7 +14,7 @@ from openmagpie_schema.connections import (
     ConnectionMutationResponse,
     ConnectionWire,
 )
-from openmagpie_schema.slack import SlackChannelListResponse
+from openmagpie_schema.slack import SlackChannelListResponse, SlackUserListResponse
 
 from .. import routes
 from ..http import MagpieClient
@@ -70,6 +70,11 @@ class ConnectionApi:
         """The channels a Slack connection's bot can see, by name (`complete`
         false when that's not all of them)."""
         return SlackChannelListResponse.model_validate(self._http.get(routes.connections.slack_channels(connection_id)))
+
+    def slack_users(self, connection_id: str) -> SlackUserListResponse:
+        """The users in a Slack connection's workspace (not bots or
+        deactivated ones), by name (`complete` false when that's not all)."""
+        return SlackUserListResponse.model_validate(self._http.get(routes.connections.slack_users(connection_id)))
 
     def check_now(self, connection_id: str) -> ConnectionStatusResponse:
         """Ask a saved connection's service now; the server keeps what it

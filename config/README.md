@@ -57,7 +57,7 @@ chain of actions over each new post. Its `feed_ids` is what links it to a feed.
 - `extract`: your LLM pulls the fields you name out of each post, for the steps
   after it to send.
 - `webhook` (optional): POSTs each match to a URL. See [examples/README.md](../examples/README.md).
-- `slack` (optional): posts each match to a Slack channel, through a Slack connection.
+- `slack` (optional): posts each match to a Slack channel or to one person, through a Slack connection.
 - `bower` (optional): adds each match as a row to an OpenBower signal.
 
 Every action's options are in the [CLI reference](../apps/cli/README.md#send-matches-somewhere)

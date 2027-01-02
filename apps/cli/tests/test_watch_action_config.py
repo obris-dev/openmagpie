@@ -277,5 +277,34 @@ class TargetSwitchTests(_ConfigCase):
         self.assertIn("auth", sent)
 
 
+class SlackRecipientTests(_ConfigCase):
+    """A Slack step moves between a channel and a user in one call: its
+    `recipient` is one object, so no other side needs clearing."""
+
+    def _slack(self) -> WatchActionWire:
+        return build_watch_action_wire(
+            id="act1",
+            kind="slack",
+            rank=1,
+            config={"connection_id": "c9", "recipient": {"kind": "channel", "id": "C0123ABCD", "name": "launches"}},
+        )
+
+    def test_the_recipient_switches_to_a_user_in_one_call(self) -> None:
+        self._run("recipient", '{"kind": "user", "id": "U0123ABCD"}', current=self._slack())
+        self.assertEqual(self.api.edit_action.call_args.args[2]["recipient"], {"kind": "user", "id": "U0123ABCD"})
+        self.console.hint.assert_not_called()
+
+    def test_the_recipients_id_alone_changes_within_its_kind(self) -> None:
+        self._run("recipient.id", "C0999XYZ", current=self._slack())
+        self.assertEqual(self.api.edit_action.call_args.args[2]["recipient"]["id"], "C0999XYZ")
+
+    def test_a_users_id_on_a_channel_is_refused_before_any_call(self) -> None:
+        with mock.patch.object(_action_config, "_abort_union_validation_error", side_effect=typer.Exit(1)) as abort:
+            with self.assertRaises(typer.Exit):
+                self._run("recipient.id", "U0123ABCD", current=self._slack())
+        abort.assert_called_once()
+        self.api.edit_action.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

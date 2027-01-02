@@ -6020,6 +6020,36 @@
       "title": "SlackChannelListResponse",
       "type": "object"
     },
+    "SlackChannelRecipient": {
+      "additionalProperties": false,
+      "description": "A channel of the connection's workspace, by id (the connection's app\nmust be in it), and its name as Slack gave it when the step was saved.",
+      "properties": {
+        "id": {
+          "description": "The channel's id as Slack lists it (it starts with C or G).",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "channel",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "description": "Its name when the step was last saved: the server fills it, what a client sends is replaced.",
+          "maxLength": 255,
+          "readOnly": true,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "SlackChannelRecipient",
+      "type": "object"
+    },
     "SlackCheckResponse": {
       "description": "A Slack connection's check: also the workspace `auth.test` said the\ntoken is for (`workspace`, `workspace_id`), whenever it reached Slack,\na token short of a scope too.",
       "properties": {
@@ -6093,21 +6123,8 @@
       "type": "object"
     },
     "SlackConfig": {
-      "description": "Config for a WatchAction with kind == 'slack'.\n\nPosts to channel `channel_id` of the workspace of Slack connection\n`connection_id`; the connection's app must be in the channel. `message`\nis an optional line above the cards. `fields` lists each line a card\nshows, in order: its label and the input that fills it (`SlackField`:\n`[{\"label\": \"Points\", \"input\": \"score\"}]`); an item lacking one leaves\nits line out. The title linked to the item is on every card, not a field.\n`channel_name` is the channel's name as Slack gave it when the step was\nlast saved, for showing the step: the server fills it (what a client\nsends is replaced), keeping the saved one for the same channel.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched.",
+      "description": "Config for a WatchAction with kind == 'slack'.\n\nPosts through Slack connection `connection_id` to its `recipient`: one\nof its workspace's channels (`{\"kind\": \"channel\", \"id\": \"C0123ABCD\"}`;\nthe connection's app must be in it) or one of its users (`{\"kind\":\n\"user\", \"id\": \"U0123ABCD\"}`, in the app's messages with them). The\nrecipient's `name` is as Slack gave it when the step was last saved,\nfor showing the step: the server fills it (what a client sends is\nreplaced), keeping the saved one for the same recipient. `message` is an\noptional line above the cards. `fields` lists each line a card shows, in\norder: its label and the input that fills it (`SlackField`: `[{\"label\":\n\"Points\", \"input\": \"score\"}]`); an item lacking one leaves its line out.\nThe title linked to the item is on every card, not a field.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched.",
       "properties": {
-        "channel_id": {
-          "description": "The channel to post to: its id as Slack lists it.",
-          "title": "Channel Id",
-          "type": "string"
-        },
-        "channel_name": {
-          "default": "",
-          "description": "The channel's name when the step was last saved: the server fills it, what a client sends is replaced.",
-          "maxLength": 255,
-          "readOnly": true,
-          "title": "Channel Name",
-          "type": "string"
-        },
         "connection_id": {
           "description": "The Slack connection to post through.",
           "title": "Connection Id",
@@ -6136,11 +6153,30 @@
           "maxLength": 300,
           "title": "Message",
           "type": "string"
+        },
+        "recipient": {
+          "description": "The channel or the person to post to.",
+          "discriminator": {
+            "mapping": {
+              "channel": "#/$defs/SlackChannelRecipient",
+              "user": "#/$defs/SlackUserRecipient"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SlackChannelRecipient"
+            },
+            {
+              "$ref": "#/$defs/SlackUserRecipient"
+            }
+          ],
+          "title": "Recipient"
         }
       },
       "required": [
         "connection_id",
-        "channel_id"
+        "recipient"
       ],
       "title": "SlackConfig",
       "type": "object"
@@ -6167,7 +6203,7 @@
       "type": "object"
     },
     "SlackResult": {
-      "description": "Result a slack run writes to WatchActionRun.result: the HTTP status\nof the post, and Slack's code when it refused it (`error`, cut to\nSLACK_REFUSAL_MAX_LENGTH: `not_in_channel`, `channel_not_found`, ...).\n`missing`: the inputs from other steps it went without (their lines\nleft out), and why.",
+      "description": "Result a slack run writes to WatchActionRun.result: the HTTP status\nof the post, and Slack's code when it refused it (`error`, cut to\nSLACK_REFUSAL_MAX_LENGTH: `not_in_channel`, `channel_not_found`, `user_not_found`, ...).\n`missing`: the inputs from other steps it went without (their lines\nleft out), and why.",
       "properties": {
         "error": {
           "default": "",
@@ -6301,7 +6337,7 @@
     },
     "SlackSettings": {
       "additionalProperties": false,
-      "description": "A Slack workspace, through the bot token of a Slack app installed in\nit (made from OpenMagpie's manifest), used to post to its channels, and\nSlack's API address (https://slack.com/api unless set).",
+      "description": "A Slack workspace, through the bot token of a Slack app installed in\nit (made from OpenMagpie's manifest), used to post to its channels and users, and\nSlack's API address (https://slack.com/api unless set).",
       "properties": {
         "api_url": {
           "default": "https://slack.com/api",
@@ -6320,6 +6356,91 @@
         "bot_token"
       ],
       "title": "SlackSettings",
+      "type": "object"
+    },
+    "SlackUser": {
+      "description": "One of the workspace's users as Slack lists them: their id (what a\nstep posts to), the name people see them by (`name`: their display\nname, else their full name, else their handle), their full name, and\ntheir handle. No email: the app doesn't ask for it.",
+      "properties": {
+        "handle": {
+          "default": "",
+          "maxLength": 255,
+          "title": "Handle",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 255,
+          "title": "Name",
+          "type": "string"
+        },
+        "real_name": {
+          "default": "",
+          "maxLength": 255,
+          "title": "Real Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "SlackUser",
+      "type": "object"
+    },
+    "SlackUserListResponse": {
+      "description": "`GET /v1/connections/{id}/slack-users`: the workspace's users (not\ndeactivated ones, not bots), by name; `complete` false when the list\nstopped short (very many users, or Slack slow to page), so a client\nlets a user's id be entered too.",
+      "properties": {
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/SlackUser"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "complete"
+      ],
+      "title": "SlackUserListResponse",
+      "type": "object"
+    },
+    "SlackUserRecipient": {
+      "additionalProperties": false,
+      "description": "One of the workspace's users, by id (the post goes to the app's\nmessages with them), and the name people saw them by when the step was\nsaved.",
+      "properties": {
+        "id": {
+          "description": "The person's id as Slack lists it (it starts with U or W).",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "user",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "description": "Its name when the step was last saved: the server fills it, what a client sends is replaced.",
+          "maxLength": 255,
+          "readOnly": true,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "SlackUserRecipient",
       "type": "object"
     },
     "SourceBatchInput": {
@@ -9549,6 +9670,12 @@
     },
     {
       "$ref": "#/$defs/SlackChannelListResponse"
+    },
+    {
+      "$ref": "#/$defs/SlackUser"
+    },
+    {
+      "$ref": "#/$defs/SlackUserListResponse"
     },
     {
       "$ref": "#/$defs/SlackAppResponse"

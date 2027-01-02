@@ -1,6 +1,6 @@
-"""Slack's settings as a save reads them, and the channel list: every page
-read, by name, entries that aren't a channel left out, and an incomplete
-list said when it stops short."""
+"""Slack's settings as a save reads them, and the channel and user lists:
+every page read, by name, entries that aren't a channel (or a user a step
+can post to) left out, and an incomplete list said when it stops short."""
 
 from unittest import mock
 
@@ -113,6 +113,40 @@ class SlackChannelsTests(SimpleTestCase):
         with self.assertRaises(SlackRefused) as caught:
             self._channels(answer)
         self.assertEqual((caught.exception.missing_scope, caught.exception.needed), (True, ("channels:read",)))
+
+
+class SlackUsersTests(SimpleTestCase):
+    def _users(self, *answers: httpx.Response) -> tuple[tuple, mock.MagicMock]:
+        with (
+            mock.patch("integrations.slack.services.client.outbound_block_reason", return_value=None),
+            mock.patch("integrations.slack.services.client.guarded_request", side_effect=list(answers)) as call,
+        ):
+            listed = SlackClient(api_url=SLACK_API_URL, bot_token="xoxb-test-token").users()
+        return (listed.items, listed.complete), call
+
+    def test_every_page_is_read_by_the_name_people_see_and_only_users_a_step_can_post_to(self) -> None:
+        first = [
+            {"id": "U2", "name": "zed", "profile": {"display_name": "", "real_name": "Bea"}},
+            {"id": "U3", "name": "gone", "deleted": True},
+            {"id": "B1", "name": "bot", "is_bot": True},
+        ]
+        # Ids the step refuses (too long, not Slack's shape, a DM's) are left out, not a failed list.
+        second = [
+            {"id": "U1", "name": "al"},
+            {"id": "not an id!", "name": "odd"},
+            {"id": "U" + "A" * 70, "name": "long"},
+            {"id": "d1_x", "name": "lower"},
+            {"id": "D0123ABCD", "name": "dm"},
+            "not a user",
+        ]
+        (users, complete), call = self._users(
+            httpx.Response(200, json={"ok": True, "members": first, "response_metadata": {"next_cursor": "next"}}),
+            httpx.Response(200, json={"ok": True, "members": second}),
+        )
+        self.assertEqual([(found.id, found.name) for found in users], [("U1", "al"), ("U2", "Bea")])
+        self.assertTrue(complete)
+        self.assertEqual(call.call_args_list[0].args[1], f"{SLACK_API_URL}/users.list")
+        self.assertEqual(call.call_args.kwargs["params"]["cursor"], "next")
 
 
 class SlackAnswerTests(SimpleTestCase):

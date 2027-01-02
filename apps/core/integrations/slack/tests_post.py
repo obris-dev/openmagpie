@@ -157,8 +157,8 @@ class RefusalTests(SimpleTestCase):
     def test_slacks_ok_false_reads_as_what_it_means(self) -> None:
         cases = {
             "not_in_channel": PostRefusal.NOT_IN_CHANNEL,
-            "channel_not_found": PostRefusal.CHANNEL_GONE,
-            "is_archived": PostRefusal.CHANNEL_GONE,
+            "channel_not_found": PostRefusal.RECIPIENT_GONE,
+            "is_archived": PostRefusal.RECIPIENT_GONE,
             "invalid_auth": PostRefusal.TOKEN_REFUSED,
             "token_revoked": PostRefusal.TOKEN_REFUSED,
             "missing_scope": PostRefusal.SCOPE_MISSING,

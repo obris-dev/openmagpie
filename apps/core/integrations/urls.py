@@ -15,4 +15,5 @@ urlpatterns = [
     api_path(
         "<str:connection_id>/slack-channels", slack_views.SlackChannelsView.as_view(), name="connection_slack_channels"
     ),
+    api_path("<str:connection_id>/slack-users", slack_views.SlackUsersView.as_view(), name="connection_slack_users"),
 ]
