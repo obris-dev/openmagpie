@@ -705,7 +705,7 @@ wheels = [
 
 [[package]]
 name = "openmagpie"
-version = "0.20.1"
+version = "0.21.0"
 source = { editable = "apps/cli" }
 dependencies = [
     { name = "httpx" },
