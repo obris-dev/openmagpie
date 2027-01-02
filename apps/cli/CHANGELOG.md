@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.21.0](https://github.com/obris-dev/openmagpie/compare/cli-v0.20.1...cli-v0.21.0) (2027-01-02)
+
+
+### ✨ Features
+
+* a filter or Extract step can run on a chosen LLM connection ([#302](https://github.com/obris-dev/openmagpie/issues/302)) ([3aae955](https://github.com/obris-dev/openmagpie/commit/3aae95558628f5932c22000d62a1c5e3e65d2608))
+* a Slack step can post to a person ([#316](https://github.com/obris-dev/openmagpie/issues/316)) ([1c3720e](https://github.com/obris-dev/openmagpie/commit/1c3720ececaffe34cd936cf2393257f40e9da5ae))
+* a watch step that posts each match to a Slack channel ([#311](https://github.com/obris-dev/openmagpie/issues/311)) ([353c521](https://github.com/obris-dev/openmagpie/commit/353c521087ed780b7f53afcbb4bb98bc555a54ed))
+* an account keeps several LLM connections, one the default ([#299](https://github.com/obris-dev/openmagpie/issues/299)) ([d341469](https://github.com/obris-dev/openmagpie/commit/d3414690f0df0356fc1f439b129ee7beb5d067f9))
+* connect Slack workspaces with a bot token ([#309](https://github.com/obris-dev/openmagpie/issues/309)) ([d8410dc](https://github.com/obris-dev/openmagpie/commit/d8410dc7038cf90058b38dc2ec4192267ceb7f80))
+* each account's LLM is a connection it can change ([#294](https://github.com/obris-dev/openmagpie/issues/294)) ([c3b2d2d](https://github.com/obris-dev/openmagpie/commit/c3b2d2d90bf4c843ab55aa2920367708671bcc4b))
+* magpie connection creates, edits and checks LLM connections, and magpie llm list shows what a step can run on ([#301](https://github.com/obris-dev/openmagpie/issues/301)) ([98f7577](https://github.com/obris-dev/openmagpie/commit/98f7577e0662873171784e33ecac563839397729))
+* manage LLM connections in Settings ([#303](https://github.com/obris-dev/openmagpie/issues/303)) ([3001b2e](https://github.com/obris-dev/openmagpie/commit/3001b2e17eb0bcbf2ed1145d7fbbdbd5955ec43f))
+* pick a step's model from every LLM connection ([#304](https://github.com/obris-dev/openmagpie/issues/304)) ([0fa6540](https://github.com/obris-dev/openmagpie/commit/0fa6540bbf8d6939e1623dd570bba43caff927e3))
+* reach an LLM on this machine at localhost ([#306](https://github.com/obris-dev/openmagpie/issues/306)) ([5adbd12](https://github.com/obris-dev/openmagpie/commit/5adbd122002e8ce663af5c8514ac10d79f7ff601))
+
 ## [0.20.1](https://github.com/obris-dev/openmagpie/compare/cli-v0.20.0...cli-v0.20.1) (2026-12-27)
 
 
