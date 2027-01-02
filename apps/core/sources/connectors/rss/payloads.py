@@ -31,6 +31,7 @@ from email.utils import parsedate_to_datetime
 from typing import Any, ClassVar
 
 from openmagpie_schema.configs import RssSourceSpec
+from sources.connectors.rss.identity import rss_external_id
 from sources.payloads import SourcePayload
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -128,7 +129,9 @@ def _resolve_published(entry: Any, override: str | None) -> datetime | None:
 
 
 class RssEntryPayload(SourcePayload):
-    """One entry from an RSS / Atom feed."""
+    """One entry from an RSS / Atom feed. Its `external_id` is its feed's key,
+    then the entry's guid (`identity.rss_external_id`): a guid is unique only
+    within one blog."""
 
     PAYLOAD_KIND: ClassVar[str] = "rss_entry"
 
@@ -152,7 +155,7 @@ class RssEntryPayload(SourcePayload):
     def sample(cls, variant: int = 0) -> "RssEntryPayload":
         n = variant + 1
         return cls(
-            external_id=f"https://example.com/news/article-{n}",
+            external_id=rss_external_id("https://example.com/rss.xml", f"https://example.com/news/article-{n}"),
             kind=cls.PAYLOAD_KIND,
             occurred_at=datetime(2026, 5, 27, 12, 0, tzinfo=UTC),
             source=RssSourceSpec.SOURCE_KIND,
@@ -182,8 +185,8 @@ class RssEntryPayload(SourcePayload):
         if published is None:
             return None, "published"
 
-        external_id = _resolve_str(entry, field_map.get("external_id") or "id")
-        if not external_id:
+        guid = _resolve_str(entry, field_map.get("external_id") or "id")
+        if not guid:
             return None, "external_id"
 
         # `tags` is feedparser's normalized form of RSS `<category>` /
@@ -200,7 +203,9 @@ class RssEntryPayload(SourcePayload):
         # enrichment selects the fetch target per kind via `RssEntryPayload.article_url`
         # (-> `url`) at evaluation time, so nothing needs to be baked into the payload.
         payload = cls(
-            external_id=external_id,
+            # The guid is the publisher's, unique only in its blog: the id
+            # carries its feed's key.
+            external_id=rss_external_id(spec.url, guid),
             kind=cls.PAYLOAD_KIND,
             occurred_at=published,
             source=spec.kind,
