@@ -5,6 +5,33 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.0](https://github.com/obris-dev/openmagpie/compare/v0.21.0...v0.22.0) (2027-01-02)
+
+
+### ✨ Features
+
+* a filter or Extract step can run on a chosen LLM connection ([#302](https://github.com/obris-dev/openmagpie/issues/302)) ([3aae955](https://github.com/obris-dev/openmagpie/commit/3aae95558628f5932c22000d62a1c5e3e65d2608))
+* a Slack step can post to a person ([#316](https://github.com/obris-dev/openmagpie/issues/316)) ([1c3720e](https://github.com/obris-dev/openmagpie/commit/1c3720ececaffe34cd936cf2393257f40e9da5ae))
+* a watch step that posts each match to a Slack channel ([#311](https://github.com/obris-dev/openmagpie/issues/311)) ([353c521](https://github.com/obris-dev/openmagpie/commit/353c521087ed780b7f53afcbb4bb98bc555a54ed))
+* add and edit a Slack step in the web ([#317](https://github.com/obris-dev/openmagpie/issues/317)) ([b35d258](https://github.com/obris-dev/openmagpie/commit/b35d258b578156de8928cfadc3a02cfabb5bf7bb))
+* an account keeps several LLM connections, one the default ([#299](https://github.com/obris-dev/openmagpie/issues/299)) ([d341469](https://github.com/obris-dev/openmagpie/commit/d3414690f0df0356fc1f439b129ee7beb5d067f9))
+* connect Slack workspaces with a bot token ([#309](https://github.com/obris-dev/openmagpie/issues/309)) ([d8410dc](https://github.com/obris-dev/openmagpie/commit/d8410dc7038cf90058b38dc2ec4192267ceb7f80))
+* each account's LLM is a connection it can change ([#294](https://github.com/obris-dev/openmagpie/issues/294)) ([c3b2d2d](https://github.com/obris-dev/openmagpie/commit/c3b2d2d90bf4c843ab55aa2920367708671bcc4b))
+* magpie connection creates, edits and checks LLM connections, and magpie llm list shows what a step can run on ([#301](https://github.com/obris-dev/openmagpie/issues/301)) ([98f7577](https://github.com/obris-dev/openmagpie/commit/98f7577e0662873171784e33ecac563839397729))
+* manage LLM connections in Settings ([#303](https://github.com/obris-dev/openmagpie/issues/303)) ([3001b2e](https://github.com/obris-dev/openmagpie/commit/3001b2e17eb0bcbf2ed1145d7fbbdbd5955ec43f))
+* manage Slack connections in Settings ([#310](https://github.com/obris-dev/openmagpie/issues/310)) ([b07da5c](https://github.com/obris-dev/openmagpie/commit/b07da5c00fd526f676747b115ed1c1a323597149))
+* offer the address an LLM answers at when a check can't reach it ([#307](https://github.com/obris-dev/openmagpie/issues/307)) ([76a5b7e](https://github.com/obris-dev/openmagpie/commit/76a5b7e4862aa3fbc755f2b47a5cfb630174774e))
+* pick a step's model from every LLM connection ([#304](https://github.com/obris-dev/openmagpie/issues/304)) ([0fa6540](https://github.com/obris-dev/openmagpie/commit/0fa6540bbf8d6939e1623dd570bba43caff927e3))
+* reach an LLM on this machine at localhost ([#306](https://github.com/obris-dev/openmagpie/issues/306)) ([5adbd12](https://github.com/obris-dev/openmagpie/commit/5adbd122002e8ce663af5c8514ac10d79f7ff601))
+* setup checks the LLM with core's check and offers where it answers ([#308](https://github.com/obris-dev/openmagpie/issues/308)) ([c44b46e](https://github.com/obris-dev/openmagpie/commit/c44b46e94beb49d3ae9af74687623d2827a3771c))
+* the Model picker shows each LLM's last-checked status without waiting on it ([#300](https://github.com/obris-dev/openmagpie/issues/300)) ([6d541e7](https://github.com/obris-dev/openmagpie/commit/6d541e7ff73c8e9d7f61d9cdb21ddf0029b72fb4))
+* the website gives the install command in place of the waitlist ([#290](https://github.com/obris-dev/openmagpie/issues/290)) ([49764f1](https://github.com/obris-dev/openmagpie/commit/49764f123dec68c17f5e95dc2e34027350ed5f2d))
+
+
+### 🐛 Bug Fixes
+
+* check an Anthropic LLM connection, and say why an LLM refused a check ([#305](https://github.com/obris-dev/openmagpie/issues/305)) ([bf8a841](https://github.com/obris-dev/openmagpie/commit/bf8a84118e5ea45d89f1f640b18ca2cd9ac69afd))
+
 ## [0.21.0](https://github.com/obris-dev/openmagpie/compare/v0.20.0...v0.21.0) (2026-12-27)
 
 
