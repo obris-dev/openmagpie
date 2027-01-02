@@ -125,6 +125,7 @@ export {
   SemanticFilterResultSchema,
   SlackChannelRecipientSchema,
   SlackConfigSchema,
+  SlackFieldSchema,
   SlackResultSchema,
   SlackUserRecipientSchema,
   StepInputsResponseSchema,
@@ -233,8 +234,9 @@ export type {
 // An account's connections (each kind's Settings page) and each kind's facts,
 // with every cardinality there is: read masked, written by kind and settings,
 // checked with the service, each one's status as last checked (Check now,
-// with the account it reached); Slack's settings and the link that makes its
-// app; the coded 409s: a request needing one
+// with the account it reached); Slack's settings, the link that makes its
+// app, and a Slack connection's channels and users (a Slack step's Post to);
+// the coded 409s: a request needing one
 // it can't use, a delete of one in use (a delete of the default shows the
 // server's words, as any other coded refusal of a delete).
 export {
@@ -257,7 +259,9 @@ export {
   OpenAICompatSettingsSchema,
   ReasoningEffortSchema,
   SlackAppResponseSchema,
+  SlackChannelListResponseSchema,
   SlackSettingsSchema,
+  SlackUserListResponseSchema,
 } from "./generated";
 export type {
   ConnectionCardinality,
@@ -277,7 +281,11 @@ export type {
   ConnectionWire,
   ReasoningEffort,
   SlackAppResponse,
+  SlackChannel,
+  SlackChannelListResponse,
   SlackSettings,
+  SlackUser,
+  SlackUserListResponse,
 } from "./generated";
 
 // An account's saved OpenBower signals (Settings | OpenBower): read with the

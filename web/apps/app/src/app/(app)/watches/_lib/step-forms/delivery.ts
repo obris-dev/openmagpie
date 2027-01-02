@@ -3,25 +3,27 @@ import { formatCount, type SearchGroup } from "@magpie/ui";
 
 import { INTERVAL_UNIT, intervalAmountOf, secondsOf, type IntervalAmount } from "@/app/_lib/interval";
 
-import { kindLabel, stepName } from "../steps";
-import type { CheckInto } from "@/app/_lib/form-check";
+import { WHOLE_ITEM, kindLabel, stepName } from "../steps";
+import { errorUnder, savedEntryError, type CheckInto } from "@/app/_lib/form-check";
 import { nextRowKey } from "@/app/_lib/row-key";
-import { checkNames, rowKey, type NamedRow } from "./keys";
+import { checkLabels, checkNames, rowKey, rowLabel, type NamedRow } from "./keys";
 import type { StepConfig } from "./view";
 
 
 /** What the delivery steps' forms share. Every one: when it sends (the
  * cadence: `delivery`, `digest_interval_seconds`; `Cadence`, `cadenceOf`,
  * `cadenceConfig`, `checkCadence`) and which saved settings it can't show
- * (`unreadableDelivery`). Log and Webhook also: what they send, a map of a
- * typed name to an input (`fields`, the contract's `DeliveryItemFields`),
- * whose helpers take the map's name. A row's own messages live under
- * `<map>[i].name` (the form's check) or `<map>.<key>` (the server's, for the
- * row saved as that key). OpenBower's `columns` are keyed by its signal's
- * columns instead (`bower.ts`). */
-/** The maps a delivery step sends, by the name its kind gives it in the
- * contract: Log's and Webhook's `fields` (`DeliveryItemFields`), OpenBower's
- * `columns`. */
+ * (`unreadableDelivery`). And what it sends, its rows, described by its
+ * kind's one `RowsSpec` that every helper over them takes whole: a map of a
+ * typed name made a key to an input (Log's and Webhook's `fields`, the
+ * contract's `DeliveryItemFields`; OpenBower's `columns`, keyed by its
+ * signal's columns, `bower.ts`), or a list of lines labelled as typed
+ * (Slack's `fields`). A map row's own messages live under `<map>[i].name`
+ * (the form's check) or `<map>.<key>` (the server's, for the row saved as
+ * that key); a list row's under `<list>[i].label` and `<list>[i].input`
+ * (both sides'). */
+/** The rows a delivery step sends, by the name its kind gives them in the
+ * contract: Log's, Webhook's and Slack's `fields`, OpenBower's `columns`. */
 export const DELIVERY_MAP = { FIELDS: "fields", COLUMNS: "columns" } as const;
 export type DeliveryMap = (typeof DELIVERY_MAP)[keyof typeof DELIVERY_MAP];
 
@@ -30,6 +32,73 @@ export const DELIVERY_FIELD = {
   DELIVERY: "delivery",
   EVERY: "digest_interval_seconds",
 } as const;
+
+/** How a delivery step keeps its rows: a map keyed by each row's name made
+ * a key (Log's and Webhook's `fields`: `{"company": <input>}`), or a list of
+ * lines labelled as typed (Slack's `fields`: `[{"label": "Company",
+ * "input": <input>}]`). */
+export const ROW_SHAPE = { MAP: "map", LIST: "list" } as const;
+export type RowShape = (typeof ROW_SHAPE)[keyof typeof ROW_SHAPE];
+
+/** A saved list's entry: a label and an input. */
+export type ListEntry = { label: string; input: InputRef };
+
+/** The contract's schema of a list's entry (Slack's `SlackFieldSchema`). */
+export type ListEntrySchema = {
+  safeParse: (value: unknown) => { success: true; data: ListEntry } | { success: false };
+};
+
+/** A delivery kind's rows, handed whole to every helper that reads or writes
+ * them: their name in its settings (`field`), the heading they're listed
+ * under, and how they're kept (`shape`, a list with its entry's schema). */
+export type RowsSpec = { field: DeliveryMap; heading: string } & (
+  | { shape: typeof ROW_SHAPE.MAP }
+  | { shape: typeof ROW_SHAPE.LIST; entry: ListEntrySchema }
+);
+
+/** How the list of rows (`InputRowsField`) names a row: as one and as many
+ * ("field", "fields"; "line", "lines"), and the heading of the box it's
+ * named in ("Name", "Label"). */
+export type RowWords = { one: string; many: string; second: string };
+
+/** A kind's rows as the list of them edits them: also how many it takes
+ * (`max`), what no rows sends (`empty`) and its words. */
+export type InputRowsSpec = RowsSpec & { max: number; empty: string; words: RowWords };
+
+/** How rows kept as a map are named: fields, each with a name. */
+export const MAP_ROW_WORDS: RowWords = { one: "field", many: "fields", second: "Name" };
+
+/** A kind's rows kept as a map of named inputs (Log's, Webhook's), under
+ * `heading`: up to the contract's bound, the whole post with none. */
+export function mapRows(field: DeliveryMap, heading: string): InputRowsSpec {
+  return { field, heading, shape: ROW_SHAPE.MAP, max: DELIVERY_MAX_FIELDS, empty: WHOLE_ITEM, words: MAP_ROW_WORDS };
+}
+
+/** A list row's parts, as the contract names them. */
+export const LIST_PART = { LABEL: "label", INPUT: "input" } as const;
+export type ListPart = (typeof LIST_PART)[keyof typeof LIST_PART];
+
+/** Where row `index`'s `part` sits in list `list`: `fields[2].label`. */
+export function listRowPath(list: DeliveryMap, index: number, part: ListPart = LIST_PART.LABEL): string {
+  return `${list}[${index}].${part}`;
+}
+
+/** Where row `index`'s name (a map's) or label (a list's) sits. */
+export function deliveryRowPath(spec: RowsSpec, index: number): string {
+  switch (spec.shape) {
+    case ROW_SHAPE.MAP:
+      return mapRowPath(spec.field, index);
+    case ROW_SHAPE.LIST:
+      return listRowPath(spec.field, index);
+    default:
+      return unknownShape(spec);
+  }
+}
+
+/** A row shape no branch handles: a mistake here, said loudly. */
+export function unknownShape(spec: never): never {
+  throw new Error(`No rows of shape ${String((spec as { shape: unknown }).shape)}`);
+}
 
 /** The contract's bound on an input map (`fields`; a test holds it to it). */
 export const DELIVERY_MAX_FIELDS = 128;
@@ -147,6 +216,45 @@ export function sourceLabel(
   return { field: source.field, step: step ? stepHeading(step, insertAt) : "Another step" };
 }
 
+/** A saved step's rows, each named or labelled as saved: an entry the form
+ * can't read is left out (`unreadableDelivery` names it). */
+function rowsOf(config: StepConfig, spec: RowsSpec): InputRow[] {
+  switch (spec.shape) {
+    case ROW_SHAPE.MAP:
+      return savedRows(config, spec.field);
+    case ROW_SHAPE.LIST:
+      return listRows(config, spec.field, spec.entry);
+    default:
+      return unknownShape(spec);
+  }
+}
+
+/** A saved list's rows, each labelled as saved (and kept so while left as
+ * it was, `rowLabel`). */
+function listRows(config: StepConfig, list: DeliveryMap, entry: ListEntrySchema): InputRow[] {
+  const saved = config[list];
+  if (!Array.isArray(saved)) return [];
+  return saved.flatMap((one) => {
+    const line = entry.safeParse(one);
+    return line.success ? [inputRow(line.data.input, line.data.label, line.data.label)] : [];
+  });
+}
+
+/** The settings for the rows: a map by each row's key, or a list of each
+ * row's label, in order. Always sent, `{}` or `[]` with no rows: a save
+ * without them reads as a client too old to know them (refused,
+ * `client_outdated`). */
+function rowsConfig(rows: readonly InputRow[], spec: RowsSpec) {
+  switch (spec.shape) {
+    case ROW_SHAPE.MAP:
+      return { [spec.field]: Object.fromEntries(rows.map((row) => [rowKey(row), row.source])) };
+    case ROW_SHAPE.LIST:
+      return { [spec.field]: rows.map((row) => ({ label: rowLabel(row), input: row.source })) };
+    default:
+      return unknownShape(spec);
+  }
+}
+
 function savedRows(config: StepConfig, map: DeliveryMap): InputRow[] {
   const saved = config[map];
   if (typeof saved !== "object" || saved === null || Array.isArray(saved)) return [];
@@ -161,23 +269,43 @@ function savedRows(config: StepConfig, map: DeliveryMap): InputRow[] {
 }
 
 /** What of a saved delivery step's settings the form can't show: a cadence
- * it doesn't know (`Delivery`), or a map that isn't one, or an entry in it
- * that isn't an input it can read (`mapLabel`, the list's heading). */
-export function unreadableDelivery(config: StepConfig, map: DeliveryMap, mapLabel: string): string[] {
+ * it doesn't know (`Delivery`), or rows that aren't of their shape, or an
+ * entry in them that the form can't read (named by their heading). */
+export function unreadableDelivery(config: StepConfig, spec: RowsSpec): string[] {
   const unreadable: string[] = [];
   const cadence = config[DELIVERY_FIELD.DELIVERY];
   if (cadence !== undefined && !DeliveryCadenceSchema.safeParse(cadence).success) unreadable.push("Delivery");
-  const saved = config[map];
-  const isMap = typeof saved === "object" && saved !== null && !Array.isArray(saved);
-  if (saved !== undefined && (!isMap || Object.values(saved).some((entry) => !InputRefSchema.safeParse(entry).success))) {
-    unreadable.push(mapLabel);
-  }
+  const saved = config[spec.field];
+  if (saved !== undefined && !readableRows(saved, spec)) unreadable.push(spec.heading);
   return unreadable;
+}
+
+/** Whether saved rows are of their shape, with every entry one the form can
+ * read. */
+function readableRows(saved: unknown, spec: RowsSpec): boolean {
+  switch (spec.shape) {
+    case ROW_SHAPE.LIST:
+      return Array.isArray(saved) && saved.every((entry) => spec.entry.safeParse(entry).success);
+    case ROW_SHAPE.MAP:
+      return (
+        typeof saved === "object" &&
+        saved !== null &&
+        !Array.isArray(saved) &&
+        Object.values(saved).every((entry) => InputRefSchema.safeParse(entry).success)
+      );
+    default:
+      return unknownShape(spec);
+  }
 }
 
 /** A new delivery step's rows and cadence. */
 export function startDelivery(): DeliveryValues {
-  return { rows: START_FIELDS.map((field) => inputRow(field)), delivery: CADENCE.digest, every: START_EVERY };
+  return { rows: START_FIELDS.map((field) => inputRow(field)), ...startCadence() };
+}
+
+/** When a new delivery step of any kind sends: in batches every 15 minutes. */
+export function startCadence(): Cadence {
+  return { delivery: CADENCE.digest, every: START_EVERY };
 }
 
 /** A saved delivery step's cadence. */
@@ -206,27 +334,52 @@ export function checkCadence(values: Cadence, check: CheckInto): void {
   }
 }
 
-/** A saved delivery step's rows (from map `map`) and cadence. */
-export function deliveryOf(config: StepConfig, map: DeliveryMap): DeliveryValues {
-  return { rows: savedRows(config, map), ...cadenceOf(config) };
+/** A saved delivery step's rows and cadence. */
+export function deliveryOf(config: StepConfig, spec: RowsSpec): DeliveryValues {
+  return { rows: rowsOf(config, spec), ...cadenceOf(config) };
 }
 
-/** The settings for what's sent (as map `map`) and when. The map is always
- * sent, `{}` with no rows: a save without it reads as a client too old to
- * know the map (refused, `client_outdated`). */
-export function deliveryConfig(values: DeliveryValues, map: DeliveryMap) {
-  return {
-    [map]: Object.fromEntries(values.rows.map((row) => [rowKey(row), row.source])),
-    ...cadenceConfig(values),
-  };
+/** The settings for what's sent (`rowsConfig`) and when. */
+export function deliveryConfig(values: DeliveryValues, spec: RowsSpec) {
+  return { ...rowsConfig(values.rows, spec), ...cadenceConfig(values) };
 }
 
-/** The rows' names, and a batch interval the server takes. */
-export function checkDelivery(
-  values: DeliveryValues,
-  map: DeliveryMap,
-  check: CheckInto,
-): void {
-  checkNames(values.rows, (index) => mapRowPath(map, index), check);
+/** Each row's name (a map's: it makes a key) or label (a list's: saved as
+ * typed), and a batch interval the server takes. */
+export function checkDelivery(values: DeliveryValues, spec: InputRowsSpec, check: CheckInto): void {
+  switch (spec.shape) {
+    case ROW_SHAPE.MAP:
+      checkNames(values.rows, (index) => deliveryRowPath(spec, index), check);
+      break;
+    case ROW_SHAPE.LIST:
+      checkLabels(values.rows, (index) => deliveryRowPath(spec, index), spec.words.one, check);
+      break;
+    default:
+      unknownShape(spec);
+  }
   checkCadence(values, check);
+}
+
+/** Row `index`'s message: under its name, or for a map the server's under
+ * the key it was saved as, for a list the server's under the line (its
+ * input's, with the kind of input in its path: `fields[1].input.item_field`). */
+export function rowErrorOf(
+  errors: Partial<Record<string, string>>,
+  spec: InputRowsSpec,
+  index: number,
+  row: InputRow,
+): string | undefined {
+  const own = errors[deliveryRowPath(spec, index)];
+  switch (spec.shape) {
+    case ROW_SHAPE.MAP:
+      return own ?? savedEntryError(errors, spec.field, rowKey(row));
+    case ROW_SHAPE.LIST:
+      return (
+        own ??
+        errorUnder(errors, listRowPath(spec.field, index, LIST_PART.INPUT)) ??
+        errorUnder(errors, `${spec.field}[${index}]`)
+      );
+    default:
+      return unknownShape(spec);
+  }
 }

@@ -15,12 +15,15 @@ import {
   DELIVERY_FIELD,
   DELIVERY_MAP,
   DELIVERY_MAX_FIELDS,
+  ROW_SHAPE,
   cadenceConfig,
   cadenceOf,
+  startCadence,
   checkCadence,
   sourceField,
   unreadableDelivery,
   type Cadence,
+  type RowsSpec,
 } from "./delivery";
 import {
   NEEDS_A_COLUMN,
@@ -46,6 +49,10 @@ export const BOWER_FIELD = {
 
 /** What the list of columns is headed. */
 export const BOWER_LIST_HEADING = "Columns";
+
+/** Its columns: a map keyed by the signal's columns (its own list edits
+ * them, `ColumnsField`). */
+export const BOWER_ROWS: RowsSpec = { field: BOWER_FIELD.COLUMNS, heading: BOWER_LIST_HEADING, shape: ROW_SHAPE.MAP };
 
 export { NEEDS_A_COLUMN } from "./new-signal";
 
@@ -185,7 +192,7 @@ export const BOWER_FORM: StepForm<BowerValues, BowerConfig> = {
     every: BOWER_FIELD.EVERY,
   },
   // As each post comes: a row a post fills lands in the sheet when it's matched.
-  empty: () => ({ signalId: null, rows: [], newSignal: null, ...cadenceOf({}) }),
+  empty: () => ({ signalId: null, rows: [], newSignal: null, ...startCadence() }),
   fromConfig: (config) => ({
     // A step that sends to its own URL opens with no signal: picking one moves it.
     signalId: typeof config[BOWER_FIELD.SIGNAL_ID] === "string" ? (config[BOWER_FIELD.SIGNAL_ID] as string) : null,
@@ -203,7 +210,7 @@ export const BOWER_FORM: StepForm<BowerValues, BowerConfig> = {
     ),
     ...cadenceConfig(values),
   }) as BowerConfig,
-  unreadable: (config) => unreadableDelivery(config, BOWER_FIELD.COLUMNS, BOWER_LIST_HEADING),
+  unreadable: (config) => unreadableDelivery(config, BOWER_ROWS),
   changed: () => [],
   check: (values) => {
     const check = newCheck();

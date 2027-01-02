@@ -1,36 +1,9 @@
-import {
-  type SlackConfig,
-  SlackChannelRecipientSchema,
-  SlackConfigSchema,
-  SlackResultSchema,
-  SlackUserRecipientSchema,
-} from "@magpie/schema";
+import { SlackConfigSchema, SlackResultSchema } from "@magpie/schema";
+
+import { RECIPIENT_SHOWN, recipientText } from "../slack-recipient";
 
 import { cadence, inputSource, isDigest, toResource } from "./delivery";
 import { DELIVERED, FAILED, SKIPPED, STOPPED, WAITING, sealed } from "./view";
-
-type Recipient = SlackConfig["recipient"];
-
-/** The kinds of recipient, as the contract names them. */
-const RECIPIENT_KIND = {
-  CHANNEL: SlackChannelRecipientSchema.shape.kind.value,
-  USER: SlackUserRecipientSchema.shape.kind.value,
-} as const;
-
-/** How each kind of recipient reads: its setting's label, and the step
- * by name or, while the name isn't known, by id (as the server's summary
- * says it); typed over the contract's kinds, so a new one fails the type
- * check here. */
-const RECIPIENT_SHOWN: Record<Recipient["kind"], { label: string; named: string; unnamed: string }> = {
-  [RECIPIENT_KIND.CHANNEL]: { label: "Channel", named: "#", unnamed: "channel " },
-  [RECIPIENT_KIND.USER]: { label: "Person", named: "@", unnamed: "person " },
-};
-
-/** Where the step posts as a person reads it: `#channel` or `@person`, or its id. */
-function recipient({ kind, id, name }: Recipient): string {
-  const shown = RECIPIENT_SHOWN[kind];
-  return name ? `${shown.named}${name}` : `${shown.unnamed}${id}`;
-}
 
 /** How many fields each card shows, when it shows any. */
 function fieldCount(fields: readonly unknown[]): string[] {
@@ -44,14 +17,14 @@ export const SLACK_VIEW = sealed({
   outcomes: [DELIVERED, STOPPED, FAILED, SKIPPED, WAITING],
   config: SlackConfigSchema,
   facts: (c, context) => [
-    recipient(c.recipient),
+    recipientText(c.recipient),
     toResource(context.resourceName, "a Slack connection"),
     cadence(c),
     ...fieldCount(c.fields ?? []),
   ],
   body: (c) => (c.message ? { kind: "quote", text: c.message } : { kind: "none" }),
   settings: (c, context) => [
-    { label: RECIPIENT_SHOWN[c.recipient.kind].label, value: recipient(c.recipient) },
+    { label: RECIPIENT_SHOWN[c.recipient.kind].label, value: recipientText(c.recipient) },
     { label: "Connection", value: context.resourceName ?? "A Slack connection" },
     ...(c.message ? [{ label: "Message", value: c.message }] : []),
     { label: "Delivery", value: cadence(c) },

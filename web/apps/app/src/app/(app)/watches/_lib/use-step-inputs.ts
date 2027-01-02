@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import { RESULT, watchActions } from "@magpie/api-utils";
 import type { StepInputsResponse, WatchActionKind } from "@magpie/schema";
 
 import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 
 import { newStepRank, type StepPlace } from "./step-forms";
+import { READ, useRead } from "./use-read";
 
 /** What a step of `kind` on the watch can take (the item's fields and the
  * outputs of the steps above it), read once as its form opens: for saved
@@ -16,7 +16,7 @@ import { newStepRank, type StepPlace } from "./step-forms";
 export type StepInputsRead = Loaded & { retry: () => void };
 
 /** Where the read stands. */
-export const STEP_INPUTS_READ = { LOADING: "loading", OK: "ok", ERROR: "error" } as const;
+export const STEP_INPUTS_READ = READ;
 
 /** Where the fields would be listed, when the read failed (with Retry). */
 export const STEP_INPUTS_UNREAD = "Couldn't load the fields.";
@@ -39,27 +39,10 @@ export function useStepInputs(
   kind: WatchActionKind,
   { stepId, rank }: InputsPlace,
 ): StepInputsRead {
-  const [read, setRead] = useState<Loaded>({ status: STEP_INPUTS_READ.LOADING });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    async function load() {
-      const res = stepId
-        ? await watchActions.savedStepInputs(stepId)
-        : await watchActions.stepInputs(watchId, kind, rank);
-      if (!live || redirectIfUnauthenticated(res)) return;
-      setRead(res.status === RESULT.OK ? { status: STEP_INPUTS_READ.OK, inputs: res.data } : { status: STEP_INPUTS_READ.ERROR });
-    }
-    void load();
-    return () => {
-      live = false;
-    };
-  }, [watchId, kind, stepId, rank, attempt]);
-
-  const retry = useCallback(() => {
-    setRead({ status: STEP_INPUTS_READ.LOADING });
-    setAttempt((count) => count + 1);
-  }, []);
-  return { ...read, retry };
+  const { read, retry } = useRead<StepInputsResponse>(`${watchId}:${kind}:${stepId}:${rank}`, async () => {
+    const res = stepId ? await watchActions.savedStepInputs(stepId) : await watchActions.stepInputs(watchId, kind, rank);
+    if (redirectIfUnauthenticated(res)) return null;
+    return res.status === RESULT.OK ? { status: READ.OK, data: res.data } : { status: READ.ERROR, failure: undefined };
+  });
+  return read.status === READ.OK ? { status: READ.OK, inputs: read.data, retry } : { ...read, retry };
 }

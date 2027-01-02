@@ -1,13 +1,15 @@
-/** Names typed in a step's list that become keys (an Extract field's result
- * key, a Log row's name in its line): one style for every new key, a saved
- * key kept while its name is left as it was, and one rule for two rows
- * saved as the same key. Shared by the forms whose rows are named. */
+/** Names typed in a step's list: those that become keys (an Extract field's
+ * result key, a Log row's name in its line), with one style for every new
+ * key, a saved key kept while its name is left as it was, and one rule for
+ * two rows saved as the same key; and labels saved as typed (a Slack card's
+ * lines), one rule for two that read the same. Shared by the forms whose
+ * rows are named. */
 
 import type { CheckInto } from "@/app/_lib/form-check";
 
 
-/** How long a key is: the contract's limit on a field name and an input
- * map's key (a test holds it to both). */
+/** How long a name is: the contract's limit on a field name, an input map's
+ * key and a Slack line's label (a test holds it to each). */
 export const FIELD_NAME_MAX = 64;
 
 /** The key a typed name is saved as, made the way GitHub names a repository:
@@ -62,5 +64,28 @@ export function checkNames(
     if (key === null) required.push(namePath(index));
     else if (!key) problems[namePath(index)] = "Use letters a to z or numbers.";
     else if (keeper(key) !== index) problems[namePath(index)] = `Another field is saved as ${key}.`;
+  });
+}
+
+/** The label a row is saved as, for rows saved as typed rather than as a
+ * key: its saved label while left as it was (one saved with spaces around
+ * it by the CLI keeps them), otherwise as typed, trimmed. */
+export function rowLabel(row: NamedRow): string {
+  return row.saved !== null && row.name === row.saved ? row.saved : row.name.trim();
+}
+
+/** Each row's label checked, under `labelPath(index)`, for rows saved as
+ * typed (a Slack card's lines, each `one`): an empty one is required, and no
+ * two can be saved as the same. */
+export function checkLabels(
+  rows: readonly NamedRow[],
+  labelPath: (index: number) => string,
+  one: string,
+  { required, problems }: CheckInto,
+): void {
+  const labels = rows.map(rowLabel);
+  labels.forEach((label, index) => {
+    if (!rows[index]!.name.trim()) required.push(labelPath(index));
+    else if (labels.indexOf(label) !== index) problems[labelPath(index)] = `Another ${one} has this label.`;
   });
 }

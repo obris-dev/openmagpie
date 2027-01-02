@@ -9,6 +9,8 @@ import {
   ConnectionWireSchema,
   ResourceUsedByResponseSchema,
   SlackAppResponseSchema,
+  SlackChannelListResponseSchema,
+  SlackUserListResponseSchema,
   type ConnectionKind,
 } from "@magpie/schema";
 import type { z } from "zod";
@@ -62,8 +64,14 @@ export const connectionActions = {
    * an LLM's, Slack's) with its status as last checked; it calls no service. */
   statuses: (kind: ConnectionKind) => http.get(apiRoutes.connections.statuses(kind), ConnectionStatusListResponseSchema),
   /** Slack's Create New App page with OpenMagpie's app manifest filled in,
-   * and the name its bot goes by. */
+   * and the name its bot is made with. */
   slackApp: () => http.get(apiRoutes.slack.app, SlackAppResponseSchema),
+  /** Slack connection `id`'s channels the app can see, by name, asked of
+   * Slack now (`complete` false when the list stopped short). */
+  slackChannels: (id: string) => http.get(apiRoutes.connections.slackChannels(id), SlackChannelListResponseSchema),
+  /** Slack connection `id`'s workspace users (no bots, none deactivated), by
+   * name, asked of Slack now (`complete` false when the list stopped short). */
+  slackUsers: (id: string) => http.get(apiRoutes.connections.slackUsers(id), SlackUserListResponseSchema),
   /** The watches with a step that runs on it (the default's counts the steps
    * that name none), newest first; with `after`, the next page of the rest. */
   usedBy: (id: string, after?: string | null) =>

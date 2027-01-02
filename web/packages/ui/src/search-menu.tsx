@@ -221,7 +221,9 @@ export function SearchMenu<T>({
                 })}
               </ComboboxOptions>
             ) : (
-              <p className="px-3 py-2 text-sm text-muted">{noMatch}</p>
+              // As far from the search as the first option, and as far from
+              // the panel's foot as the search is from its top.
+              <p className="mt-1 px-3 pt-2 pb-1 text-sm text-muted">{noMatch}</p>
             )}
           </Combobox>
           </>

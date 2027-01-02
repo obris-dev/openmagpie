@@ -5,9 +5,11 @@ import {
   checkDelivery,
   deliveryConfig,
   deliveryOf,
+  mapRows,
   startDelivery,
   unreadableDelivery,
   type DeliveryValues,
+  type InputRowsSpec,
 } from "./delivery";
 import { newCheck } from "@/app/_lib/form-check";
 import type { StepConfig, StepForm } from "./view";
@@ -20,6 +22,9 @@ export const LOG_PREFIX = "[watch]";
 
 /** What the list of what it logs is headed. */
 export const LOG_LIST_HEADING = "What it logs";
+
+/** What it logs: a map of named inputs. */
+export const LOG_ROWS: InputRowsSpec = mapRows(LOG_FIELD.FIELDS, LOG_LIST_HEADING);
 
 /** A log step's form: what it logs and when, and its prefix. */
 export type LogValues = DeliveryValues & { prefix: string };
@@ -35,19 +40,19 @@ export const LOG_FORM: StepForm<LogValues, LogConfig> = {
   },
   empty: () => ({ ...startDelivery(), prefix: LOG_PREFIX }),
   fromConfig: (config) => ({
-    ...deliveryOf(config, LOG_FIELD.FIELDS),
+    ...deliveryOf(config, LOG_ROWS),
     prefix: typeof config.prefix === "string" ? config.prefix : LOG_PREFIX,
   }),
   toConfig: (values, prior: StepConfig = {}) => ({
     ...prior,
-    ...deliveryConfig(values, LOG_FIELD.FIELDS),
+    ...deliveryConfig(values, LOG_ROWS),
     [LOG_FIELD.PREFIX]: values.prefix,
   }),
-  unreadable: (config) => unreadableDelivery(config, LOG_FIELD.FIELDS, LOG_LIST_HEADING),
+  unreadable: (config) => unreadableDelivery(config, LOG_ROWS),
   changed: (values) => (values.prefix === LOG_PREFIX ? [] : [values.prefix ? `Prefix ${values.prefix}` : "No prefix"]),
   check: (values) => {
     const check = newCheck();
-    checkDelivery(values, LOG_FIELD.FIELDS, check);
+    checkDelivery(values, LOG_ROWS, check);
     return check;
   },
 };

@@ -5,9 +5,8 @@ import { PlusIcon } from "@heroicons/react/16/solid";
 import type { WatchActionKind } from "@magpie/schema";
 import { Dialog, Dropdown, DropdownButton, DropdownItem, DropdownMenu, buttonClasses, cn } from "@magpie/ui";
 
-import { NOT_AVAILABLE_YET, STEP_KINDS } from "../_lib/step-forms";
+import { STEP_KINDS } from "../_lib/step-forms";
 import { kindLabel } from "../_lib/steps";
-import { STEP_EDITORS } from "./step-forms";
 import { ROW_CONTROL_ATTR } from "@/app/_lib/row-link";
 
 /** Where the Add a step control sits: on the line between two steps (or above
@@ -74,17 +73,12 @@ export function AddStepMenu({
     <Dropdown>
       {trigger}
       <DropdownMenu anchor="bottom start" className="w-72">
-        {(Object.keys(STEP_KINDS) as WatchActionKind[]).map((kind) => {
-          const ready = STEP_EDITORS[kind] !== null;
-          return (
-            <DropdownItem key={kind} disabled={!ready} onClick={() => onPick(kind)}>
-              <span className="block">{kindLabel(kind)}</span>
-              <span className="block text-xs font-normal text-muted">
-                {ready ? STEP_KINDS[kind].description : NOT_AVAILABLE_YET}
-              </span>
-            </DropdownItem>
-          );
-        })}
+        {(Object.keys(STEP_KINDS) as WatchActionKind[]).map((kind) => (
+          <DropdownItem key={kind} onClick={() => onPick(kind)}>
+            <span className="block">{kindLabel(kind)}</span>
+            <span className="block text-xs font-normal text-muted">{STEP_KINDS[kind].description}</span>
+          </DropdownItem>
+        ))}
       </DropdownMenu>
     </Dropdown>
   );
@@ -135,24 +129,18 @@ export function AddStepDialog({
   return (
     <Dialog open={open} onClose={onClose} title={title}>
       <ul className="-mx-2 space-y-1">
-        {kinds.map((kind) => {
-          const ready = STEP_EDITORS[kind] !== null;
-          return (
-            <li key={kind}>
-              <button
-                type="button"
-                disabled={!ready}
-                onClick={() => onPick(kind)}
-                className="block min-h-11 w-full rounded-sm px-2 py-2 text-left hover:bg-wash disabled:opacity-40 disabled:hover:bg-transparent"
-              >
-                <span className="block text-sm font-medium text-foreground">{kindLabel(kind)}</span>
-                <span className="block text-xs text-muted">
-                  {ready ? STEP_KINDS[kind].description : NOT_AVAILABLE_YET}
-                </span>
-              </button>
-            </li>
-          );
-        })}
+        {kinds.map((kind) => (
+          <li key={kind}>
+            <button
+              type="button"
+              onClick={() => onPick(kind)}
+              className="block min-h-11 w-full rounded-sm px-2 py-2 text-left hover:bg-wash"
+            >
+              <span className="block text-sm font-medium text-foreground">{kindLabel(kind)}</span>
+              <span className="block text-xs text-muted">{STEP_KINDS[kind].description}</span>
+            </button>
+          </li>
+        ))}
       </ul>
     </Dialog>
   );
