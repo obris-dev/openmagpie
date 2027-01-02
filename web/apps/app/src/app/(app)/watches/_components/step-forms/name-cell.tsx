@@ -8,12 +8,15 @@ import { FIELD_NAME_MAX, rowKey, type NamedRow } from "../../_lib/step-forms";
 /** A row's name, its second box: what it's saved as, typed as a phrase, with
  * the line under it saying the key it's saved as when that differs ("Saved
  * as company_name", GitHub's pattern: nothing changes as it's typed), or its
- * error. Medium, so the keys stand out down the column. */
+ * error; a name saved as typed (`keyed` false: a Slack card's line label)
+ * has no such line. Medium, so the names stand out down the column. */
 export function NameCell({
   row,
   number,
   nameId,
   error,
+  keyed = true,
+  label,
   describedBy,
   focus,
   openFocus,
@@ -23,6 +26,9 @@ export function NameCell({
   number: number;
   nameId: string;
   error?: string;
+  keyed?: boolean;
+  /** What a screen reader calls the box, "Field 2 name" unless given. */
+  label?: string;
   /** Ids read before the note (a row's source). */
   describedBy?: string;
   /** Just added: it takes the focus as it appears. */
@@ -32,12 +38,12 @@ export function NameCell({
   onChange: (name: string) => void;
 }) {
   const key = rowKey(row);
-  const savedAs = key && key !== row.name ? key : null;
+  const savedAs = keyed && key && key !== row.name ? key : null;
   return (
     <div className={SECOND_CELL}>
       <Input
         id={nameId}
-        aria-label={`Field ${number} name`}
+        aria-label={label ?? `Field ${number} name`}
         aria-describedby={[describedBy, `${nameId}-note`].filter(Boolean).join(" ")}
         autoFocus={focus}
         data-autofocus={openFocus || undefined}

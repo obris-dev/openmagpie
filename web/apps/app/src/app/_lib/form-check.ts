@@ -17,12 +17,16 @@ export function newCheck(): CheckInto {
   return { required: [], problems: {} };
 }
 
+/** The first message at `path` or inside it (`fields[1].input`,
+ * `fields[1].input.step_output.field`). */
+export function errorUnder(errors: Partial<Record<string, string>>, path: string): string | undefined {
+  return Object.entries(errors).find(([at]) => at === path || at.startsWith(`${path}.`))?.[1];
+}
+
 /** The server's messages for map `map`'s entry `key` (`fields.who`,
  * `fields.who.[key]`, `fields.who.step_output.field`), first one. */
 export function savedEntryError(errors: Partial<Record<string, string>>, map: string, key: string): string | undefined {
-  const own = `${map}.${key}`;
-  const found = Object.entries(errors).find(([path]) => path === own || path.startsWith(`${own}.`));
-  return found?.[1];
+  return errorUnder(errors, `${map}.${key}`);
 }
 
 /** The messages left once `edited` fields change: an edit clears its field's

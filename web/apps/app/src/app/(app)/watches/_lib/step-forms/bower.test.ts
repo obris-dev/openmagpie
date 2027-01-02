@@ -50,9 +50,9 @@ function filled(rows: BowerValues["rows"]): BowerValues {
 }
 
 describe("a new OpenBower step", () => {
-  it("starts with no signal and no columns, sent as each post comes", () => {
+  it("starts with no signal and no columns, in batches every 15 minutes like every delivery step", () => {
     const empty = BOWER_FORM.empty();
-    expect(empty).toMatchObject({ signalId: null, rows: [], delivery: "instant" });
+    expect(empty).toMatchObject({ signalId: null, rows: [], delivery: "digest", every: { amount: "15", unit: "minutes" } });
     // A signal and at least one column are needed before it saves.
     expect(BOWER_FORM.check(empty)).toEqual({
       required: [BOWER_FIELD.SIGNAL_ID, BOWER_FIELD.COLUMNS],
@@ -74,8 +74,8 @@ describe("a new OpenBower step", () => {
       signal_id: SIGNAL,
       url: null,
       columns: { c_title: "title", c_company: { step: EXTRACT, field: "company" } },
-      delivery: "instant",
-      digest_interval_seconds: 0,
+      delivery: "digest",
+      digest_interval_seconds: 900,
     });
     expect(BowerConfigSchema.safeParse(config).success).toBe(true);
   });

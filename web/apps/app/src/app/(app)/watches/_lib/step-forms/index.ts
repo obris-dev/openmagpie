@@ -33,7 +33,7 @@ export {
   type ExtractValues,
   type FieldRow,
 } from "./extract";
-export { FIELD_NAME_MAX, checkNames, fieldKey, rowKey, type NamedRow } from "./keys";
+export { FIELD_NAME_MAX, checkLabels, checkNames, fieldKey, rowKey, type NamedRow } from "./keys";
 export {
   CONNECT_MAYBE_MADE,
   CONNECT_OUTCOME,
@@ -67,6 +67,19 @@ export {
   COLUMNS_FULL,
   DELIVERY_FIELD,
   DELIVERY_MAP,
+  LIST_PART,
+  MAP_ROW_WORDS,
+  ROW_SHAPE,
+  listRowPath,
+  deliveryRowPath,
+  mapRows,
+  rowErrorOf,
+  unknownShape,
+  type InputRowsSpec,
+  type ListPart,
+  type RowShape,
+  type RowWords,
+  type RowsSpec,
   DIGEST_MAX_SECONDS,
   DIGEST_MIN_SECONDS,
   ITEM_FIELDS_HEADING,
@@ -93,7 +106,19 @@ export {
   type Cadence,
   type InputRow,
 } from "./delivery";
-export { LOG_FIELD, LOG_FORM, LOG_LIST_HEADING, LOG_PREFIX, type LogValues } from "./log";
+export { LOG_FIELD, LOG_FORM, LOG_LIST_HEADING, LOG_PREFIX, LOG_ROWS, type LogValues } from "./log";
+export {
+  SLACK_FIELD,
+  SLACK_FIELDS_MAX,
+  SLACK_FORM,
+  SLACK_LIST_HEADING,
+  SLACK_MESSAGE_MAX,
+  SLACK_NO_LINES,
+  SLACK_POST_TO,
+  SLACK_ROWS,
+  type RecipientPick,
+  type SlackValues,
+} from "./slack";
 export {
   BOWER_FIELD,
   BOWER_FORM,
@@ -118,6 +143,7 @@ export {
   WEBHOOK_FIELD,
   WEBHOOK_FORM,
   WEBHOOK_LIST_HEADING,
+  WEBHOOK_ROWS,
   sendsToSaved,
   unreadableWebhook,
   type WebhookValues,
@@ -126,9 +152,6 @@ export {
 /** How many steps a watch holds: the server's `PATH_MAX_ACTIONS` (the
  * contract's `WatchInput.actions` max, which a test holds this to). */
 export const PATH_MAX_ACTIONS = 128;
-
-/** The line under a kind in the Add a step menu while it has no form. */
-export const NOT_AVAILABLE_YET = "Not available yet";
 
 /** The fields whose values differ between `before` and `after`. */
 export function editedFields<D>(form: Pick<StepForm<D, unknown>, "fieldOf">, before: D, after: D): string[] {
@@ -162,7 +185,7 @@ const STEP_WORDS: Record<WatchActionKind, StepWords> = {
   extract: { description: "Pull named fields out of each post", noun: "extract step", one: "an extract step" },
   webhook: { description: "Send each post to a URL", noun: "webhook step", one: "a webhook step" },
   bower: { description: "Send each post to an OpenBower signal", noun: "OpenBower step", one: "an OpenBower step" },
-  slack: { description: "Send each post to a Slack channel", noun: "Slack step", one: "a Slack step" },
+  slack: { description: "Send each post to a Slack channel or person", noun: "Slack step", one: "a Slack step" },
   log: { description: "Write each post to the server log", noun: "log step", one: "a log step" },
 };
 

@@ -17,9 +17,11 @@ import {
   checkDelivery,
   deliveryConfig,
   deliveryOf,
+  mapRows,
   startDelivery,
   unreadableDelivery,
   type DeliveryValues,
+  type InputRowsSpec,
 } from "./delivery";
 import type { StepConfig, StepForm } from "./view";
 
@@ -45,11 +47,14 @@ export function sendsToSaved(values: Pick<WebhookValues, "sendTo">): boolean {
 /** What the list of what it sends is headed. */
 export const WEBHOOK_LIST_HEADING = "What it sends";
 
+/** What it sends: a map of named inputs. */
+export const WEBHOOK_ROWS: InputRowsSpec = mapRows(WEBHOOK_FIELD.FIELDS, WEBHOOK_LIST_HEADING);
+
 /** What of a saved webhook step the form can't show: the delivery's
  * (`unreadableDelivery`) and the target's (`unreadableTarget`). */
 export function unreadableWebhook(config: StepConfig): string[] {
   const target = typeof config[WEBHOOK_FIELD.WEBHOOK_ID] === "string" ? [] : unreadableTarget(config);
-  return [...unreadableDelivery(config, WEBHOOK_FIELD.FIELDS, WEBHOOK_LIST_HEADING), ...target];
+  return [...unreadableDelivery(config, WEBHOOK_ROWS), ...target];
 }
 
 /** The settings a step sending to a saved webhook has of its own: none (the
@@ -81,7 +86,7 @@ export const WEBHOOK_FORM: StepForm<WebhookValues, WebhookConfig> = {
   fromConfig: (config) => {
     const saved = config[WEBHOOK_FIELD.WEBHOOK_ID];
     return {
-      ...deliveryOf(config, WEBHOOK_FIELD.FIELDS),
+      ...deliveryOf(config, WEBHOOK_ROWS),
       ...targetOf(config),
       sendTo: typeof saved === "string" && saved ? saved : OWN_URL,
     };
@@ -90,7 +95,7 @@ export const WEBHOOK_FORM: StepForm<WebhookValues, WebhookConfig> = {
   // step never carries both (the server refuses that).
   toConfig: (values, prior: StepConfig = {}) => ({
     ...prior,
-    ...deliveryConfig(values, WEBHOOK_FIELD.FIELDS),
+    ...deliveryConfig(values, WEBHOOK_ROWS),
     ...(sendsToSaved(values)
       ? { ...NO_OWN_TARGET, [WEBHOOK_FIELD.WEBHOOK_ID]: values.sendTo }
       : { ...targetConfig(values), [WEBHOOK_FIELD.WEBHOOK_ID]: null }),
@@ -100,7 +105,7 @@ export const WEBHOOK_FORM: StepForm<WebhookValues, WebhookConfig> = {
   check: (values) => {
     const check = newCheck();
     if (!sendsToSaved(values)) checkTarget(values, check);
-    checkDelivery(values, WEBHOOK_FIELD.FIELDS, check);
+    checkDelivery(values, WEBHOOK_ROWS, check);
     return check;
   },
 };

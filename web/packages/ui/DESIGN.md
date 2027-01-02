@@ -539,7 +539,7 @@ staying as typed; saving there picks it in the step (the tabs tell each
 other), and coming back to the step's tab reads the list again. A Webhook
 step's drawer has "Send test" too, adding or editing: it sends what the
 step would send, and what came back is the same notification.
-A new OpenBower step starts with no signal and sends as each post comes.
+A new OpenBower step starts with no signal and sends in batches every 15 minutes, like every new delivery step.
 Its **Send to** lists the account's saved signals (each
 with its column count), then "New signal", then "Import signal", which opens Settings |
 OpenBower in a new tab with Import open and picks the signal saved there,
@@ -936,17 +936,23 @@ chart reads in the reader's own time zone.
   a button opening a menu with a focused search over the choices, as Linear's
   and GitHub's pickers do; never a standing search box, which reads as
   filtering what's already listed; the feed drawer's standing "Add a
-  source" box is the one left to move); a menu's options show the pointer, like
-  every button; choices from several places (a step's: the post's fields, each
-  earlier step's outputs) are listed under a heading each, and words that
-  match a heading show its whole group ("step 1", "extract"), the matched
-  words in bold (`searchGroups`); each heading names its group for a
-  screen reader too, and may carry one action at its right that takes the
-  whole group ("Add all", an OpenBower step's columns). The same menu,
+  source" box is the one left to move); a picker's button and a menu's
+  options show the pointer, like every button, and a disabled one keeps
+  the arrow; choices from several places (a step's: the post's fields,
+  each earlier step's outputs) are listed under a heading each, and words
+  that match a heading show its whole group ("step 1", "extract"), the
+  matched words in bold (`searchGroups`); each heading names its group for
+  a screen reader too, and may carry one action at its right that takes
+  the whole group ("Add all", an OpenBower step's columns). A pick among
+  two kinds of thing is one menu with a group per kind, never a switch for
+  the kind above a picker (a Slack step's Post to: Channels, then People,
+  so typing finds either). A pick with only one choice starts on it (a new
+  Slack step's Connection, when the account has one Slack connection),
+  still shown so it can be changed once there are more. The same menu,
   showing what a row holds on its button ("title" over "The post"), picks
-  a row's value from many (an OpenBower column's From); `Combobox` where typing is the
-  field itself,
-  `Textarea` for pastes. A pick from many choices grouped by what they
+  a row's value from many (an OpenBower column's From); `Combobox` where
+  typing is the field itself, `Textarea` for pastes. A pick from many
+  choices grouped by what they
   belong to (a step's Model: "Default (<model>)" first, the default
   connection's name beside it, then each LLM connection's models under its
   name, the default first) is the same grouped search menu, the pick on its

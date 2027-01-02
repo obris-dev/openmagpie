@@ -63,7 +63,7 @@ export function Combobox<T>({
             <ComboboxOption
               key={choice.key}
               value={choice.value}
-              className="cursor-default px-3 py-2 text-foreground select-none data-focus:bg-wash"
+              className="cursor-pointer px-3 py-2 text-foreground select-none data-focus:bg-wash"
             >
               {choice.content}
             </ComboboxOption>

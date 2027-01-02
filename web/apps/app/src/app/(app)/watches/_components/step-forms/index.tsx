@@ -9,6 +9,7 @@ import {
   EXTRACT_FORM,
   FILTER_FORM,
   LOG_FORM,
+  SLACK_FORM,
   WEBHOOK_FORM,
   editedFields,
   type StepConfig,
@@ -19,6 +20,7 @@ import { bowerSave } from "./bower-save";
 import { ExtractFields } from "./extract-fields";
 import { FilterFields } from "./filter-fields";
 import { LogFields } from "./log-fields";
+import { SlackFields } from "./slack-fields";
 import { WebhookFields } from "./webhook-fields";
 import type { FieldsProps, FormState, OwnSave, SaveContext, StepEditorProps } from "./view";
 
@@ -101,22 +103,20 @@ function editor<D, C>(
   };
 }
 
-/** Each kind's editor, or null where it has none yet: listed greyed in the Add
- * a step menu, with no Edit on its steps. Typed over the generated kind enum,
- * so a kind added to the contract fails the type check until it's listed. */
-export const STEP_EDITORS: Record<WatchActionKind, StepEditor | null> = {
+/** Each kind's editor. Typed over the generated kind enum, so a kind added to
+ * the contract fails the type check until it's listed. */
+export const STEP_EDITORS: Record<WatchActionKind, StepEditor> = {
   semantic_filter: editor(FILTER_FORM, FilterFields, (config) => ({ kind: "semantic_filter", config })),
   extract: editor(EXTRACT_FORM, ExtractFields, (config) => ({ kind: "extract", config })),
   webhook: editor(WEBHOOK_FORM, WebhookFields, (config) => ({ kind: "webhook", config })),
   bower: editor(BOWER_FORM, BowerFields, (config) => ({ kind: "bower", config }), { save: bowerSave }),
-  // Its form comes next; until then it's greyed in the menu and its steps have no Edit.
-  slack: null,
+  slack: editor(SLACK_FORM, SlackFields, (config) => ({ kind: "slack", config })),
   log: editor(LOG_FORM, LogFields, (config) => ({ kind: "log", config })),
 };
 
-/** A step's kind, typed, when it has an editor (so its drawer can open), or
- * null (no Edit): a kind outside the contract (a plugin's step) among them. */
+/** A step's kind, typed, when it's one the contract names (so its drawer can
+ * open), or null (no Edit): a kind outside it, a plugin's step. */
 export function editableKind(kind: string): WatchActionKind | null {
   const known = WatchActionKindSchema.safeParse(kind);
-  return known.success && STEP_EDITORS[known.data] ? known.data : null;
+  return known.success ? known.data : null;
 }

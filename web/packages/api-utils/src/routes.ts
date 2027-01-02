@@ -73,6 +73,10 @@ export const apiRoutes = {
     usedBy: (id: string) => `/${VERSION}/connections/${encodeURIComponent(id)}/used-by`,
     /** Each connection of a kind that keeps a report, with its status as last checked. */
     statuses: (kind: string) => withView(`/${VERSION}/connections/statuses`, { kind }),
+    /** A Slack connection's workspace channels the app can see. */
+    slackChannels: (id: string) => `/${VERSION}/connections/${encodeURIComponent(id)}/slack-channels`,
+    /** A Slack connection's workspace users (no bots, none deactivated). */
+    slackUsers: (id: string) => `/${VERSION}/connections/${encodeURIComponent(id)}/slack-users`,
   },
   slack: {
     /** Slack's Create New App page with OpenMagpie's app manifest filled in. */

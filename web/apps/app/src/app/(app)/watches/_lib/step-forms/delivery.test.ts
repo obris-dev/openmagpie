@@ -15,6 +15,7 @@ import {
   checkDelivery,
   deliveryConfig,
   deliveryOf,
+  mapRows,
   WEBHOOK_FORM,
   inputGroups,
   inputRow,
@@ -66,15 +67,16 @@ describe("what a delivery step can add", () => {
 
 describe("a delivery step's map, by its name", () => {
   it("reads, sends and checks the map the kind names (OpenBower's `columns`, not only `fields`)", () => {
-    const values = deliveryOf({ [DELIVERY_MAP.COLUMNS]: { c_title: "title" }, delivery: "instant" }, DELIVERY_MAP.COLUMNS);
+    const spec = mapRows(DELIVERY_MAP.COLUMNS, "Columns");
+    const values = deliveryOf({ [DELIVERY_MAP.COLUMNS]: { c_title: "title" }, delivery: "instant" }, spec);
     expect(values.rows.map((row) => row.name)).toEqual(["c_title"]);
-    expect(deliveryConfig(values, DELIVERY_MAP.COLUMNS)).toEqual({
+    expect(deliveryConfig(values, spec)).toEqual({
       [DELIVERY_MAP.COLUMNS]: { c_title: "title" },
       delivery: "instant",
       digest_interval_seconds: 0,
     });
     const check = newCheck();
-    checkDelivery({ ...values, rows: [inputRow("title", "")] }, DELIVERY_MAP.COLUMNS, check);
+    checkDelivery({ ...values, rows: [inputRow("title", "")] }, spec, check);
     expect(check.required).toEqual([mapRowPath(DELIVERY_MAP.COLUMNS, 0)]);
   });
 });

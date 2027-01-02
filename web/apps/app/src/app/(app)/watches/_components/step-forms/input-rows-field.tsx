@@ -5,19 +5,17 @@ import type { InputRef, WatchActionKind } from "@magpie/schema";
 import { Highlight, SearchMenu, searchGroups, type SearchMenuChoice } from "@magpie/ui";
 
 import { ADD_ROW_BUTTON } from "@/app/_lib/icon-button";
-import { savedEntryError } from "@/app/_lib/form-check";
 import {
-  DELIVERY_MAX_FIELDS,
+  ROW_SHAPE,
+  deliveryRowPath,
   inputGroups,
   inputRow,
-  mapRowPath,
-  rowKey,
+  rowErrorOf,
   sourceField,
   sourceLabel,
-  type DeliveryMap,
   type InputRow,
+  type InputRowsSpec,
 } from "../../_lib/step-forms";
-import { WHOLE_ITEM } from "../../_lib/steps";
 import { STEP_INPUTS_READ, STEP_INPUTS_UNREAD, inputsPlace, useStepInputs } from "../../_lib/use-step-inputs";
 import { ReadFailed } from "../../../_components/read-failed";
 import type { StepPlace } from "./view";
@@ -26,13 +24,15 @@ import { useListFocus } from "@/app/_lib/use-list-focus";
 import { ColumnHeads, ListGroup, RemoveCell } from "@/app/(app)/_components/row-list";
 import { NameCell } from "./name-cell";
 
-/** What a delivery step sends (Log's line, Webhook's body): a row per name
- * and where its value comes from, added from what the step can take (the
- * item's fields and other steps' outputs, a searchable menu). A new step
- * starts with the item's title and url. */
-export function InputMapField({
-  field,
-  heading,
+/** What a delivery step sends (Log's line, Webhook's body, a Slack card's
+ * lines): a row per name and where its value comes from, added from what
+ * the step can take (the item's fields and other steps' outputs, a
+ * searchable menu). A new step starts with the item's title and url. Its
+ * kind's rows (`spec`, handed whole) say how they're kept (a map keyed by
+ * each name made a key, or a list labelled as typed), how many it takes,
+ * what none sends and what a row is called. */
+export function InputRowsField({
+  spec,
   hint,
   rows,
   setRows,
@@ -43,10 +43,9 @@ export function InputMapField({
   place,
   kind,
 }: {
-  /** The map's own name in the kind's settings (Log's and Webhook's
-   * `fields`): its ids, its errors and its rows' paths hang off it. */
-  field: DeliveryMap;
-  heading: string;
+  /** The kind's rows: their name in its settings (its ids, errors and
+   * rows' paths hang off it), heading, shape, bound and words. */
+  spec: InputRowsSpec;
   /** What a row's parts mean, said once above the list. */
   hint: string;
   rows: InputRow[];
@@ -60,6 +59,7 @@ export function InputMapField({
   place: StepPlace;
   kind: WatchActionKind;
 }) {
+  const { field, heading, max, empty, words } = spec;
   const insertAt = place.insertAt ?? null;
   const read = useStepInputs(watchId, kind, inputsPlace(place));
   const inputs = read.status === STEP_INPUTS_READ.OK ? read.inputs : null;
@@ -67,7 +67,7 @@ export function InputMapField({
   const [query, setQuery] = useState("");
   const id = (part: string) => `${idPrefix}-${part}`;
   // The row just added takes the focus (its name); after a remove, "Add a
-  // field" does.
+  // <row>" does.
   const addId = id(`${field}-add`);
   const { added, onAdded, onRemoved } = useListFocus(addId);
   const listError = errors[field];
@@ -112,7 +112,7 @@ export function InputMapField({
       <div className={LIST_FRAME}>
         {rows.length > 0 ? (
           <>
-            <ColumnHeads grid={ROW_GRID} first="From" second="Name" />
+            <ColumnHeads grid={ROW_GRID} first="From" second={words.second} />
             <ul className="divide-y divide-hairline">
               {rows.map((row, index) => (
                 <InputRowEditor
@@ -120,8 +120,10 @@ export function InputMapField({
                   row={row}
                   number={index + 1}
                   from={sourceLabel(row.source, inputs, insertAt)}
-                  nameId={id(mapRowPath(field, index))}
-                  nameError={errors[mapRowPath(field, index)] ?? savedEntryError(errors, field, rowKey(row))}
+                  nameId={id(deliveryRowPath(spec, index))}
+                  nameError={rowErrorOf(errors, spec, index, row)}
+                  keyed={spec.shape === ROW_SHAPE.MAP}
+                  one={words.one}
                   focus={row.key === added}
                   openFocus={autoFocus && index === 0}
                   onRemove={() => remove(index)}
@@ -131,15 +133,17 @@ export function InputMapField({
             </ul>
           </>
         ) : (
-          <p className="px-3 py-2 text-sm text-muted">{WHOLE_ITEM}</p>
+          <p className="px-3 py-2 text-sm text-muted">{empty}</p>
         )}
         <div className="border-t border-hairline">
-          {rows.length >= DELIVERY_MAX_FIELDS ? (
-            <p className="px-3 py-2 text-sm text-muted">At most {DELIVERY_MAX_FIELDS} fields</p>
+          {rows.length >= max ? (
+            <p className="px-3 py-2 text-sm text-muted">
+              At most {max} {words.many}
+            </p>
           ) : (
             <SearchMenu<InputRef>
               id={addId}
-              label="Add a field"
+              label={`Add a ${words.one}`}
               buttonClassName={ADD_ROW_BUTTON}
               placeholder="Search fields"
               query={query}
@@ -170,6 +174,8 @@ function InputRowEditor({
   from,
   nameId,
   nameError,
+  keyed,
+  one,
   focus,
   openFocus,
   onRemove,
@@ -180,6 +186,9 @@ function InputRowEditor({
   from: { field: string; step: string | null };
   nameId: string;
   nameError?: string;
+  keyed: boolean;
+  /** What a row is called ("field", "line"). */
+  one: string;
   focus: boolean;
   openFocus: boolean;
   onRemove: () => void;
@@ -208,13 +217,15 @@ function InputRowEditor({
         number={number}
         nameId={nameId}
         error={nameError}
+        keyed={keyed}
+        label={`${one[0]!.toUpperCase()}${one.slice(1)} ${number} ${keyed ? "name" : "label"}`}
         describedBy={`${nameId}-from`}
         focus={focus}
         openFocus={openFocus}
         onChange={(name) => onChange({ ...row, name })}
       />
       <RemoveCell
-        label={`Remove field ${number}`}
+        label={`Remove ${one} ${number}`}
         describedBy={`${nameId}-from`}
         onRemove={onRemove}
         className="sm:pt-2"

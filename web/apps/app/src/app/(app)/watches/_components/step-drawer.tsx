@@ -52,7 +52,7 @@ export function StepDrawer({
   const router = useRouter();
   const editor = STEP_EDITORS[target.kind];
   const prior = target.step?.config ?? undefined;
-  const [form, setForm] = useState<FormState | null>(() => editor?.start(prior) ?? null);
+  const [form, setForm] = useState<FormState | null>(() => editor.start(prior));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   // Where a save left the form, above the buttons and not an error (the
@@ -62,7 +62,7 @@ export function StepDrawer({
   // Send test (a step that sends to a receiver, `testable`): while it's
   // out. What came back is a notification.
   const [testing, setTesting] = useState(false);
-  const testable = editor !== null && STEP_KINDS[target.kind].testable;
+  const testable = STEP_KINDS[target.kind].testable;
   const notify = useNotification();
   // Pressed Save with something still to fill in: the empty fields say so.
   const [tried, setTried] = useState(false);
@@ -83,7 +83,7 @@ export function StepDrawer({
     const boxes = document.getElementById(FORM_ID)?.querySelectorAll<HTMLElement>("[id]") ?? [];
     [...boxes].find((box) => flaggedIds.current.has(box.id))?.focus();
   }, [focusFlagged]);
-  const refusal = editRefusal(editing, prior, (saved) => editor?.unreadable(saved) ?? []);
+  const refusal = editRefusal(editing, prior, (saved) => editor.unreadable(saved));
 
   /** The form as it would save (a step, or its kind's own save), or null
    * after flagging what's still to fill in. */
@@ -114,7 +114,7 @@ export function StepDrawer({
 
   /** A refusal's messages: under their fields, the rest above the buttons. */
   function refused(body: unknown, message: string) {
-    const found = stepFieldErrors(fieldErrors(body), editor?.fields ?? [], editor?.maps ?? []);
+    const found = stepFieldErrors(fieldErrors(body), editor.fields, editor.maps);
     setErrors(found.fields);
     setFormError(found.other ?? (Object.keys(found.fields).length ? "" : message));
   }
@@ -258,7 +258,7 @@ export function StepDrawer({
         <fieldset disabled={busy} className="min-w-0">
           {refusal ? (
             <p className="text-sm text-muted">{refusal}</p>
-          ) : editor && (
+          ) : (
             <editor.Fields
               watchId={watchId}
               place={

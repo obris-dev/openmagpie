@@ -86,10 +86,10 @@ export function Select<T extends string | number>({
           className={
             inline
               ? cn(
-                  "inline-flex cursor-default items-center gap-0.5 rounded-sm px-1.5 py-0.5 whitespace-nowrap hover:bg-wash data-open:bg-wash",
+                  "inline-flex cursor-pointer items-center gap-0.5 rounded-sm px-1.5 py-0.5 whitespace-nowrap hover:bg-wash data-open:bg-wash data-disabled:cursor-default",
                   className,
                 )
-              : fieldClasses(invalid, cn("relative cursor-default pr-10 text-left", className))
+              : fieldClasses(invalid, cn("relative cursor-pointer pr-10 text-left data-disabled:cursor-default", className))
           }
         >
           <span className={cn("block truncate", !selected && !inline && "text-faint")}>
@@ -120,7 +120,7 @@ export function Select<T extends string | number>({
               value={option.value}
               disabled={option.disabled}
               className={cn(
-                "group relative cursor-default py-2 pr-9 pl-3 text-foreground select-none data-disabled:opacity-40 data-focus:bg-wash",
+                "group relative cursor-pointer py-2 pr-9 pl-3 text-foreground select-none data-disabled:cursor-default data-disabled:opacity-40 data-focus:bg-wash",
                 option.divided && "mt-1 border-t border-hairline pt-3",
               )}
             >

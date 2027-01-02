@@ -3,20 +3,19 @@
 import { WatchActionKindSchema } from "@magpie/schema";
 import { AdvancedSettings, FormField, Input } from "@magpie/ui";
 
-import { LOG_FIELD, LOG_FORM, LOG_LIST_HEADING, type LogValues } from "../../_lib/step-forms";
+import { LOG_FIELD, LOG_FORM, LOG_ROWS, type LogValues } from "../../_lib/step-forms";
 import { CadenceFields } from "./cadence-fields";
-import { InputMapField } from "./input-map-field";
+import { InputRowsField } from "./input-rows-field";
 import type { FieldsProps } from "./view";
 
-/** A log step's fields: what it logs (`InputMapField`), when
+/** A log step's fields: what it logs (`InputRowsField`), when
  * (`CadenceFields`), and its prefix under Advanced. */
 export function LogFields({ values, onChange, errors, idPrefix, autoFocus, watchId, place }: FieldsProps<LogValues>) {
   const id = (field: string) => `${idPrefix}-${field}`;
   return (
     <div className="space-y-6">
-      <InputMapField
-        field={LOG_FIELD.FIELDS}
-        heading={LOG_LIST_HEADING}
+      <InputRowsField
+        spec={LOG_ROWS}
         hint="Each row is a name in the log line and where its value comes from. With no rows, the whole post is logged."
         rows={values.rows}
         setRows={(rows) => onChange({ ...values, rows })}
