@@ -1,7 +1,11 @@
 import type { ComponentType } from "react";
-import { SparklesIcon, TableCellsIcon } from "@heroicons/react/24/outline";
+import { TableCellsIcon } from "@heroicons/react/24/outline";
 import { webRoutes } from "@magpie/api-utils";
-import { SlackIcon, WebhookIcon } from "@magpie/ui";
+import { ConnectionKindSchema } from "@magpie/schema";
+import { WebhookIcon } from "@magpie/ui";
+
+import { CONNECTION_KINDS_WEB, type ListedConnectionKind } from "@/app/_lib/connection-kinds";
+import { SETTINGS_GROUP, type SettingsGroup } from "@/app/_lib/settings-groups";
 
 /** One area of Settings: its name (the sidebar item, and the page's title
  * unless it has its own `title`), its route, its icon, and the group it's
@@ -11,7 +15,7 @@ export type SettingsArea = {
   title?: string;
   href: string;
   icon: ComponentType<{ className?: string }>;
-  group: string;
+  group: SettingsGroup;
 };
 
 /** What Settings is called (the account menu item, its sidebar's label, the
@@ -19,40 +23,36 @@ export type SettingsArea = {
 export const SETTINGS_TITLE = "Settings";
 export const SETTINGS_BACK = "Back to app";
 
-/** Settings | LLM | Connections, titled "LLM connections". */
-export const LLM_AREA: SettingsArea = {
-  name: "Connections",
-  title: "LLM connections",
-  href: webRoutes.settingsLlm,
-  icon: SparklesIcon,
-  group: "LLM",
-};
+/** A connection kind's area (Settings | LLM | Connections, titled "LLM
+ * connections"; Settings | Sending | Slack), from its entry. */
+export function connectionArea(kind: ListedConnectionKind): SettingsArea {
+  return { ...CONNECTION_KINDS_WEB[kind].area, href: webRoutes.settingsConnections(kind) };
+}
 
 export const WEBHOOKS_AREA: SettingsArea = {
   name: "Webhooks",
   href: webRoutes.settingsWebhooks,
   icon: WebhookIcon,
-  group: "Sending",
-};
-
-/** Settings | Sending | Slack: the account's Slack workspaces. */
-export const SLACK_AREA: SettingsArea = {
-  name: "Slack",
-  href: webRoutes.settingsSlack,
-  icon: SlackIcon,
-  group: "Sending",
+  group: SETTINGS_GROUP.SENDING,
 };
 
 export const OPENBOWER_AREA: SettingsArea = {
   name: "OpenBower",
   href: webRoutes.settingsOpenBower,
   icon: TableCellsIcon,
-  group: "Sending",
+  group: SETTINGS_GROUP.SENDING,
 };
 
 /** Every area of Settings, in sidebar order, grouped. Adding one is a line
- * here and its page under `settings/`. `/settings` opens the first. */
-export const SETTINGS_AREAS: readonly SettingsArea[] = [LLM_AREA, WEBHOOKS_AREA, SLACK_AREA, OPENBOWER_AREA];
+ * here and its page under `settings/` (a connection kind's is the one
+ * `settings/[kind]` page, and every listed kind has its line here, held by a
+ * test). `/settings` opens the first. */
+export const SETTINGS_AREAS: readonly SettingsArea[] = [
+  connectionArea(ConnectionKindSchema.enum.llm),
+  WEBHOOKS_AREA,
+  connectionArea(ConnectionKindSchema.enum.slack),
+  OPENBOWER_AREA,
+];
 
 /** Whether `pathname` is `route` or a page under it: `/settings/webhooks`
  * is within `/settings`, `/settingsx` isn't. */

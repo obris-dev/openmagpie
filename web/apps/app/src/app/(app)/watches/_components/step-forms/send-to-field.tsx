@@ -3,7 +3,7 @@
 import { ArrowTopRightOnSquareIcon } from "@heroicons/react/20/solid";
 import { FormField, MetaLine, Select, type SelectOption } from "@magpie/ui";
 
-import { WEBHOOK_RESOURCE } from "@/app/_lib/resource-kinds";
+import { RESOURCE_KINDS } from "@/app/_lib/resource-kinds";
 import { shownHost } from "@/app/_lib/webhook-target";
 import { OutboundLink } from "../../../_components/outbound-link";
 import { ReadFailed } from "../../../_components/read-failed";
@@ -35,14 +35,14 @@ export function SendToField({
   autoFocus: boolean;
 }) {
   const { saved, unread, retry, openedNew, choseOther } = useSavedList(
-    WEBHOOK_RESOURCE,
+    RESOURCE_KINDS.webhook,
     value === OWN_URL || !value ? null : value,
     (webhook) => onChange(webhook.id),
   );
 
   function openNew() {
     openedNew();
-    window.open(WEBHOOK_RESOURCE.routes.make, "_blank", "noopener");
+    window.open(RESOURCE_KINDS.webhook.routes.make, "_blank", "noopener");
   }
 
   const picked = saved.find((webhook) => webhook.id === value);
@@ -79,10 +79,10 @@ export function SendToField({
       </FormField>
       {unread === UNREAD.GONE ? (
         <p role="alert" className="-mt-4 text-sm text-danger">
-          {unreadWords(WEBHOOK_RESOURCE.noun, unread)}
+          {unreadWords(RESOURCE_KINDS.webhook.noun, unread)}
         </p>
       ) : (
-        unread && <ReadFailed words={unreadWords(WEBHOOK_RESOURCE.noun, unread)} onRetry={retry} className="-mt-4" />
+        unread && <ReadFailed words={unreadWords(RESOURCE_KINDS.webhook.noun, unread)} onRetry={retry} className="-mt-4" />
       )}
       {picked && (
         <MetaLine
@@ -92,7 +92,7 @@ export function SendToField({
             {
               key: "edit",
               content: (
-                <OutboundLink href={WEBHOOK_RESOURCE.routes.edit(picked.id)} className="text-accent">
+                <OutboundLink href={RESOURCE_KINDS.webhook.routes.edit(picked.id)} className="text-accent">
                   Edit in Settings
                 </OutboundLink>
               ),

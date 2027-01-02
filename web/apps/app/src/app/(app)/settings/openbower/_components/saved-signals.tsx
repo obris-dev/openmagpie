@@ -29,7 +29,7 @@ import { HEADER_BUTTON_CLASS } from "../../../_components/page-header";
 import { DeleteInUseDialog, useDeleteTarget } from "../../_components/delete-in-use-dialog";
 import { useOpenAsked } from "../../_lib/use-open-asked";
 import { NO_COLUMNS } from "@/app/_lib/signal-columns";
-import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
+import { RESOURCE_KINDS } from "@/app/_lib/resource-kinds";
 import { NewSignalDrawer } from "./new-signal-drawer";
 import { SignalDrawer } from "./signal-drawer";
 import { deletedTitle } from "@/app/_lib/form-copy";
@@ -84,7 +84,7 @@ export function SavedSignals({
   }
 
   // Opened from an OpenBower step's Import signal or Edit in Settings, in a new tab.
-  useOpenAsked({ kind: SIGNAL_RESOURCE, make: importSignal, listed: signals, edit });
+  useOpenAsked({ kind: RESOURCE_KINDS.openbower_signal, make: importSignal, listed: signals, edit });
 
   const importButton = (
     // Outline always: New signal is the page's one primary action, on or off.
@@ -131,7 +131,7 @@ export function SavedSignals({
         </div>
       )}
       {/* A first read that failed: said beside Retry, never as an empty list. */}
-      {list.items === null && list.failed && <ListFooter shown={0} noun={SIGNAL_RESOURCE.noun} {...list} />}
+      {list.items === null && list.failed && <ListFooter shown={0} noun={RESOURCE_KINDS.openbower_signal.noun} {...list} />}
       {list.items === null ? null : signals.length === 0 ? (
         connected ? (
           // Both of the header's creates, in its order.
@@ -197,7 +197,7 @@ export function SavedSignals({
               })}
             </TableBody>
           </Table>
-          <ListFooter shown={signals.length} noun={SIGNAL_RESOURCE.noun} {...list} />
+          <ListFooter shown={signals.length} noun={RESOURCE_KINDS.openbower_signal.noun} {...list} />
         </div>
       )}
       {newDrawer.mounted && (
@@ -229,7 +229,7 @@ export function SavedSignals({
         // Checks when it opens: one a step sends to lands on the refusal.
         <DeleteInUseDialog
           key={`delete-${deleting.target.opening}`}
-          kind={SIGNAL_RESOURCE}
+          kind={RESOURCE_KINDS.openbower_signal}
           id={deleting.target.record.id}
           name={deleting.target.record.name}
           open={deleting.open}

@@ -640,6 +640,9 @@ export type WatchView = z.infer<typeof WatchViewSchema>;
 export const BowerConnectResponseSchema = z.object({ "action": z.union([z.discriminatedUnion("kind", [SemanticFilterActionWireSchema, ExtractActionWireSchema, LogActionWireSchema, WebhookActionWireSchema, BowerActionWireSchema, SlackActionWireSchema]), PluginActionWireSchema, z.null()]).default(null), "columns": z.array(BowerConnectColumnSchema).optional(), "dry_run": z.boolean(), "external_id": z.union([z.string(), z.null()]).default(null), "left_out_fields": z.array(z.string()).optional(), "signal_id": z.union([z.string(), z.null()]).default(null), "signal_name": z.string(), "unmatched_fields": z.array(z.string()).optional() }).describe("The connect's answer (real and `?dry_run=true`). A dry run adds\nnothing: one that creates names the signal and the columns it would\nmake, calling OpenBower not at all; one for an existing signal reads its\ncolumns and shows how the fields match. A real one carries the signal\nsaved in Settings | OpenBower (`signal_id`, `signal_name` its name\nthere) and the step as saved, pointing at it. A dry run's `signal_name`\nis the name it would be saved as, and its `signal_id` is null unless the\nsignal is already saved; `unmatched_fields` are the chosen item\nfields no column takes, and `left_out_fields` the item fields not sent\n(the ones `fields` left out, or, for a new signal's starting columns,\nthe ones it doesn't start with).");
 export type BowerConnectResponse = z.infer<typeof BowerConnectResponseSchema>;
 
+/** Every role a step kind can have in its chain. */
+export const ACTION_ROLES = ["filter","extract","delivery"] as const;
+export type ActionRole = (typeof ACTION_ROLES)[number];
 /** Each step kind's role in its chain and whether a step of it can send a test. */
 export const ACTION_KIND_FACTS = {
   "bower": {
@@ -667,9 +670,12 @@ export const ACTION_KIND_FACTS = {
     "testable": true
   }
 } as const;
-/** Each connection kind's check answer and the resource kind a step names one as (null: none). */
+/** Every cardinality a connection kind can have: how many of it an account keeps. */
+export const CONNECTION_CARDINALITIES = ["one","several","several_with_default"] as const;
+export type ConnectionCardinality = (typeof CONNECTION_CARDINALITIES)[number];
+/** Each connection kind's label, how many an account keeps (`cardinality`), what one account at its service is called (`accountNoun`; null: none), its check answer and the resource kind a step names one as (null: none). */
 export const CONNECTION_KIND_FACTS = {
-  "llm": { checkResult: LLMCheckResponseSchema, stepResource: "llm_connection" },
-  "openbower": { checkResult: ConnectionCheckResponseSchema, stepResource: null },
-  "slack": { checkResult: SlackCheckResponseSchema, stepResource: "slack_connection" },
+  "llm": { label: "LLM", cardinality: "several_with_default", accountNoun: null, checkResult: LLMCheckResponseSchema, stepResource: "llm_connection" },
+  "openbower": { label: "OpenBower", cardinality: "one", accountNoun: null, checkResult: ConnectionCheckResponseSchema, stepResource: null },
+  "slack": { label: "Slack", cardinality: "several", accountNoun: "workspace", checkResult: SlackCheckResponseSchema, stepResource: "slack_connection" },
 } as const;

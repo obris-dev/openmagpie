@@ -9,8 +9,8 @@ export type UsedByReader = (id: string, after?: string | null) => Promise<ApiRes
  * the app works with it everywhere: what it's called, how a list of them and
  * one are read, its Used by, how it's deleted, which of the server's
  * resource kinds it is (what a delete refused while in use names), the word between tabs that one was saved, and where
- * it's made and edited in Settings. One constant per kind, in one table
- * (`resource-kinds.ts`, as the server's `_KIND_SPECS`), handed whole to what
+ * it's made and edited in Settings. One entry per kind, in one table
+ * (`RESOURCE_KINDS`, as the server's `_KIND_SPECS`), handed whole to what
  * needs it (Send to, Used by, the in-use delete, Settings' links), so a
  * hook's dependency never changes and a new kind is one entry. */
 export type ResourceKind<T extends { id: string } = { id: string }> = {

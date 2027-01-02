@@ -403,7 +403,11 @@ own class, naming the one reached (Slack's `SlackCheckResponse`: `workspace`,
 read by shared code through `service_name()` / `service_id()`, as its report
 is); a delete refused while
 steps use the connection is the one `ResourceInUseResponse`, coded
-`in_use_code(step_resource)`.
+`in_use_code(step_resource)`. The web reads each kind's label, cardinality,
+account noun (its list's account column), check answer and step resource from
+the contract's `x-connection-kinds` (`CONNECTION_KIND_FACTS`,
+`tools/schema_sync/generate.py`); a kind an account keeps several of and a
+step names also gets its web entries ([web/AGENTS.md](../../web/AGENTS.md)).
 
 ## HTTP API
 

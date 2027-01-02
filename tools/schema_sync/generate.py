@@ -31,8 +31,9 @@ from typing import Any, Literal
 
 from pydantic.json_schema import models_json_schema
 
-from openmagpie_schema.connection_kinds import CONNECTION_KINDS
+from openmagpie_schema.connection_kinds import CONNECTION_KINDS, ConnectionCardinality
 from openmagpie_schema.watch import ACTION_KINDS
+from openmagpie_schema.watch_enums import ActionRole
 
 from . import guards
 from .guards import DEFAULT_DISCOVERY_PACKAGES
@@ -70,10 +71,15 @@ ACTION_KIND_FACTS: Mapping[str, Mapping[str, Any]] = {
     kind.value: {"role": spec.role.value, "testable": spec.testable} for kind, spec in ACTION_KINDS.items()
 }
 # Each connection kind's facts a client reads instead of restating them
-# (`x-connection-kinds`): the model its check answers, and the resource kind a
-# step names one as (None: no step uses it), from the schema's table.
+# (`x-connection-kinds`): its label, how many an account keeps (`cardinality`),
+# what one account at its service is called (`account_noun`; None: it reaches
+# no particular one), the model its check answers, and the resource kind a step
+# names one as (None: no step uses it), from the schema's table.
 CONNECTION_KIND_FACTS: Mapping[str, Mapping[str, Any]] = {
     kind.value: {
+        "label": spec.label,
+        "cardinality": spec.cardinality.value,
+        "account_noun": spec.account_noun,
         "check_result": spec.check_result.__name__,
         "step_resource": spec.step_resource.value if spec.step_resource is not None else None,
     }
@@ -95,7 +101,10 @@ def build_schema(
     `x-action-kinds` is each step kind's role and whether it can send a test
     (`action_kinds`: the built-ins', from the schema's table, or a fork's
     superset), for a client that lists the kinds; `x-connection-kinds` is each
-    connection kind's check answer and step resource kind (`CONNECTION_KIND_FACTS`)."""
+    connection kind's label, cardinality, account noun, check answer and step
+    resource kind (`CONNECTION_KIND_FACTS`). `x-action-roles` and
+    `x-connection-cardinalities` are every value a role and a cardinality can
+    take, so a client checks the facts against them."""
     keyed = [(model, SERIALIZATION_MODE) for model in contract_models]
     # `refs` is Pydantic's authoritative (model, mode) -> $ref map; use it rather
     # than rebuilding the ref by hand, so if two models ever share a class name
@@ -107,7 +116,9 @@ def build_schema(
         DEFS_KEY: bundle.get(DEFS_KEY, {}),
         "x-roots": [refs[(model, SERIALIZATION_MODE)] for model in contract_models],
         "x-action-kinds": {kind: dict(facts) for kind, facts in action_kinds.items()},
+        "x-action-roles": [role.value for role in ActionRole],
         "x-connection-kinds": {kind: dict(facts) for kind, facts in CONNECTION_KIND_FACTS.items()},
+        "x-connection-cardinalities": [cardinality.value for cardinality in ConnectionCardinality],
     }
 
 

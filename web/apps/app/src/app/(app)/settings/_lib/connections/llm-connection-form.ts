@@ -13,7 +13,7 @@ import { newCheck, splitRefusalBy, type FormCheck } from "@/app/_lib/form-check"
 import { MASKED } from "@/app/_lib/masked";
 import { shownHost } from "@/app/_lib/webhook-target";
 
-/** This page's kind of connection, as the contract names it. */
+/** An LLM connection's kind, as the contract names it. */
 export const LLM_KIND = ConnectionKindSchema.enum.llm;
 
 /** The one API an LLM connection speaks today (its settings' `api`). */
@@ -104,13 +104,6 @@ export function llmWriteOf(values: LlmFormValues): ConnectionWrite {
     is_default: values.isDefault || null,
     settings: llmSettingsOf(values),
   };
-}
-
-/** Make a saved connection the default, its settings as just read from the
- * server (a masked key keeps the saved one), so nothing else changes,
- * nothing is checked, and an edit made elsewhere isn't undone. */
-export function madeDefaultWrite(connection: ConnectionWire): ConnectionWrite {
-  return { kind: LLM_KIND, name: null, is_default: true, settings: connection.settings ?? {} };
 }
 
 /** What Save and Check connection need first: an address; a save, a default

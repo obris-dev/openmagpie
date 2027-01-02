@@ -90,4 +90,12 @@ describe("Settings' links from a step", () => {
     expect(webRoutes.settingsWebhooksNew).toBe("/settings/webhooks?new=1");
     expect(webRoutes.settingsWebhookEdit("01MA0N93RJQ75YWR940K79F7QG")).toBe("/settings/webhooks?edit=01MA0N93RJQ75YWR940K79F7QG");
   });
+
+  it("opens a connection kind's Settings page, on a new one or on one's Edit drawer", () => {
+    expect(webRoutes.settingsConnections("slack")).toBe("/settings/slack");
+    expect(webRoutes.settingsConnectionsNew("llm")).toBe("/settings/llm?new=1");
+    expect(webRoutes.settingsConnectionEdit("llm", "01MA0N93RJQ75YWR940K79F7QG")).toBe(
+      "/settings/llm?edit=01MA0N93RJQ75YWR940K79F7QG",
+    );
+  });
 });

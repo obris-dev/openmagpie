@@ -30,7 +30,7 @@ import { PageHeader } from "../../../_components/page-header";
 import { DeleteInUseDialog, useDeleteTarget } from "../../_components/delete-in-use-dialog";
 import { WEBHOOKS_AREA } from "../../_lib/settings-areas";
 import { useOpenAsked } from "../../_lib/use-open-asked";
-import { WEBHOOK_RESOURCE } from "@/app/_lib/resource-kinds";
+import { RESOURCE_KINDS } from "@/app/_lib/resource-kinds";
 import { WebhookDrawer } from "./webhook-drawer";
 import { deletedTitle } from "@/app/_lib/form-copy";
 
@@ -53,7 +53,7 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
   }
 
   // Opened from a step's New webhook or Edit in Settings, in a new tab.
-  useOpenAsked({ kind: WEBHOOK_RESOURCE, make: create, listed: webhooks, edit });
+  useOpenAsked({ kind: RESOURCE_KINDS.webhook, make: create, listed: webhooks, edit });
 
   function edit(webhook: WebhookWire) {
     setEditing(webhook);
@@ -122,7 +122,7 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
               ))}
             </TableBody>
           </Table>
-          <ListFooter shown={webhooks.length} noun={WEBHOOK_RESOURCE.noun} {...list} />
+          <ListFooter shown={webhooks.length} noun={RESOURCE_KINDS.webhook.noun} {...list} />
         </div>
       )}
       {drawer.mounted && (
@@ -143,7 +143,7 @@ export function WebhooksList({ initialPage }: { initialPage: WebhookListResponse
       {deleting.target && (
         <DeleteInUseDialog
           key={`delete-${deleting.target.opening}`}
-          kind={WEBHOOK_RESOURCE}
+          kind={RESOURCE_KINDS.webhook}
           id={deleting.target.record.id}
           name={deleting.target.record.name}
           open={deleting.open}

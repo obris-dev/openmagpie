@@ -4,7 +4,7 @@ import { ArrowTopRightOnSquareIcon, PlusIcon } from "@heroicons/react/20/solid";
 import type { OpenBowerSignalWire } from "@magpie/schema";
 import { FormField, MetaLine, Select, formatCount, type SelectOption } from "@magpie/ui";
 
-import { SIGNAL_RESOURCE } from "@/app/_lib/resource-kinds";
+import { RESOURCE_KINDS } from "@/app/_lib/resource-kinds";
 import { OutboundLink } from "../../../_components/outbound-link";
 import { ReadFailed } from "../../../_components/read-failed";
 import { SEND_TO } from "./send-to-field";
@@ -94,10 +94,10 @@ export function SignalSendToField({
       </FormField>
       {unread === UNREAD.GONE ? (
         <p role="alert" className="-mt-4 text-sm text-danger">
-          {unreadWords(SIGNAL_RESOURCE.noun, unread)}
+          {unreadWords(RESOURCE_KINDS.openbower_signal.noun, unread)}
         </p>
       ) : (
-        unread && <ReadFailed words={unreadWords(SIGNAL_RESOURCE.noun, unread)} onRetry={onRetry} className="-mt-4" />
+        unread && <ReadFailed words={unreadWords(RESOURCE_KINDS.openbower_signal.noun, unread)} onRetry={onRetry} className="-mt-4" />
       )}
       {newSignal && (
         <p id={madeId} className="-mt-4 text-xs text-muted">
@@ -112,7 +112,7 @@ export function SignalSendToField({
             {
               key: "edit",
               content: (
-                <OutboundLink href={SIGNAL_RESOURCE.routes.edit(picked.id)} className="text-accent">
+                <OutboundLink href={RESOURCE_KINDS.openbower_signal.routes.edit(picked.id)} className="text-accent">
                   Edit in Settings
                 </OutboundLink>
               ),

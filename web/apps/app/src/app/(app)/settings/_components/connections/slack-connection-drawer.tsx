@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import { RESULT, connectionActions, fieldErrors, isGone } from "@magpie/api-utils";
-import type { ConnectionWire } from "@magpie/schema";
 import {
   AdvancedSettings,
   Button,
@@ -22,11 +21,11 @@ import { redirectIfUnauthenticated } from "@/app/_lib/ensure-ok";
 import { withoutEdited } from "@/app/_lib/form-check";
 import { REQUIRED } from "@/app/_lib/form-copy";
 import { MASKED } from "@/app/_lib/masked";
-import { announceSlackConnectionSaved } from "@/app/_lib/slack-connection-channel";
 import { CHECK_WORDS, checkNotice, checkedFieldOf } from "@/app/_lib/test-notice";
-import { SLACK_CONNECTION_RESOURCE } from "@/app/_lib/resource-kinds";
+import { connectionResourceOf } from "@/app/_lib/resource-kinds";
 import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
-import { SETTINGS_TITLE, SLACK_AREA, areaTitle } from "../../_lib/settings-areas";
+import type { ConnectionDrawerProps } from "../../_lib/connection-drawer";
+import { SETTINGS_TITLE, areaTitle, connectionArea } from "../../_lib/settings-areas";
 import {
   SLACK_FIELD,
   SLACK_KIND,
@@ -41,7 +40,7 @@ import {
   slackWriteOf,
   splitSlackRefusal,
   type SlackFormValues,
-} from "../_lib/slack-connection-form";
+} from "../../_lib/connections/slack-connection-form";
 import { SlackAppSteps } from "./slack-app-steps";
 
 const FORM_ID = "slack-connection";
@@ -54,22 +53,16 @@ const id = (field: string) => `${FORM_ID}-${field}`;
  * back as saved. Mount it only while it's wanted, so each opening starts
  * fresh. */
 export function SlackConnectionDrawer({
+  kind,
   open,
   onClose,
   afterLeave,
   connection,
   onSaved,
   onGone,
-}: {
-  open: boolean;
-  onClose: () => void;
-  afterLeave: () => void;
-  connection?: ConnectionWire;
-  onSaved: () => void;
-  /** The connection was deleted elsewhere: the list closes this and says so. */
-  onGone: () => void;
-}) {
-  const tabs = useUsedByTabs(SLACK_CONNECTION_RESOURCE, connection?.id ?? null, open, onGone);
+}: ConnectionDrawerProps<"slack">) {
+  const resource = connectionResourceOf(kind);
+  const tabs = useUsedByTabs(resource, connection?.id ?? null, open, onGone);
   const [values, setValues] = useState<SlackFormValues>(() =>
     connection ? slackFormOf(connection) : emptySlackForm(),
   );
@@ -128,7 +121,7 @@ export function SlackConnectionDrawer({
       refused(res.body, res.message);
       return;
     }
-    if (res.data.id) announceSlackConnectionSaved({ id: res.data.id, created: !connection });
+    if (res.data.id) resource.channel.announce({ id: res.data.id, created: !connection });
     onSaved();
     onClose();
   }
@@ -260,7 +253,7 @@ export function SlackConnectionDrawer({
           className="text-sm text-muted"
           items={[
             { key: "settings", content: SETTINGS_TITLE },
-            { key: "area", content: areaTitle(SLACK_AREA) },
+            { key: "area", content: areaTitle(connectionArea(kind)) },
           ]}
         />
       }
@@ -279,7 +272,7 @@ export function SlackConnectionDrawer({
       }
     >
       <UsedByTabs
-        kind={SLACK_CONNECTION_RESOURCE}
+        kind={resource}
         id={connection?.id ?? null}
         label={connection?.name ?? ""}
         form={form}

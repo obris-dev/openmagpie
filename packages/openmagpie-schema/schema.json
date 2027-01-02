@@ -9372,17 +9372,36 @@
       "testable": true
     }
   },
+  "x-action-roles": [
+    "filter",
+    "extract",
+    "delivery"
+  ],
+  "x-connection-cardinalities": [
+    "one",
+    "several",
+    "several_with_default"
+  ],
   "x-connection-kinds": {
     "llm": {
+      "account_noun": null,
+      "cardinality": "several_with_default",
       "check_result": "LLMCheckResponse",
+      "label": "LLM",
       "step_resource": "llm_connection"
     },
     "openbower": {
+      "account_noun": null,
+      "cardinality": "one",
       "check_result": "ConnectionCheckResponse",
+      "label": "OpenBower",
       "step_resource": null
     },
     "slack": {
+      "account_noun": "workspace",
+      "cardinality": "several",
       "check_result": "SlackCheckResponse",
+      "label": "Slack",
       "step_resource": "slack_connection"
     }
   },

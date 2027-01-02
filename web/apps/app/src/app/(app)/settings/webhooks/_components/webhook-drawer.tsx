@@ -37,7 +37,7 @@ import {
 } from "../_lib/webhook-form";
 import { SETTINGS_TITLE, WEBHOOKS_AREA } from "../../_lib/settings-areas";
 import { UsedByTabs, useUsedByTabs } from "../../_components/used-by";
-import { WEBHOOK_RESOURCE } from "@/app/_lib/resource-kinds";
+import { RESOURCE_KINDS } from "@/app/_lib/resource-kinds";
 
 const FORM_ID = "webhook-form";
 
@@ -66,7 +66,7 @@ export function WebhookDrawer({
   onGone: () => void;
 }) {
   // An edit's Used by tab, and which tab shows.
-  const tabs = useUsedByTabs(WEBHOOK_RESOURCE, webhook?.id ?? null, open, onGone);
+  const tabs = useUsedByTabs(RESOURCE_KINDS.webhook, webhook?.id ?? null, open, onGone);
   const [values, setValues] = useState<WebhookFormValues>(() => (webhook ? webhookFormOf(webhook) : emptyWebhookForm()));
   // The server's refusals, by field; each clears as the field it's about changes.
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -230,7 +230,7 @@ export function WebhookDrawer({
       }
     >
       <UsedByTabs
-        kind={WEBHOOK_RESOURCE}
+        kind={RESOURCE_KINDS.webhook}
         id={webhook?.id ?? null}
         label={webhook?.name ?? ""}
         form={form}

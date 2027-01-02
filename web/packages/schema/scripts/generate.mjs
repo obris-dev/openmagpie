@@ -158,52 +158,87 @@ for (const name of order) {
   out += `export type ${name} = z.infer<typeof ${name}Schema>;\n\n`;
 }
 
+const REGENERATE = "Regenerate it with tools/schema_sync or fix OPENMAGPIE_SCHEMA_JSON.\n";
+
+/** The contract's list of every value one of its facts can take
+ * (`x-action-roles`, `x-connection-cardinalities`); exits when it has none. */
+function valuesOf(key) {
+  const values = doc[key];
+  if (!Array.isArray(values) || values.length === 0 || values.some((value) => typeof value !== "string")) {
+    process.stderr.write(`Contract has no ${key} (built by an older tools/schema_sync?): ${CONTRACT}\n${REGENERATE}`);
+    process.exit(1);
+  }
+  return values;
+}
+
+/** The contract's table of kinds under `key`; exits when it has none. */
+function kindsOf(key) {
+  const kinds = doc[key];
+  if (!kinds || typeof kinds !== "object" || Array.isArray(kinds)) {
+    process.stderr.write(`Contract has no ${key} (built by an older tools/schema_sync?): ${CONTRACT}\n${REGENERATE}`);
+    process.exit(1);
+  }
+  return kinds;
+}
+
+const nonEmpty = (value) => typeof value === "string" && value !== "";
+
 // Each built-in step kind's role and whether it can send a test, as the
-// contract lists them (`x-action-kinds`, from the schema's ACTION_KINDS).
-const actionKinds = doc["x-action-kinds"];
-if (!actionKinds || typeof actionKinds !== "object" || Array.isArray(actionKinds)) {
+// contract lists them (`x-action-kinds`, from the schema's ACTION_KINDS), and
+// every role there is (`x-action-roles`).
+const actionRoles = valuesOf("x-action-roles");
+const actionKinds = kindsOf("x-action-kinds");
+const badKind = Object.entries(actionKinds).find(
+  ([, facts]) => !actionRoles.includes(facts?.role) || typeof facts?.testable !== "boolean",
+);
+if (badKind) {
   process.stderr.write(
-    `Contract has no x-action-kinds (built by an older tools/schema_sync?): ${CONTRACT}\n` +
-      "Regenerate it with tools/schema_sync or fix OPENMAGPIE_SCHEMA_JSON.\n",
+    `Contract's x-action-kinds entry ${badKind[0]} needs a role (${actionRoles.join(", ")}) and testable: ${CONTRACT}\n${REGENERATE}`,
   );
   process.exit(1);
 }
-const badKind = Object.entries(actionKinds).find(
-  ([, facts]) => typeof facts?.role !== "string" || typeof facts?.testable !== "boolean",
-);
-if (badKind) {
-  process.stderr.write(`Contract's x-action-kinds entry ${badKind[0]} needs a role and testable: ${CONTRACT}\n`);
-  process.exit(1);
-}
+out += "/** Every role a step kind can have in its chain. */\n";
+out += `export const ACTION_ROLES = ${JSON.stringify(actionRoles)} as const;\n`;
+out += "export type ActionRole = (typeof ACTION_ROLES)[number];\n";
 out += "/** Each step kind's role in its chain and whether a step of it can send a test. */\n";
 out += `export const ACTION_KIND_FACTS = ${JSON.stringify(actionKinds, null, 2)} as const;\n`;
 
-// Each connection kind's check answer and the resource kind a step names one
-// as, as the contract lists them (`x-connection-kinds`, from CONNECTION_KINDS).
-const connectionKinds = doc["x-connection-kinds"];
-if (!connectionKinds || typeof connectionKinds !== "object" || Array.isArray(connectionKinds)) {
-  process.stderr.write(
-    `Contract has no x-connection-kinds (built by an older tools/schema_sync?): ${CONTRACT}\n` +
-      "Regenerate it with tools/schema_sync or fix OPENMAGPIE_SCHEMA_JSON.\n",
-  );
-  process.exit(1);
-}
+// Each connection kind's label, how many an account keeps, what one account
+// at its service is called, its check answer and the resource kind a step
+// names one as, as the contract lists them (`x-connection-kinds`, from
+// CONNECTION_KINDS), and every cardinality there is
+// (`x-connection-cardinalities`).
+const cardinalities = valuesOf("x-connection-cardinalities");
+const resourceKinds = defs.ActionResourceKind?.enum ?? [];
+const connectionKinds = kindsOf("x-connection-kinds");
 const badConnection = Object.entries(connectionKinds).find(
   ([, facts]) =>
+    !nonEmpty(facts?.label) ||
+    !cardinalities.includes(facts?.cardinality) ||
+    !(facts?.account_noun === null || nonEmpty(facts?.account_noun)) ||
     typeof facts?.check_result !== "string" ||
     !(facts.check_result in defs) ||
-    !(facts.step_resource === null || typeof facts.step_resource === "string"),
+    !(facts.step_resource === null || resourceKinds.includes(facts.step_resource)),
 );
 if (badConnection) {
   process.stderr.write(
-    `Contract's x-connection-kinds entry ${badConnection[0]} needs a check_result it defines and a step_resource: ${CONTRACT}\n`,
+    `Contract's x-connection-kinds entry ${badConnection[0]} needs a label, a cardinality ` +
+      `(${cardinalities.join(", ")}), an account_noun or null, a check_result it defines and a step_resource ` +
+      `(an ActionResourceKind or null): ${CONTRACT}\n${REGENERATE}`,
   );
   process.exit(1);
 }
-out += "/** Each connection kind's check answer and the resource kind a step names one as (null: none). */\n";
+out += "/** Every cardinality a connection kind can have: how many of it an account keeps. */\n";
+out += `export const CONNECTION_CARDINALITIES = ${JSON.stringify(cardinalities)} as const;\n`;
+out += "export type ConnectionCardinality = (typeof CONNECTION_CARDINALITIES)[number];\n";
+out +=
+  "/** Each connection kind's label, how many an account keeps (`cardinality`), what one account at its service is called (`accountNoun`; null: none), its check answer and the resource kind a step names one as (null: none). */\n";
 out += "export const CONNECTION_KIND_FACTS = {\n";
 for (const [kind, facts] of Object.entries(connectionKinds)) {
-  out += `  ${JSON.stringify(kind)}: { checkResult: ${facts.check_result}Schema, stepResource: ${JSON.stringify(facts.step_resource)} },\n`;
+  out +=
+    `  ${JSON.stringify(kind)}: { label: ${JSON.stringify(facts.label)}, cardinality: ${JSON.stringify(facts.cardinality)}, ` +
+    `accountNoun: ${JSON.stringify(facts.account_noun)}, checkResult: ${facts.check_result}Schema, ` +
+    `stepResource: ${JSON.stringify(facts.step_resource)} },\n`;
 }
 out += "} as const;\n";
 
