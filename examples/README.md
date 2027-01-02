@@ -105,5 +105,5 @@ openclaw-style instance) to get pushed instead of (or alongside) the log line. A
 webhook also records a delivery audit you can inspect with
 `magpie delivery list --action <action_id>`.
 
-To post matches to a Slack channel as cards, add a `slack` step instead,
-through a Slack connection ([To Slack](../apps/cli/README.md#to-slack)).
+To post matches to a Slack channel or a person as cards, add a `slack` step
+instead, through a Slack connection ([To Slack](../apps/cli/README.md#to-slack)).

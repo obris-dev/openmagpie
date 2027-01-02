@@ -65,8 +65,13 @@ class SlackStepSaveTests(SlackStepTestCase):
             ({"recipient": to_user("D0123ABCD")}, "a direct message's id"),
             ({"recipient": to_user("ada")}, "starts with U or W"),
             ({"recipient": to_user("U" + "A" * 64)}, "starts with U or W"),
-            ({"recipient": {"kind": "team", "id": "T0123ABCD"}}, "recipient"),
-            ({"recipient": None}, "recipient"),
+            (
+                {"recipient": {"kind": "person", "id": "U0123ABCD"}},
+                "`kind` is `channel` or `user` (a person is `user`)",
+            ),
+            ({"recipient": {"id": "U0123ABCD"}}, "`kind` is `channel` or `user`"),
+            ({"recipient": "C0123ABCD"}, "give the recipient as an object"),
+            ({"recipient": None}, "give the recipient as an object"),
             ({"message": "a\x00b"}, "Null characters"),
         ]
         for config, words in refusals:

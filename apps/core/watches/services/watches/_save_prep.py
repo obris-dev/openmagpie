@@ -1,7 +1,7 @@
 """`SavePrepMixin.prepared(actions)` on `WatchActionService`: a save's
 steps as each kind readies them before they're saved, through its action's
 optional `prepare_for_save(account_id, steps)` (a Slack step names its
-channel). Every step write calls it itself, first thing (`add`,
+recipient). Every step write calls it itself, first thing (`add`,
 `set_config`, `WatchService.create` and `update`, and the whole-watch dry
 run's `preview_chain`), so no caller has to. A kind's hook may call out to
 its service, so it runs before the write takes any lock or opens a

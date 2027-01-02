@@ -4,8 +4,9 @@
 go. A step has one recipient from here on. Reversed, a channel's goes back
 to `channel_id` / `channel_name` and a user's to `user_id` / `user_name`.
 
-Batched by id, each batch written on its own: the table spans every account,
-so nothing bounds it but the batch.
+Batched by id, as the table spans every account, so memory stays bounded;
+all of it in one transaction, so a fold that fails leaves every row as it
+was.
 """
 
 from django.db import migrations

@@ -242,7 +242,7 @@ WatchDigestFlushOperation(window, now=now).run()  # emit one digest batch
 ## Naming in code
 
 - **A part of a parent is named from its parent.** When a value lives inside another record, its variable, function, field, module and wire names say which parent it belongs to, so the hierarchy reads from the name alone: one feed item's entry in a delivery's body is a `delivered_item` (`delivered_item_values`, `RunDelivery.item`, `watches/delivered_item.py`), not `sent`; the lookup that finds it in the body is `feed_item_entry`. A bare verb or adjective (`sent`, `entry`, `reader`) doesn't say what it is part of.
-- **Code says the code's nouns, not the UI's.** A feed item is `feed_item` / `item` in names and docstrings, not "post"; UI copy keeps its own words ("Filtered out" for a run the code calls `gated`).
+- **Code says the code's nouns, not the UI's.** A feed item is `feed_item` / `item` in names and docstrings, not "post"; a Slack user is `user` in code and on the wire (`SlackUser`, `/slack-users`, a recipient's `kind: user`), not "person"; UI copy and CLI words keep their own ("Filtered out" for a run the code calls `gated`, "Person" and `magpie connection slack people` for a Slack user).
 - **`request` is only ever the HTTP request.** Views and helpers that read one call it `request`; a service or operation never names anything else that, so a request's body handed in is a `spec` (`BowerConnectService.connect(watch, spec)`, `set_config(action, spec=...)`) or its model's own noun, and no name shadows the method it's passed to.
 
 ## Typed-blob pattern (Feed, WatchAction, WatchActionRun)

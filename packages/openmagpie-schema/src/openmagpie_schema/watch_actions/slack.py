@@ -14,7 +14,7 @@ when the step was saved. No secret is in a step's config.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal, cast
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -39,7 +39,7 @@ SLACK_REFUSAL_MAX_LENGTH = 100
 # The most fields a card shows, and the longest message line above the cards.
 SLACK_FIELDS_MAX = 10
 SLACK_MESSAGE_MAX = 300
-# What the server fills a recipient's name with; a client's is replaced.
+# The description of a recipient's `name`: the server fills it.
 _NAME_FILLED = "Its name when the step was last saved: the server fills it, what a client sends is replaced."
 
 
@@ -57,6 +57,10 @@ class SlackChannelRecipient(BaseModel):
         default="", max_length=SLACK_CHANNEL_NAME_MAX, description=_NAME_FILLED, json_schema_extra={"readOnly": True}
     )
 
+    # Forbid, not ignore as `auth` does: a recipient an older reader can't
+    # fit reads as unreadable (`config_unreadable`) without failing the
+    # watch, while ignore would let that reader's edit drop a setting added
+    # later, which nothing guards inside `recipient`.
     model_config = {"extra": "forbid", "hide_input_in_errors": True}
 
     @field_validator("id", "name", mode="before")
@@ -91,7 +95,7 @@ class SlackUserRecipient(BaseModel):
         default="", max_length=SLACK_USER_NAME_MAX, description=_NAME_FILLED, json_schema_extra={"readOnly": True}
     )
 
-    model_config = {"extra": "forbid", "hide_input_in_errors": True}
+    model_config = {"extra": "forbid", "hide_input_in_errors": True}  # as `SlackChannelRecipient`'s
 
     @field_validator("id", "name", mode="before")
     @classmethod
@@ -161,6 +165,18 @@ class SlackConfig(DeliveryConfigBase):
     def _check_connection_id(cls, v: str) -> str:
         if not 0 < len(v) <= RESOURCE_ID_MAX:
             raise ValueError("`connection_id` isn't a Slack connection's id; pick one of the account's")
+        return v
+
+    @field_validator("recipient", mode="before")
+    @classmethod
+    def _check_recipient_kind(cls, v: object) -> object:
+        """A recipient it can't tell the kind of is refused in its own words,
+        before the union's (which would name its tags as Python writes them)."""
+        kinds = " or ".join(f"`{kind.value}`" for kind in SlackRecipientKind)
+        if not isinstance(v, dict):
+            raise ValueError(f"give the recipient as an object: its `kind` ({kinds}) and `id`")
+        if cast("dict[str, object]", v).get("kind") not in {kind.value for kind in SlackRecipientKind}:
+            raise ValueError(f"the recipient's `kind` is {kinds} (a person is `user`)")
         return v
 
     @field_validator("message", mode="before")
