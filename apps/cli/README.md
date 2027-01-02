@@ -94,7 +94,7 @@ magpie watch list --connection <connection_id>  # the watches with a step that r
 
 ## Slack
 
-A Slack connection is one workspace, through a Slack app's bot token. Make the app once: at https://api.slack.com/apps, Create New App, From a manifest, pick the workspace and paste [`manifest.yaml`](https://github.com/obris-dev/openmagpie/blob/main/apps/core/integrations/slack/manifest.yaml). Install it, then copy its Bot User OAuth Token (`xoxb-`, under OAuth & Permissions). The bot posts only in channels it's invited to (`/invite @OpenMagpie`), public or private. An account can connect several workspaces; each is named for its workspace unless you give `--name`.
+A Slack connection is one workspace, through a Slack app's bot token. Make the app once: at https://api.slack.com/apps, Create New App, From a manifest, pick the workspace and paste [`manifest.yaml`](https://github.com/obris-dev/openmagpie/blob/main/apps/core/integrations/slack/manifest.yaml). Install it, then copy its Bot User OAuth Token (`xoxb-`, under OAuth & Permissions). The bot posts in channels it's invited to (`/invite @OpenMagpie`), public or private. It can also post to one person in the app's messages with them, with no invite. An account can connect several workspaces; each is named for its workspace unless you give `--name`.
 
 ```bash
 magpie connection create --kind slack                 # the bot token from piped stdin or a hidden prompt
@@ -102,6 +102,7 @@ magpie connection create --kind slack --name client   # a second workspace, name
 magpie connection check <connection_id>               # ask Slack now: does the token work, with the scopes it needs
 magpie connection edit <connection_id> --key          # a new token for the same workspace (a reinstalled app)
 magpie connection slack channels <connection_id>      # the channels it can see, their ids, and whether the app is in each (--search <text>: by name)
+magpie connection slack people <connection_id>        # the workspace's people and their ids, no bots (--search <text>: by any of their names)
 magpie connection delete <connection_id>              # disconnect it: the saved token is deleted; refused while a step posts through it
 ```
 
@@ -200,10 +201,11 @@ Saved webhooks read secrets back as `***`, and an edit that leaves one so keeps 
 
 ### To Slack
 
-A `slack` action posts each item to a Slack channel as a card: its title linked to the post, then each of its `fields` (a list of `{label, input}`, at most 10, shown in that order) as `Label: value`, under an optional `message` line. Its `channel_id` is the channel's ID (it starts with C or G); the step keeps the channel's name from Slack when it's saved. A digest posts one message of cards, 15 to a message. It posts through a Slack connection (above), in a channel its app is in:
+A `slack` action posts each item to a Slack channel, or to one person, as a card: its title linked to the post, then each of its `fields` (a list of `{label, input}`, at most 10, shown in that order) as `Label: value`, under an optional `message` line. Its `recipient` is where it posts: `{kind: channel, id: <channel id>}` (it starts with C or G) or `{kind: user, id: <person id>}` (it starts with U or W; the post goes to the app's messages with them). A digest posts one message of cards, 15 to a message. It posts through a Slack connection (above), in a channel its app is in, or to a person:
 
 ```bash
 magpie connection slack channels <connection_id> --search launch   # pick the channel's ID
+magpie connection slack people <connection_id> --search ada        # or a person's ID
 magpie watch action template > step.yaml     # the slack kind's options
 magpie watch action add --watch <watch_id> -f step.yaml
 magpie watch action test <action_id>         # posts one test card; says why Slack refused one
@@ -213,14 +215,16 @@ magpie watch action test <action_id>         # posts one test card; says why Sla
 kind: slack
 config:
   connection_id: <connection id>
-  channel_id: <channel id>
+  recipient: {kind: channel, id: <channel id>}
   message: New launch
   fields:
     - {label: Company, input: {step: <extract step id>, field: company}}
     - {label: Points, input: score}
 ```
 
-The step keeps the channel's name as Slack gives it when the step is saved (`channel_name`), and shows the channel by it.
+To post to a person, make it `recipient: {kind: user, id: <person id>}`. To move a saved step to a person in one command: `magpie watch action config <action_id> recipient '{"kind": "user", "id": "<person id>"}'`.
+
+The step keeps the channel's or the person's name as Slack gives it when the step is saved (the recipient's `name`), and shows it by that.
 
 A Slack connection a step posts through can't be deleted until the step points at another or is removed (`magpie watch list --connection <connection_id>`).
 

@@ -1,6 +1,6 @@
-"""A post to a Slack channel (`SlackPost`): what a watch step hands the
-integration to post a message of cards through one of the account's Slack
-connections. The integration owns the post on Slack's side: where it goes
+"""A post to a Slack channel or person (`SlackPost`): what a watch step hands
+the integration to post a message of cards through one of the account's
+Slack connections. The integration owns the post on Slack's side: where it goes
 (`chat.postMessage` at the connection's API address) and with which token
 (the connection's, read from the vault when it's sent), the body
 (`..message`), how Slack's answer reads and what a refusal means (Slack
@@ -57,7 +57,7 @@ class PostRefusal(StrEnum):
     """What Slack's refusal of a post means."""
 
     NOT_IN_CHANNEL = "not_in_channel"  # the app isn't in the channel
-    CHANNEL_GONE = "channel_gone"  # no such channel, or archived
+    RECIPIENT_GONE = "recipient_gone"  # no such channel or person, archived, or deactivated
     TOKEN_REFUSED = "token_refused"  # the bot token isn't accepted
     SCOPE_MISSING = "scope_missing"  # the app lacks a scope
     RATE_LIMITED = "rate_limited"  # Slack asked to slow down: try again later
@@ -152,8 +152,8 @@ class SlackPost:
 def _refusal_of(exc: SlackRefused) -> PostRefusal:
     if exc.not_in_channel:
         return PostRefusal.NOT_IN_CHANNEL
-    if exc.channel_gone:
-        return PostRefusal.CHANNEL_GONE
+    if exc.recipient_gone:
+        return PostRefusal.RECIPIENT_GONE
     if exc.token_refused:
         return PostRefusal.TOKEN_REFUSED
     if exc.missing_scope:

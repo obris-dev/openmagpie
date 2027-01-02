@@ -1,6 +1,7 @@
 """`/v1/connections` for Slack: checked with Slack before it's saved, named
 for its workspace when given no name (a second one numbered), its bot token
-masked; its channel list (`<id>/slack-channels`); and its delete."""
+masked; its channel and user lists (`<id>/slack-channels`,
+`<id>/slack-users`); and its delete."""
 
 from typing import Any
 from unittest import mock
@@ -39,12 +40,12 @@ class SlackConnectionTests(TestCase):
         self.assertEqual(resp.status_code, 201, resp.content)
         return resp.json()
 
-    def _channels(self, connection_id: str, *answers: httpx.Response | Exception):
+    def _list(self, connection_id: str, *answers: httpx.Response | Exception, listing: str = "slack-channels"):
         with (
             mock.patch(f"{CLIENT}.outbound_block_reason", return_value=None),
             mock.patch(f"{CLIENT}.guarded_request", side_effect=list(answers)),
         ):
-            return self.client.get(f"/v1/connections/{connection_id}/slack-channels")
+            return self.client.get(f"/v1/connections/{connection_id}/{listing}")
 
     def test_it_is_named_for_its_workspace_and_its_token_is_masked(self) -> None:
         first = self._create(slack_body())
@@ -94,10 +95,36 @@ class SlackConnectionTests(TestCase):
     def test_its_channels_are_listed_by_name(self) -> None:
         created = self._create(slack_body())
         channels = [{"id": "C2", "name": "sales", "is_member": False}, {"id": "C1", "name": "alerts"}]
-        resp = self._channels(created["id"], httpx.Response(200, json={"ok": True, "channels": channels}))
+        resp = self._list(created["id"], httpx.Response(200, json={"ok": True, "channels": channels}))
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual([item["name"] for item in resp.json()["items"]], ["alerts", "sales"])
         self.assertTrue(resp.json()["complete"])
+
+    def test_its_users_are_listed_by_name_without_bots_or_deactivated_ones(self) -> None:
+        created = self._create(slack_body())
+        members = [
+            {"id": "U2", "name": "grace", "profile": {"real_name": "Grace Hopper"}},
+            {"id": "U1", "name": "ada", "profile": {"display_name": "Ada", "real_name": "Ada Lovelace"}},
+            {"id": "U3", "name": "gone", "deleted": True},
+            {"id": "B1", "name": "a-bot", "is_bot": True},
+            {"id": "USLACKBOT", "name": "slackbot"},
+        ]
+        resp = self._list(
+            created["id"], httpx.Response(200, json={"ok": True, "members": members}), listing="slack-users"
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(
+            [(item["id"], item["name"], item["real_name"], item["handle"]) for item in resp.json()["items"]],
+            [("U1", "Ada", "Ada Lovelace", "ada"), ("U2", "Grace Hopper", "Grace Hopper", "grace")],
+        )
+        self.assertTrue(resp.json()["complete"])
+        # A token Slack stopped taking, and Slack not answering, read as the channel list's do.
+        revoked = httpx.Response(200, json={"ok": False, "error": "token_revoked"})
+        refused = self._list(created["id"], revoked, listing="slack-users")
+        self.assertEqual((refused.status_code, refused.json()["error"]), (409, "connection_reconnect"))
+        self.assertIn("list its users", refused.json()["detail"])
+        down = self._list(created["id"], httpx.ConnectError("down"), listing="slack-users")
+        self.assertEqual(down.status_code, 502)
 
     def test_a_token_slack_stopped_taking_asks_for_it_again(self) -> None:
         created = self._create(slack_body())
@@ -108,7 +135,7 @@ class SlackConnectionTests(TestCase):
             ({"ok": False, "error": "missing_scope"}, "doesn't have a scope it needs."),
         ):
             with self.subTest(answer=answer):
-                resp = self._channels(created["id"], httpx.Response(200, json=answer))
+                resp = self._list(created["id"], httpx.Response(200, json=answer))
                 self.assertEqual(resp.status_code, 409, resp.content)
                 body = resp.json()
                 self.assertEqual(
@@ -118,20 +145,21 @@ class SlackConnectionTests(TestCase):
 
     def test_slack_asking_to_slow_down_is_a_503_with_when_to_try_again(self) -> None:
         created = self._create(slack_body())
-        resp = self._channels(created["id"], httpx.Response(429, headers={"retry-after": "30"}))
+        resp = self._list(created["id"], httpx.Response(429, headers={"retry-after": "30"}))
         self.assertEqual((resp.status_code, resp.headers.get("Retry-After")), (503, "30"))
         self.assertIn("slow down", resp.json()["detail"])
 
     def test_slack_not_answering_is_a_502_saying_so(self) -> None:
         created = self._create(slack_body())
-        resp = self._channels(created["id"], httpx.ConnectError("down"))
+        resp = self._list(created["id"], httpx.ConnectError("down"))
         self.assertEqual(resp.status_code, 502)
         self.assertIn("Can't reach Slack's API", resp.json()["detail"])
 
     def test_a_connection_that_isnt_slacks_has_no_channels(self) -> None:
         with with_check(LLMCheckResponse(ok=True, models=["m1"])):
             llm = self.client.post("/v1/connections", llm_body(), format="json").json()
-        self.assertEqual(self._channels(llm["id"]).status_code, 404)
+        self.assertEqual(self._list(llm["id"]).status_code, 404)
+        self.assertEqual(self._list(llm["id"], listing="slack-users").status_code, 404)
 
     def test_it_is_deleted(self) -> None:
         created = self._create(slack_body())

@@ -1,14 +1,14 @@
-"""SlackAction: post feed items to a Slack channel (kind=`slack`).
+"""SlackAction: post feed items to a Slack channel or user (kind=`slack`).
 
-A message of cards goes to the step's channel through its Slack
-connection. The post itself is the integration's (`SlackPost`): where it
+A message of cards goes to the step's `recipient`, a channel or a user (in
+the app's messages with them), through its Slack connection. The post itself is the integration's (`SlackPost`): where it
 goes and with which token (read at send time), the message's shape, and
 what Slack's answer means. The step keeps the run: what each card shows
 (the item's title and link, its inputs as fields), its words for each
 outcome (`run_messages`), `HttpDeliveryAction`'s run, and
 `_http_delivery`'s attempt. Slack refuses with a 200, so a refusal is read
 in the answer (`answer_refusal`); one of the bot token makes its connection
-due for a check. A save names each Slack step's channel first
+due for a check. A save names each Slack step's recipient first
 (`prepare_for_save`). Delivery is at least once (`SlackPost`).
 """
 
@@ -19,7 +19,7 @@ from typing import Any
 import httpx
 
 from integrations.slack.message import SlackCard, SlackMessage
-from integrations.slack.operations.channel_names import ChannelNames, SlackChannelNamesOperation
+from integrations.slack.operations.names import Recipient, RecipientNames, SlackNamesOperation
 from integrations.slack.services.connection import SlackConnectionUnavailable, UnavailableReason
 from integrations.slack.services.post import PostRefusal, SlackPost
 from openmagpie_schema.watch import SlackActionInput, WatchActionInput
@@ -40,7 +40,7 @@ def _answer_refusal(response: httpx.Response) -> AnswerRefusal | None:
 
 
 class SlackAction(HttpDeliveryAction[SlackConfig]):
-    """Posts items to a Slack channel as cards."""
+    """Posts items to a Slack channel or user as cards."""
 
     kind = WatchActionKind.SLACK.value
     config_class = SlackConfig
@@ -69,7 +69,7 @@ class SlackAction(HttpDeliveryAction[SlackConfig]):
             else None
         )
         message = SlackMessage(
-            channel=config.channel_id,
+            channel=config.recipient.id,
             line=config.message,
             watch_name=context.watch_name,
             cards=[_card(item, config) for item in items],
@@ -104,20 +104,16 @@ class SlackAction(HttpDeliveryAction[SlackConfig]):
     def prepare_for_save(
         self, account_id: str, steps: list[tuple[WatchActionInput, WatchActionConfigBase | None]]
     ) -> list[WatchActionInput]:
-        """Each Slack step of a save with its `channel_name`: kept from the
-        saved step when it posts to the same channel and has a name; else as
-        Slack gives it now (`SlackChannelNamesOperation`, bounded), empty
-        when Slack says the channel is gone, and the saved one, if any, when
-        Slack doesn't answer. What the client sent is replaced. It calls
-        Slack, so it's run before a save takes any lock."""
-        asked = []
-        for step, saved in steps:
-            config = _config_of(step)
-            kept = saved.channel_name if isinstance(saved, SlackConfig) and _same_channel(config, saved) else ""
-            if not kept:
-                asked.append((config.connection_id, config.channel_id))
-        found = SlackChannelNamesOperation(account_id, asked).run() if asked else ChannelNames()
-        return [_named(step, saved, found) for step, saved in steps]
+        """Each Slack step of a save with its recipient's `name`: kept from
+        the saved step when it posts to the same recipient and has a name;
+        else as Slack gives it now (`SlackNamesOperation`, bounded), empty
+        when Slack says it's gone, and the saved one, if any, when Slack
+        doesn't answer. What the client sent is replaced. It calls Slack, so
+        it's run before a save takes any lock."""
+        configs = [(step, _config_of(step), saved) for step, saved in steps]
+        asked = [_recipient(config) for _, config, saved in configs if not _kept_name(config, saved)]
+        found = SlackNamesOperation(account_id, asked).run() if asked else RecipientNames()
+        return [_named(step, config, saved, found) for step, config, saved in configs]
 
 
 def _config_of(step: WatchActionInput) -> SlackConfig:
@@ -126,25 +122,29 @@ def _config_of(step: WatchActionInput) -> SlackConfig:
     return step.config
 
 
-def _same_channel(config: SlackConfig, saved: WatchActionConfigBase | None) -> bool:
-    return (
-        isinstance(saved, SlackConfig)
-        and saved.connection_id == config.connection_id
-        and saved.channel_id == config.channel_id
-    )
+def _recipient(config: SlackConfig) -> Recipient:
+    return Recipient(config.connection_id, config.recipient.kind, config.recipient.id)
 
 
-def _named(step: WatchActionInput, saved: WatchActionConfigBase | None, found: ChannelNames) -> WatchActionInput:
-    config = _config_of(step)
-    channel = (config.connection_id, config.channel_id)
-    kept = saved.channel_name if isinstance(saved, SlackConfig) and _same_channel(config, saved) else ""
-    if channel in found.named:
-        name = found.named[channel]
-    elif channel in found.gone:
+def _kept_name(config: SlackConfig, saved: WatchActionConfigBase | None) -> str:
+    """The saved step's name for the recipient, when it posts to the same one."""
+    if not isinstance(saved, SlackConfig) or _recipient(saved) != _recipient(config):
+        return ""
+    return saved.recipient.name
+
+
+def _named(
+    step: WatchActionInput, config: SlackConfig, saved: WatchActionConfigBase | None, found: RecipientNames
+) -> WatchActionInput:
+    recipient = _recipient(config)
+    if recipient in found.named:
+        name = found.named[recipient]
+    elif recipient in found.gone:
         name = ""
     else:
-        name = kept
-    return step.model_copy(update={"config": config.model_copy(update={"channel_name": name})})
+        name = _kept_name(config, saved)
+    named = config.recipient.model_copy(update={"name": name})
+    return step.model_copy(update={"config": config.model_copy(update={"recipient": named})})
 
 
 def _card(item: ActionItem, config: SlackConfig) -> SlackCard:
@@ -175,7 +175,7 @@ _UNAVAILABLE = {
 # Slack's refusal in its answer: the run's state and words.
 _REFUSALS = {
     PostRefusal.NOT_IN_CHANNEL: AnswerRefusal(WatchActionRunState.ERRORED, run_messages.SLACK_NOT_IN_CHANNEL),
-    PostRefusal.CHANNEL_GONE: AnswerRefusal(WatchActionRunState.ERRORED, run_messages.SLACK_CHANNEL_GONE),
+    PostRefusal.RECIPIENT_GONE: AnswerRefusal(WatchActionRunState.ERRORED, run_messages.SLACK_RECIPIENT_GONE),
     PostRefusal.TOKEN_REFUSED: AnswerRefusal(WatchActionRunState.ERRORED, run_messages.SLACK_TOKEN_REFUSED),
     PostRefusal.SCOPE_MISSING: AnswerRefusal(WatchActionRunState.ERRORED, run_messages.SLACK_SCOPE_MISSING),
     PostRefusal.NOT_SLACK: AnswerRefusal(WatchActionRunState.ERRORED, run_messages.SLACK_NOT_SLACK),

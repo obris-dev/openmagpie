@@ -24,7 +24,7 @@ from watches import run_messages
 from watches.actions.protocol import ActionContext, ActionItem, ActionResult, OutboundActionResult
 from watches.actions.slack import SlackAction
 from watches.models import WatchAction
-from watches.slack_testing import POST_URL, SlackStepTestCase
+from watches.slack_testing import POST_URL, SlackStepTestCase, to_user
 
 
 def answered(status: int, **body: Any) -> httpx.Response:
@@ -81,10 +81,18 @@ class SlackStepRunTests(SlackStepTestCase):
         )
         self.assertIsNone(SlackAction().delivered_item(sent["body"], key="hn:2"))
 
+    def test_a_step_to_a_user_posts_to_their_id(self) -> None:
+        result, [sent] = self._run(answered(200, ok=True), recipient=to_user("U0123ABCD"))
+        self.assertEqual((result.state, sent["body"]["channel"]), (WatchActionRunState.SUCCEEDED, "U0123ABCD"))
+        for code in ("user_not_found", "user_disabled"):
+            with self.subTest(code=code):
+                result, _ = self._run(answered(200, ok=False, error=code), recipient=to_user("U0123ABCD"))
+                self.assertEqual(result.error, run_messages.SLACK_RECIPIENT_GONE)
+
     def test_slacks_refusal_is_the_runs_state_and_words_and_the_call_is_logged(self) -> None:
         cases = (
             ("not_in_channel", WatchActionRunState.ERRORED, run_messages.SLACK_NOT_IN_CHANNEL),
-            ("channel_not_found", WatchActionRunState.ERRORED, run_messages.SLACK_CHANNEL_GONE),
+            ("channel_not_found", WatchActionRunState.ERRORED, run_messages.SLACK_RECIPIENT_GONE),
             ("invalid_auth", WatchActionRunState.ERRORED, run_messages.SLACK_TOKEN_REFUSED),
             ("ratelimited", WatchActionRunState.FAILED, run_messages.SLACK_RATE_LIMITED),
             ("internal_error", WatchActionRunState.FAILED, run_messages.TRANSIENT),

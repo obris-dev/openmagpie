@@ -235,11 +235,31 @@ export type SlackChannel = z.infer<typeof SlackChannelSchema>;
 export const SlackChannelListResponseSchema = z.object({ "complete": z.boolean(), "items": z.array(SlackChannelSchema).optional() }).describe("`GET /v1/connections/{id}/slack-channels`: the workspace's channels\nthe bot can see, by name; `complete` false when the list stopped short\n(very many channels, or Slack slow to page), so a client lets a channel\nid be entered too.");
 export type SlackChannelListResponse = z.infer<typeof SlackChannelListResponseSchema>;
 
+export const SlackChannelRecipientSchema = z.object({
+/**The channel's id as Slack lists it (it starts with C or G).*/
+"id": z.string().describe("The channel's id as Slack lists it (it starts with C or G)."), "kind": z.literal("channel"),
+/**Its name when the step was last saved: the server fills it, what a client sends is replaced.*/
+"name": z.string().max(255).describe("Its name when the step was last saved: the server fills it, what a client sends is replaced.").default("").readonly() }).strict().describe("A channel of the connection's workspace, by id (the connection's app\nmust be in it), and its name as Slack gave it when the step was saved.");
+export type SlackChannelRecipient = z.infer<typeof SlackChannelRecipientSchema>;
+
 export const SlackCheckResponseSchema = z.object({ "answered": z.boolean().default(false), "duration_ms": z.number().int().default(0), "error": z.union([z.string(), z.null()]).default(null), "field": z.union([z.string(), z.null()]).default(null), "ok": z.boolean(), "workspace": z.union([z.string(), z.null()]).default(null), "workspace_id": z.union([z.string(), z.null()]).default(null) }).describe("A Slack connection's check: also the workspace `auth.test` said the\ntoken is for (`workspace`, `workspace_id`), whenever it reached Slack,\na token short of a scope too.");
 export type SlackCheckResponse = z.infer<typeof SlackCheckResponseSchema>;
 
-export const SlackSettingsSchema = z.object({ "api_url": z.string().max(2048).default("https://slack.com/api"), "bot_token": z.string().min(1).max(4096) }).strict().describe("A Slack workspace, through the bot token of a Slack app installed in\nit (made from OpenMagpie's manifest), used to post to its channels, and\nSlack's API address (https://slack.com/api unless set).");
+export const SlackSettingsSchema = z.object({ "api_url": z.string().max(2048).default("https://slack.com/api"), "bot_token": z.string().min(1).max(4096) }).strict().describe("A Slack workspace, through the bot token of a Slack app installed in\nit (made from OpenMagpie's manifest), used to post to its channels and users, and\nSlack's API address (https://slack.com/api unless set).");
 export type SlackSettings = z.infer<typeof SlackSettingsSchema>;
+
+export const SlackUserSchema = z.object({ "handle": z.string().max(255).default(""), "id": z.string().min(1).max(64), "name": z.string().max(255), "real_name": z.string().max(255).default("") }).describe("One of the workspace's users as Slack lists them: their id (what a\nstep posts to), the name people see them by (`name`: their display\nname, else their full name, else their handle), their full name, and\ntheir handle. No email: the app doesn't ask for it.");
+export type SlackUser = z.infer<typeof SlackUserSchema>;
+
+export const SlackUserListResponseSchema = z.object({ "complete": z.boolean(), "items": z.array(SlackUserSchema).optional() }).describe("`GET /v1/connections/{id}/slack-users`: the workspace's users (not\ndeactivated ones, not bots), by name; `complete` false when the list\nstopped short (very many users, or Slack slow to page), so a client\nlets a user's id be entered too.");
+export type SlackUserListResponse = z.infer<typeof SlackUserListResponseSchema>;
+
+export const SlackUserRecipientSchema = z.object({
+/**The person's id as Slack lists it (it starts with U or W).*/
+"id": z.string().describe("The person's id as Slack lists it (it starts with U or W)."), "kind": z.literal("user"),
+/**Its name when the step was last saved: the server fills it, what a client sends is replaced.*/
+"name": z.string().max(255).describe("Its name when the step was last saved: the server fills it, what a client sends is replaced.").default("").readonly() }).strict().describe("One of the workspace's users, by id (the post goes to the app's\nmessages with them), and the name people saw them by when the step was\nsaved.");
+export type SlackUserRecipient = z.infer<typeof SlackUserRecipientSchema>;
 
 export const SourceCheckStatusSchema = z.enum(["new","duplicate","invalid"]).describe("What a row of a batch is: `new` can be added; `duplicate` repeats an\nearlier row of the same batch; `invalid` can't be added (`error` says\nwhy).");
 export type SourceCheckStatus = z.infer<typeof SourceCheckStatusSchema>;
@@ -438,7 +458,7 @@ export type SemanticFilterRunWire = z.infer<typeof SemanticFilterRunWireSchema>;
 export const SlackFieldSchema = z.object({ "input": InputRefSchema, "label": z.string().min(1).max(64) }).strict().describe("One line of a card: its label and the input that fills it (`_inputs`:\nan item field, `\"score\"`, or another step's output, `{\"step\": <id>,\n\"field\": \"company\"}`).");
 export type SlackField = z.infer<typeof SlackFieldSchema>;
 
-export const SlackResultSchema = z.object({ "error": z.string().max(100).default(""), "http_status": z.number().int(), "missing": z.array(MissingInputSchema).optional() }).describe("Result a slack run writes to WatchActionRun.result: the HTTP status\nof the post, and Slack's code when it refused it (`error`, cut to\nSLACK_REFUSAL_MAX_LENGTH: `not_in_channel`, `channel_not_found`, ...).\n`missing`: the inputs from other steps it went without (their lines\nleft out), and why.");
+export const SlackResultSchema = z.object({ "error": z.string().max(100).default(""), "http_status": z.number().int(), "missing": z.array(MissingInputSchema).optional() }).describe("Result a slack run writes to WatchActionRun.result: the HTTP status\nof the post, and Slack's code when it refused it (`error`, cut to\nSLACK_REFUSAL_MAX_LENGTH: `not_in_channel`, `channel_not_found`, `user_not_found`, ...).\n`missing`: the inputs from other steps it went without (their lines\nleft out), and why.");
 export type SlackResult = z.infer<typeof SlackResultSchema>;
 
 export const SlackRunWireSchema = z.object({ "action_id": z.string(), "completed_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "created_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "error": z.string().default(""), "feed_item_id": z.string(), "id": z.string(), "kind": z.literal("slack").default("slack"), "result": z.union([SlackResultSchema, z.null()]).default(null), "scheduled_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "started_at": z.union([z.iso.datetime({ offset: true }), z.null()]).default(null), "state": WatchActionRunStateSchema, "watch_id": z.string() });
@@ -566,12 +586,10 @@ export const LogRunWireSchema = z.object({ "action_id": z.string(), "completed_a
 export type LogRunWire = z.infer<typeof LogRunWireSchema>;
 
 export const SlackConfigSchema = z.object({
-/**The channel to post to: its id as Slack lists it.*/
-"channel_id": z.string().describe("The channel to post to: its id as Slack lists it."),
-/**The channel's name when the step was last saved: the server fills it, what a client sends is replaced.*/
-"channel_name": z.string().max(255).describe("The channel's name when the step was last saved: the server fills it, what a client sends is replaced.").default("").readonly(),
 /**The Slack connection to post through.*/
-"connection_id": z.string().describe("The Slack connection to post through."), "delivery": DeliveryCadenceSchema, "digest_interval_seconds": z.number().int().gte(0).default(0), "fields": z.array(SlackFieldSchema).max(10).optional(), "message": z.string().max(300).default("") }).describe("Config for a WatchAction with kind == 'slack'.\n\nPosts to channel `channel_id` of the workspace of Slack connection\n`connection_id`; the connection's app must be in the channel. `message`\nis an optional line above the cards. `fields` lists each line a card\nshows, in order: its label and the input that fills it (`SlackField`:\n`[{\"label\": \"Points\", \"input\": \"score\"}]`); an item lacking one leaves\nits line out. The title linked to the item is on every card, not a field.\n`channel_name` is the channel's name as Slack gave it when the step was\nlast saved, for showing the step: the server fills it (what a client\nsends is replaced), keeping the saved one for the same channel.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched.");
+"connection_id": z.string().describe("The Slack connection to post through."), "delivery": DeliveryCadenceSchema, "digest_interval_seconds": z.number().int().gte(0).default(0), "fields": z.array(SlackFieldSchema).max(10).optional(), "message": z.string().max(300).default(""),
+/**The channel or the person to post to.*/
+"recipient": z.discriminatedUnion("kind", [SlackChannelRecipientSchema, SlackUserRecipientSchema]) }).describe("Config for a WatchAction with kind == 'slack'.\n\nPosts through Slack connection `connection_id` to its `recipient`: one\nof its workspace's channels (`{\"kind\": \"channel\", \"id\": \"C0123ABCD\"}`;\nthe connection's app must be in it) or one of its users (`{\"kind\":\n\"user\", \"id\": \"U0123ABCD\"}`, in the app's messages with them). The\nrecipient's `name` is as Slack gave it when the step was last saved,\nfor showing the step: the server fills it (what a client sends is\nreplaced), keeping the saved one for the same recipient. `message` is an\noptional line above the cards. `fields` lists each line a card shows, in\norder: its label and the input that fills it (`SlackField`: `[{\"label\":\n\"Points\", \"input\": \"score\"}]`); an item lacking one leaves its line out.\nThe title linked to the item is on every card, not a field.\n`delivery` / `digest_interval_seconds` (from the base) pick instant vs\nbatched.");
 export type SlackConfig = z.infer<typeof SlackConfigSchema>;
 
 export const SourceBatchInputSchema = z.object({ "sources": z.array(SourceInputSchema).max(1000).optional() }).describe("`POST /v1/feed-sources/check`: the rows to check. The server validates each row on its own (an invalid row is\nreported, not a 400 for the whole batch), so this is the shape a client\nsends, not one the server parses in one go.");

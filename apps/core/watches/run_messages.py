@@ -76,7 +76,9 @@ SLACK_BLOCKED = "The Slack connection's API address is not allowed by server pol
 SLACK_REDIRECT = "The Slack connection's API address answered with a redirect: check it on the connection."
 SLACK_NOT_SLACK = "The Slack connection's API address didn't answer as Slack's API: check it on the connection."
 SLACK_NOT_IN_CHANNEL = "The Slack app isn't in this step's channel: invite it to the channel."
-SLACK_CHANNEL_GONE = "Slack can't find this step's channel (deleted or archived): pick another in the step."
+SLACK_RECIPIENT_GONE = (
+    "Slack can't find this step's channel or person (deleted, archived or deactivated): pick another in the step."
+)
 SLACK_TOKEN_REFUSED = (
     "Slack no longer takes the bot token of the connection this step posts through: enter its current one."
 )

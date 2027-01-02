@@ -1,11 +1,14 @@
 """Pure wire schemas for Slack: a Slack connection's settings
 (`SlackSettings`, a workspace through its app's bot token), and what it
-lists, the channels its bot can post to (`GET
-/v1/connections/{id}/slack-channels`), for a Slack step's channel picker,
-and the Slack app to make for one (`GET /v1/slack/app`)."""
+lists for a Slack step's pickers: the channels its bot can post to (`GET
+/v1/connections/{id}/slack-channels`) and the workspace's users (`GET
+/v1/connections/{id}/slack-users`); Slack's ids for either, and which a
+step posts to (`SlackRecipientKind`); and the Slack app to make for one (`GET /v1/slack/app`)."""
 
 from __future__ import annotations
 
+import re
+from enum import StrEnum
 from typing import ClassVar
 
 from pydantic import BaseModel, Field, field_validator
@@ -29,11 +32,45 @@ SLACK_BOT_TOKEN_PREFIX = "xoxb-"
 # far shorter: an id is ~11 characters, a name at most 80).
 SLACK_CHANNEL_ID_MAX = 64
 SLACK_CHANNEL_NAME_MAX = 255
+# The same for a user's id and each of their names (Slack's: an id is ~11
+# characters, a name at most 80).
+SLACK_USER_ID_MAX = 64
+SLACK_USER_NAME_MAX = 255
+# A channel's id as Slack writes one: C (or G, an older private channel),
+# then capitals and digits (C0123ABCD). A user's: U (or W, in an Enterprise
+# Grid), then the same (U0123ABCD). A DM's (D) id is neither: a step names
+# the user.
+_CHANNEL_ID = re.compile(r"[CG][A-Z0-9]+")
+_USER_ID = re.compile(r"[UW][A-Z0-9]+")
+_DM_ID = re.compile(r"D[A-Z0-9]+")
+
+
+class SlackRecipientKind(StrEnum):
+    """What a Slack step posts to: a channel, or a user (in the app's
+    messages with them)."""
+
+    CHANNEL = "channel"
+    USER = "user"
+
+
+def is_channel_id(value: str) -> bool:
+    """Whether `value` is a channel's id as Slack writes one, within `SLACK_CHANNEL_ID_MAX`."""
+    return len(value) <= SLACK_CHANNEL_ID_MAX and _CHANNEL_ID.fullmatch(value) is not None
+
+
+def is_user_id(value: str) -> bool:
+    """Whether `value` is a user's id as Slack writes one, within `SLACK_USER_ID_MAX`."""
+    return len(value) <= SLACK_USER_ID_MAX and _USER_ID.fullmatch(value) is not None
+
+
+def is_dm_id(value: str) -> bool:
+    """Whether `value` is a DM conversation's id (what a step doesn't take: it names the user)."""
+    return _DM_ID.fullmatch(value) is not None
 
 
 class SlackSettings(ConnectionSettingsBase):
     """A Slack workspace, through the bot token of a Slack app installed in
-    it (made from OpenMagpie's manifest), used to post to its channels, and
+    it (made from OpenMagpie's manifest), used to post to its channels and users, and
     Slack's API address (https://slack.com/api unless set)."""
 
     KIND: ClassVar[ConnectionKind] = ConnectionKind.SLACK
@@ -92,6 +129,28 @@ class SlackChannelListResponse(BaseModel):
     id be entered too."""
 
     items: list[SlackChannel] = Field(default_factory=list)
+    complete: bool
+
+
+class SlackUser(BaseModel):
+    """One of the workspace's users as Slack lists them: their id (what a
+    step posts to), the name people see them by (`name`: their display
+    name, else their full name, else their handle), their full name, and
+    their handle. No email: the app doesn't ask for it."""
+
+    id: str = Field(min_length=1, max_length=SLACK_USER_ID_MAX)
+    name: str = Field(max_length=SLACK_USER_NAME_MAX)
+    real_name: str = Field(default="", max_length=SLACK_USER_NAME_MAX)
+    handle: str = Field(default="", max_length=SLACK_USER_NAME_MAX)
+
+
+class SlackUserListResponse(BaseModel):
+    """`GET /v1/connections/{id}/slack-users`: the workspace's users (not
+    deactivated ones, not bots), by name; `complete` false when the list
+    stopped short (very many users, or Slack slow to page), so a client
+    lets a user's id be entered too."""
+
+    items: list[SlackUser] = Field(default_factory=list)
     complete: bool
 
 

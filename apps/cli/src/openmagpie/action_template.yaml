@@ -111,13 +111,16 @@ config:
 # slack: post each item to a Slack channel as a card (its title linked to
 # it, then each of `fields` as `Label: value`), through a Slack connection
 # (`magpie connection create --kind slack`). A digest posts one message of
-# cards. The connection's app posts only in channels it's in: invite it first.
+# cards. The connection's app posts only in channels it's in (invite it first),
+# or to a person, in the app's messages with them.
 # kind: slack
 # config:
 #   connection_id: <connection id>  # the Slack connection (`magpie connection list --kind slack`)
-#   channel_id: <channel id>        # where it posts, its ID (starts with C or G) from
-#                                   # `magpie connection slack channels <connection id>`; its name
-#                                   # is read from Slack when the step is saved, as channel_name
+#   recipient:                      # where it posts: a channel, its ID (starts with C or G) from
+#     kind: channel                 # `magpie connection slack channels <connection id>`; or a
+#     id: <channel id>              # person, `kind: user` and their ID (starts with U or W) from
+#                                   # `magpie connection slack people <connection id>`; its name
+#                                   # is read from Slack when the step is saved
 #   message: ""                     # a line above the cards (default none)
 #   fields:                         # each card's lines, in this order: a label each, and what fills
 #                                   # it (see the maps above); at most 10 (default none)

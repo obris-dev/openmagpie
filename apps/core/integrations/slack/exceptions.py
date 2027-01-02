@@ -77,9 +77,10 @@ class SlackRefused(SlackError):
         return self.error in NOT_IN_CHANNEL_ERRORS
 
     @property
-    def channel_gone(self) -> bool:
-        """No such channel (deleted, or never in the workspace), or archived."""
-        return self.error in CHANNEL_GONE_ERRORS
+    def recipient_gone(self) -> bool:
+        """No such channel or person (deleted, or never in the workspace), an
+        archived channel, or a deactivated person."""
+        return self.error in RECIPIENT_GONE_ERRORS
 
 
 # Slack's codes for a token it won't take.
@@ -88,13 +89,17 @@ TOKEN_REFUSED_ERRORS = frozenset(
     {"invalid_auth", "not_authed", "account_inactive", "token_expired", TOKEN_REVOKED, "not_allowed_token_type"}
 )
 MISSING_SCOPE = "missing_scope"
-# Slack's codes for a channel a call can't reach, by what they mean.
+# Slack's codes for a channel or person a call can't reach, by what they mean.
 NOT_IN_CHANNEL_ERRORS = frozenset({"not_in_channel"})
-# `channel_not_found`: either call's; `is_archived`: `chat.postMessage`'s
-# refusal, and `conversations.info`'s `is_archived` flag read as one
-# (`ARCHIVED`), since that call answers an archived channel `ok`.
+# `channel_not_found`: a post's (to a person's id too) and
+# `conversations.info`'s; `user_not_found`: `users.info`'s; `is_archived`: a
+# post's refusal, and `conversations.info`'s `is_archived` flag read as one
+# (`ARCHIVED`), as that call answers an archived channel `ok`; `DEACTIVATED`:
+# `users.info`'s `deleted` flag read as one, as it answers such a person `ok`,
+# and a post's refusal (`user_disabled`).
 ARCHIVED = "is_archived"
-CHANNEL_GONE_ERRORS = frozenset({"channel_not_found", ARCHIVED})
+DEACTIVATED = "user_disabled"
+RECIPIENT_GONE_ERRORS = frozenset({"channel_not_found", "user_not_found", ARCHIVED, DEACTIVATED})
 RATELIMITED = "ratelimited"
 # Slack's codes for its own trouble, not the call's: try again later.
 UNAVAILABLE_ERRORS = frozenset({"internal_error", "fatal_error", "service_unavailable", "request_timeout"})

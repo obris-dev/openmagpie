@@ -1,12 +1,15 @@
 """Slack's views. `GET /v1/slack/app`: the link that makes the Slack app
 with OpenMagpie's manifest filled in, and the bot's name, for Settings'
-New connection. `GET /v1/connections/<id>/slack-channels`: the channels a Slack
-connection's bot can see, for a Slack step's channel picker
-(`SlackChannelsOperation`). It calls Slack, so it's throttled per user, on
-its own (`slack_channels`), so a picker opened again doesn't hold up a
-connection's save."""
+New connection. `GET /v1/connections/<id>/slack-channels` and
+`/slack-users`: the channels a Slack connection's bot can see and the
+workspace's users, for a Slack step's pickers (`.operations.listing`).
+Each calls Slack, so each is throttled per user, on its own
+(`slack_channels`, `slack_users`), so a picker opened again doesn't hold up
+a connection's save."""
 
 from __future__ import annotations
+
+from typing import Any, ClassVar
 
 from rest_framework import status
 from rest_framework.response import Response
@@ -18,7 +21,7 @@ from openmagpie_schema.slack import SlackAppResponse
 from ..api import CallsOutThrottled, ConnectionNotFound, ConnectionScopedAPIView, connection_needed
 from ..services import ConnectionNeeded
 from .manifest import bot_name, create_app_url
-from .operations.channels import SlackChannelsOperation, SlackUnavailable
+from .operations.listing import SlackChannelsOperation, SlackUnavailable, SlackUsersOperation, _SlackListOperation
 
 
 class SlackAppView(AccountScopedAPIView):
@@ -29,14 +32,15 @@ class SlackAppView(AccountScopedAPIView):
         return Response(SlackAppResponse(create_url=create_app_url(), bot_name=bot_name()).model_dump(mode="json"))
 
 
-class SlackChannelsView(CallsOutThrottled, ConnectionScopedAPIView):
-    """The workspace's channels, by name (`SlackChannelListResponse`). 404
-    for a connection that isn't Slack's; a saved token Slack won't take, or
-    one without a scope, is the coded 409 (enter it again); Slack asking to
-    slow down is a 503 (with `Retry-After` when it said), not answering a
-    502, each saying so."""
+class _SlackListView(CallsOutThrottled, ConnectionScopedAPIView):
+    """One of a Slack connection's lists (`operation`'s). 404 for a
+    connection that isn't Slack's; a saved token Slack won't take, or one
+    without a scope, is the coded 409 (enter it again); Slack asking to slow
+    down is a 503 (with `Retry-After` when it said), not answering a 502,
+    each saying so."""
 
-    throttle_scope = "slack_channels"
+    throttle_scope: ClassVar[str]
+    operation: ClassVar[type[_SlackListOperation[Any]]]
     calls_out = ("GET",)
 
     def get(self, request, connection_id: str):
@@ -44,12 +48,26 @@ class SlackChannelsView(CallsOutThrottled, ConnectionScopedAPIView):
             raise ConnectionNotFound(connection_id)
         try:
             settings = self.connection_svc.usable_of(self.connection).settings
-            listed = SlackChannelsOperation(connection_id, settings).run()
+            listed = self.operation(connection_id, settings).run()
         except ConnectionNeeded as exc:
             return connection_needed(exc)
         except SlackUnavailable as exc:
             return _unavailable(exc)
         return Response(listed.model_dump(mode="json"))
+
+
+class SlackChannelsView(_SlackListView):
+    """The workspace's channels the bot can see, by name (`SlackChannelListResponse`)."""
+
+    throttle_scope = "slack_channels"
+    operation = SlackChannelsOperation
+
+
+class SlackUsersView(_SlackListView):
+    """The workspace's users, by name (`SlackUserListResponse`)."""
+
+    throttle_scope = "slack_users"
+    operation = SlackUsersOperation
 
 
 def _unavailable(exc: SlackUnavailable) -> Response:

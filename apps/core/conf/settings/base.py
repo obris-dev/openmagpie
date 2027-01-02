@@ -372,6 +372,9 @@ REST_FRAMEWORK = {
         # Every Slack channel list (a step's picker, opened again as it's
         # edited; each is up to five calls to Slack).
         "slack_channels": os.environ.get("SLACK_CHANNELS_THROTTLE_RATE", "30/minute"),
+        # Every Slack user list (a step's person picker; each is up to ten
+        # calls to Slack, which takes about twenty a minute from a workspace).
+        "slack_users": os.environ.get("SLACK_USERS_THROTTLE_RATE", "10/minute"),
     },
 }
 

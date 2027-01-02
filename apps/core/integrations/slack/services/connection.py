@@ -1,6 +1,6 @@
 """A saved Slack connection read for a call through it (`slack_settings`):
 its API address and bot token, read now, for a post (`SlackPost`) and for
-naming a step's channel (`SlackChannelNamesOperation`) alike. Why it can't
+naming a step's channel or person (`SlackNamesOperation`) alike. Why it can't
 be called through is a `SlackConnectionUnavailable`, logged by connection."""
 
 from __future__ import annotations

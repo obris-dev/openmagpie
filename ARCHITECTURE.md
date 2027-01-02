@@ -42,7 +42,7 @@ same change.
   (`ResourcesMixin.model_refusal`). An edit refuses settings that reach
   another account at their service than the one its connection's last
   check reached (its report's `service_id()`, a Slack workspace), since its
-  steps' channels are that account's
+  steps' recipients are that account's
   (`integrations/services/_connection/_account.py`). A choice nobody changed always
   saves, and a list that can't say refuses nothing. A model belongs to its
   LLM: a changed model names its connection, and only "no model" follows
@@ -174,7 +174,7 @@ same change.
   `SecretBox` (`vault/box.py`) seals strings and never picks a stored format,
   which the service that stores them owns.
 - **A write readies its own input.** What a save needs done to what it
-  saves (a kind's save hook: a Slack step's channel named) is done by the
+  saves (a kind's save hook: a Slack step's recipient named) is done by the
   service write itself, first thing, never left to each caller
   (`SavePrepMixin.prepared`, called by `WatchActionService.add` /
   `set_config` and `WatchService.create` / `update`).

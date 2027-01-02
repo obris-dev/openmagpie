@@ -1,8 +1,8 @@
-"""What a Slack check or channel list says when Slack doesn't give what was
+"""What a Slack check or list (the channels, the users) says when Slack doesn't give what was
 asked (`said`): the words, under the setting they're about. A check's are
-the 400 under that setting, where the form is the fix; a channel list's
+the 400 under that setting, where the form is the fix; a list's
 refusals of the saved token are the coded 409 (`ConnectionNeeded`,
-`..operations.channels`), which name no page."""
+`..operations.listing`), which name no page."""
 
 from __future__ import annotations
 
